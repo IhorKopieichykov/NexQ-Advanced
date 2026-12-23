@@ -33,7 +33,7 @@ function useFeed(): FeedCard[] {
   );
 }
 
-/** Which cards are open: the ones opened for you, and what you opened or closed yourself. */
+/** Which cards are open. Answers open for you; only you close them. */
 function useExpanded(cards: FeedCard[]) {
   const [opened, setOpened] = useState<Set<string>>(() => {
     const newest = [...cards].reverse().find((c) => c.attempts.length > 0);
@@ -48,16 +48,7 @@ function useExpanded(cards: FeedCard[]) {
 
   const isExpanded = (key: string) => chosen[key] ?? opened.has(key);
   const setExpanded = useCallback((key: string, open: boolean) => setChosen((c) => ({ ...c, [key]: open })), []);
-  /** Goes to a card: the ones opened for you before it close. */
-  const moveTo = useCallback((key: string) => {
-    setOpened(new Set([key]));
-    setChosen(({ [key]: _, ...rest }) => rest);
-  }, []);
-  const showOnly = useCallback((key: string) => {
-    setOpened(new Set([key]));
-    setChosen({});
-  }, []);
-  return { isExpanded, setExpanded, moveTo, showOnly };
+  return { isExpanded, setExpanded };
 }
 
 export function AnswerFeed({ proseStyle }: { proseStyle: React.CSSProperties }) {
@@ -68,7 +59,7 @@ export function AnswerFeed({ proseStyle }: { proseStyle: React.CSSProperties }) 
   const { questionDetection, autoTrigger } = useAIActionsStore((s) => s.configs.globalDefaults);
   const assistKey = useConfigStore((s) => s.hotkeys.mode_assist);
   const error = useStreamStore((s) => (s.requests.some((r) => r.error) ? null : s.error));
-  const { isExpanded, setExpanded, moveTo, showOnly } = useExpanded(cards);
+  const { isExpanded, setExpanded } = useExpanded(cards);
 
   const running = cards.find((c) => c.status === "Generating");
   // An answer the queue started is the only one the user did not ask for.
@@ -83,8 +74,6 @@ export function AnswerFeed({ proseStyle }: { proseStyle: React.CSSProperties }) 
     asked: !automatic,
     words,
     latest: [...cards].reverse().find((c) => c.attempts.length > 0)?.key,
-    moveTo,
-    showOnly,
   });
 
   const queued = cards.filter((c) => c.status === "Queued").length;

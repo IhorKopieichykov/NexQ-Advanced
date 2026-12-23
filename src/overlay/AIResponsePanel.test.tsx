@@ -21,9 +21,6 @@ vi.mock("../lib/ipc", async (importOriginal) => ({
 const T0 = 1_700_000_000_000;
 const s = () => useStreamStore.getState();
 
-/** Lets the feed arrive: the cards before an answer close only then. */
-const arrive = () => act(() => new Promise<void>((done) => setTimeout(done, 200)));
-
 /** Starts and finishes an answer as the backend does: in separate updates, so the card is seen running. */
 function answer(mode: string, text: string, about?: { segmentIds: string[]; count: number }) {
   const id = crypto.randomUUID();
@@ -47,7 +44,7 @@ describe("AIResponsePanel", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("says what an answer was about, and the chip takes you back to those lines", async () => {
+  it("says what an answer was about, and the chip takes you back to those lines", () => {
     const reveal = vi.spyOn(selection, "revealSelection").mockReturnValue(true);
     render(<AIResponsePanel />);
     answer("Assist", "About those", { segmentIds: ["a", "b", "c"], count: 3 });
@@ -56,9 +53,8 @@ describe("AIResponsePanel", () => {
     expect(reveal).toHaveBeenCalledWith(["a", "b", "c"]);
     // an ordinary answer has no chip
     answer("Assist", "plain");
-    await arrive();
-    // the card before it closed when this one was asked for
-    expect(screen.queryByRole("button", { name: /^About / })).toBeNull();
+    // the card before it stays open: only the user closes cards
+    expect(screen.getAllByRole("button", { name: /^About / })).toHaveLength(1);
     reveal.mockRestore();
   });
 
@@ -228,7 +224,7 @@ describe("AIResponsePanel", () => {
     expect(screen.queryByLabelText("Sources used")).toBeNull();
   });
 
-  it("offers a queued answer while a long one is read, and then shows it alone", async () => {
+  it("offers a queued answer while a long one is read, and then goes to it", () => {
     // jsdom has no layout: a list 100 px tall, the first card running past it.
     const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
       if (this.getAttribute("role") === "feed") return { top: 0, bottom: 100 } as DOMRect;
@@ -248,8 +244,7 @@ describe("AIResponsePanel", () => {
     act(() => s().appendToken("queued words"));
     expect(screen.getByText("long one")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "1 new answer" }));
-    await arrive();
-    expect(screen.queryByText("long one")).toBeNull();
+    expect(screen.getByText("long one")).toBeInTheDocument();
     expect(screen.getByText("queued words")).toBeInTheDocument();
     rect.mockRestore();
   });

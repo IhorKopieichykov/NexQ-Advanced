@@ -8,8 +8,6 @@ import { useFeedScroll, type FeedScrollInput } from "./useFeedScroll";
 const VIEW = { top: 0, bottom: 100 };
 
 let api: ReturnType<typeof useFeedScroll>;
-const moveTo = vi.fn();
-const showOnly = vi.fn();
 const scrollTo = vi.fn();
 const scrollBy = vi.fn();
 
@@ -18,7 +16,7 @@ interface Card { key: string; top: number; height: number }
 type Props = Partial<FeedScrollInput> & { cards: Card[]; spacerTop?: number };
 
 function Feed({ cards, spacerTop = 0, ...input }: Props) {
-  api = useFeedScroll({ asked: false, words: false, moveTo, showOnly, ...input });
+  api = useFeedScroll({ asked: false, words: false, ...input });
   return (
     <div ref={api.listRef} data-list onPointerDown={api.onPointerDown} onWheel={api.onWheel} onScroll={api.onScroll}>
       {cards.map((c) => <div key={c.key} data-feed-key={c.key} data-top={c.top} data-height={c.height} />)}
@@ -27,11 +25,7 @@ function Feed({ cards, spacerTop = 0, ...input }: Props) {
   );
 }
 
-/** The list has stopped moving. */
-const arrive = () => act(() => vi.advanceTimersByTime(200));
-
 beforeEach(() => {
-  vi.useFakeTimers();
   vi.stubGlobal("CSS", { escape: (s: string) => s });
   HTMLElement.prototype.scrollTo = scrollTo;
   HTMLElement.prototype.scrollBy = scrollBy;
@@ -44,7 +38,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.useRealTimers();
   vi.clearAllMocks();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -58,7 +51,6 @@ const below: Card = { key: "b", top: 310, height: 40 };
 /** The queue starts "b" and its first words arrive. */
 function queueAnswers(first: Card, next: Card) {
   const view = render(<Feed cards={[first]} latest="a" />);
-  moveTo.mockClear();
   scrollTo.mockClear();
   view.rerender(<Feed cards={[first, next]} latest="a" running="b" requestId="r2" />);
   view.rerender(<Feed cards={[first, next]} latest="a" running="b" requestId="r2" words />);
@@ -75,30 +67,17 @@ describe("useFeedScroll", () => {
     queueAnswers(short, { key: "b", top: 90, height: 40 });
     expect(scrollTo).toHaveBeenLastCalledWith({ top: 90, behavior: "smooth" });
     expect(api.unseen).toBe(0);
-    // Closing the card before it now would leave nothing to scroll through.
-    expect(moveTo).not.toHaveBeenCalled();
-    arrive();
-    expect(moveTo).toHaveBeenCalledWith("b");
-    expect(scrollTo).toHaveBeenLastCalledWith({ top: 90, behavior: "auto" });
-  });
-
-  it("keeps the cards open when the user takes the list over on the way", () => {
-    queueAnswers(short, { key: "b", top: 90, height: 40 });
-    fireEvent.wheel(api.listRef.current!, { deltaY: -60 });
-    arrive();
-    expect(moveTo).not.toHaveBeenCalled();
   });
 
   it("waits for the first words of an answer the queue started", () => {
     const view = render(<Feed cards={[short]} latest="a" />);
-    moveTo.mockClear();
+    scrollTo.mockClear();
     view.rerender(<Feed cards={[short, below]} latest="a" running="b" requestId="r2" />);
-    expect(moveTo).not.toHaveBeenCalled();
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 
   it("stays on a long answer still being read, and counts the new one", () => {
     queueAnswers(long, below);
-    expect(moveTo).not.toHaveBeenCalled();
     expect(scrollTo).not.toHaveBeenCalled();
     expect(api.unseen).toBe(1);
   });
@@ -112,39 +91,36 @@ describe("useFeedScroll", () => {
   it("goes at once to an answer the user asked for", () => {
     const view = render(<Feed cards={[long]} latest="a" />);
     view.rerender(<Feed cards={[long, below]} latest="a" running="b" requestId="r2" asked />);
-    arrive();
-    expect(moveTo).toHaveBeenCalledWith("b");
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 310, behavior: "smooth" });
   });
 
   it("decides once for each answer", () => {
     const view = queueAnswers(long, below);
     view.rerender(<Feed cards={[{ ...long, height: 90 }, below]} latest="a" running="b" requestId="r2" words />);
-    expect(moveTo).not.toHaveBeenCalled();
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 
   it("does not move while the mouse is held on the list", () => {
     const view = render(<Feed cards={[short]} latest="a" />);
-    moveTo.mockClear();
+    scrollTo.mockClear();
     fireEvent.pointerDown(api.listRef.current!);
     view.rerender(<Feed cards={[short, below]} latest="a" running="b" requestId="r2" words />);
-    expect(moveTo).not.toHaveBeenCalled();
+    expect(scrollTo).not.toHaveBeenCalled();
     expect(api.unseen).toBe(1);
   });
 
   it("does not move away from selected text", () => {
     const view = render(<Feed cards={[short]} latest="a" />);
-    moveTo.mockClear();
+    scrollTo.mockClear();
     vi.spyOn(window, "getSelection").mockReturnValue({ isCollapsed: false, anchorNode: api.listRef.current } as unknown as Selection);
     view.rerender(<Feed cards={[short, below]} latest="a" running="b" requestId="r2" words />);
-    expect(moveTo).not.toHaveBeenCalled();
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 
-  it("goes to the latest answer alone when asked to", () => {
+  it("goes to the latest answer when asked to", () => {
     queueAnswers(long, below);
     act(() => api.goToLatest());
     expect(scrollTo).toHaveBeenLastCalledWith({ top: 310, behavior: "smooth" });
-    arrive();
-    expect(showOnly).toHaveBeenCalledWith("b");
   });
 
   it("says when the latest answer is entirely below", () => {
@@ -166,7 +142,7 @@ describe("useFeedScroll", () => {
     function Redrawn() {
       const [n, setN] = useState(0);
       redraw = setN;
-      api = useFeedScroll({ asked: false, words: false, latest: "a", moveTo, showOnly });
+      api = useFeedScroll({ asked: false, words: false, latest: "a" });
       return <div ref={api.listRef} data-list data-n={n}><div data-feed-key="a" data-top={50} data-height={10} /></div>;
     }
     const view = render(<Redrawn />);
@@ -180,6 +156,9 @@ describe("useFeedScroll", () => {
 });
 
 describe("useFeedScroll magnet", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
   /** The wheel moves the list, which stops with these cards there. */
   function wheelStops(deltaY: number, ...tops: number[]) {
     render(<Feed cards={tops.map((top, i) => ({ key: `${i}`, top, height: 400 }))} />);
