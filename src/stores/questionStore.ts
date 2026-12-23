@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { DetectedQuestion, LiveQuestionQueue } from "../lib/types";
+import type { DetectedQuestion, LiveAnswerEvent, LiveQuestionQueue } from "../lib/types";
 
 export function questionWords(text: string): string {
   return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -21,6 +21,9 @@ export interface AutoAnswerRef {
 interface QuestionState {
   questions: TrackedQuestion[];
   queue: LiveQuestionQueue | null;
+  /** How every attempt of the meeting ended, oldest first. */
+  answers: LiveAnswerEvent[];
+  addAnswer: (answer: LiveAnswerEvent) => void;
   addQuestion: (question: DetectedQuestion, segmentId?: string, revision?: number) => TrackedQuestion;
   checkLine: (id: string, text: string) => boolean;
   markSubmitted: (id: string) => boolean;
@@ -38,6 +41,9 @@ const dismissed = new Set<string>();
 export const useQuestionStore = create<QuestionState>((set, get) => ({
   questions: [],
   queue: null,
+  answers: [],
+
+  addAnswer: (answer) => set(({ answers }) => ({ answers: [...answers, answer] })),
 
   addQuestion: (question, segmentId, revision = 0) => {
     const id = JSON.stringify([segmentId ?? [question.source, question.timestamp_ms, question.speaker_tag], questionWords(question.text), revision]);
@@ -53,13 +59,12 @@ export const useQuestionStore = create<QuestionState>((set, get) => ({
       set({ questions: questions.map((q) => q === known ? updated : q) });
       return updated;
     }
-    set(() => {
-      // A revision before admission replaces the displayed candidate. A question
-      // already sent to Assist remains independent of later text in the line.
-      const kept = questions.filter((q) => !segmentId || q.segmentId !== segmentId || submitted.has(q.id)
-        || get().queue?.questions.some((row) => row.question_id === q.id));
-      return { questions: [tracked, ...kept] };
-    });
+    // A candidate not sent yet gives way to a longer form of itself. Any other
+    // question of the line is a question of its own.
+    const words = questionWords(question.text);
+    const kept = questions.filter((q) => !segmentId || q.segmentId !== segmentId || submitted.has(q.id)
+      || !words.startsWith(questionWords(q.text)));
+    set({ questions: [tracked, ...kept] });
     return tracked;
   },
 
@@ -85,6 +90,6 @@ export const useQuestionStore = create<QuestionState>((set, get) => ({
     checkedText.clear();
     submitted.clear();
     dismissed.clear();
-    set({ questions: [], queue: null });
+    set({ questions: [], queue: null, answers: [] });
   },
 }));

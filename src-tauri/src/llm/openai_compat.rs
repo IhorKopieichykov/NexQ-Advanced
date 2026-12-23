@@ -3,7 +3,7 @@
 
 use futures::StreamExt;
 use serde_json::json;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use super::provider::{
     CompletionStats, GenerationParams, LLMError, LLMMessage, LLMProvider, ModelInfo,
@@ -30,6 +30,8 @@ pub struct OpenAICompatConfig {
 pub struct OpenAICompatClient {
     config: OpenAICompatConfig,
     client: reqwest::Client,
+    /// Streams answers, giving up on a server that went silent.
+    chat_client: Result<reqwest::Client, reqwest::Error>,
     options: RequestOptions,
 }
 
@@ -77,10 +79,23 @@ pub(crate) fn build_chat_body(
     (body, sent)
 }
 
+const CHAT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// Longest silence from the server; it restarts with every piece received, so
+/// a long answer that keeps arriving is never cut.
+const CHAT_READ_TIMEOUT: Duration = Duration::from_secs(60);
+
+fn chat_client(read_timeout: Duration) -> Result<reqwest::Client, reqwest::Error> {
+    crate::net::builder()
+        .connect_timeout(CHAT_CONNECT_TIMEOUT)
+        .read_timeout(read_timeout)
+        .build()
+}
+
 impl OpenAICompatClient {
     pub fn new(config: OpenAICompatConfig) -> Self {
         let client = crate::net::client();
-        Self { config, client, options: RequestOptions::default() }
+        let chat_client = chat_client(CHAT_READ_TIMEOUT);
+        Self { config, client, chat_client, options: RequestOptions::default() }
     }
 
     /// Applies the user's thinking setting and extra request JSON.
@@ -203,12 +218,15 @@ impl LLMProvider for OpenAICompatClient {
         // NOTE: llm_stream_start is emitted by IntelligenceEngine::generate_assist()
         // with the correct mode. Do NOT emit it here — it would overwrite the mode.
 
+        let chat = self.chat_client.as_ref().map_err(|error| {
+            LLMError::ConnectionFailed(format!("Failed to configure chat: {}", super::provider::error_text(error)))
+        })?;
         let send_thinking = thinking::should_send(provider, &self.config.base_url, model, setting);
         let sent = thinking::send_with_fallback(provider, &self.config.base_url, model, send_thinking, &params, |with_thinking| {
             let (body, _) =
                 build_chat_body(provider, &messages, model, &params, setting, extra.as_ref(), with_thinking);
             let request = self
-                .apply_auth(self.client.post(&url))
+                .apply_auth(chat.post(&url))
                 .header("Content-Type", "application/json")
                 .json(&body)
                 .send();
@@ -411,5 +429,24 @@ mod thinking_tests {
         assert_eq!(b["stream"], true);
         assert_eq!(b["messages"][0]["content"], "hi");
         assert_eq!(b["top_p"], 0.9);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_silent_server_ends_the_chat_request() {
+        // Accepts the connection and never answers.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let client = chat_client(Duration::from_millis(100)).unwrap();
+
+        let error = tokio::time::timeout(Duration::from_secs(5), client.post(&url).send())
+            .await
+            .expect("the read timeout ends the request")
+            .unwrap_err();
+        assert!(error.is_timeout(), "{error}");
     }
 }

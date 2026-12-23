@@ -13,6 +13,7 @@ vi.mock("../lib/events", () => {
   };
   return {
     onLiveQuestionQueue: () => Promise.resolve(() => {}),
+    onLiveAnswerFinished: () => Promise.resolve(() => {}),
     onQuestionDetected: () => Promise.resolve(() => {}),
     onTranscriptUpdate: subscribe(listeners.update),
     onTranscriptFinal: subscribe(listeners.final),
@@ -149,7 +150,7 @@ describe("live question queue", () => {
     expect(enqueued()).toEqual(["What would you do first?", "What would you do next?"]);
   });
 
-  it("starts collecting only after first enable, then still collects while paused with the panel hidden", async () => {
+  it("sends nothing before the first enable, then keeps detecting while paused with the panel hidden", async () => {
     vi.useFakeTimers();
     setAutoTrigger(false);
     const view = render(<Detector />);
@@ -168,7 +169,47 @@ describe("live question queue", () => {
     expect(setLiveQuestionAuto).toHaveBeenLastCalledWith("meeting", false);
   });
 
-  it("uses the queue's status and sends the existing question id for a manual pick or dismissal", async () => {
+  it("leaves the questions found while paused to the user when Auto-Answer is on again", async () => {
+    vi.useFakeTimers();
+    setAutoTrigger(true);
+    render(<Detector />);
+    act(() => setAutoTrigger(false));
+    send(seg("What would you do first?"));
+    act(() => setAutoTrigger(true));
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS); });
+    expect(enqueued()).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Add to queue" }));
+    expect(enqueueLiveQuestion).toHaveBeenCalledExactlyOnceWith(
+      "meeting", expect.any(String), "What would you do first?", expect.anything(), true,
+    );
+  });
+
+  it("keeps every question of a growing line, replacing only a longer form of one", () => {
+    render(<Detector />);
+    act(() => useTranscriptStore.setState({ segments: [seg("How would you")] }));
+    act(() => useTranscriptStore.setState({ segments: [seg("How would you store it?")] }));
+    act(() => useTranscriptStore.setState({ segments: [seg("How would you store it? Who owns it?")] }));
+    expect(useQuestionStore.getState().questions.map((q) => q.text)).toEqual(["Who owns it?", "How would you store it?"]);
+  });
+
+  it("shows how the last attempt ended and lets a failed question be queued again", async () => {
+    vi.useFakeTimers();
+    setAutoTrigger(true);
+    render(<Detector />);
+    send(turnLine("Why use Postgres?", "end"));
+    await settle();
+    const id = vi.mocked(enqueueLiveQuestion).mock.calls[0][1];
+    act(() => useQuestionStore.getState().addAnswer({
+      meeting_id: "meeting", question_id: id, request_id: "r1", automatic: true,
+      status: "Failed", error: { code: "", params: {}, message: "Connection failed" },
+    }));
+    expect(screen.getByText("Connection failed")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add to queue" }));
+    expect(enqueueLiveQuestion).toHaveBeenLastCalledWith("meeting", id, "Why use Postgres?", expect.anything(), true);
+  });
+
+  it("uses the queue's state and sends the existing question id for a manual pick or removal", async () => {
     vi.useFakeTimers();
     setAutoTrigger(true);
     render(<Detector />);
@@ -177,14 +218,16 @@ describe("live question queue", () => {
     const id = vi.mocked(enqueueLiveQuestion).mock.calls[0][1];
     act(() => useQuestionStore.getState().setQueue({
       meeting_id: "meeting",
-      questions: [{ question_id: id, text: "Why use Postgres?", status: "Queued", request_id: null }],
+      questions: [{ question_id: id, text: "Why use Postgres?" }],
       active: null,
     }));
     expect(screen.getByText("Queued")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /get ai assistance/i }));
     expect(runUserAction).toHaveBeenCalledWith("Assist", "Why use Postgres?", expect.objectContaining({ questionId: id }));
-    fireEvent.click(screen.getByRole("button", { name: /dismiss/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove from queue" }));
     expect(dismissLiveQuestion).toHaveBeenCalledWith("meeting", id);
+    // The question stays on the list after it left the queue.
+    expect(screen.getByText("“Why use Postgres?”")).toBeTruthy();
     send(turnLine("Why use Postgres?", "end"));
     await settle();
     expect(enqueued()).toEqual(["Why use Postgres?"]);
@@ -268,7 +311,7 @@ describe("Personal sources and automatic answers", () => {
     render(<Detector />);
     send(turnLine("Why use Postgres?", "end"));
     await settle();
-    expect(enqueueLiveQuestion).toHaveBeenCalledWith("meeting", expect.any(String), "Why use Postgres?", expect.not.objectContaining({ sources: expect.anything() }));
+    expect(enqueueLiveQuestion).toHaveBeenCalledWith("meeting", expect.any(String), "Why use Postgres?", expect.not.objectContaining({ sources: expect.anything() }), false);
   });
 
   it("clicking a question card sends the current manual source choices", async () => {

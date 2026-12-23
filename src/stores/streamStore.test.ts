@@ -146,17 +146,18 @@ describe("streamStore", () => {
     expect(s().isRunning("req-1")).toBe(false);
   });
 
-  it("an answer marked to discard is neither kept nor left on screen when it ends", () => {
-    answer("Assist", "kept");
-    s().startStream("Assist", "m", "p", { requestId: "early" });
+  it("keeps the words already shown when an answer is stopped or fails", () => {
+    s().startStream("Assist", "m", "p", { requestId: "stopped" });
     s().appendToken("Half an ans");
-    s().discardRequest("early");
     s().endStream(0);
-    expect(s().responseHistory.map((r) => r.content)).toEqual(["kept"]);
-    expect([s().currentContent, s().currentId]).toEqual(["", null]);
-    // Only that request: the next answer is kept as usual.
-    answer("Assist", "next");
-    expect(s().responseHistory[0].content).toBe("next");
+    s().startStream("Assist", "m", "p", { requestId: "failed" });
+    s().appendToken("Another half");
+    s().setError("boom");
+    expect(s().responseHistory.map((r) => [r.request_id, r.content])).toEqual([
+      ["failed", "Another half"],
+      ["stopped", "Half an ans"],
+    ]);
+    expect(s()).toMatchObject({ isStreaming: false, error: null, currentContent: "Another half" });
   });
 
   it("pins any history item", () => {

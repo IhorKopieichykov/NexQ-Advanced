@@ -1,21 +1,16 @@
 import { useCallback, useEffect, useRef } from "react";
-import { onLiveQuestionQueue, onQuestionDetected, onTranscriptFinal, onTranscriptUpdate } from "../lib/events";
-import { decideTurnStep } from "../lib/autoAnswer";
-import { dismissLiveQuestion, enqueueLiveQuestion, setLiveQuestionAuto } from "../lib/ipc";
-import { resolveScope, DEFAULT_CONTEXT_SCOPE } from "../lib/contextScope";
-import { actionLabel } from "../lib/userAction";
-import { askerKeyOf, resolveAsker } from "../lib/questionAsker";
+import { onLiveAnswerFinished, onLiveQuestionQueue, onQuestionDetected, onTranscriptFinal, onTranscriptUpdate } from "../lib/events";
+import { decideTurnStep, queueQuestion } from "../lib/autoAnswer";
+import { dismissLiveQuestion, setLiveQuestionAuto } from "../lib/ipc";
+import { askerKeyOf } from "../lib/questionAsker";
 import { AUTO_TRIGGER_DELAY_MS, lastSentence, looksLikeQuestion } from "../lib/questionText";
 import { remoteSpeakerId } from "../lib/speakerLabels";
 import { logToFile } from "../lib/logger";
 import type { DetectedQuestion, TranscriptUpdateEvent } from "../lib/types";
 import { useMeetingStore } from "../stores/meetingStore";
-import { useConfigStore } from "../stores/configStore";
-import { useStreamStore } from "../stores/streamStore";
 import { useTranscriptStore } from "../stores/transcriptStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 import { useQuestionStore, type AutoAnswerRef, type TrackedQuestion } from "../stores/questionStore";
-import { useSpeakerStore } from "../stores/speakerStore";
 
 const isOtherParty = (speaker: string) => speaker === "Them" || speaker === "Interviewer";
 
@@ -26,7 +21,7 @@ export function useQuestionDetection(meetingId: string | null) {
   const { questionDetection, autoTrigger } = useAIActionsStore((s) => s.configs.globalDefaults);
   const automatic = questionDetection && autoTrigger;
   const wasEnabled = useRef(false);
-  const initialized = useRef(false);
+  const wasAutomatic = useRef<boolean | null>(null);
   const operations = useRef(Promise.resolve());
   const turnQuestions = useRef(new Map<string, AutoAnswerRef>());
   const revisions = useRef(new Map<string, number>());
@@ -45,26 +40,31 @@ export function useQuestionDetection(meetingId: string | null) {
       if (queue.meeting_id !== meetingId || useMeetingStore.getState().activeMeeting?.id !== meetingId) return;
       useQuestionStore.getState().setQueue(queue);
     });
-    send(() => listener.then(() => {}));
-    return () => { void listener.then((unlisten) => unlisten()); };
+    const finished = onLiveAnswerFinished((answer) => {
+      if (answer.meeting_id !== meetingId || useMeetingStore.getState().activeMeeting?.id !== meetingId) return;
+      useQuestionStore.getState().addAnswer(answer);
+    });
+    send(() => Promise.all([listener, finished]).then(() => {}));
+    return () => {
+      void listener.then((unlisten) => unlisten());
+      void finished.then((unlisten) => unlisten());
+    };
   }, [meetingId, send]);
 
   useEffect(() => {
     if (!meetingId) return;
-    if (automatic && !wasEnabled.current && initialized.current) {
+    // Questions found while Auto-Answer was off are the user's to queue.
+    if (automatic && wasAutomatic.current === false) {
       useQuestionStore.getState().skipVisibleQuestions();
     }
-    initialized.current = true;
+    wasAutomatic.current = automatic;
     wasEnabled.current ||= automatic;
     send(() => setLiveQuestionAuto(meetingId, automatic));
   }, [automatic, meetingId, send]);
 
   const submit = useCallback((question: TrackedQuestion) => {
     if (!meetingId || !wasEnabled.current || !useQuestionStore.getState().markSubmitted(question.id)) return;
-    const setting = useConfigStore.getState().contextScope ?? DEFAULT_CONTEXT_SCOPE;
-    const scope = resolveScope(setting, "Assist", actionLabel("Assist"), useStreamStore.getState().lastUserRequest, Date.now());
-    const askedBy = resolveAsker(question.speakerKey, useSpeakerStore.getState().speakers)?.name ?? null;
-    send(() => enqueueLiveQuestion(meetingId, question.id, question.text, { scope, askedBy }));
+    send(() => queueQuestion(meetingId, question));
   }, [meetingId, send]);
 
   useEffect(() => {

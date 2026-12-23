@@ -359,6 +359,8 @@ export interface StreamSource {
 
 export interface AIResponse {
   id: string;
+  /** The request that produced it, to find how that attempt ended. */
+  request_id?: string;
   content: string;
   mode: IntelligenceMode;
   timestamp: number;
@@ -1137,15 +1139,28 @@ export interface StreamTokenEvent {
 
 export type QuestionStatus = "Queued" | "Generating" | "Answered" | "Failed" | "Cancelled";
 
+/** How one attempt at a live answer ended. */
+export type AnswerStatus = Exclude<QuestionStatus, "Queued" | "Generating">;
+
+export interface LiveAnswerRef {
+  /** Null for an action that answers no detected question. */
+  question_id: string | null;
+  request_id: string;
+  automatic: boolean;
+}
+
 export interface LiveQuestionQueue {
   meeting_id: string;
-  questions: {
-    question_id: string;
-    text: string;
-    status: QuestionStatus;
-    request_id: string | null;
-  }[];
-  active: { question_id: string | null; request_id: string; automatic: boolean } | null;
+  /** Waiting for an automatic answer, in order. */
+  questions: { question_id: string; text: string }[];
+  active: LiveAnswerRef | null;
+}
+
+export interface LiveAnswerEvent extends LiveAnswerRef {
+  meeting_id: string;
+  status: AnswerStatus;
+  /** Why it failed, as the backend sends it (see `backendText`). */
+  error: { code: string; params: Record<string, unknown>; message: string } | null;
 }
 
 export interface StreamStartEvent {

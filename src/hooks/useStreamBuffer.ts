@@ -2,7 +2,6 @@
 // Batch at 60fps via requestAnimationFrame
 
 import { useEffect, useRef } from "react";
-import { useQuestionStore } from "../stores/questionStore";
 import { useMeetingStore } from "../stores/meetingStore";
 import { useStreamStore } from "../stores/streamStore";
 import {
@@ -125,10 +124,6 @@ export function useStreamBuffer() {
           cancelAnimationFrame(rafId.current);
           rafId.current = null;
         }
-        const active = useQuestionStore.getState().queue?.active;
-        if (event.cancelled && active?.automatic && active.request_id === event.request_id) {
-          useStreamStore.getState().discardRequest(active.request_id);
-        }
         endStream(event.latency_ms);
       })
     );
@@ -163,7 +158,10 @@ export function useStreamBuffer() {
       onStreamError((event) => {
         if (!isActive(event.request_id)) return;
         activeRequest.current = null;
-        tokenBuffer.current = "";
+        if (tokenBuffer.current.length > 0) {
+          appendToken(tokenBuffer.current);
+          tokenBuffer.current = "";
+        }
         if (rafId.current !== null) {
           cancelAnimationFrame(rafId.current);
           rafId.current = null;

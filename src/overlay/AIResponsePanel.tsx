@@ -1,6 +1,8 @@
 import { readingTextColor } from "../lib/themeText";
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { useStreamStore } from "../stores/streamStore";
+import { useQuestionStore } from "../stores/questionStore";
+import { backendTextNow } from "../lib/backendMessage";
 import { useMeetingStore } from "../stores/meetingStore";
 import {
   Sparkles,
@@ -265,6 +267,7 @@ export function AIResponsePanel({ short = false }: { short?: boolean } = {}) {
                 onPin={currentResponse ? () => handlePin(currentResponse.id) : undefined}
               />
             )}
+            <AttemptStatus requestId={currentResponse?.request_id} />
             <SourceNotices notices={currentResponse?.source_notices ?? []} />
             <div className="prose prose-sm prose-invert max-w-none leading-relaxed" style={proseStyle}>
               <ReactMarkdown remarkPlugins={[remarkGfm]} components={noRemoteImages}>
@@ -287,6 +290,7 @@ export function AIResponsePanel({ short = false }: { short?: boolean } = {}) {
               onCopy={() => handleCopy(displayContent, displayResponse!.id)}
               onPin={() => handlePin(displayResponse!.id)}
             />
+            <AttemptStatus requestId={displayResponse.request_id} />
             <SourceNotices notices={displayResponse.source_notices ?? []} />
             <div className="prose prose-sm prose-invert max-w-none leading-relaxed" style={proseStyle}>
               <ReactMarkdown remarkPlugins={[remarkGfm]} components={noRemoteImages}>
@@ -378,6 +382,22 @@ export function AIResponsePanel({ short = false }: { short?: boolean } = {}) {
 }
 
 // --- Sub-components ---
+
+/** Says that an answer is only part of one, and why. */
+function AttemptStatus({ requestId }: { requestId?: string }) {
+  const t = useT("overlay");
+  const attempt = useQuestionStore((s) => s.answers.find((answer) => answer.request_id === requestId));
+  if (!attempt || attempt.status === "Answered") return null;
+  if (attempt.status === "Cancelled") {
+    return <p className="text-xs text-muted-foreground">{t("questions.cancelled")}</p>;
+  }
+  return (
+    <p className="text-xs text-destructive/70">
+      {t("questions.failed")}
+      {attempt.error ? `: ${backendTextNow(attempt.error)}` : ""}
+    </p>
+  );
+}
 
 function SourcesList({ sources }: { sources?: StreamSource[] }) {
   if (!sources || sources.length === 0) return null;

@@ -1,9 +1,15 @@
-// Adapts the detector's turn signals and dispatches explicit live AI actions.
+// Adapts the detector's turn signals and dispatches live AI actions.
 import { useAIActionsStore } from "../stores/aiActionsStore";
-import { runUserAction } from "./userAction";
+import { useConfigStore } from "../stores/configStore";
+import { useStreamStore } from "../stores/streamStore";
+import { useSpeakerStore } from "../stores/speakerStore";
+import { DEFAULT_CONTEXT_SCOPE, resolveScope } from "./contextScope";
+import { enqueueLiveQuestion } from "./ipc";
+import { resolveAsker } from "./questionAsker";
+import { actionLabel, runUserAction } from "./userAction";
 import { requestToggles } from "../stores/assistSourcesStore";
 import type { ImageAttachment, SelectionAbout, TurnSignal } from "./types";
-import { questionWords, useQuestionStore, type AutoAnswerRef } from "../stores/questionStore";
+import { questionWords, useQuestionStore, type AutoAnswerRef, type TrackedQuestion } from "../stores/questionStore";
 
 /** The same words, whatever the punctuation or case ("…first" and "…first?"). */
 export function sameQuestion(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -31,6 +37,17 @@ export function decideTurnStep(
     return turn === "end" && previous?.early ? { kind: "confirm" } : { kind: "none" };
   }
   return { kind: "answer", question, early: turn === "eager_end" };
+}
+
+/**
+ * Sends a question to the answer queue with the transcript as it is now.
+ * `requested`: the user added it, not the detector.
+ */
+export function queueQuestion(meetingId: string, question: TrackedQuestion, requested = false): Promise<void> {
+  const setting = useConfigStore.getState().contextScope ?? DEFAULT_CONTEXT_SCOPE;
+  const scope = resolveScope(setting, "Assist", actionLabel("Assist"), useStreamStore.getState().lastUserRequest, Date.now());
+  const askedBy = resolveAsker(question.speakerKey, useSpeakerStore.getState().speakers)?.name ?? null;
+  return enqueueLiveQuestion(meetingId, question.id, question.text, { scope, askedBy }, requested);
 }
 
 /** An automatic answer gives way to manually requested actions. */

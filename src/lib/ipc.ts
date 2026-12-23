@@ -501,9 +501,12 @@ async function assistInput(mode: string, customQuestion: string | undefined, opt
   };
 }
 
-export async function enqueueLiveQuestion(meetingId: string, questionId: string, text: string, opts: GenerateAssistOptions) {
+/** `requested`: the user added it, so it enters even while Auto-Answer is off. */
+export async function enqueueLiveQuestion(
+  meetingId: string, questionId: string, text: string, opts: GenerateAssistOptions, requested = false,
+) {
   const input = await assistInput("Assist", text, opts);
-  return invoke<void>("enqueue_live_question", { meetingId, questionId, text, input });
+  return invoke<void>("enqueue_live_question", { meetingId, questionId, text, input, requested });
 }
 
 export async function runLiveAction(

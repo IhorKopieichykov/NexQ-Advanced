@@ -86,8 +86,6 @@ interface StreamState {
   clearPending: (requestId: string) => void;
   /** Whether `requestId` is the request being sent or streamed now. */
   isRunning: (requestId: string) => boolean;
-  /** When `requestId` ends, drop it: not kept in History, not left on screen. */
-  discardRequest: (requestId: string) => void;
   setPhase: (phase: StreamPhase) => void;
   startStream: (mode: IntelligenceMode, model: string, provider: string, details?: StreamStartDetails) => void;
   setSources: (sources: StreamSource[]) => void;
@@ -116,9 +114,6 @@ const IDLE_PROGRESS = {
   requestSources: null,
   requestAbout: null,
 };
-
-/** Requests to drop when they end (automatic answers NexQ stopped). */
-const discarded = new Set<string>();
 
 /** A click can wait for the preceding answer to release the foreground slot. */
 const waitingClicks = new Map<string, { at: number; sources?: SourceToggles | null; about?: SelectionAbout | null }>();
@@ -215,10 +210,6 @@ export const useStreamStore = create<StreamState>((set, get) => ({
     return state.pendingRequestId === requestId || (state.isStreaming && state.streamRequestId === requestId);
   },
 
-  discardRequest: (requestId) => {
-    discarded.add(requestId);
-  },
-
   setPhase: (phase) => set({ phase }),
 
   startStream: (mode, model, provider, details = {}) => {
@@ -296,6 +287,7 @@ export const useStreamStore = create<StreamState>((set, get) => ({
     const started = state.requestStartedAt;
     const response: AIResponse = {
       id: crypto.randomUUID(),
+      request_id: state.streamRequestId ?? undefined,
       content,
       mode: state.currentMode!,
       timestamp: now,
@@ -311,14 +303,12 @@ export const useStreamStore = create<StreamState>((set, get) => ({
       scope_label: state.streamMeta?.scopeLabel ?? null,
       ...(state.requestAbout ? { about: state.requestAbout } : {}),
     };
-    // A stream stopped before any words is nothing to keep, nor is one NexQ
-    // stopped and asked to drop.
-    const dropped = state.streamRequestId !== null && discarded.delete(state.streamRequestId);
-    const keep = !dropped && content.trim().length > 0;
+    // A stream stopped before any words is nothing to keep.
+    const keep = content.trim().length > 0;
 
     set((s) => ({
       isStreaming: false,
-      currentContent: dropped ? "" : content,
+      currentContent: content,
       latencyMs,
       ...IDLE_PROGRESS,
       currentId: keep ? response.id : null,
@@ -326,7 +316,15 @@ export const useStreamStore = create<StreamState>((set, get) => ({
     }));
   },
 
-  setError: (error) => set({ error, isStreaming: false, ...IDLE_PROGRESS }),
+  setError: (error) => {
+    const { isStreaming, _rawContent, endStream } = get();
+    // Words already shown are kept as an answer; its attempt says why it stopped.
+    if (error && isStreaming && stripThinkTags(_rawContent).trim()) {
+      endStream(0);
+      return;
+    }
+    set({ error, isStreaming: false, ...IDLE_PROGRESS });
+  },
   clearCurrent: () =>
     set({
       currentContent: "",
@@ -369,7 +367,6 @@ export const useStreamStore = create<StreamState>((set, get) => ({
     })),
 
   resetForMeeting: () => {
-    discarded.clear();
     earlyActivity.clear();
     waitingClicks.clear();
     get().clearCurrent();

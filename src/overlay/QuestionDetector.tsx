@@ -1,6 +1,7 @@
 import { useElementSize, NARROW_CARD_PX } from "./useElementSize";
-import { HelpCircle, Sparkles, Check, Clock, X } from "lucide-react";
-import { runYourAction } from "../lib/autoAnswer";
+import { HelpCircle, Sparkles, Check, Clock, X, ListPlus, ListMinus } from "lucide-react";
+import { queueQuestion, runYourAction } from "../lib/autoAnswer";
+import { backendTextNow } from "../lib/backendMessage";
 import { dismissLiveQuestion } from "../lib/ipc";
 import { useDemoStore } from "../demo/demoStore";
 import { useMeetingStore } from "../stores/meetingStore";
@@ -32,7 +33,18 @@ export function QuestionDetector() {
   const queue = useQuestionStore((s) => s.queue);
   const meetingId = useMeetingStore((s) => s.activeMeeting?.id);
   const isDemo = useDemoStore((s) => s.isDemoActive);
-  const statusOf = (id: string) => queue?.questions.find((entry) => entry.question_id === id)?.status;
+  const answers = useQuestionStore((s) => s.answers);
+  const canQueue = !!meetingId && !isDemo;
+  const lastAnswerOf = (id: string) => [...answers].reverse().find((answer) => answer.question_id === id);
+  const statusOf = (id: string): QuestionStatus | undefined => {
+    if (queue?.active?.question_id === id) return "Generating";
+    if (queue?.questions.some((entry) => entry.question_id === id)) return "Queued";
+    return lastAnswerOf(id)?.status;
+  };
+  const failureOf = (id: string) => {
+    const error = statusOf(id) === "Failed" ? lastAnswerOf(id)?.error : null;
+    return error ? backendTextNow(error) : null;
+  };
   const statusLabel = (status: QuestionStatus | undefined) => {
     switch (status) {
       case "Queued": return t("questions.queued");
@@ -53,15 +65,38 @@ export function QuestionDetector() {
 
   const handleDismiss = (question: TrackedQuestion, event: React.MouseEvent) => {
     event.stopPropagation();
-    if (meetingId && !isDemo) {
-      void dismissLiveQuestion(meetingId, question.id).then(() => {
-        if (useMeetingStore.getState().activeMeeting?.id === meetingId) {
-          useQuestionStore.getState().dismiss(question.id);
-        }
-      }, () => showToast(t("questions.dismissFailed"), "error"));
+    useQuestionStore.getState().dismiss(question.id);
+  };
+
+  // In a meeting a question stays listed: it only moves in and out of the queue.
+  const handleQueue = (question: TrackedQuestion, event: React.MouseEvent) => {
+    event.stopPropagation();
+    if (!meetingId) return;
+    const failed = () => showToast(t("questions.queueFailed"), "error");
+    if (statusOf(question.id) === "Queued") {
+      void dismissLiveQuestion(meetingId, question.id).catch(failed);
     } else {
-      useQuestionStore.getState().dismiss(question.id);
+      useQuestionStore.getState().markSubmitted(question.id);
+      void queueQuestion(meetingId, question, true).catch(failed);
     }
+  };
+  const queueButton = (question: TrackedQuestion, className: string, icon: string) => {
+    const status = statusOf(question.id);
+    if (status === "Generating" || status === "Answered") return null;
+    const label = t(status === "Queued" ? "questions.removeFromQueue" : "questions.addToQueue");
+    const Icon = status === "Queued" ? ListMinus : ListPlus;
+    return (
+      <Tooltip content={label}>
+        <button
+          onClick={(e) => handleQueue(question, e)}
+          onKeyDown={(e) => e.stopPropagation()}
+          aria-label={label}
+          className={className}
+        >
+          <Icon className={icon} aria-hidden="true" />
+        </button>
+      </Tooltip>
+    );
   };
 
   const latest = questions[0];
@@ -72,7 +107,7 @@ export function QuestionDetector() {
   const asked = latestAsker ? t("questions.askedBy", { name: askerDisplayName(latestAsker, t) }) : null;
   const previousQuestions = questions.slice(1).filter((question, index) => {
     const status = statusOf(question.id);
-    return index < 3 || status === "Queued" || status === "Generating";
+    return index < 3 || (status !== undefined && status !== "Answered");
   });
 
   // A narrow card (a narrow dock column) puts the Assist button on its own line.
@@ -112,6 +147,9 @@ export function QuestionDetector() {
               <p className="text-sm leading-relaxed font-medium text-foreground/90">
                 &ldquo;{latest.text}&rdquo;
               </p>
+              {failureOf(latest.id) && (
+                <p className="mt-0.5 text-xs text-destructive/70">{failureOf(latest.id)}</p>
+              )}
             </>
           ) : (
             <p className="text-xs text-muted-foreground/50">
@@ -140,15 +178,21 @@ export function QuestionDetector() {
                 )}
               </button>
             </Tooltip>
-            <Tooltip content={<ActionTip name={t("questions.dismiss")} help={t("questions.help.dismiss")} />}>
-              <button
-                onClick={(e) => handleDismiss(latest, e)}
-                aria-label={t("questions.dismiss")}
-                className="rounded-lg p-1.5 text-muted-foreground/30 opacity-0 transition-all duration-150 hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100 cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </Tooltip>
+            {canQueue ? queueButton(
+              latest,
+              "rounded-lg p-1.5 text-muted-foreground/60 transition-all duration-150 hover:bg-info/10 hover:text-info cursor-pointer",
+              "h-3.5 w-3.5",
+            ) : (
+              <Tooltip content={<ActionTip name={t("questions.dismiss")} help={t("questions.help.dismiss")} />}>
+                <button
+                  onClick={(e) => handleDismiss(latest, e)}
+                  aria-label={t("questions.dismiss")}
+                  className="rounded-lg p-1.5 text-muted-foreground/30 opacity-0 transition-all duration-150 hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </Tooltip>
+            )}
           </div>
         )}
       </div>
@@ -191,19 +235,31 @@ export function QuestionDetector() {
  :"text-muted-foreground/60 group-hover/q:text-foreground/80"
  }`} />
 
-                {status && <span className="shrink-0 text-xs text-muted-foreground">{statusLabel(status)}</span>}
+                {status && (failureOf(q.id) ? (
+                  <Tooltip content={failureOf(q.id)}>
+                    <span className="shrink-0 text-xs text-destructive/70">{statusLabel(status)}</span>
+                  </Tooltip>
+                ) : (
+                  <span className="shrink-0 text-xs text-muted-foreground">{statusLabel(status)}</span>
+                ))}
                 {!status && (
                   <Sparkles className="h-3 w-3 shrink-0 text-info/0 group-hover/q:text-info/60 transition-colors" />
                 )}
-                <Tooltip content={t("questions.dismiss")}>
-                  <button
-                    onClick={(e) => handleDismiss(q, e)}
-                    aria-label={t("questions.dismiss")}
-                    className="rounded p-0.5 text-muted-foreground/0 opacity-0 transition-all duration-150 hover:bg-destructive/10 hover:text-destructive group-hover/q:opacity-100 group-hover/q:text-muted-foreground/30 cursor-pointer"
-                  >
-                    <X className="h-3 w-3" aria-hidden="true" />
-                  </button>
-                </Tooltip>
+                {canQueue ? queueButton(
+                  q,
+                  "rounded p-0.5 text-muted-foreground/50 transition-all duration-150 hover:bg-info/10 hover:text-info cursor-pointer",
+                  "h-3 w-3",
+                ) : (
+                  <Tooltip content={t("questions.dismiss")}>
+                    <button
+                      onClick={(e) => handleDismiss(q, e)}
+                      aria-label={t("questions.dismiss")}
+                      className="rounded p-0.5 text-muted-foreground/0 opacity-0 transition-all duration-150 hover:bg-destructive/10 hover:text-destructive group-hover/q:opacity-100 group-hover/q:text-muted-foreground/30 cursor-pointer"
+                    >
+                      <X className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </Tooltip>
+                )}
               </div>
             );
           })}
