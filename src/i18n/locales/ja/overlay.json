@@ -24,7 +24,10 @@
     "about": "{{lines}}について",
     "copy": "クリップボードにコピー",
     "previousAttempt": "前の回答",
-    "nextAttempt": "次の回答"
+    "nextAttempt": "次の回答",
+    "goToAnswer": "新しい回答へ",
+    "goToNew": "新しいカードへ",
+    "moreQueued_other": "待機中あと{{count}}件"
   },
   "bookmarkPanel": {
     "empty": "ブックマークはまだありません。行を右クリックするか、Bキーを押すとブックマークできます。",

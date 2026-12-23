@@ -24,7 +24,11 @@
     "about": "Zu {{lines}}",
     "copy": "In die Zwischenablage kopieren",
     "previousAttempt": "Vorheriger Versuch",
-    "nextAttempt": "Nächster Versuch"
+    "nextAttempt": "Nächster Versuch",
+    "goToAnswer": "Zur neuen Antwort",
+    "goToNew": "Zu den neuen Karten",
+    "moreQueued_one": "{{count}} weitere in der Warteschlange",
+    "moreQueued_other": "{{count}} weitere in der Warteschlange"
   },
   "bookmarkPanel": {
     "empty": "Noch keine Lesezeichen. Klicken Sie mit der rechten Maustaste auf eine Zeile oder drücken Sie B, um ein Lesezeichen zu setzen.",

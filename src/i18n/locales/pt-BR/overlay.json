@@ -24,7 +24,12 @@
     "about": "Cerca de {{lines}}",
     "copy": "Copiar para a área de transferência",
     "previousAttempt": "Tentativa anterior",
-    "nextAttempt": "Próxima tentativa"
+    "nextAttempt": "Próxima tentativa",
+    "goToAnswer": "Ir para a nova resposta",
+    "goToNew": "Ir para os novos cartões",
+    "moreQueued_one": "Mais {{count}} na fila",
+    "moreQueued_many": "Mais {{count}} na fila",
+    "moreQueued_other": "Mais {{count}} na fila"
   },
   "bookmarkPanel": {
     "empty": "Ainda sem marcadores. Clique com o botão direito em uma linha ou pressione B para marcar.",

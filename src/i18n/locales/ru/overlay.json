@@ -24,7 +24,13 @@
     "about": "Касается: {{lines}}",
     "copy": "Копировать в буфер обмена",
     "previousAttempt": "Предыдущая попытка",
-    "nextAttempt": "Следующая попытка"
+    "nextAttempt": "Следующая попытка",
+    "goToAnswer": "К новому ответу",
+    "goToNew": "К новым карточкам",
+    "moreQueued_one": "ещё {{count}} в очереди",
+    "moreQueued_few": "ещё {{count}} в очереди",
+    "moreQueued_many": "ещё {{count}} в очереди",
+    "moreQueued_other": "ещё {{count}} в очереди"
   },
   "bookmarkPanel": {
     "empty": "Закладок пока нет. Щёлкните строку правой кнопкой или нажмите B, чтобы добавить закладку.",

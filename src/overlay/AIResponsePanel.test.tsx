@@ -53,7 +53,8 @@ describe("AIResponsePanel", () => {
     expect(reveal).toHaveBeenCalledWith(["a", "b", "c"]);
     // an ordinary answer has no chip
     answer("Assist", "plain");
-    expect(screen.getAllByRole("button", { name: /^About / })).toHaveLength(1);
+    // the card before it closed when this one was asked for
+    expect(screen.queryByRole("button", { name: /^About / })).toBeNull();
     reveal.mockRestore();
   });
 

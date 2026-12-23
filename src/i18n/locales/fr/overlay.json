@@ -24,7 +24,12 @@
     "about": "À propos de {{lines}}",
     "copy": "Copier dans le Presse-papiers",
     "previousAttempt": "Essai précédent",
-    "nextAttempt": "Essai suivant"
+    "nextAttempt": "Essai suivant",
+    "goToAnswer": "Voir la nouvelle réponse",
+    "goToNew": "Voir les nouvelles cartes",
+    "moreQueued_one": "{{count}} de plus en file",
+    "moreQueued_many": "{{count}} de plus en file",
+    "moreQueued_other": "{{count}} de plus en file"
   },
   "bookmarkPanel": {
     "empty": "Aucun signet pour l'instant. Faites un clic droit sur une ligne ou appuyez sur B pour la marquer.",

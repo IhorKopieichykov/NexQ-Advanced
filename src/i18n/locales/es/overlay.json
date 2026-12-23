@@ -24,7 +24,12 @@
     "about": "Sobre {{lines}}",
     "copy": "Copiar al portapapeles",
     "previousAttempt": "Intento anterior",
-    "nextAttempt": "Intento siguiente"
+    "nextAttempt": "Intento siguiente",
+    "goToAnswer": "Ir a la respuesta nueva",
+    "goToNew": "Ir a las tarjetas nuevas",
+    "moreQueued_one": "{{count}} más en cola",
+    "moreQueued_many": "{{count}} más en cola",
+    "moreQueued_other": "{{count}} más en cola"
   },
   "bookmarkPanel": {
     "empty": "Todavía no hay marcadores. Haz clic derecho en una línea o pulsa B para marcarla.",

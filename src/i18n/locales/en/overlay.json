@@ -24,7 +24,11 @@
     "about": "About {{lines}}",
     "copy": "Copy to clipboard",
     "previousAttempt": "Previous attempt",
-    "nextAttempt": "Next attempt"
+    "nextAttempt": "Next attempt",
+    "goToAnswer": "Go to the new answer",
+    "goToNew": "Go to the new cards",
+    "moreQueued_one": "{{count}} more in queue",
+    "moreQueued_other": "{{count}} more in queue"
   },
   "bookmarkPanel": {
     "empty": "No bookmarks yet. Right-click a line or press B to bookmark.",

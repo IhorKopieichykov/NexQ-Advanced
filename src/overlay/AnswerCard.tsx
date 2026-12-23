@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Copy, Globe, ListMinus, ListPlus, Sparkles, Square } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -108,7 +108,8 @@ export const AnswerCard = memo(function AnswerCard({
   return (
     <article
       data-feed-key={card.key}
-      className={`flex max-h-[100cqh] shrink-0 flex-col overflow-hidden rounded-xl border question-card-enter ${
+      data-feed-reading={expanded && shown?.response && !shown.running ? true : undefined}
+      className={`snap-start flex max-h-[100cqh] shrink-0 flex-col overflow-hidden rounded-xl border question-card-enter ${
         status === "Generating" ? "border-primary/30 bg-primary/5" : question ? "border-info/10 bg-info/5" : "border-border/20 bg-card/20"
       }`}
     >
@@ -170,7 +171,7 @@ export const AnswerCard = memo(function AnswerCard({
               {shown.response && <CopyButton content={shown.response.content} />}
             </div>
           )}
-          <div className="min-h-0 overflow-y-auto px-3 pb-2" data-feed-answer>
+          <AnswerBody live={!!shown.running}>
             {shown.running ? <LiveAnswer requestId={shown.requestId} proseStyle={proseStyle} /> : (
               <div className="space-y-2.5">
                 <AttemptOutcome attempt={shown} />
@@ -178,12 +179,34 @@ export const AnswerCard = memo(function AnswerCard({
                 {shown.response && <FinishedAnswer response={shown.response} proseStyle={proseStyle} />}
               </div>
             )}
-          </div>
+          </AnswerBody>
         </>
       )}
     </article>
   );
 });
+
+/** The card's own scroll. A live answer stays on its newest words until you scroll up. */
+function AnswerBody({ live, children }: { live: boolean; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const stuck = useRef(true);
+  const length = useStreamStore((s) => (live ? s.currentContent.length : 0));
+  useLayoutEffect(() => {
+    if (live && stuck.current && ref.current) ref.current.scrollTop = ref.current.scrollHeight;
+  }, [live, length]);
+  return (
+    <div
+      ref={ref}
+      className="min-h-0 overflow-y-auto px-3 pb-2"
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 30;
+      }}
+    >
+      {children}
+    </div>
+  );
+}
 
 function Markdown({ content }: { content: string }) {
   return (

@@ -24,7 +24,10 @@
     "about": "涉及 {{lines}}",
     "copy": "复制到剪贴板",
     "previousAttempt": "上一次尝试",
-    "nextAttempt": "下一次尝试"
+    "nextAttempt": "下一次尝试",
+    "goToAnswer": "查看新回答",
+    "goToNew": "查看新卡片",
+    "moreQueued_other": "队列中还有 {{count}} 个"
   },
   "bookmarkPanel": {
     "empty": "还没有书签。右键单击某一行或按 B 即可添加书签。",
