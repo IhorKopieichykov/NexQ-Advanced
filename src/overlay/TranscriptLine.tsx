@@ -62,7 +62,7 @@ function pickKind(e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }):
  * - Speaker label with dynamic color from speakerStore
  * - Text content (italic/lighter for interim, normal for final)
  * - Confidence underline when confidenceHighlightEnabled and below threshold
- * - Hover state showing full timestamp with milliseconds
+ * - The timestamp with milliseconds in a tooltip: the line itself never changes on hover
  */
 export function TranscriptLine({ segment, searchQuery, selection }: TranscriptLineProps) {
   const t = useT("overlay");
@@ -354,7 +354,7 @@ export function TranscriptLine({ segment, searchQuery, selection }: TranscriptLi
       {/* Timestamp */}
       <Tooltip content={fullTimestamp}>
         <span className="mt-[3px] shrink-0 text-[0.6875rem] tabular-nums text-muted-foreground/45 font-medium tracking-tight">
-          {isHovered ? fullTimestamp : shortTimestamp}
+          {shortTimestamp}
         </span>
       </Tooltip>
 

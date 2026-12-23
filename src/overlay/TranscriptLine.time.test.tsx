@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TranscriptLine } from "./TranscriptLine";
 import { useMeetingStore } from "../stores/meetingStore";
@@ -24,6 +24,14 @@ describe("TranscriptLine elapsed time", () => {
   ])("%s stamp %i shows %s", (_kind, ts, label) => {
     render(<TranscriptLine segment={seg(ts as number)} />);
     expect(screen.getByText(label as string)).toBeTruthy();
+  });
+
+  // A longer time on hover moved all the text beside it.
+  it("keeps the short time while the line is hovered", () => {
+    render(<TranscriptLine segment={seg(START + 5123)} />);
+    fireEvent.mouseEnter(screen.getByText("hello there"));
+    fireEvent.mouseEnter(screen.getByText("0:05"));
+    expect(screen.getByText("0:05")).toBeTruthy();
   });
 
   it("shows time from the stamp itself when the meeting has no start time", () => {
