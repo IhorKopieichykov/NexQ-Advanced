@@ -415,6 +415,17 @@
     "window": {
       "title": "Windows"
     },
+    "rendering": {
+      "label": "Disable accelerated rendering",
+      "description": "Turn this on if the NexQ window freezes while audio keeps playing.",
+      "help": "Uses a simpler way to draw NexQ windows. Scrolling and animations may be less smooth.",
+      "overridden": "Graphics options set at launch override this setting.",
+      "restartRequired": "Restart NexQ to apply this change.",
+      "restartNow": "Restart now",
+      "loadFailed": "Couldn't load the rendering setting.",
+      "saveFailed": "Couldn't save the rendering setting.",
+      "restartFailed": "Couldn't restart NexQ."
+    },
     "opacity": {
       "label": "Overlay Transparency",
       "description": "How much of the meeting window you can see through. Lower values really show what is behind, panels included. Text keeps a thin outline of the window color so it stays readable. The eye button in the meeting window steps through 100, 85, 65, 45 and 30%.",

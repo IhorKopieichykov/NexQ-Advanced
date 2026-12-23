@@ -415,6 +415,17 @@
     "window": {
       "title": "Fenster"
     },
+    "rendering": {
+      "label": "Beschleunigte Darstellung deaktivieren",
+      "description": "Aktivieren Sie diese Option, wenn das NexQ-Fenster einfriert, während der Ton weiterläuft.",
+      "help": "Verwendet eine einfachere Darstellung für NexQ-Fenster. Scrollen und Animationen können weniger flüssig sein.",
+      "overridden": "Beim Start gesetzte Grafikoptionen haben Vorrang.",
+      "restartRequired": "Starten Sie NexQ neu, um diese Änderung anzuwenden.",
+      "restartNow": "Jetzt neu starten",
+      "loadFailed": "Die Darstellungseinstellung konnte nicht geladen werden.",
+      "saveFailed": "Die Darstellungseinstellung konnte nicht gespeichert werden.",
+      "restartFailed": "NexQ konnte nicht neu gestartet werden."
+    },
     "opacity": {
       "label": "Overlay-Transparenz",
       "description": "Wie stark Sie durch das Meeting-Fenster hindurchsehen können. Niedrigere Werte zeigen wirklich, was dahinter ist, Bereiche eingeschlossen. Text behält eine dünne Kontur in der Fensterfarbe, damit er lesbar bleibt. Die Augen-Schaltfläche im Meeting-Fenster schaltet der Reihe nach durch 100, 85, 65, 45 und 30 %.",

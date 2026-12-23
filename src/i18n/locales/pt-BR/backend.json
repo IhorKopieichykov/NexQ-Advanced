@@ -604,6 +604,8 @@
     "ocrNeedsTesseract": "Para ler o texto da tela é preciso o Tesseract com um idioma instalado. Instale o pacote tesseract-ocr (tesseract no Fedora e no Arch) e tente de novo. Os comandos estão no guia do usuário, na página de atalhos de teclado."
   },
   "settings": {
+    "renderingSaveFailed": "Não foi possível salvar a configuração gráfica.",
+    "restartVoiceNoteFirst": "Salve ou descarte a nota de voz antes de reiniciar o NexQ.",
     "storeOpenFailed": "Não foi possível abrir o arquivo de configurações: {{reason}}"
   },
   "sources": {

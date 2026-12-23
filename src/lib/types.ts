@@ -2828,6 +2828,12 @@ export interface PointProgress {
 }
 
 /** A settings file that could not be read at start and what was done. */
+export interface RenderingSettings {
+  saved: boolean;
+  applied: boolean;
+  overridden: boolean;
+}
+
 export interface StoreRecovery {
   file: string;
   kept_as: string | null;

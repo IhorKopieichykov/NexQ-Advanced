@@ -415,6 +415,17 @@
     "window": {
       "title": "Ventanas"
     },
+    "rendering": {
+      "label": "Desactivar la aceleración gráfica",
+      "description": "Activa esta opción si la ventana de NexQ se congela mientras el audio sigue sonando.",
+      "help": "Usa un modo más sencillo para dibujar las ventanas de NexQ. El desplazamiento y las animaciones pueden perder fluidez.",
+      "overridden": "Las opciones gráficas indicadas al iniciar tienen prioridad.",
+      "restartRequired": "Reinicia NexQ para aplicar este cambio.",
+      "restartNow": "Reiniciar ahora",
+      "loadFailed": "No se pudo cargar el ajuste de gráficos.",
+      "saveFailed": "No se pudo guardar el ajuste de gráficos.",
+      "restartFailed": "No se pudo reiniciar NexQ."
+    },
     "opacity": {
       "label": "Transparencia de la superposición",
       "description": "Cuánto se ve a través de la ventana de la reunión. Los valores bajos muestran de verdad lo que hay detrás, paneles incluidos. El texto conserva un fino contorno del color de la ventana para que siga siendo legible. El botón del ojo de la ventana de la reunión recorre 100, 85, 65, 45 y 30 %.",

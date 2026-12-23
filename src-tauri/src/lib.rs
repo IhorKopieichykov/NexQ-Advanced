@@ -248,6 +248,12 @@ pub fn run() {
         return;
     }
 
+    let context = tauri::generate_context!();
+    let identifier = context.config().identifier.clone();
+    let data_dir = app_paths::data_dir_for(&identifier);
+    #[cfg(target_os = "linux")]
+    settings_commands::apply_rendering_at_start(&data_dir);
+
     // Started by the login item (`--autostart`): nothing shows by itself.
     login_item::note_launch(std::env::args_os());
 
@@ -263,9 +269,6 @@ pub fn run() {
     // Where this build keeps its files comes from its own identifier, and the
     // settings files are checked before the store plugin can load (and replace)
     // one that can't be read.
-    let context = tauri::generate_context!();
-    let identifier = context.config().identifier.clone();
-    let data_dir = app_paths::data_dir_for(&identifier);
     app_paths::init(data_dir.clone(), &identifier);
     // On Wayland, global shortcuts go through the desktop portal (bound by the launcher).
     #[cfg(target_os = "linux")]
@@ -976,6 +979,8 @@ pub fn run() {
             // == COMMANDS: settings ==
             settings_commands::get_config,
             settings_commands::set_config,
+            settings_commands::get_rendering_settings,
+            settings_commands::set_rendering_disabled,
             // == COMMANDS: network ==
             calendar_commands::get_calendar_status,
             calendar_commands::add_calendar_feed,

@@ -604,6 +604,8 @@
     "ocrNeedsTesseract": "画面のテキストを読み取るには、Tesseract とその言語データが必要です。tesseract-ocr パッケージ (Fedora と Arch では tesseract) をインストールしてから、もう一度お試しください。コマンドはユーザーガイドのキーボードショートカットのページにあります。"
   },
   "settings": {
+    "renderingSaveFailed": "描画設定を保存できませんでした。",
+    "restartVoiceNoteFirst": "NexQ を再起動する前に、音声メモを保存するか破棄してください。",
     "storeOpenFailed": "設定のファイルを開けませんでした。{{reason}}"
   },
   "sources": {

@@ -17,6 +17,7 @@ import type {
 import type {
   McpAppId, McpChange, McpStatus,
   StoreRecovery,
+  RenderingSettings,
   DetectedMeeting,
   IslandPill,
   VoiceNoteEngine,
@@ -1680,6 +1681,14 @@ export async function openDataFolder(): Promise<void> {
 /** Refused while a meeting is active or a recording is saving. */
 export async function restartApp(): Promise<void> {
   return invoke("restart_app");
+}
+
+export function getRenderingSettings(): Promise<RenderingSettings> {
+  return invoke("get_rendering_settings");
+}
+
+export function setRenderingDisabled(disabled: boolean): Promise<RenderingSettings> {
+  return invoke("set_rendering_disabled", { disabled });
 }
 /** Damage found by the daily background check of the open file, or null. */
 export async function getDbIntegrity(): Promise<DbIntegrityFinding | null> {

@@ -415,6 +415,17 @@
     "window": {
       "title": "Fenêtres"
     },
+    "rendering": {
+      "label": "Désactiver l’accélération graphique",
+      "description": "Activez cette option si la fenêtre de NexQ se fige alors que le son continue.",
+      "help": "Utilise un mode d’affichage plus simple pour les fenêtres de NexQ. Le défilement et les animations peuvent être moins fluides.",
+      "overridden": "Les options graphiques définies au démarrage sont prioritaires.",
+      "restartRequired": "Redémarrez NexQ pour appliquer cette modification.",
+      "restartNow": "Redémarrer maintenant",
+      "loadFailed": "Impossible de charger le réglage graphique.",
+      "saveFailed": "Impossible d’enregistrer le réglage graphique.",
+      "restartFailed": "Impossible de redémarrer NexQ."
+    },
     "opacity": {
       "label": "Transparence de l'overlay",
       "description": "La part de la fenêtre de réunion à travers laquelle vous voyez. Des valeurs plus basses montrent réellement ce qui se trouve derrière, panneaux compris. Le texte garde un fin contour de la couleur de la fenêtre pour rester lisible. Le bouton en forme d'œil dans la fenêtre de réunion passe par 100, 85, 65, 45 et 30 %.",

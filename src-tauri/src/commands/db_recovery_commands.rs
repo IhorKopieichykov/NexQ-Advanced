@@ -108,8 +108,7 @@ pub async fn open_data_folder() -> Result<(), UserError> {
     crate::workspace::reveal::open_directory(&crate::app_paths::data_dir()).map_err(UserError::from)
 }
 
-/// Restarts NexQ (after a recovery). Refused while a meeting is active or a
-/// recording is still being saved.
+/// Restarts NexQ after recovery or a startup preference change.
 #[command]
 pub async fn restart_app(state: State<'_, AppState>, app: AppHandle) -> Result<(), UserError> {
     if state.meeting_active.load(std::sync::atomic::Ordering::SeqCst)
@@ -117,7 +116,11 @@ pub async fn restart_app(state: State<'_, AppState>, app: AppHandle) -> Result<(
     {
         return Err(UserError::new("recovery.inProgress"));
     }
-    app.restart()
+    if crate::voice_note::holds_a_note() {
+        return Err(UserError::new("settings.restartVoiceNoteFirst"));
+    }
+    app.request_restart();
+    Ok(())
 }
 
 #[cfg(test)]

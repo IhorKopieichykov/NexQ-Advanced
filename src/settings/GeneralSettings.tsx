@@ -6,6 +6,7 @@ import { normalizeUiLanguage } from "../lib/uiLanguage";
 import { StealthSettings } from "./StealthSettings";
 import { MeetingDetectionSettings } from "./MeetingDetectionSettings";
 import { NetworkSettings } from "./NetworkSettings";
+import { RenderingSetting } from "./RenderingSetting";
 import { RetentionSettings } from "./RetentionSettings";
 import { SettingsSection } from "./SettingsSection";
 import { resetWindowPositions } from "../lib/windowReset";
@@ -238,6 +239,7 @@ export function GeneralSettings() {
         >
           <Button onClick={() => void resetWindowPositions("primary")}>{t("general.positions.reset")}</Button>
         </SettingRow>
+        {isLinuxPlatform() && <RenderingSetting />}
       </SettingsSection>
 
       {/* How long recordings and transcripts are kept (next to where they are stored) */}

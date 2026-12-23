@@ -415,6 +415,17 @@
     "window": {
       "title": "窗口"
     },
+    "rendering": {
+      "label": "关闭硬件加速渲染",
+      "description": "如果 NexQ 窗口卡住但声音仍在播放，请开启此选项。",
+      "help": "使用更简单的方式绘制 NexQ 窗口。滚动和动画可能不那么流畅。",
+      "overridden": "启动时指定的图形选项优先。",
+      "restartRequired": "重启 NexQ 以应用此更改。",
+      "restartNow": "立即重启",
+      "loadFailed": "无法加载渲染设置。",
+      "saveFailed": "无法保存渲染设置。",
+      "restartFailed": "无法重启 NexQ。"
+    },
     "opacity": {
       "label": "悬浮窗透明度",
       "description": "你能透过会议窗口看到多少内容。数值越低，越能真正看到后面的内容，包括面板。文字会保留一圈细细的窗口颜色轮廓，以保持可读。会议窗口中的眼睛按钮会依次切换 100%、85%、65%、45% 和 30%。",

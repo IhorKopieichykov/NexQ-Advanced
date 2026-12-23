@@ -415,6 +415,17 @@
     "window": {
       "title": "Janelas"
     },
+    "rendering": {
+      "label": "Desativar a aceleração gráfica",
+      "description": "Ative esta opção se a janela do NexQ travar enquanto o áudio continua tocando.",
+      "help": "Usa um modo mais simples para desenhar as janelas do NexQ. A rolagem e as animações podem ficar menos fluidas.",
+      "overridden": "As opções gráficas definidas na inicialização têm prioridade.",
+      "restartRequired": "Reinicie o NexQ para aplicar esta alteração.",
+      "restartNow": "Reiniciar agora",
+      "loadFailed": "Não foi possível carregar a configuração gráfica.",
+      "saveFailed": "Não foi possível salvar a configuração gráfica.",
+      "restartFailed": "Não foi possível reiniciar o NexQ."
+    },
     "opacity": {
       "label": "Transparência da sobreposição",
       "description": "Quanto você consegue ver através da janela da reunião. Valores menores mostram de verdade o que está atrás, painéis inclusive. O texto mantém um contorno fino da cor da janela para continuar legível. O botão de olho na janela da reunião percorre 100, 85, 65, 45 e 30%.",

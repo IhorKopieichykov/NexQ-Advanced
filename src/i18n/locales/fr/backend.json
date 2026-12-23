@@ -604,6 +604,8 @@
     "ocrNeedsTesseract": "La lecture du texte à l'écran nécessite Tesseract avec une langue installée. Installez le paquet tesseract-ocr (tesseract sous Fedora et Arch), puis réessayez. Les commandes sont dans le guide d'utilisation, à la page des raccourcis clavier."
   },
   "settings": {
+    "renderingSaveFailed": "Impossible d’enregistrer le réglage graphique.",
+    "restartVoiceNoteFirst": "Enregistrez ou supprimez votre note vocale avant de redémarrer NexQ.",
     "storeOpenFailed": "Impossible d'ouvrir le fichier des réglages : {{reason}}"
   },
   "sources": {

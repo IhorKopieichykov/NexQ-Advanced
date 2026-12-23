@@ -12,6 +12,7 @@ import type {
   WorkspacesChangedEvent,
   DbIntegrityFinding,
   RetentionTotals,
+  RenderingSettings,
   SpeakerPersonMatchedEvent,
   LineSpeakerChangedEvent,
   VoiceNoteStatus,
@@ -704,6 +705,10 @@ export function onMemorySettingsChanged(handler: (e: MemorySettings) => void): P
 }
 export function onMemoryChanged(handler: (e: MemoryChangedEvent) => void): Promise<UnlistenFn> {
   return listen<MemoryChangedEvent>("memory_changed", (e) => handler(e.payload));
+}
+
+export function onRenderingSettingsChanged(handler: (settings: RenderingSettings) => void): Promise<UnlistenFn> {
+  return listen<RenderingSettings>("rendering_settings_changed", ({ payload }) => handler(payload));
 }
 
 /** In-window DOM event the `N` key raises: "update notes now" (the notes panel listens). */
