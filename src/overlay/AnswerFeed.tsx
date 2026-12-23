@@ -96,8 +96,10 @@ export function AnswerFeed({ proseStyle }: { proseStyle: React.CSSProperties }) 
       <div
         ref={scroll.listRef}
         onScroll={scroll.onScroll}
+        onWheel={scroll.onWheel}
+        onKeyDown={scroll.onKeyDown}
         onPointerDown={scroll.onPointerDown}
-        className="absolute inset-0 overflow-y-auto snap-y snap-proximity"
+        className="absolute inset-0 overflow-y-auto"
         role="feed"
         aria-label={t("aiResponse.contentLabel")}
       >

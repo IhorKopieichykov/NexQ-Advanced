@@ -105,17 +105,23 @@ export const AnswerCard = memo(function AnswerCard({
   };
   const queueLabel = t(status === "Queued" ? "questions.removeFromQueue" : "questions.addToQueue");
   const tint = status === "Generating" ? "bg-primary/5" : question ? "bg-info/5" : "bg-card/20";
+  const edge = status === "Generating" ? "border-primary/30" : question ? "border-info/10" : "border-border/20";
+  const open = expanded && !!shown;
 
   return (
     <article
       data-feed-key={card.key}
-      // `clip`, not `hidden`: the header sticks to the top of the list.
-      className={`snap-start flex shrink-0 flex-col overflow-clip rounded-xl border question-card-enter ${
-        status === "Generating" ? "border-primary/30" : question ? "border-info/10" : "border-border/20"
-      } ${tint}`}
+      // Nothing here may clip: the header sticks to the top of the list.
+      className={`flex shrink-0 flex-col rounded-xl border question-card-enter ${edge} ${tint}`}
     >
-      {/* Opaque under the tint, so the answer does not show through while it scrolls past. */}
-      <header className="sticky top-0 z-[1] shrink-0 cursor-pointer bg-popover" onClick={() => onToggle(card.key, !expanded)}>
+      {/* Lies over the card's own border and carries the same one, so the card keeps its top
+          while the header is stuck. Opaque under the tint: the answer scrolls past beneath. */}
+      <header
+        className={`sticky top-0 z-[1] -mx-px -mt-px shrink-0 cursor-pointer overflow-hidden border bg-popover ${edge} ${
+          open ? "rounded-t-xl shadow-md" : "-mb-px rounded-xl"
+        }`}
+        onClick={() => onToggle(card.key, !expanded)}
+      >
         <div className={`flex items-start gap-2 px-3 py-2 hover:bg-accent/20 ${tint}`}>
           {question && !expanded && <span className="mt-1 shrink-0"><AskerDot speakerKey={question.speakerKey} /></span>}
           <div className="min-w-0 flex-1">
@@ -155,7 +161,7 @@ export const AnswerCard = memo(function AnswerCard({
         </div>
       </header>
 
-      {expanded && shown && (
+      {open && (
         <>
           {/* The progress line names the action while the answer is on its way. */}
           {(!shown.running || attempts.length > 1) && (

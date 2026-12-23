@@ -11,6 +11,7 @@ let api: ReturnType<typeof useFeedScroll>;
 const moveTo = vi.fn();
 const showOnly = vi.fn();
 const scrollTo = vi.fn();
+const scrollBy = vi.fn();
 
 interface Card { key: string; top: number; height: number }
 
@@ -19,7 +20,7 @@ type Props = Partial<FeedScrollInput> & { cards: Card[]; spacerTop?: number };
 function Feed({ cards, spacerTop = 0, ...input }: Props) {
   api = useFeedScroll({ asked: false, words: false, moveTo, showOnly, ...input });
   return (
-    <div ref={api.listRef} data-list onPointerDown={api.onPointerDown}>
+    <div ref={api.listRef} data-list onPointerDown={api.onPointerDown} onWheel={api.onWheel} onScroll={api.onScroll}>
       {cards.map((c) => <div key={c.key} data-feed-key={c.key} data-top={c.top} data-height={c.height} />)}
       <div ref={api.spacerRef} data-spacer data-top={spacerTop} data-height={0} />
     </div>
@@ -29,6 +30,7 @@ function Feed({ cards, spacerTop = 0, ...input }: Props) {
 beforeEach(() => {
   vi.stubGlobal("CSS", { escape: (s: string) => s });
   HTMLElement.prototype.scrollTo = scrollTo;
+  HTMLElement.prototype.scrollBy = scrollBy;
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(100);
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     if (this.hasAttribute("data-list")) return VIEW as DOMRect;
@@ -156,5 +158,47 @@ describe("useFeedScroll", () => {
       flushSync(() => redraw(1));
     });
     expect(api.above).toBe(true);
+  });
+});
+
+describe("useFeedScroll magnet", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  /** The wheel moves the list, which stops with these cards there. */
+  function wheelStops(deltaY: number, ...tops: number[]) {
+    render(<Feed cards={tops.map((top, i) => ({ key: `${i}`, top, height: 400 }))} />);
+    fireEvent.wheel(api.listRef.current!, { deltaY });
+    fireEvent.scroll(api.listRef.current!);
+    act(() => vi.advanceTimersByTime(200));
+  }
+
+  it("finishes the way to a card's top just ahead", () => {
+    wheelStops(60, -300, 50);
+    expect(scrollBy).toHaveBeenCalledWith({ top: 50, behavior: "smooth" });
+  });
+
+  it("does the same going up", () => {
+    wheelStops(-60, -50, 360);
+    expect(scrollBy).toHaveBeenCalledWith({ top: -50, behavior: "smooth" });
+  });
+
+  it("never pulls back to the top the wheel has just left", () => {
+    wheelStops(60, -62, 344);
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+
+  it("leaves a card's top that is still far", () => {
+    wheelStops(60, -100, 200);
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+
+  it("does not act on a list moved by its scrollbar", () => {
+    render(<Feed cards={[{ key: "a", top: 50, height: 400 }]} />);
+    fireEvent.wheel(api.listRef.current!, { deltaY: 60 });
+    fireEvent.pointerDown(api.listRef.current!);
+    fireEvent.scroll(api.listRef.current!);
+    act(() => vi.advanceTimersByTime(200));
+    expect(scrollBy).not.toHaveBeenCalled();
   });
 });

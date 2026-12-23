@@ -1,11 +1,16 @@
 // The feed's scroll. It moves in one step, to the start of a new answer, and only when
 // the end of the previous answer is on screen: otherwise that one is still being read.
-// It never chases the words as they arrive.
+// It never chases the words as they arrive. A wheel that stops just short of a card's top
+// is finished for it: our own magnet, since CSS scroll snap held the list inside tall cards.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 /** How far off an edge still counts as being there. */
 const SLACK_PX = 30;
+/** How near a card's top has to be, ahead of the wheel, to be pulled to. */
+const MAGNET_PX = 80;
+/** The wheel has stopped after this long without the list moving. */
+const SETTLE_MS = 150;
 
 const cardOf = (list: HTMLElement, key: string) =>
   list.querySelector<HTMLElement>(`[data-feed-key="${CSS.escape(key)}"]`);
@@ -25,6 +30,18 @@ function isStartVisible(list: HTMLElement, card: HTMLElement): boolean {
 function isSelecting(list: HTMLElement): boolean {
   const selection = window.getSelection();
   return !!selection && !selection.isCollapsed && list.contains(selection.anchorNode);
+}
+
+/** Only ever onwards: pulling back would hold the list at a card's top. */
+function pullOnwards(list: HTMLElement, direction: number) {
+  const { top } = list.getBoundingClientRect();
+  for (const card of list.querySelectorAll<HTMLElement>("[data-feed-key]")) {
+    const ahead = (card.getBoundingClientRect().top - top) * direction;
+    if (ahead > 1 && ahead <= MAGNET_PX) {
+      list.scrollBy?.({ top: ahead * direction, behavior: "smooth" });
+      return;
+    }
+  }
 }
 
 export interface FeedScrollInput {
@@ -54,6 +71,9 @@ export function useFeedScroll({ running, requestId, asked, words, latest, moveTo
   const arrived = useRef<string | undefined>(undefined);
   const unseen = useRef(new Set<string>());
   const pressed = useRef(false);
+  /** Where the wheel is going. Zero when the list is moved any other way. */
+  const wheel = useRef(0);
+  const settle = useRef<ReturnType<typeof setTimeout>>();
   const [view, setView] = useState({ unseen: 0, above: false });
   const measured = useRef(view);
 
@@ -87,7 +107,19 @@ export function useFeedScroll({ running, requestId, asked, words, latest, moveTo
     setView(next);
   }, []);
 
+  const onScroll = useCallback(() => {
+    measure();
+    clearTimeout(settle.current);
+    settle.current = setTimeout(() => {
+      const direction = wheel.current;
+      wheel.current = 0;
+      if (direction && listRef.current) pullOnwards(listRef.current, direction);
+    }, SETTLE_MS);
+  }, [measure]);
+  useEffect(() => () => clearTimeout(settle.current), []);
+
   const goTo = useCallback((key: string) => {
+    wheel.current = 0;
     pinned.current = key;
     setJump({ key, smooth: true });
   }, []);
@@ -161,8 +193,14 @@ export function useFeedScroll({ running, requestId, asked, words, latest, moveTo
     listRef,
     spacerRef,
     observeContent,
-    onScroll: measure,
-    onPointerDown: useCallback(() => { pressed.current = true; }, []),
+    onScroll,
+    onWheel: useCallback((e: { deltaY: number }) => { wheel.current = Math.sign(e.deltaY); }, []),
+    // The scrollbar and the keys move the list exactly where they are told.
+    onKeyDown: useCallback(() => { wheel.current = 0; }, []),
+    onPointerDown: useCallback(() => {
+      pressed.current = true;
+      wheel.current = 0;
+    }, []),
     goToLatest,
     /** Answers that started below and were never seen. */
     unseen: view.unseen,
