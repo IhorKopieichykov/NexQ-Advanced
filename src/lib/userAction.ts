@@ -55,7 +55,7 @@ export async function runUserAction(
   // The slot may still belong to the preceding request.
   const busy = stream.isStreaming || stream.phase === "sending";
 
-  stream.setPending(mode, requestId, opts.sources, opts.about);
+  stream.setPending(mode, requestId, opts.sources, opts.about, { questionId, text: customQuestion });
   // A one-off scope is used up by this action (not by a click the running
   // stream will refuse).
   if (!config.contextScopeSticky && setting.kind !== "default" && !busy) {

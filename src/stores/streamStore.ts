@@ -34,6 +34,18 @@ export interface StreamStartDetails extends Partial<Omit<StreamMeta, "model" | "
   requestId?: string | null;
 }
 
+/** One request of the meeting, known from the moment it was asked: its card exists before its answer. */
+export interface RequestRecord {
+  requestId: string;
+  mode: IntelligenceMode;
+  questionId?: string;
+  /** What the user typed or picked to ask about. */
+  text?: string;
+  at: number;
+  /** Why the stream broke before any words arrived. */
+  error?: string;
+}
+
 interface StreamState {
   // Current stream
   isStreaming: boolean;
@@ -70,9 +82,10 @@ interface StreamState {
 
   /** Id of the history entry shown as "Current" (null while streaming / none). */
   currentId: string | null;
-  /** Every answer of the meeting (newest first, capped) + pinned responses. */
+  /** Every answer of the meeting (newest first, capped). */
   responseHistory: AIResponse[];
-  pinnedResponses: AIResponse[];
+  /** Every request of the meeting, oldest first. */
+  requests: RequestRecord[];
 
   /** Start times of the previous user requests in this meeting (for "since last …" scopes). */
   lastUserRequest: LastUserRequests;
@@ -81,7 +94,13 @@ interface StreamState {
   setStreaming: (streaming: boolean) => void;
   appendToken: (token: string) => void;
   /** A user action was invoked: show "Sending…" until its start event. No-op while streaming. */
-  setPending: (mode: IntelligenceMode | string, requestId: string, sources?: SourceToggles, about?: SelectionAbout) => void;
+  setPending: (
+    mode: IntelligenceMode | string,
+    requestId: string,
+    sources?: SourceToggles,
+    about?: SelectionAbout,
+    ask?: Pick<RequestRecord, "questionId" | "text">,
+  ) => void;
   /** The pending action failed before starting (only clears that request). */
   clearPending: (requestId: string) => void;
   /** Whether `requestId` is the request being sent or streamed now. */
@@ -97,10 +116,8 @@ interface StreamState {
   endStream: (latencyMs: number) => void;
   setError: (error: string | null) => void;
   clearCurrent: () => void;
-  pinResponse: (id: string) => void;
-  unpinResponse: (id: string) => void;
   recordUserRequest: (mode: string, at: number) => void;
-  /** Meeting start: forget the previous meeting's answers, pins and request times. */
+  /** Meeting start: forget the previous meeting's answers, requests and request times. */
   resetForMeeting: () => void;
 }
 
@@ -140,6 +157,12 @@ function withActivity(state: ActivityState, activity: SourceActivity): ActivityS
   };
 }
 
+/** `requests` with this one added, unless it is already known. */
+function withRequest(requests: RequestRecord[], request: Omit<RequestRecord, "at">): RequestRecord[] {
+  if (requests.some((r) => r.requestId === request.requestId)) return requests;
+  return [...requests, { ...request, at: Date.now() }];
+}
+
 export const useStreamStore = create<StreamState>((set, get) => ({
   isStreaming: false,
   currentContent: "",
@@ -154,7 +177,7 @@ export const useStreamStore = create<StreamState>((set, get) => ({
   ...IDLE_PROGRESS,
   currentId: null,
   responseHistory: [],
-  pinnedResponses: [],
+  requests: [],
   lastUserRequest: NO_USER_REQUESTS,
 
   setStreaming: (streaming) => set({ isStreaming: streaming }),
@@ -174,7 +197,8 @@ export const useStreamStore = create<StreamState>((set, get) => ({
       return { _rawContent: raw, currentContent: content, ...progress };
     }),
 
-  setPending: (mode, requestId, sources, about) => {
+  setPending: (mode, requestId, sources, about, ask) => {
+    set(({ requests }) => ({ requests: withRequest(requests, { requestId, mode: mode as IntelligenceMode, ...ask }) }));
     // A priority request waits for the preceding stream to release the slot.
     // Keep its metadata without replacing the displayed answer.
     if (get().isStreaming || get().phase === "sending") {
@@ -231,6 +255,9 @@ export const useStreamStore = create<StreamState>((set, get) => ({
     let activity: ActivityState = NO_ACTIVITY;
     for (const a of early) activity = withActivity(activity, a);
     set({
+      requests: details.requestId
+        ? withRequest(state.requests, { requestId: details.requestId, mode })
+        : state.requests,
       isStreaming: true,
       currentContent: "",
       _rawContent: "",
@@ -317,13 +344,19 @@ export const useStreamStore = create<StreamState>((set, get) => ({
   },
 
   setError: (error) => {
-    const { isStreaming, _rawContent, endStream } = get();
+    const { isStreaming, _rawContent, endStream, streamRequestId, pendingRequestId } = get();
     // Words already shown are kept as an answer; its attempt says why it stopped.
     if (error && isStreaming && stripThinkTags(_rawContent).trim()) {
       endStream(0);
       return;
     }
-    set({ error, isStreaming: false, ...IDLE_PROGRESS });
+    const failed = streamRequestId ?? pendingRequestId;
+    set(({ requests }) => ({
+      error,
+      isStreaming: false,
+      ...IDLE_PROGRESS,
+      requests: error ? requests.map((r) => (r.requestId === failed ? { ...r, error } : r)) : requests,
+    }));
   },
   clearCurrent: () =>
     set({
@@ -340,24 +373,6 @@ export const useStreamStore = create<StreamState>((set, get) => ({
       ...IDLE_PROGRESS,
     }),
 
-  pinResponse: (id) => {
-    const state = get();
-    const response = state.responseHistory.find((r) => r.id === id);
-    if (response && !state.pinnedResponses.find((r) => r.id === id)) {
-      set({
-        pinnedResponses: [
-          ...state.pinnedResponses,
-          { ...response, pinned: true },
-        ],
-      });
-    }
-  },
-
-  unpinResponse: (id) =>
-    set((state) => ({
-      pinnedResponses: state.pinnedResponses.filter((r) => r.id !== id),
-    })),
-
   recordUserRequest: (mode, at) =>
     set((state) => ({
       lastUserRequest: {
@@ -370,6 +385,6 @@ export const useStreamStore = create<StreamState>((set, get) => ({
     earlyActivity.clear();
     waitingClicks.clear();
     get().clearCurrent();
-    set({ isStreaming: false, responseHistory: [], pinnedResponses: [], lastUserRequest: NO_USER_REQUESTS });
+    set({ isStreaming: false, responseHistory: [], requests: [], lastUserRequest: NO_USER_REQUESTS });
   },
 }));

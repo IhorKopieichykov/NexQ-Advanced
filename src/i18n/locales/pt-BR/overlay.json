@@ -1,12 +1,6 @@
 {
   "aiResponse": {
-    "tabsLabel": "Abas de respostas da IA",
-    "current": "Atual",
     "contentLabel": "Conteúdo da resposta da IA",
-    "historyLabel_one": "Histórico, {{count}} resposta",
-    "historyLabel_many": "Histórico, {{count}} de respostas",
-    "historyLabel_other": "Histórico, {{count}} respostas",
-    "history": "Histórico ·",
     "emptyHint": "Pressione <k>{{key}}</k> para obter ajuda da IA",
     "typeset": {
       "title": "Texto da IA",
@@ -29,8 +23,8 @@
     "showLines": "Mostrar estas linhas na transcrição",
     "about": "Cerca de {{lines}}",
     "copy": "Copiar para a área de transferência",
-    "unpin": "Desafixar",
-    "pin": "Fixar resposta"
+    "previousAttempt": "Tentativa anterior",
+    "nextAttempt": "Próxima tentativa"
   },
   "bookmarkPanel": {
     "empty": "Ainda sem marcadores. Clique com o botão direito em uma linha ou pressione B para marcar.",
@@ -372,13 +366,8 @@
     "empty": "Esta nota está vazia"
   },
   "questions": {
-    "region": "Perguntas detectadas",
-    "cardAnswered": "Pergunta: {{text}}. Respondida",
-    "cardAssist": "Pergunta: {{text}}. Clique para ajudar",
     "listening": "Ouvindo perguntas do outro lado",
-    "getAssistance": "Obter ajuda da IA para esta pergunta",
     "answered": "Respondida",
-    "queued": "Na fila",
     "stop": "Parar",
     "generating": "Gerando",
     "failed": "Falhou",
@@ -387,15 +376,15 @@
     "removeFromQueue": "Remover da fila",
     "queueFailed": "Não foi possível atualizar a fila.",
     "assist": "Ajudar",
-    "dismiss": "Dispensar pergunta",
     "askedBy": "{{name}} perguntou",
     "askerTitle": "Quem perguntou",
     "generateFailed": "Não foi possível gerar a resposta da IA",
     "help": {
-      "assist": "Responde a esta pergunta usando a transcrição recente. Clicar na pergunta faz o mesmo.",
-      "dismiss": "Remove esta pergunta da lista. Isso não interrompe uma resposta que já está em andamento.",
+      "assist": "Responde a esta pergunta usando a transcrição recente.",
       "asker": "A pessoa que fez esta pergunta. O nome acompanha o falante: se você o renomear na transcrição, ele muda aqui também. O NexQ também diz à IA quem perguntou, para a resposta combinar com essa pessoa."
-    }
+    },
+    "queuedAt": "Na fila · {{position}}",
+    "paused": "Pausado"
   },
   "responseFormat": {
     "seconds": "{{value}} s",
@@ -406,12 +395,6 @@
     "lines_one": "{{count}} linha da transcrição",
     "lines_many": "{{count}} de linhas da transcrição",
     "lines_other": "{{count}} linhas da transcrição"
-  },
-  "responseHistory": {
-    "label": "Todas as respostas",
-    "title": "Todas as respostas · {{count}}",
-    "close": "Fechar o histórico de respostas",
-    "pinned": "Fixada"
   },
   "responseProgress": {
     "phase": {

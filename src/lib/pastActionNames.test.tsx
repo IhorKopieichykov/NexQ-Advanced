@@ -10,7 +10,7 @@ vi.mock("@tauri-apps/plugin-store", () => ({
 
 import i18n, { setLanguage } from "../i18n";
 import { CallLogEntry } from "../calllog/CallLogEntry";
-import { ResponseHistoryList } from "../overlay/ResponseHistoryList";
+import { AnswerCard } from "../overlay/AnswerCard";
 import { AIInteractionLog } from "../launcher/meeting-details/AIInteractionLog";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 import { pastActionName } from "./actionNames";
@@ -74,12 +74,13 @@ describe("the name of a past answer's action", () => {
     expect(document.body.textContent).not.toContain("custom_");
   });
 
-  it("shows in the overlay's answer history and the meeting's AI log", () => {
+  it("shows on the overlay's answer card and the meeting's AI log", () => {
     const response = {
       id: "r1", content: "Answer text", mode: CUSTOM, timestamp: 1, pinned: false, model: "m", provider: "p", latency_ms: 10,
     } as unknown as AIResponse;
+    const card = { key: "a:r1", at: 1, mode: response.mode, status: "Answered" as const, attempts: [{ response, running: false }] };
     const { unmount } = render(
-      <ResponseHistoryList responses={[response]} pinnedIds={new Set()} selectedId={null} meetingStart={null} onSelect={() => {}} onClose={() => {}} />,
+      <AnswerCard card={card} expanded={false} paused={false} proseStyle={{}} onToggle={() => {}} onLaunch={() => {}} />,
     );
     expect(screen.getByText("Board prep")).toBeInTheDocument();
     unmount();

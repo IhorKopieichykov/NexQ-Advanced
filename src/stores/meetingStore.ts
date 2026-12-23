@@ -573,7 +573,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
     try {
       const { useStreamStore } = await import("./streamStore");
       useStreamStore.getState().clearCurrent();
-      useStreamStore.setState({ responseHistory: [], pinnedResponses: [] });
+      useStreamStore.setState({ responseHistory: [], requests: [] });
     } catch {
       // Non-critical
     }

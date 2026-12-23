@@ -263,6 +263,10 @@ function populate(): void {
     currentProvider: 'openai',
     latencyMs: 1200,
     error: null,
+    responseHistory: [{
+      id: 'demo-answer-001', content: AI_RESPONSE, mode: 'Assist', timestamp: now, pinned: false,
+      model: 'gpt-4o', provider: 'openai', latency_ms: 1200,
+    }],
   });
 
   // 6. Call log

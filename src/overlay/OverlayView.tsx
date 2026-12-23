@@ -9,7 +9,6 @@ import { useTranslationStore } from "../stores/translationStore";
 import { showToast } from "../stores/toastStore";
 import { translateBatch } from "../lib/ipc";
 import { TranscriptPanel } from "./TranscriptPanel";
-import { QuestionPanel } from "./QuestionDetector";
 import { AIResponsePanel } from "./AIResponsePanel";
 import { ModeButtons } from "./ModeButtons";
 import { ServiceStatusBar } from "../components/ServiceStatusBar";
@@ -416,7 +415,6 @@ export function OverlayView() {
       minH: 124,
       node: (
         <div ref={assistantRef} className="flex min-h-0 flex-1 flex-col gap-2 p-2.5">
-          <QuestionPanel />
           <div className="flex shrink-0 items-center gap-1 border-b border-border/20 pb-1.5">
             <ModeButtons />
           </div>

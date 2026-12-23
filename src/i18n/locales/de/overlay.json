@@ -1,11 +1,6 @@
 {
   "aiResponse": {
-    "tabsLabel": "Registerkarten der KI-Antworten",
-    "current": "Aktuell",
     "contentLabel": "Inhalt der KI-Antwort",
-    "historyLabel_one": "Verlauf, {{count}} Antwort",
-    "historyLabel_other": "Verlauf, {{count}} Antworten",
-    "history": "Verlauf ·",
     "emptyHint": "Drücken Sie <k>{{key}}</k> für KI-Hilfe",
     "typeset": {
       "title": "KI-Text",
@@ -28,8 +23,8 @@
     "showLines": "Diese Zeilen im Transkript anzeigen",
     "about": "Zu {{lines}}",
     "copy": "In die Zwischenablage kopieren",
-    "unpin": "Lösen",
-    "pin": "Antwort anheften"
+    "previousAttempt": "Vorheriger Versuch",
+    "nextAttempt": "Nächster Versuch"
   },
   "bookmarkPanel": {
     "empty": "Noch keine Lesezeichen. Klicken Sie mit der rechten Maustaste auf eine Zeile oder drücken Sie B, um ein Lesezeichen zu setzen.",
@@ -369,13 +364,8 @@
     "empty": "Diese Notiz ist leer"
   },
   "questions": {
-    "region": "Erkannte Fragen",
-    "cardAnswered": "Frage: {{text}}. Beantwortet",
-    "cardAssist": "Frage: {{text}}. Zum Helfen klicken",
     "listening": "Achtet auf Fragen der anderen Seite",
-    "getAssistance": "KI-Hilfe für diese Frage holen",
     "answered": "Beantwortet",
-    "queued": "Wartet",
     "stop": "Stopp",
     "generating": "Wird generiert",
     "failed": "Fehlgeschlagen",
@@ -384,15 +374,15 @@
     "removeFromQueue": "Aus der Warteschlange entfernen",
     "queueFailed": "Die Warteschlange konnte nicht geändert werden.",
     "assist": "Helfen",
-    "dismiss": "Frage ausblenden",
     "askedBy": "{{name}} fragt",
     "askerTitle": "Wer gefragt hat",
     "generateFailed": "Die KI-Antwort konnte nicht erstellt werden",
     "help": {
-      "assist": "Beantwortet diese Frage anhand des aktuellen Transkripts. Ein Klick auf die Frage bewirkt dasselbe.",
-      "dismiss": "Entfernt diese Frage aus der Liste. Eine bereits laufende Antwort wird nicht beendet.",
+      "assist": "Beantwortet diese Frage anhand des aktuellen Transkripts.",
       "asker": "Die Person, die diese Frage gestellt hat. Der Name folgt dem Sprecher: Benennen Sie ihn im Transkript um, ändert er sich auch hier. NexQ sagt der KI außerdem, wer gefragt hat, damit die Antwort zur Person passt."
-    }
+    },
+    "queuedAt": "In Warteschlange · {{position}}",
+    "paused": "Pausiert"
   },
   "responseFormat": {
     "seconds": "{{value}} s",
@@ -401,12 +391,6 @@
     "newLinesSent_other": "{{count}} neue Transkriptzeilen gesendet",
     "lines_one": "{{count}} Transkriptzeile",
     "lines_other": "{{count}} Transkriptzeilen"
-  },
-  "responseHistory": {
-    "label": "Alle Antworten",
-    "title": "Alle Antworten · {{count}}",
-    "close": "Antwortverlauf schließen",
-    "pinned": "Angeheftet"
   },
   "responseProgress": {
     "phase": {

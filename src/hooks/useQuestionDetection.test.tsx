@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// Transcript event handlers the component subscribes, so a test can send lines.
+// Transcript event handlers the hook subscribes, so a test can send lines.
 const listeners = vi.hoisted(() => ({
   update: [] as Array<(e: { segment: unknown }) => void>,
   final: [] as Array<(e: { segment: unknown }) => void>,
@@ -27,8 +27,8 @@ vi.mock("../lib/ipc", async (importOriginal) => ({
   setLiveQuestionAuto: vi.fn(() => Promise.resolve()),
 }));
 
-import { QuestionPanel } from "./QuestionDetector";
-import { useQuestionDetection } from "../hooks/useQuestionDetection";
+import { AIResponsePanel } from "../overlay/AIResponsePanel";
+import { useQuestionDetection } from "./useQuestionDetection";
 import { AUTO_TRIGGER_DELAY_MS, lastSentence, looksLikeQuestion } from "../lib/questionText";
 import { runUserAction } from "../lib/userAction";
 import { dismissLiveQuestion, enqueueLiveQuestion, setLiveQuestionAuto } from "../lib/ipc";
@@ -93,7 +93,7 @@ const enqueued = () => vi.mocked(enqueueLiveQuestion).mock.calls.map((call) => c
 
 function Detector({ panel = true }: { panel?: boolean }) {
   useQuestionDetection("meeting");
-  return panel ? <QuestionPanel /> : null;
+  return panel ? <AIResponsePanel /> : null;
 }
 
 describe("live question queue", () => {
@@ -157,7 +157,7 @@ describe("live question queue", () => {
     send(turnLine("Why use Postgres?", "end", "initially-off"));
     await settle();
     expect(enqueued()).toEqual([]);
-    expect(screen.getByText("“Why use Postgres?”")).toBeTruthy();
+    expect(screen.getByText("Why use Postgres?")).toBeTruthy();
 
     act(() => setAutoTrigger(true));
     send(turnLine("What is the first table?", "end", "started"));
@@ -204,7 +204,8 @@ describe("live question queue", () => {
       meeting_id: "meeting", question_id: id, request_id: "r1", automatic: true,
       status: "Failed", error: { code: "", params: {}, message: "Connection failed" },
     }));
-    expect(screen.getByText("Connection failed")).toBeTruthy();
+    fireEvent.click(screen.getByText("Why use Postgres?"));
+    expect(screen.getByText(/Connection failed/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Add to queue" }));
     expect(enqueueLiveQuestion).toHaveBeenLastCalledWith("meeting", id, "Why use Postgres?", expect.anything(), true);
   });
@@ -221,20 +222,20 @@ describe("live question queue", () => {
       questions: [{ question_id: id, text: "Why use Postgres?" }],
       active: null,
     }));
-    expect(screen.getByText("Queued")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /get ai assistance/i }));
+    expect(screen.getByText("Queued · 1")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Assist" }));
     expect(runUserAction).toHaveBeenCalledWith("Assist", "Why use Postgres?", expect.objectContaining({ questionId: id }));
     fireEvent.click(screen.getByRole("button", { name: "Remove from queue" }));
     expect(dismissLiveQuestion).toHaveBeenCalledWith("meeting", id);
     // The question stays on the list after it left the queue.
-    expect(screen.getByText("“Why use Postgres?”")).toBeTruthy();
+    expect(screen.getByText("Why use Postgres?")).toBeTruthy();
     send(turnLine("Why use Postgres?", "end"));
     await settle();
     expect(enqueued()).toEqual(["Why use Postgres?"]);
   });
 });
 
-describe("QuestionDetector", () => {
+describe("question detection", () => {
   it("checks the newest sentence of a line", () => {
     expect(lastSentence("So here's the situation. What would you do?")).toBe("What would you do?");
     expect(looksLikeQuestion(lastSentence("We run preview days. How many do you run"))).toBe(true);
@@ -314,11 +315,11 @@ describe("Personal sources and automatic answers", () => {
     expect(enqueueLiveQuestion).toHaveBeenCalledWith("meeting", expect.any(String), "Why use Postgres?", expect.not.objectContaining({ sources: expect.anything() }), false);
   });
 
-  it("clicking a question card sends the current manual source choices", async () => {
+  it("asking from a question card sends the current manual source choices", async () => {
     bothPillsOn();
     render(<Detector />);
     send(seg("What would you do first?"));
-    fireEvent.click(screen.getByRole("button", { name: /get ai assistance/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Assist" }));
     expect(runUserAction).toHaveBeenCalledWith("Assist", "What would you do first?", expect.objectContaining({
       questionId: expect.any(String), sources: expect.objectContaining({ library: true }),
     }));
@@ -347,6 +348,7 @@ describe("who asked", () => {
     const long = "Could you walk us through how you would design the retry policy for the payment service when the upstream provider is slow?";
     render(<Detector />);
     act(() => { useTranscriptStore.setState({ segments: [onlineLine("l1", long, "S1")] }); });
+    fireEvent.click(screen.getByText(long));
     expect(screen.getByTestId("question-asker").textContent).toBe("Alice asked");
     // the whole question is on the card, not cut
     expect(screen.getByText(new RegExp(long.slice(0, 40)))).toBeTruthy();
@@ -359,6 +361,7 @@ describe("who asked", () => {
     twoRemotePeople();
     render(<Detector />);
     act(() => { useTranscriptStore.setState({ segments: [onlineLine("l1", "What is your notice period?", "S2")] }); });
+    fireEvent.click(screen.getByText("What is your notice period?"));
     expect(screen.getByTestId("question-asker").textContent).toBe("Speaker 2 asked");
     act(() => { useSpeakerStore.getState().renameSpeaker("them:S2", "Bob"); });
     expect(screen.getByTestId("question-asker").textContent).toBe("Bob asked");
@@ -384,6 +387,7 @@ describe("who asked", () => {
         segments: [{ id: "l1", text: "How big is the team?", speaker: "Them", speaker_id: "speaker_1", timestamp_ms: 1, is_final: true, confidence: 1 } as TranscriptSegment],
       });
     });
+    fireEvent.click(screen.getByText("How big is the team?"));
     expect(screen.getByTestId("question-asker").textContent).toBe("Carol asked");
   });
 

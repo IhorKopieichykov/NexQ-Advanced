@@ -8,6 +8,8 @@ export function questionWords(text: string): string {
 export interface TrackedQuestion extends DetectedQuestion {
   id: string;
   segmentId?: string;
+  /** When the question first appeared: its place among the cards. */
+  addedAt: number;
 }
 
 /** A turn signal can revise only the tentative (early) question from its own line. */
@@ -21,6 +23,8 @@ export interface AutoAnswerRef {
 interface QuestionState {
   questions: TrackedQuestion[];
   queue: LiveQuestionQueue | null;
+  /** Questions the detector took back. Their cards stay. */
+  withdrawn: TrackedQuestion[];
   /** How every attempt of the meeting ended, oldest first. */
   answers: LiveAnswerEvent[];
   addAnswer: (answer: LiveAnswerEvent) => void;
@@ -41,13 +45,14 @@ const dismissed = new Set<string>();
 export const useQuestionStore = create<QuestionState>((set, get) => ({
   questions: [],
   queue: null,
+  withdrawn: [],
   answers: [],
 
   addAnswer: (answer) => set(({ answers }) => ({ answers: [...answers, answer] })),
 
   addQuestion: (question, segmentId, revision = 0) => {
     const id = JSON.stringify([segmentId ?? [question.source, question.timestamp_ms, question.speaker_tag], questionWords(question.text), revision]);
-    const tracked = { ...question, id, segmentId };
+    const tracked = { ...question, id, segmentId, addedAt: Date.now() };
     if (dismissed.has(id)) return tracked;
     const questions = get().questions;
     const latest = questions[0];
@@ -83,13 +88,16 @@ export const useQuestionStore = create<QuestionState>((set, get) => ({
   skipVisibleQuestions: () => get().questions.forEach((q) => submitted.add(q.id)),
   dismiss: (id) => {
     dismissed.add(id);
-    set(({ questions }) => ({ questions: questions.filter((q) => q.id !== id) }));
+    set(({ questions, withdrawn }) => ({
+      questions: questions.filter((q) => q.id !== id),
+      withdrawn: [...withdrawn, ...questions.filter((q) => q.id === id)],
+    }));
   },
   setQueue: (queue) => set({ queue }),
   clear: () => {
     checkedText.clear();
     submitted.clear();
     dismissed.clear();
-    set({ questions: [], queue: null, answers: [] });
+    set({ questions: [], withdrawn: [], queue: null, answers: [] });
   },
 }));

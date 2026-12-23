@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/plugin-store", () => ({
@@ -7,63 +7,59 @@ vi.mock("@tauri-apps/plugin-store", () => ({
 
 import { AIResponsePanel } from "./AIResponsePanel";
 import { useStreamStore } from "../stores/streamStore";
-import { useMeetingStore } from "../stores/meetingStore";
+import { useQuestionStore } from "../stores/questionStore";
 import * as selection from "../lib/transcriptSelection";
 
 const openSourceFile = vi.hoisted(() => vi.fn());
+const cancelGeneration = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("../lib/ipc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/ipc")>()),
   openSourceFile: (...args: unknown[]) => openSourceFile(...args),
+  cancelGeneration,
 }));
 
 const T0 = 1_700_000_000_000;
 const s = () => useStreamStore.getState();
 
-function answer(mode: string, text: string) {
+/** Starts and finishes an answer as the backend does: in separate updates, so the card is seen running. */
+function answer(mode: string, text: string, about?: { segmentIds: string[]; count: number }) {
+  const id = crypto.randomUUID();
   act(() => {
-    const id = crypto.randomUUID();
-    s().setPending(mode, id);
+    s().setPending(mode, id, undefined, about);
     s().startStream(mode as never, "haiku", "Claude CLI", { requestId: id });
+  });
+  act(() => {
     s().appendToken(text);
     s().endStream(5);
   });
 }
 
-const tabs = () => within(screen.getByRole("tablist")).getAllByRole("tab").map((t) => t.textContent);
+const cards = () => screen.getAllByRole("article");
+const header = (card: HTMLElement) => card.querySelector("header")!;
 
 describe("AIResponsePanel", () => {
   beforeEach(() => {
     s().resetForMeeting();
-    useMeetingStore.setState({ meetingStartTime: T0 });
+    useQuestionStore.getState().clear();
   });
   afterEach(() => vi.useRealTimers());
 
   it("says what an answer was about, and the chip takes you back to those lines", () => {
     const reveal = vi.spyOn(selection, "revealSelection").mockReturnValue(true);
     render(<AIResponsePanel />);
-    act(() => {
-      s().setPending("Assist", "r1", undefined, { segmentIds: ["a", "b", "c"], count: 3 });
-      s().startStream("Assist", "haiku", "Claude CLI", { requestId: "r1" });
-      s().appendToken("About those");
-      s().endStream(5);
-    });
+    answer("Assist", "About those", { segmentIds: ["a", "b", "c"], count: 3 });
     const chip = screen.getByRole("button", { name: "About 3 selected lines" });
     fireEvent.click(chip);
     expect(reveal).toHaveBeenCalledWith(["a", "b", "c"]);
     // an ordinary answer has no chip
     answer("Assist", "plain");
-    expect(screen.queryByRole("button", { name: /^About / })).toBeNull();
+    expect(screen.getAllByRole("button", { name: /^About / })).toHaveLength(1);
     reveal.mockRestore();
   });
 
   it("the chip says 'line' for one", () => {
     render(<AIResponsePanel />);
-    act(() => {
-      s().setPending("Assist", "r1", undefined, { segmentIds: ["a"], count: 1 });
-      s().startStream("Assist", "haiku", "Claude CLI", { requestId: "r1" });
-      s().appendToken("x");
-      s().endStream(5);
-    });
+    answer("Assist", "x", { segmentIds: ["a"], count: 1 });
     expect(screen.getByRole("button", { name: "About 1 selected line" })).toBeTruthy();
   });
 
@@ -74,48 +70,64 @@ describe("AIResponsePanel", () => {
     expect(container.textContent).toContain("[Image: x]");
   });
 
-  it("Current is the newest answer and is not repeated as a tab", () => {
+  it("shows one card per action, newest last, and opens the one being answered", () => {
     render(<AIResponsePanel />);
     answer("Assist", "first");
     answer("Shorten", "second");
-    expect(tabs()).toEqual(["Current", "Assist"]);
+    expect(cards().map((c) => header(c).textContent)).toEqual(["AssistAnswered", "ShortAnswered"]);
     expect(screen.getByText("second")).toBeInTheDocument();
   });
 
-  it("shows Current + the 4 previous answers; History lists them all and opens any", () => {
+  it("a click on the header closes and opens a card", () => {
     render(<AIResponsePanel />);
-    for (let i = 0; i < 7; i++) answer(i % 2 ? "Recap" : "Assist", `answer ${i}`);
-    expect(tabs()).toHaveLength(5);
-
-    fireEvent.click(screen.getByRole("button", { name: "History, 7 answers" }));
-    const list = screen.getByRole("dialog", { name: "All answers" });
-    const items = within(list).getAllByRole("button").filter((b) => b.getAttribute("aria-label") !== "Close answer history");
-    expect(items).toHaveLength(7);
-    expect(items[0]).toHaveAttribute("aria-current", "true"); // the answer on screen
-    expect(items[6]).toHaveTextContent("answer 0");
-
-    fireEvent.click(items[6]);
-    expect(screen.queryByRole("dialog", { name: "All answers" })).toBeNull();
-    expect(screen.getByText("answer 0")).toBeInTheDocument();
-
-    // Pin it from there: it gets its own pinned tab.
-    fireEvent.click(screen.getByRole("button", { name: "Pin response" }));
-    expect(s().pinnedResponses.map((r) => r.content)).toEqual(["answer 0"]);
-    expect(tabs()).toHaveLength(6);
+    answer("Assist", "words");
+    fireEvent.click(header(cards()[0]));
+    expect(screen.queryByText("words")).toBeNull();
+    fireEvent.click(header(cards()[0]));
+    expect(screen.getByText("words")).toBeInTheDocument();
   });
 
-  it("history list: arrows move, Escape closes", () => {
+  it("an Ask card is titled with what was asked", () => {
     render(<AIResponsePanel />);
-    answer("Assist", "a");
-    answer("Recap", "b");
-    fireEvent.click(screen.getByRole("button", { name: /History, 2/ }));
-    const list = screen.getByRole("dialog", { name: "All answers" });
-    const [newest, older] = within(list).getAllByRole("button").slice(1);
-    expect(document.activeElement).toBe(newest);
-    fireEvent.keyDown(newest, { key: "ArrowDown" });
-    expect(document.activeElement).toBe(older);
-    fireEvent.keyDown(older, { key: "Escape" });
-    expect(screen.queryByRole("dialog", { name: "All answers" })).toBeNull();
+    act(() => s().setPending("AskQuestion", "r1", undefined, undefined, { text: "What is CAP?" }));
+    expect(header(cards()[0]).textContent).toContain("What is CAP?");
+  });
+
+  it("keeps the earlier answer when a retry fails, and switches between attempts", () => {
+    useQuestionStore.getState().addQuestion(
+      { text: "Why?", confidence: 1, timestamp_ms: 0, source: "Them" }, "seg",
+    );
+    const questionId = useQuestionStore.getState().questions[0].id;
+    const finish = (request_id: string, status: "Answered" | "Failed") => useQuestionStore.getState().addAnswer({
+      meeting_id: "m", question_id: questionId, request_id, automatic: false, status,
+      error: status === "Failed" ? { code: "", params: {}, message: "Connection failed" } : null,
+    });
+    render(<AIResponsePanel />);
+    act(() => {
+      s().setPending("Assist", "r1", undefined, undefined, { questionId });
+      s().startStream("Assist", "m", "p", { requestId: "r1" });
+      s().appendToken("Because");
+      s().endStream(5);
+      finish("r1", "Answered");
+      finish("r2", "Failed");
+    });
+    expect(cards()).toHaveLength(1);
+    fireEvent.click(header(cards()[0]));
+    expect(screen.getByText("Because")).toBeInTheDocument();
+    expect(screen.getByText(/Connection failed/)).toBeInTheDocument();
+    expect(screen.getByText("1/2")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next attempt" }));
+    expect(screen.queryByText("Because")).toBeNull();
+  });
+
+  it("stops the answer from its card", () => {
+    render(<AIResponsePanel />);
+    act(() => {
+      s().setPending("Recap", "r1");
+      s().startStream("Recap", "m", "p", { requestId: "r1" });
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(cancelGeneration).toHaveBeenCalledWith("r1");
   });
 
   it("while waiting: phase, model, scope, lines sent and a live timer; then the timing", () => {
@@ -125,7 +137,7 @@ describe("AIResponsePanel", () => {
 
     act(() => s().setPending("FollowUp", "r1"));
     expect(screen.getByText("Sending…")).toBeInTheDocument();
-    expect(screen.getByText("F/U")).toBeInTheDocument();
+    expect(screen.getAllByText("F/U")).toHaveLength(2);
 
     act(() => {
       vi.advanceTimersByTime(300);

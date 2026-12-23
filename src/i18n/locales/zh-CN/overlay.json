@@ -1,10 +1,6 @@
 {
   "aiResponse": {
-    "tabsLabel": "AI 回答选项卡",
-    "current": "当前",
     "contentLabel": "AI 回答内容",
-    "historyLabel_other": "历史记录，{{count}} 条回答",
-    "history": "历史记录 ·",
     "emptyHint": "按 <k>{{key}}</k> 获取 AI 协助",
     "typeset": {
       "title": "AI 文本",
@@ -27,8 +23,8 @@
     "showLines": "在转录文本中显示这些行",
     "about": "涉及 {{lines}}",
     "copy": "复制到剪贴板",
-    "unpin": "取消固定",
-    "pin": "固定回答"
+    "previousAttempt": "上一次尝试",
+    "nextAttempt": "下一次尝试"
   },
   "bookmarkPanel": {
     "empty": "还没有书签。右键单击某一行或按 B 即可添加书签。",
@@ -366,13 +362,8 @@
     "empty": "这条笔记是空的"
   },
   "questions": {
-    "region": "检测到的问题",
-    "cardAnswered": "问题：{{text}}。已回答",
-    "cardAssist": "问题：{{text}}。点击获取协助",
     "listening": "正在聆听对方的问题",
-    "getAssistance": "为这个问题获取 AI 协助",
     "answered": "已回答",
-    "queued": "排队中",
     "stop": "停止",
     "generating": "生成中",
     "failed": "失败",
@@ -381,27 +372,21 @@
     "removeFromQueue": "移出队列",
     "queueFailed": "无法更新队列。",
     "assist": "协助",
-    "dismiss": "忽略问题",
     "askedBy": "{{name}}提问",
     "askerTitle": "提问的人",
     "generateFailed": "无法生成 AI 回答",
     "help": {
-      "assist": "根据最近的转录文本回答这个问题。点击问题本身效果相同。",
-      "dismiss": "把这个问题从列表中移除。这不会停止已经在进行的回答。",
+      "assist": "根据最近的转录文本回答这个问题。",
       "asker": "提出这个问题的人。名字跟随说话人：在转录中改名后，这里也会更新。NexQ 还会告诉 AI 是谁提的问题，让回答更适合这个人。"
-    }
+    },
+    "queuedAt": "排队中 · {{position}}",
+    "paused": "已暂停"
   },
   "responseFormat": {
     "seconds": "{{value}} 秒",
     "noNewTranscript": "自上次回答后没有新的转录文本",
     "newLinesSent_other": "已发送 {{count}} 行新的转录文本",
     "lines_other": "{{count}} 行转录文本"
-  },
-  "responseHistory": {
-    "label": "所有回答",
-    "title": "所有回答 · {{count}}",
-    "close": "关闭回答历史",
-    "pinned": "已固定"
   },
   "responseProgress": {
     "phase": {

@@ -1,11 +1,6 @@
 {
   "aiResponse": {
-    "tabsLabel": "AI response tabs",
-    "current": "Current",
     "contentLabel": "AI response content",
-    "historyLabel_one": "History, {{count}} answer",
-    "historyLabel_other": "History, {{count}} answers",
-    "history": "History ·",
     "emptyHint": "Press <k>{{key}}</k> for AI assistance",
     "typeset": {
       "title": "AI Text",
@@ -28,8 +23,8 @@
     "showLines": "Show these lines in the transcript",
     "about": "About {{lines}}",
     "copy": "Copy to clipboard",
-    "unpin": "Unpin",
-    "pin": "Pin response"
+    "previousAttempt": "Previous attempt",
+    "nextAttempt": "Next attempt"
   },
   "bookmarkPanel": {
     "empty": "No bookmarks yet. Right-click a line or press B to bookmark.",
@@ -369,13 +364,8 @@
     "empty": "This note is empty"
   },
   "questions": {
-    "region": "Detected questions",
-    "cardAnswered": "Question: {{text}}. Answered",
-    "cardAssist": "Question: {{text}}. Click to assist",
     "listening": "Listening for questions from the other party",
-    "getAssistance": "Get AI assistance for this question",
     "answered": "Answered",
-    "queued": "Queued",
     "stop": "Stop",
     "generating": "Generating",
     "failed": "Failed",
@@ -384,15 +374,15 @@
     "removeFromQueue": "Remove from queue",
     "queueFailed": "Could not update the queue.",
     "assist": "Assist",
-    "dismiss": "Dismiss question",
     "askedBy": "{{name}} asked",
     "askerTitle": "Who asked",
     "generateFailed": "Couldn't generate AI response",
     "help": {
-      "assist": "Answers this question using the recent transcript. Clicking the question does the same.",
-      "dismiss": "Removes this question from the list. It does not stop an answer that is already running.",
+      "assist": "Answers this question using the recent transcript.",
       "asker": "The person who asked this question. The name follows the speaker: rename them in the transcript and it changes here. NexQ also tells the AI who asked, so the answer can fit them."
-    }
+    },
+    "queuedAt": "Queued · {{position}}",
+    "paused": "Paused"
   },
   "responseFormat": {
     "seconds": "{{value}} s",
@@ -401,12 +391,6 @@
     "newLinesSent_other": "{{count}} new transcript lines sent",
     "lines_one": "{{count}} transcript line",
     "lines_other": "{{count}} transcript lines"
-  },
-  "responseHistory": {
-    "label": "All answers",
-    "title": "All answers · {{count}}",
-    "close": "Close answer history",
-    "pinned": "Pinned"
   },
   "responseProgress": {
     "phase": {

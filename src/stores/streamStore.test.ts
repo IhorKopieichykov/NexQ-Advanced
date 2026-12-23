@@ -160,14 +160,15 @@ describe("streamStore", () => {
     expect(s()).toMatchObject({ isStreaming: false, error: null, currentContent: "Another half" });
   });
 
-  it("pins any history item", () => {
-    answer("Assist", "first");
-    answer("Recap", "second");
-    const older = s().responseHistory[1];
-    s().pinResponse(older.id);
-    expect(s().pinnedResponses.map((r) => r.id)).toEqual([older.id]);
-    s().unpinResponse(older.id);
-    expect(s().pinnedResponses).toHaveLength(0);
+  it("records every request once: a click when it is made, an automatic one when it starts", () => {
+    s().setPending("Assist", "r1", undefined, undefined, { questionId: "q1", text: "Why?" });
+    s().startStream("Assist", "m", "p", { requestId: "r1" });
+    s().setError("boom");
+    s().startStream("Recap", "m", "p", { requestId: "auto" });
+    expect(s().requests).toEqual([
+      expect.objectContaining({ requestId: "r1", mode: "Assist", questionId: "q1", text: "Why?", error: "boom" }),
+      expect.objectContaining({ requestId: "auto", mode: "Recap" }),
+    ]);
   });
 
   it("records user request times per mode and overall; meeting start resets everything", () => {
@@ -176,11 +177,10 @@ describe("streamStore", () => {
     expect(s().lastUserRequest).toEqual({ anyAt: T0 + 20, byMode: { FollowUp: T0 + 10, Recap: T0 + 20 } });
 
     answer("Assist", "x");
-    s().pinResponse(s().responseHistory[0].id);
     s().resetForMeeting();
     expect(s()).toMatchObject({
       responseHistory: [],
-      pinnedResponses: [],
+      requests: [],
       lastUserRequest: { anyAt: null, byMode: {} },
       phase: "idle",
       currentContent: "",

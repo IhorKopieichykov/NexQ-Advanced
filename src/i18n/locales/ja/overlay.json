@@ -1,10 +1,6 @@
 {
   "aiResponse": {
-    "tabsLabel": "AI回答のタブ",
-    "current": "現在",
     "contentLabel": "AI回答の内容",
-    "historyLabel_other": "履歴、回答{{count}}件",
-    "history": "履歴 ·",
     "emptyHint": "AIのサポートを使うには<k>{{key}}</k>を押します",
     "typeset": {
       "title": "AIテキスト",
@@ -27,8 +23,8 @@
     "showLines": "これらの行を文字起こしで表示",
     "about": "{{lines}}について",
     "copy": "クリップボードにコピー",
-    "unpin": "固定解除",
-    "pin": "回答を固定"
+    "previousAttempt": "前の回答",
+    "nextAttempt": "次の回答"
   },
   "bookmarkPanel": {
     "empty": "ブックマークはまだありません。行を右クリックするか、Bキーを押すとブックマークできます。",
@@ -366,13 +362,8 @@
     "empty": "このノートは空です"
   },
   "questions": {
-    "region": "検出された質問",
-    "cardAnswered": "質問：{{text}}。回答済み",
-    "cardAssist": "質問：{{text}}。クリックしてアシスト",
     "listening": "相手側からの質問を待っています",
-    "getAssistance": "この質問についてAIのサポートを受ける",
     "answered": "回答済み",
-    "queued": "待機中",
     "stop": "停止",
     "generating": "生成中",
     "failed": "失敗",
@@ -381,27 +372,21 @@
     "removeFromQueue": "キューから外す",
     "queueFailed": "キューを更新できませんでした。",
     "assist": "アシスト",
-    "dismiss": "質問を閉じる",
     "askedBy": "{{name}}の質問",
     "askerTitle": "質問した人",
     "generateFailed": "AIの回答を生成できませんでした",
     "help": {
-      "assist": "直近の文字起こしを使って、この質問に回答します。質問をクリックしても同じことができます。",
-      "dismiss": "この質問を一覧から外します。すでに実行中の回答は停止しません。",
+      "assist": "直近の文字起こしを使って、この質問に回答します。",
       "asker": "この質問をした人です。名前は話者に連動します。文字起こしで名前を変えると、ここも変わります。NexQは質問者をAIにも伝えるので、回答をその人に合わせられます。"
-    }
+    },
+    "queuedAt": "待機中 · {{position}}",
+    "paused": "一時停止中"
   },
   "responseFormat": {
     "seconds": "{{value}}秒",
     "noNewTranscript": "前回の回答以降、新しい文字起こしはありません",
     "newLinesSent_other": "新しい文字起こしの行を{{count}}行送信しました",
     "lines_other": "文字起こしの行{{count}}行"
-  },
-  "responseHistory": {
-    "label": "すべての回答",
-    "title": "すべての回答 · {{count}}",
-    "close": "回答履歴を閉じる",
-    "pinned": "固定済み"
   },
   "responseProgress": {
     "phase": {

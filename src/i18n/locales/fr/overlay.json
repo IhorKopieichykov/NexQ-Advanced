@@ -1,12 +1,6 @@
 {
   "aiResponse": {
-    "tabsLabel": "Onglets de réponse de l'IA",
-    "current": "Actuelle",
     "contentLabel": "Contenu de la réponse de l'IA",
-    "historyLabel_one": "Historique, {{count}} réponse",
-    "historyLabel_many": "Historique, {{count}} de réponses",
-    "historyLabel_other": "Historique, {{count}} réponses",
-    "history": "Historique ·",
     "emptyHint": "Appuyez sur <k>{{key}}</k> pour obtenir l'aide de l'IA",
     "typeset": {
       "title": "Texte de l'IA",
@@ -29,8 +23,8 @@
     "showLines": "Afficher ces lignes dans la transcription",
     "about": "À propos de {{lines}}",
     "copy": "Copier dans le Presse-papiers",
-    "unpin": "Désépingler",
-    "pin": "Épingler la réponse"
+    "previousAttempt": "Essai précédent",
+    "nextAttempt": "Essai suivant"
   },
   "bookmarkPanel": {
     "empty": "Aucun signet pour l'instant. Faites un clic droit sur une ligne ou appuyez sur B pour la marquer.",
@@ -372,13 +366,8 @@
     "empty": "Cette note est vide"
   },
   "questions": {
-    "region": "Questions détectées",
-    "cardAnswered": "Question : {{text}}. Réponse donnée",
-    "cardAssist": "Question : {{text}}. Cliquez pour obtenir de l'aide",
     "listening": "À l'écoute des questions de l'autre partie",
-    "getAssistance": "Obtenir l'aide de l'IA pour cette question",
     "answered": "Répondu",
-    "queued": "En attente",
     "stop": "Arrêter",
     "generating": "En cours",
     "failed": "Échec",
@@ -387,15 +376,15 @@
     "removeFromQueue": "Retirer de la file",
     "queueFailed": "Impossible de modifier la file.",
     "assist": "Aider",
-    "dismiss": "Ignorer la question",
     "askedBy": "{{name}} a demandé",
     "askerTitle": "Qui a demandé",
     "generateFailed": "Impossible de générer la réponse de l'IA",
     "help": {
-      "assist": "Répond à cette question d'après la transcription récente. Cliquer sur la question fait la même chose.",
-      "dismiss": "Retire cette question de la liste. Cela n'arrête pas une réponse déjà en cours.",
+      "assist": "Répond à cette question d'après la transcription récente.",
       "asker": "La personne qui a posé cette question. Le nom suit l'intervenant : si vous le renommez dans la transcription, il change aussi ici. NexQ indique aussi à l'IA qui a posé la question, pour que la réponse convienne à cette personne."
-    }
+    },
+    "queuedAt": "En file · {{position}}",
+    "paused": "En pause"
   },
   "responseFormat": {
     "seconds": "{{value}} s",
@@ -406,12 +395,6 @@
     "lines_one": "{{count}} ligne de transcription",
     "lines_many": "{{count}} de lignes de transcription",
     "lines_other": "{{count}} lignes de transcription"
-  },
-  "responseHistory": {
-    "label": "Toutes les réponses",
-    "title": "Toutes les réponses · {{count}}",
-    "close": "Fermer l'historique des réponses",
-    "pinned": "Épinglée"
   },
   "responseProgress": {
     "phase": {

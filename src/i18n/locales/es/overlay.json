@@ -1,12 +1,6 @@
 {
   "aiResponse": {
-    "tabsLabel": "Pestañas de respuestas de IA",
-    "current": "Actual",
     "contentLabel": "Contenido de la respuesta de IA",
-    "historyLabel_one": "Historial, {{count}} respuesta",
-    "historyLabel_many": "Historial, {{count}} de respuestas",
-    "historyLabel_other": "Historial, {{count}} respuestas",
-    "history": "Historial ·",
     "emptyHint": "Pulsa <k>{{key}}</k> para obtener ayuda de la IA",
     "typeset": {
       "title": "Texto de IA",
@@ -29,8 +23,8 @@
     "showLines": "Mostrar estas líneas en la transcripción",
     "about": "Sobre {{lines}}",
     "copy": "Copiar al portapapeles",
-    "unpin": "Desanclar",
-    "pin": "Anclar respuesta"
+    "previousAttempt": "Intento anterior",
+    "nextAttempt": "Intento siguiente"
   },
   "bookmarkPanel": {
     "empty": "Todavía no hay marcadores. Haz clic derecho en una línea o pulsa B para marcarla.",
@@ -372,13 +366,8 @@
     "empty": "Esta nota está vacía"
   },
   "questions": {
-    "region": "Preguntas detectadas",
-    "cardAnswered": "Pregunta: {{text}}. Respondida",
-    "cardAssist": "Pregunta: {{text}}. Haz clic para recibir ayuda",
     "listening": "Escuchando preguntas de la otra parte",
-    "getAssistance": "Obtener ayuda de la IA para esta pregunta",
     "answered": "Respondida",
-    "queued": "En cola",
     "stop": "Detener",
     "generating": "Generando",
     "failed": "Error",
@@ -387,15 +376,15 @@
     "removeFromQueue": "Quitar de la cola",
     "queueFailed": "No se pudo actualizar la cola.",
     "assist": "Ayudar",
-    "dismiss": "Descartar pregunta",
     "askedBy": "{{name}} preguntó",
     "askerTitle": "Quién preguntó",
     "generateFailed": "No se pudo generar la respuesta de IA",
     "help": {
-      "assist": "Responde a esta pregunta usando la transcripción reciente. Hacer clic en la pregunta hace lo mismo.",
-      "dismiss": "Quita esta pregunta de la lista. No detiene una respuesta que ya está en curso.",
+      "assist": "Responde a esta pregunta usando la transcripción reciente.",
       "asker": "La persona que hizo esta pregunta. El nombre sigue al hablante: si lo renombras en la transcripción, cambia aquí también. NexQ también le dice a la IA quién preguntó, para que la respuesta se adapte a esa persona."
-    }
+    },
+    "queuedAt": "En cola · {{position}}",
+    "paused": "En pausa"
   },
   "responseFormat": {
     "seconds": "{{value}} s",
@@ -406,12 +395,6 @@
     "lines_one": "{{count}} línea de la transcripción",
     "lines_many": "{{count}} de líneas de la transcripción",
     "lines_other": "{{count}} líneas de la transcripción"
-  },
-  "responseHistory": {
-    "label": "Todas las respuestas",
-    "title": "Todas las respuestas · {{count}}",
-    "close": "Cerrar el historial de respuestas",
-    "pinned": "Anclada"
   },
   "responseProgress": {
     "phase": {
