@@ -1135,7 +1135,21 @@ export interface StreamTokenEvent {
   request_id: string | null;
 }
 
+export type QuestionStatus = "Queued" | "Generating" | "Answered" | "Failed" | "Cancelled";
+
+export interface LiveQuestionQueue {
+  meeting_id: string;
+  questions: {
+    question_id: string;
+    text: string;
+    status: QuestionStatus;
+    request_id: string | null;
+  }[];
+  active: { question_id: string | null; request_id: string; automatic: boolean } | null;
+}
+
 export interface StreamStartEvent {
+  meeting_id?: string | null;
   mode: IntelligenceMode;
   model: string;
   provider: string;
@@ -1258,7 +1272,7 @@ export interface GenerateAssistOptions {
    * and a live Assist answer looks the asker up from the question panel (`askedByForRequest`). Never
    * sent for a past meeting.
    */
-  askedBy?: string;
+  askedBy?: string | null;
 }
 
 /** What a meeting action (summary, action items, bookmarks) is run with after the window asked about a private meeting. */

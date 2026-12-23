@@ -549,13 +549,8 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
       }
     }
 
-    // 5. End meeting record in DB. Stop an AI answer still streaming first:
-    // ending the meeting closes its Claude session.
+    // 5. End the meeting and close its answer queue and Claude session in Rust.
     if (meeting) {
-      try {
-        const { cancelGeneration } = await import("../lib/ipc");
-        await cancelGeneration();
-      } catch { /* nothing in flight */ }
       try {
         await ipcEndMeeting(meeting.id);
       } catch (err) {

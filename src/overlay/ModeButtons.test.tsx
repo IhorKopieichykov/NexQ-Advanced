@@ -38,8 +38,9 @@ const button = (name: RegExp) => screen.getByRole("button", { name }) as HTMLBut
 
 function automaticAnswerRunning() {
   useStreamStore.getState().startStream("Assist", "m", "p", { requestId: "auto-1" });
-  useQuestionStore.getState().setAutoAnswer({
-    requestId: "auto-1", segmentId: "line", question: "Why?", early: false, done: Promise.resolve(),
+  useQuestionStore.getState().setQueue({
+    meeting_id: "meeting", questions: [],
+    active: { request_id: "auto-1", question_id: "line", automatic: true },
   });
   vi.mocked(cancelGeneration).mockImplementation(async () => useStreamStore.getState().endStream(0));
 }
@@ -450,7 +451,7 @@ describe("ModeButtons screenshot button", () => {
 });
 
 describe("ModeButtons while an answer runs", () => {
-  it("another action stops an automatic answer and runs", async () => {
+  it("another action can be sent while an automatic answer is running", async () => {
     automaticAnswerRunning();
     render(<ModeButtons />);
     const recap = button(/^Recap/);
@@ -458,7 +459,7 @@ describe("ModeButtons while an answer runs", () => {
 
     fireEvent.click(recap);
     await waitFor(() => expect(runUserAction).toHaveBeenCalledWith("Recap", undefined, expect.objectContaining({ sources: expect.any(Object) })));
-    expect(cancelGeneration).toHaveBeenCalledWith("auto-1");
+    expect(cancelGeneration).not.toHaveBeenCalled();
   });
 
   it("the running action's own button still just stops it", async () => {

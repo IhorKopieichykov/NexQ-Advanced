@@ -10,6 +10,7 @@ pub mod credential_commands;
 pub mod gemini_cache_commands;
 pub mod global_shortcut_commands;
 pub mod intelligence_commands;
+pub mod question_queue_commands;
 pub mod live_commands;
 pub mod llm_commands;
 pub mod log_commands;

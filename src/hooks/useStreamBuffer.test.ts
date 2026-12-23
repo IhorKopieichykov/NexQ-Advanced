@@ -24,6 +24,7 @@ vi.mock("../lib/events", () => ({
 }));
 
 import { useStreamBuffer } from "./useStreamBuffer";
+import { useMeetingStore } from "../stores/meetingStore";
 import { useStreamStore } from "../stores/streamStore";
 
 const start = (mode: string, request_id: string) =>
@@ -98,6 +99,26 @@ describe("useStreamBuffer", () => {
     expect(state.streamMeta).toMatchObject({ scopeLabel: "Last 5 min", newLines: 0, sessionKey: "live:m:fast" });
     expect(state.lastUserRequest.byMode.FollowUp).toBe(clickedAt);
     expect(state.lastUserRequest.anyAt).toBe(clickedAt);
+  });
+
+  it("ignores a late stream start from the previous meeting", () => {
+    useMeetingStore.setState({ activeMeeting: { id: "new" } as never });
+    renderHook(() => useStreamBuffer());
+
+    act(() => {
+      handlers.start({ mode: "Assist", model: "m", provider: "p", request_id: "stale", meeting_id: "old" });
+      handlers.token({ token: "old answer", request_id: "stale" });
+      handlers.end({ request_id: "stale", latency_ms: 5 });
+    });
+    expect(useStreamStore.getState().responseHistory).toEqual([]);
+
+    act(() => {
+      handlers.start({ mode: "Assist", model: "m", provider: "p", request_id: "now", meeting_id: "new" });
+      handlers.token({ token: "current answer", request_id: "now" });
+      handlers.end({ request_id: "now", latency_ms: 5 });
+    });
+    expect(useStreamStore.getState().responseHistory[0]?.content).toBe("current answer");
+    useMeetingStore.setState({ activeMeeting: null });
   });
 
   it("ignores past-meeting generations and their errors", async () => {

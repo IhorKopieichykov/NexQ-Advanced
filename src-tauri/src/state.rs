@@ -181,6 +181,7 @@ pub struct AppState {
     pub meeting_sessions: Arc<MeetingSessions>,
     /// The running meeting (set by `start_meeting`, cleared by `end_meeting`).
     pub live_meeting: Arc<Mutex<Option<LiveMeeting>>>,
+    pub(crate) live_questions: crate::commands::question_queue_commands::LiveQuestionQueue,
     /// The fallback provider client last built (reused while unchanged).
     pub claude_fallback: Arc<Mutex<Option<CachedFallback>>>,
     /// Notes folders and MCP servers the user set up (`set_personal_sources`).
@@ -286,6 +287,7 @@ impl AppState {
             claude_health: Arc::new(HealthTracker::default()),
             meeting_sessions: Arc::new(MeetingSessions::default()),
             live_meeting: Arc::new(Mutex::new(None)),
+            live_questions: Default::default(),
             claude_fallback: Arc::new(Mutex::new(None)),
             personal_sources: Arc::new(RwLock::new(PersonalSourcesConfig::default())),
             sources_secrets_rev: Arc::new(AtomicU64::new(0)),

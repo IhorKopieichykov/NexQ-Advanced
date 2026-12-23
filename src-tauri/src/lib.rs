@@ -81,6 +81,7 @@ use commands::log_commands;
 use commands::mcp_commands;
 // == MODULE COMMANDS: intelligence ==
 use commands::intelligence_commands;
+use commands::question_queue_commands;
 // == MODULE COMMANDS: context ==
 use commands::context_commands;
 // == MODULE COMMANDS: credentials ==
@@ -921,6 +922,10 @@ pub fn run() {
             llm_commands::list_openrouter_models,
             // == COMMANDS: intelligence ==
             intelligence_commands::generate_assist,
+            question_queue_commands::set_live_question_auto,
+            question_queue_commands::enqueue_live_question,
+            question_queue_commands::dismiss_live_question,
+            question_queue_commands::run_live_action,
             intelligence_commands::cancel_generation,
             intelligence_commands::set_auto_trigger,
             intelligence_commands::set_context_window_seconds,

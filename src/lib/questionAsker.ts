@@ -88,8 +88,6 @@ export function useAsker(key: string | null | undefined): Asker | null {
 interface TrackedLike {
   text: string;
   speakerKey?: string | null;
-  assisted: boolean;
-  heldBack?: boolean;
 }
 
 /**

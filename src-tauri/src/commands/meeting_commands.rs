@@ -802,6 +802,10 @@ pub async fn start_meeting(
         .map(|t| t.timestamp_millis())
         .unwrap_or_else(|_| chrono::Utc::now().timestamp_millis());
     if let Ok(mut live) = state.live_meeting.lock() {
+        if let Some(previous) = live.as_ref() {
+            state.live_questions.end_meeting(&previous.id, &state, &app);
+        }
+        state.live_questions.start_meeting(&meeting.id);
         *live = Some(LiveMeeting {
             id: meeting.id.clone(),
             start_ms,
@@ -901,7 +905,8 @@ pub async fn end_meeting(
     // An open screen area picker belongs to the meeting that just ended.
     state.screen_picker.cancel();
     if let Ok(mut live) = state.live_meeting.lock() {
-        if live.as_ref().map(|m| m.id == meeting_id).unwrap_or(true) {
+        if live.as_ref().is_some_and(|m| m.id == meeting_id) {
+            state.live_questions.end_meeting(&meeting_id, &state, &app);
             *live = None;
         }
     }

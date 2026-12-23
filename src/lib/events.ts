@@ -32,6 +32,7 @@ import type {
   ModelDownloadProgress,
   OllamaPullProgressEvent,
   QuestionDetectedEvent,
+  LiveQuestionQueue,
   RagIndexProgressEvent,
   StreamActivityEvent,
   StreamEndEvent,
@@ -76,6 +77,10 @@ export function onTranscriptFinal(
   return listen<TranscriptUpdateEvent>("transcript_final", (e) =>
     handler(e.payload)
   );
+}
+
+export function onLiveQuestionQueue(handler: (queue: LiveQuestionQueue) => void): Promise<UnlistenFn> {
+  return listen<LiveQuestionQueue>("live_question_queue", (e) => handler(e.payload));
 }
 
 // == LLM STREAM EVENTS ==

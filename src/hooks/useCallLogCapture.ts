@@ -32,7 +32,12 @@ export function useCallLogCapture() {
   useEffect(() => {
     const unlisteners: Array<Promise<() => void>> = [];
     // request_id → log entry id, kept until the stream's end or error.
-    const entryIds = new Map<string, string>();
+    const entries = new Map<string, { id: string; meetingId?: string | null }>();
+    const inMeeting = (id?: string | null) => !id || useMeetingStore.getState().activeMeeting?.id === id;
+    const entryIdFor = (requestId: string) => {
+      const entry = entries.get(requestId);
+      return entry && inMeeting(entry.meetingId) ? entry.id : undefined;
+    };
     // request_id → "no response yet" timer
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -82,9 +87,9 @@ export function useCallLogCapture() {
     unlisteners.push(
       onStreamStart((event) => {
         const requestId = event.request_id;
-        if (!requestId) return;
+        if (!requestId || !inMeeting(event.meeting_id)) return;
         const id = crypto.randomUUID();
-        entryIds.set(requestId, id);
+        entries.set(requestId, { id, meetingId: event.meeting_id });
 
         const mode = event.mode as IntelligenceMode;
 
@@ -137,7 +142,7 @@ export function useCallLogCapture() {
     unlisteners.push(
       onStreamToken((event) => {
         if (!event.request_id) return;
-        const entryId = entryIds.get(event.request_id);
+        const entryId = entryIdFor(event.request_id);
         if (entryId) {
           clearStallTimer(event.request_id);
           useCallLogStore.getState().appendToken(entryId, event.token);
@@ -149,7 +154,7 @@ export function useCallLogCapture() {
     unlisteners.push(
       onStreamThinking((event) => {
         if (!event.request_id) return;
-        const entryId = entryIds.get(event.request_id);
+        const entryId = entryIdFor(event.request_id);
         if (entryId && timers.has(event.request_id)) armStallTimer(event.request_id, entryId);
       })
     );
@@ -158,9 +163,9 @@ export function useCallLogCapture() {
       onStreamEnd((event) => {
         if (!event.request_id) return;
         clearStallTimer(event.request_id);
-        const entryId = entryIds.get(event.request_id);
+        const entryId = entryIdFor(event.request_id);
+        entries.delete(event.request_id);
         if (!entryId) return;
-        entryIds.delete(event.request_id);
         const store = useCallLogStore.getState();
         if (event.cancelled) {
           store.cancelEntry(entryId, event.latency_ms);
@@ -176,9 +181,9 @@ export function useCallLogCapture() {
       onStreamError((event) => {
         if (!event.request_id) return;
         clearStallTimer(event.request_id);
-        const entryId = entryIds.get(event.request_id);
+        const entryId = entryIdFor(event.request_id);
+        entries.delete(event.request_id);
         if (entryId) {
-          entryIds.delete(event.request_id);
           useCallLogStore.getState().failEntry(entryId, event.message);
         }
       })
@@ -187,7 +192,7 @@ export function useCallLogCapture() {
     return () => {
       timers.forEach((timer) => clearTimeout(timer));
       timers.clear();
-      entryIds.clear();
+      entries.clear();
       unlisteners.forEach((p) => p.then((unlisten) => unlisten()));
     };
   }, []);

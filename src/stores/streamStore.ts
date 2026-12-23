@@ -120,6 +120,9 @@ const IDLE_PROGRESS = {
 /** Requests to drop when they end (automatic answers NexQ stopped). */
 const discarded = new Set<string>();
 
+/** A click can wait for the preceding answer to release the foreground slot. */
+const waitingClicks = new Map<string, { at: number; sources?: SourceToggles | null; about?: SelectionAbout | null }>();
+
 /** Activity that arrived before its request's stream started, by request id. */
 const earlyActivity = new Map<string, SourceActivity[]>();
 const EARLY_ACTIVITY_KEPT = 16;
@@ -177,9 +180,12 @@ export const useStreamStore = create<StreamState>((set, get) => ({
     }),
 
   setPending: (mode, requestId, sources, about) => {
-    // A second press while one is running or still sending is refused by the
-    // backend; it must not take over the first request's progress.
-    if (get().isStreaming || get().phase === "sending") return;
+    // A priority request waits for the preceding stream to release the slot.
+    // Keep its metadata without replacing the displayed answer.
+    if (get().isStreaming || get().phase === "sending") {
+      waitingClicks.set(requestId, { at: Date.now(), sources, about });
+      return;
+    }
     set({
       phase: "sending",
       pendingRequestId: requestId,
@@ -199,6 +205,7 @@ export const useStreamStore = create<StreamState>((set, get) => ({
   },
 
   clearPending: (requestId) => {
+    waitingClicks.delete(requestId);
     if (get().pendingRequestId !== requestId) return;
     set({ ...IDLE_PROGRESS, currentMode: get().isStreaming ? get().currentMode : null });
   },
@@ -220,6 +227,13 @@ export const useStreamStore = create<StreamState>((set, get) => ({
       state.pendingRequestId !== null &&
       state.requestStartedAt !== null &&
       (details.requestId == null || details.requestId === state.pendingRequestId);
+    const waiting = details.requestId ? waitingClicks.get(details.requestId) : undefined;
+    if (details.requestId) waitingClicks.delete(details.requestId);
+    if (!fromClick && state.pendingRequestId && state.requestStartedAt !== null) {
+      waitingClicks.set(state.pendingRequestId, {
+        at: state.requestStartedAt, sources: state.requestSources, about: state.requestAbout,
+      });
+    }
     // Lines about the sources that came before the start belong to this stream.
     const early = details.requestId ? earlyActivity.get(details.requestId) ?? [] : [];
     if (details.requestId) earlyActivity.delete(details.requestId);
@@ -237,7 +251,9 @@ export const useStreamStore = create<StreamState>((set, get) => ({
       error: null,
       latencyMs: null,
       phase: "waiting",
-      requestStartedAt: fromClick ? state.requestStartedAt : Date.now(),
+      requestStartedAt: fromClick ? state.requestStartedAt : waiting?.at ?? Date.now(),
+      requestSources: fromClick ? state.requestSources : waiting?.sources ?? null,
+      requestAbout: fromClick ? state.requestAbout : waiting?.about ?? null,
       firstTokenAt: null,
       pendingRequestId: null,
       streamRequestId: details.requestId ?? null,
@@ -355,6 +371,7 @@ export const useStreamStore = create<StreamState>((set, get) => ({
   resetForMeeting: () => {
     discarded.clear();
     earlyActivity.clear();
+    waitingClicks.clear();
     get().clearCurrent();
     set({ isStreaming: false, responseHistory: [], pinnedResponses: [], lastUserRequest: NO_USER_REQUESTS });
   },

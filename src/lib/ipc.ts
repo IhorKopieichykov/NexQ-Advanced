@@ -434,6 +434,10 @@ export async function generateAssist(
   customQuestion?: string,
   opts: GenerateAssistOptions = {}
 ): Promise<void> {
+  return invoke("generate_assist", await assistInput(mode, customQuestion, opts));
+}
+
+async function assistInput(mode: string, customQuestion: string | undefined, opts: GenerateAssistOptions) {
   const requestId = opts.requestId ?? crypto.randomUUID();
 
   // Universal transcript: unless the caller supplies segments (past meetings),
@@ -478,7 +482,7 @@ export async function generateAssist(
     );
   }
 
-  return invoke("generate_assist", {
+  return {
     mode,
     customQuestion,
     transcriptSegments: JSON.stringify(segments),
@@ -494,7 +498,27 @@ export async function generateAssist(
     ...(mode === "MeetingSummary" && opts.summaryPrompt?.trim() ? { summaryPrompt: opts.summaryPrompt } : {}),
     ...(opts.confirmPrivate ? { confirmPrivate: true } : {}),
     ...(askedBy ? { askedBy } : {}),
-  });
+  };
+}
+
+export async function enqueueLiveQuestion(meetingId: string, questionId: string, text: string, opts: GenerateAssistOptions) {
+  const input = await assistInput("Assist", text, opts);
+  return invoke<void>("enqueue_live_question", { meetingId, questionId, text, input });
+}
+
+export async function runLiveAction(
+  meetingId: string, questionId: string | undefined, mode: string, question: string | undefined, opts: GenerateAssistOptions,
+) {
+  const input = await assistInput(mode, question, opts);
+  return invoke<void>("run_live_action", { meetingId, questionId, input });
+}
+
+export function setLiveQuestionAuto(meetingId: string, enabled: boolean) {
+  return invoke<void>("set_live_question_auto", { meetingId, enabled });
+}
+
+export function dismissLiveQuestion(meetingId: string, questionId: string, withdraw = false) {
+  return invoke<void>("dismiss_live_question", { meetingId, questionId, withdraw });
 }
 
 /** Stops the answer being generated; with `requestId`, only if that one is still running. */

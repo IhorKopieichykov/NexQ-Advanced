@@ -1,6 +1,8 @@
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+use serde::Serialize;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum QuestionStatus {
     Queued,
     Generating,
@@ -16,7 +18,7 @@ pub enum QuestionOutcome {
     Cancelled,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct QueuedQuestion {
     pub question_id: String,
     pub text: String,
@@ -29,12 +31,13 @@ pub struct QueuedQuestion {
 #[derive(Default)]
 pub struct QuestionQueue {
     questions: VecDeque<QueuedQuestion>,
+    seen: HashSet<String>,
 }
 
 impl QuestionQueue {
     /// A repeated submission of the same question id leaves the original alone.
     pub fn enqueue(&mut self, question_id: String, text: String) -> bool {
-        if self.questions.iter().any(|q| q.question_id == question_id) {
+        if !self.seen.insert(question_id.clone()) {
             return false;
         }
         self.questions.push_back(QueuedQuestion {
@@ -70,19 +73,24 @@ impl QuestionQueue {
         self.start(index)
     }
 
-    /// A manual request can pick a waiting question or retry a stopped one.
-    pub fn start_question(&mut self, question_id: &str) -> Option<QueuedQuestion> {
-        let index = self.questions.iter().position(|q| {
-            q.question_id == question_id
-                && matches!(
-                    q.status,
-                    QuestionStatus::Queued | QuestionStatus::Failed | QuestionStatus::Cancelled
-                )
-        })?;
-        self.start(index)
+    /// A manual request can pick a waiting question or start another attempt.
+    pub fn start_question(
+        &mut self,
+        question_id: &str,
+        request_id: String,
+    ) -> Option<QueuedQuestion> {
+        let index = self
+            .questions
+            .iter()
+            .position(|q| q.question_id == question_id && q.status != QuestionStatus::Generating)?;
+        self.start_with_id(index, request_id)
     }
 
     fn start(&mut self, index: usize) -> Option<QueuedQuestion> {
+        self.start_with_id(index, uuid::Uuid::new_v4().to_string())
+    }
+
+    fn start_with_id(&mut self, index: usize, request_id: String) -> Option<QueuedQuestion> {
         if self
             .questions
             .iter()
@@ -91,9 +99,22 @@ impl QuestionQueue {
             return None;
         }
         let question = &mut self.questions[index];
-        question.request_id = Some(uuid::Uuid::new_v4().to_string());
+        question.request_id = Some(request_id);
         question.status = QuestionStatus::Generating;
         Some(question.clone())
+    }
+
+    pub(crate) fn can_start_manually(&self, id: &str) -> bool {
+        !self.seen.contains(id)
+            || self
+                .questions
+                .iter()
+                .any(|q| q.question_id == id && q.status != QuestionStatus::Generating)
+    }
+
+    pub(crate) fn dismiss(&mut self, question_id: &str) {
+        self.seen.insert(question_id.to_owned());
+        self.remove_queued(question_id);
     }
 
     /// A late result from a previous attempt must not change a retried question.
@@ -127,7 +148,9 @@ mod tests {
         assert_eq!(first.question_id, "first");
         assert_eq!(first.status, QuestionStatus::Generating);
         assert!(queue.start_next().is_none());
-        assert!(queue.start_question("second").is_none());
+        assert!(queue
+            .start_question("second", uuid::Uuid::new_v4().to_string())
+            .is_none());
         assert!(queue.finish(
             first.request_id.as_deref().unwrap(),
             QuestionOutcome::Answered
@@ -165,15 +188,17 @@ mod tests {
         queue.enqueue("first".into(), "First question".into());
         queue.enqueue("second".into(), "Second question".into());
 
-        let picked = queue.start_question("second").expect("manual pick starts");
+        let picked = queue
+            .start_question("second", uuid::Uuid::new_v4().to_string())
+            .expect("manual pick starts");
         assert_eq!(picked.question_id, "second");
-        assert!(queue.start_question("second").is_none());
+        assert!(queue
+            .start_question("second", uuid::Uuid::new_v4().to_string())
+            .is_none());
         assert!(queue.finish(
             picked.request_id.as_deref().unwrap(),
             QuestionOutcome::Answered
         ));
-        assert!(queue.start_question("second").is_none());
-
         let first = queue.start_next().expect("first question is still queued");
         assert_eq!(first.question_id, "first");
         assert!(queue.finish(
@@ -196,7 +221,9 @@ mod tests {
         assert!(!queue.remove_queued("first"));
         assert!(queue.remove_queued("second"));
         assert!(!queue.remove_queued("second"));
-        assert!(queue.start_question("second").is_none());
+        assert!(queue
+            .start_question("second", uuid::Uuid::new_v4().to_string())
+            .is_none());
         assert!(queue.finish(
             first.request_id.as_deref().unwrap(),
             QuestionOutcome::Answered
@@ -209,18 +236,20 @@ mod tests {
         let mut queue = QuestionQueue::default();
         queue.enqueue("old".into(), "Old question".into());
         let old = queue
-            .start_question("old")
+            .start_question("old", uuid::Uuid::new_v4().to_string())
             .expect("old manual question starts");
         queue.enqueue("waiting".into(), "Waiting question".into());
         queue.enqueue("urgent".into(), "Urgent question".into());
 
-        assert!(queue.start_question("urgent").is_none());
+        assert!(queue
+            .start_question("urgent", uuid::Uuid::new_v4().to_string())
+            .is_none());
         assert!(queue.finish(
             old.request_id.as_deref().unwrap(),
             QuestionOutcome::Cancelled
         ));
         let urgent = queue
-            .start_question("urgent")
+            .start_question("urgent", uuid::Uuid::new_v4().to_string())
             .expect("new manual question starts");
         assert_eq!(urgent.question_id, "urgent");
         assert!(queue.finish(
@@ -256,7 +285,9 @@ mod tests {
             ));
             assert!(queue.start_next().is_none());
 
-            let retry = queue.start_question("first").expect("manual retry starts");
+            let retry = queue
+                .start_question("first", uuid::Uuid::new_v4().to_string())
+                .expect("manual retry starts");
             assert_ne!(retry.request_id, first.request_id);
             assert!(!queue.finish(request_id, QuestionOutcome::Answered));
             assert_eq!(

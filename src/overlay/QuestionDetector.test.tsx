@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Transcript event handlers the component subscribes, so a test can send lines.
 const listeners = vi.hoisted(() => ({
@@ -12,28 +12,31 @@ vi.mock("../lib/events", () => {
     return Promise.resolve(() => { list.splice(list.indexOf(h), 1); });
   };
   return {
+    onLiveQuestionQueue: () => Promise.resolve(() => {}),
     onQuestionDetected: () => Promise.resolve(() => {}),
     onTranscriptUpdate: subscribe(listeners.update),
     onTranscriptFinal: subscribe(listeners.final),
   };
 });
-vi.mock("../lib/userAction", () => ({ runUserAction: vi.fn(() => Promise.resolve()) }));
+vi.mock("../lib/userAction", () => ({ runUserAction: vi.fn(() => Promise.resolve()), actionLabel: () => "Assist" }));
 vi.mock("../lib/ipc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/ipc")>()),
-  cancelGeneration: vi.fn(() => Promise.resolve()),
+  dismissLiveQuestion: vi.fn(() => Promise.resolve()),
+  enqueueLiveQuestion: vi.fn(() => Promise.resolve()),
+  setLiveQuestionAuto: vi.fn(() => Promise.resolve()),
 }));
 
-import { AUTO_TRIGGER_DELAY_MS, QuestionDetector, QuestionPanel, lastSentence, looksLikeQuestion } from "./QuestionDetector";
+import { QuestionPanel } from "./QuestionDetector";
+import { useQuestionDetection } from "../hooks/useQuestionDetection";
+import { AUTO_TRIGGER_DELAY_MS, lastSentence, looksLikeQuestion } from "../lib/questionText";
 import { runUserAction } from "../lib/userAction";
-import { cancelGeneration } from "../lib/ipc";
+import { dismissLiveQuestion, enqueueLiveQuestion, setLiveQuestionAuto } from "../lib/ipc";
 import { useStreamStore } from "../stores/streamStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 import { useQuestionStore } from "../stores/questionStore";
-import { BackendError } from "../lib/backendMessage";
-import { useToastStore } from "../stores/toastStore";
 import { useConfigStore } from "../stores/configStore";
 import { DEFAULT_SOURCES_CONFIG, useSourcesStore } from "../stores/sourcesStore";
-import { resetMeetingScopedStores } from "../stores/resetMeeting";
+import { useMeetingStore } from "../stores/meetingStore";
 import { useTranscriptStore } from "../stores/transcriptStore";
 import { useSpeakerStore } from "../stores/speakerStore";
 import type { GlobalDefaults, TranscriptSegment, TurnSignal } from "../lib/types";
@@ -48,11 +51,20 @@ function setDefaults(defaults: Partial<GlobalDefaults>) {
 
 const setAutoTrigger = (on: boolean) => setDefaults({ autoTrigger: on });
 
+beforeEach(() => {
+  useMeetingStore.setState({ activeMeeting: { id: "meeting" } as never });
+  setDefaults({ questionDetection: true, autoTrigger: false });
+});
+
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.mocked(runUserAction).mockReset().mockImplementation(() => Promise.resolve());
-  vi.mocked(cancelGeneration).mockClear();
+  vi.mocked(dismissLiveQuestion).mockClear();
+  vi.mocked(enqueueLiveQuestion).mockClear();
+  vi.mocked(setLiveQuestionAuto).mockClear();
+  useMeetingStore.setState({ activeMeeting: null });
+  useTranscriptStore.setState({ segments: [] });
   useQuestionStore.getState().clear();
   useStreamStore.getState().resetForMeeting();
   listeners.update.length = 0;
@@ -76,333 +88,106 @@ async function settle() {
   for (let i = 0; i < 6; i++) await act(async () => { await vi.advanceTimersByTimeAsync(0); });
 }
 
-/** Answers keep running until cancelled, like real streams. */
-function answersRunUntilStopped() {
-  const running = new Map<string, () => void>();
-  vi.mocked(runUserAction).mockImplementation((_mode, _q, opts) => {
-    const id = opts?.requestId ?? "?";
-    useStreamStore.setState({ isStreaming: true, streamRequestId: id });
-    return new Promise<void>((resolve) => running.set(id, resolve));
-  });
-  vi.mocked(cancelGeneration).mockImplementation(async (id) => {
-    useStreamStore.setState({ isStreaming: false, streamRequestId: null });
-    if (id) running.get(id)?.();
-  });
+const enqueued = () => vi.mocked(enqueueLiveQuestion).mock.calls.map((call) => call[2]);
+
+function Detector({ panel = true }: { panel?: boolean }) {
+  useQuestionDetection("meeting");
+  return panel ? <QuestionPanel /> : null;
 }
 
-const askedFor = () => vi.mocked(runUserAction).mock.calls.map((c) => c[1]);
-const requestOf = (n: number) => vi.mocked(runUserAction).mock.calls[n][2]?.requestId;
-
-describe("Auto-Answer with the provider's turn signals (Cartesia, Deepgram Flux)", () => {
-  it("answers as soon as the provider says the speaker finished, with no quiet wait", async () => {
+describe("live question queue", () => {
+  it("sends independent turn questions to Rust immediately without cancelling the first", async () => {
     vi.useFakeTimers();
     setAutoTrigger(true);
-    render(<QuestionDetector />);
-    send(turnLine("Thanks. What would you do first?", "end"));
+    render(<Detector />);
+    send(turnLine("Why use Postgres?", "end", "first"));
+    send(turnLine("How do you handle retries?", "end", "second"));
+    send(turnLine("How do you handle retries?", "end", "second"));
     await settle();
-    expect(askedFor()).toEqual(["What would you do first?"]);
-    // The quiet wait doesn't answer it a second time.
-    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS * 3); });
-    expect(runUserAction).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Answered")).toBeTruthy();
-  });
-
-  it("starts early on 'probably done' and keeps that answer when the turn ends the same", async () => {
-    vi.useFakeTimers();
-    setAutoTrigger(true);
-    render(<QuestionDetector />);
-    send(turnLine("What would you do first?", "eager_end"));
-    await settle();
-    expect(askedFor()).toEqual(["What would you do first?"]);
-    send(turnLine("What would you do first?", "end"));
-    await settle();
-    expect(runUserAction).toHaveBeenCalledTimes(1);
-    expect(cancelGeneration).not.toHaveBeenCalled();
-  });
-
-  it("stops the early answer when they keep talking, and answers the whole question at the end", async () => {
-    vi.useFakeTimers();
-    setAutoTrigger(true);
-    answersRunUntilStopped();
-    render(<QuestionDetector />);
-    send(turnLine("What would you do", "eager_end"));
-    await settle();
-    const early = requestOf(0);
-    send(turnLine("What would you do", "resumed"));
-    await settle();
-    expect(cancelGeneration).toHaveBeenCalledWith(early);
-    expect(screen.queryByText("Answered")).toBeNull();
-
-    send(turnLine("What would you do if the build broke?", "end"));
-    await settle();
-    expect(askedFor()).toEqual(["What would you do", "What would you do if the build broke?"]);
-  });
-
-  it("replaces the early answer when the turn ends with a different question", async () => {
-    vi.useFakeTimers();
-    setAutoTrigger(true);
-    answersRunUntilStopped();
-    render(<QuestionDetector />);
-    send(turnLine("What would you do?", "eager_end"));
-    await settle();
-    send(turnLine("What would you do if the build broke?", "end"));
-    await settle();
-    expect(cancelGeneration).toHaveBeenCalledWith(requestOf(0));
-    expect(askedFor()).toEqual(["What would you do?", "What would you do if the build broke?"]);
-  });
-
-  it("never stops an answer you asked for: the question waits as a card to click", async () => {
-    vi.useFakeTimers();
-    setAutoTrigger(true);
-    useStreamStore.setState({ isStreaming: true, streamRequestId: "yours" });
-    render(<QuestionDetector />);
-    send(turnLine("What would you do first?", "end"));
-    await settle();
-    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS * 3); });
-    expect(runUserAction).not.toHaveBeenCalled();
-    expect(cancelGeneration).not.toHaveBeenCalled();
-    expect(screen.getByText(/What would you do first\?/)).toBeTruthy();
-    expect(screen.queryByText("Answered")).toBeNull();
-  });
-
-  it("clicking another question during an automatic answer stops it and answers yours", async () => {
-    vi.useFakeTimers();
-    setAutoTrigger(true);
-    answersRunUntilStopped();
-    useQuestionStore.getState().addQuestion(
-      { text: "Which database did you pick?", confidence: 1, timestamp_ms: 1, source: "Them" }, "them_old");
-    useQuestionStore.getState().markAssisted(0);
-    useQuestionStore.getState().holdBack("them_old", "Which database did you pick?");
-    render(<QuestionDetector />);
-    send(turnLine("What would you do first?", "end"));
-    await settle();
-    const automatic = requestOf(0);
-
-    fireEvent.click(screen.getByText(/Which database did you pick\?/));
-    await settle();
-    expect(cancelGeneration).toHaveBeenCalledWith(automatic);
-    expect(askedFor()).toEqual(["What would you do first?", "Which database did you pick?"]);
-    // The question it stopped goes back to a card to click.
-    expect(useQuestionStore.getState().questions[0]).toMatchObject({ assisted: false, heldBack: true });
-  });
-
-  it("clicking the question being answered doesn't restart its answer", async () => {
-    vi.useFakeTimers();
-    setAutoTrigger(true);
-    answersRunUntilStopped();
-    render(<QuestionDetector />);
-    send(turnLine("What would you do first?", "end"));
-    await settle();
-
-    fireEvent.click(screen.getByRole("button", { name: /Question: What would you do first\?/ }));
-    await settle();
-    expect(cancelGeneration).not.toHaveBeenCalled();
-    expect(runUserAction).toHaveBeenCalledTimes(1);
-  });
-
-  it("a click that gets no answer stays a card to click, and says why", async () => {
-    vi.useFakeTimers();
-    setAutoTrigger(false);
-    vi.mocked(runUserAction).mockRejectedValue(new BackendError({ code: "ai.generationRunning", params: {}, message: "An answer is already being written." }));
-    useQuestionStore.getState().addQuestion(
-      { text: "What would you do first?", confidence: 1, timestamp_ms: 1, source: "Them" }, "them_1");
-    render(<QuestionDetector />);
-
-    fireEvent.click(screen.getByRole("button", { name: /Question: What would you do first\?/ }));
-    await settle();
-    expect(screen.queryByText("Answered")).toBeNull();
-    expect(useToastStore.getState().toasts.map((t) => t.message)).toContain("Another answer is still running");
-  });
-
-  it("answers nothing on turn signals with Auto-Answer off", async () => {
-    vi.useFakeTimers();
-    setAutoTrigger(false);
-    render(<QuestionDetector />);
-    send(turnLine("What would you do first?", "eager_end"));
-    send(turnLine("What would you do first?", "end"));
-    await settle();
+    expect(enqueued()).toEqual(["Why use Postgres?", "How do you handle retries?"]);
+    expect(dismissLiveQuestion).not.toHaveBeenCalled();
     expect(runUserAction).not.toHaveBeenCalled();
   });
-});
 
-describe("Auto-Answer without turn signals (Deepgram Nova and the others)", () => {
-  it("a refused automatic answer leaves the question to click, not marked answered", async () => {
+  it("withdraws only the early question for the explicitly resumed line", async () => {
     vi.useFakeTimers();
     setAutoTrigger(true);
-    useStreamStore.setState({ isStreaming: true, streamRequestId: "yours" });
-    useTranscriptStore.setState({ segments: [seg("What would you do first?")] });
-    render(<QuestionDetector />);
-    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS * 3); });
+    render(<Detector />);
+    send(turnLine("How would you store it?", "eager_end"));
+    send(turnLine("Who owns it?", "end", "independent"));
+    send(turnLine("How would you store it if it changes?", "resumed"));
+    send(turnLine("How would you store it if it changes?", "end"));
     await settle();
-    expect(runUserAction).not.toHaveBeenCalled();
-    expect(screen.queryByText("Answered")).toBeNull();
+    const firstId = vi.mocked(enqueueLiveQuestion).mock.calls[0][1];
+    expect(enqueued()).toEqual(["How would you store it?", "Who owns it?", "How would you store it if it changes?"]);
+    expect(dismissLiveQuestion).toHaveBeenCalledExactlyOnceWith("meeting", firstId, true);
   });
 
-  it("a line that grows into another question replaces the running automatic answer", async () => {
+  it("keeps the existing quiet wait and queues a new final question without a withdrawal", async () => {
     vi.useFakeTimers();
     setAutoTrigger(true);
-    answersRunUntilStopped();
-    useTranscriptStore.setState({ segments: [seg("What would you do")] });
-    render(<QuestionDetector />);
-    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS); });
-    await settle();
-    expect(askedFor()).toEqual(["What would you do"]);
-
-    act(() => useTranscriptStore.setState({ segments: [seg("What would you do if the build broke?")] }));
-    await settle();
-    expect(cancelGeneration).toHaveBeenCalledWith(requestOf(0));
+    render(<Detector />);
+    send(seg("What would you do first?"));
     await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS - 1); });
-    expect(runUserAction).toHaveBeenCalledTimes(1);
+    expect(enqueued()).toEqual([]);
     await act(async () => { await vi.advanceTimersByTimeAsync(1); });
-    await settle();
-    expect(askedFor()).toEqual(["What would you do", "What would you do if the build broke?"]);
+    send(seg("What would you do next?"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS); });
+    expect(enqueued()).toEqual(["What would you do first?", "What would you do next?"]);
+    expect(dismissLiveQuestion).not.toHaveBeenCalled();
   });
-});
 
-describe("Auto-Trigger", () => {
-  it("answers a question once the other party has been quiet for a moment", () => {
+  it("admits several final questions in order after the same quiet wait", async () => {
     vi.useFakeTimers();
     setAutoTrigger(true);
-    useTranscriptStore.setState({ segments: [seg("Thanks for joining. What would you do first?")] });
-    render(<QuestionDetector />);
-    act(() => vi.advanceTimersByTime(AUTO_TRIGGER_DELAY_MS - 100));
-    expect(runUserAction).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(100));
-    expect(runUserAction).toHaveBeenCalledWith("Assist", "What would you do first?", expect.anything());
-    act(() => vi.advanceTimersByTime(AUTO_TRIGGER_DELAY_MS * 3));
-    expect(runUserAction).toHaveBeenCalledTimes(1);
+    render(<Detector />);
+    const first = { ...seg("What would you do first?"), id: "first" };
+    const second = { ...seg("What would you do next?"), id: "second" };
+    act(() => useTranscriptStore.setState({ segments: [first, second] }));
+    expect(enqueued()).toEqual([]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS); });
+    expect(enqueued()).toEqual(["What would you do first?", "What would you do next?"]);
   });
 
-  it("waits while they keep talking, and answers the finished question", () => {
-    vi.useFakeTimers();
-    setAutoTrigger(true);
-    useTranscriptStore.setState({ segments: [seg("What would you do")] });
-    render(<QuestionDetector />);
-    act(() => vi.advanceTimersByTime(AUTO_TRIGGER_DELAY_MS - 500));
-    act(() => useTranscriptStore.setState({ segments: [seg("What would you do if the build broke?", false)] }));
-    act(() => vi.advanceTimersByTime(AUTO_TRIGGER_DELAY_MS - 500));
-    act(() => useTranscriptStore.setState({ segments: [seg("What would you do if the build broke?")] }));
-    act(() => vi.advanceTimersByTime(AUTO_TRIGGER_DELAY_MS - 1));
-    expect(runUserAction).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(1));
-    expect(runUserAction).toHaveBeenCalledWith("Assist", "What would you do if the build broke?", expect.anything());
-  });
-
-  it("only shows the question when turned off", () => {
+  it("starts collecting only after first enable, then still collects while paused with the panel hidden", async () => {
     vi.useFakeTimers();
     setAutoTrigger(false);
-    useTranscriptStore.setState({ segments: [seg("What would you do first?")] });
-    render(<QuestionDetector />);
-    act(() => vi.advanceTimersByTime(AUTO_TRIGGER_DELAY_MS * 3));
-    expect(runUserAction).not.toHaveBeenCalled();
-    expect(screen.getByText(/What would you do first\?/)).toBeTruthy();
-  });
-});
+    const view = render(<Detector />);
+    send(turnLine("Why use Postgres?", "end", "initially-off"));
+    await settle();
+    expect(enqueued()).toEqual([]);
+    expect(screen.getByText("“Why use Postgres?”")).toBeTruthy();
 
-describe("QuestionPanel", () => {
-  it("keeps detecting with Auto-Answer off, so the user picks what to answer", () => {
-    vi.useFakeTimers();
-    setDefaults({ questionDetection: true, autoTrigger: false });
-    useTranscriptStore.setState({ segments: [seg("What would you do first?")] });
-    render(<QuestionPanel />);
-    act(() => vi.advanceTimersByTime(AUTO_TRIGGER_DELAY_MS * 3));
-    expect(runUserAction).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole("button", { name: "Get AI assistance for this question" }));
-    expect(runUserAction).toHaveBeenCalledWith("Assist", "What would you do first?", { sources: expect.objectContaining({ library: true }) });
+    act(() => setAutoTrigger(true));
+    send(turnLine("What is the first table?", "end", "started"));
+    act(() => setAutoTrigger(false));
+    view.rerender(<Detector panel={false} />);
+    send(turnLine("What is the next table?", "end", "paused"));
+    await settle();
+    expect(enqueued()).toEqual(["What is the first table?", "What is the next table?"]);
+    expect(setLiveQuestionAuto).toHaveBeenLastCalledWith("meeting", false);
   });
 
-  it("shows nothing and answers nothing with detection off", () => {
+  it("uses the queue's status and sends the existing question id for a manual pick or dismissal", async () => {
     vi.useFakeTimers();
-    setDefaults({ questionDetection: false, autoTrigger: true });
-    useTranscriptStore.setState({ segments: [seg("What would you do first?")] });
-    render(<QuestionPanel />);
-    act(() => vi.advanceTimersByTime(AUTO_TRIGGER_DELAY_MS * 3));
-    expect(screen.queryByText(/What would you do first\?/)).toBeNull();
-    expect(runUserAction).not.toHaveBeenCalled();
-    setDefaults({ questionDetection: true });
-  });
-});
-
-describe("QuestionPanel coming back (layout switch, Settings)", () => {
-  const question = "What would you do first?";
-
-  it("doesn't answer an answered question again, and still shows it as answered", () => {
-    vi.useFakeTimers();
-    setDefaults({ questionDetection: true, autoTrigger: true });
-    useTranscriptStore.setState({ segments: [seg(question)] });
-    const { unmount } = render(<QuestionPanel />);
-    act(() => vi.advanceTimersByTime(AUTO_TRIGGER_DELAY_MS));
-    expect(runUserAction).toHaveBeenCalledTimes(1);
-
-    unmount();
-    render(<QuestionPanel />);
-    act(() => vi.advanceTimersByTime(AUTO_TRIGGER_DELAY_MS * 3));
-    expect(runUserAction).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("button", { name: "Already answered" })).toBeTruthy();
-  });
-
-  it("shows a question asked while away without answering it, then answers the next one", () => {
-    vi.useFakeTimers();
-    setDefaults({ questionDetection: true, autoTrigger: true });
-    useTranscriptStore.setState({ segments: [] });
-    const { unmount } = render(<QuestionPanel />);
-    unmount();
-
-    useTranscriptStore.setState({ segments: [seg(question)] });
-    render(<QuestionPanel />);
-    act(() => vi.advanceTimersByTime(AUTO_TRIGGER_DELAY_MS * 3));
-    expect(screen.getByText(/What would you do first\?/)).toBeTruthy();
-    expect(runUserAction).not.toHaveBeenCalled();
-
-    act(() => useTranscriptStore.setState({
-      segments: [seg(question), { ...seg("And how long would it take?"), id: "them_2" }],
+    setAutoTrigger(true);
+    render(<Detector />);
+    send(turnLine("Why use Postgres?", "end"));
+    await settle();
+    const id = vi.mocked(enqueueLiveQuestion).mock.calls[0][1];
+    act(() => useQuestionStore.getState().setQueue({
+      meeting_id: "meeting",
+      questions: [{ question_id: id, text: "Why use Postgres?", status: "Queued", request_id: null }],
+      active: null,
     }));
-    act(() => vi.advanceTimersByTime(AUTO_TRIGGER_DELAY_MS));
-    expect(runUserAction).toHaveBeenCalledWith("Assist", "And how long would it take?", expect.anything());
-  });
-
-  it("doesn't answer a question still waiting when the panel went away", () => {
-    vi.useFakeTimers();
-    setDefaults({ questionDetection: true, autoTrigger: true });
-    useTranscriptStore.setState({ segments: [seg(question)] });
-    const { unmount } = render(<QuestionPanel />);
-    act(() => vi.advanceTimersByTime(AUTO_TRIGGER_DELAY_MS - 1));
-    unmount();
-
-    render(<QuestionPanel />);
-    act(() => vi.advanceTimersByTime(AUTO_TRIGGER_DELAY_MS * 3));
-    expect(runUserAction).not.toHaveBeenCalled();
-    expect(screen.getByText(/What would you do first\?/)).toBeTruthy();
-  });
-
-  it("keeps a dismissed question dismissed", () => {
-    setDefaults({ questionDetection: true, autoTrigger: false });
-    useTranscriptStore.setState({ segments: [seg(question)] });
-    const { unmount } = render(<QuestionPanel />);
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss question" }));
-    unmount();
-
-    render(<QuestionPanel />);
-    expect(screen.queryByText(/What would you do first\?/)).toBeNull();
-  });
-
-  it("starts empty in a new meeting, and answers its first question", async () => {
-    setDefaults({ questionDetection: true, autoTrigger: true });
-    useTranscriptStore.setState({ segments: [seg(question)] });
-    const { unmount } = render(<QuestionPanel />);
-    expect(screen.getByText(/What would you do first\?/)).toBeTruthy();
-    unmount();
-
-    await resetMeetingScopedStores();
-    vi.useFakeTimers();
-    render(<QuestionPanel />);
-    expect(screen.queryByText(/What would you do first\?/)).toBeNull();
-
-    // Same line id as the last meeting's: the new meeting's line is still checked.
-    act(() => useTranscriptStore.setState({ segments: [seg(question)] }));
-    act(() => vi.advanceTimersByTime(AUTO_TRIGGER_DELAY_MS));
-    expect(runUserAction).toHaveBeenCalledWith("Assist", question, expect.anything());
+    expect(screen.getByText("Queued")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /get ai assistance/i }));
+    expect(runUserAction).toHaveBeenCalledWith("Assist", "Why use Postgres?", expect.objectContaining({ questionId: id }));
+    fireEvent.click(screen.getByRole("button", { name: /dismiss/i }));
+    expect(dismissLiveQuestion).toHaveBeenCalledWith("meeting", id);
+    send(turnLine("Why use Postgres?", "end"));
+    await settle();
+    expect(enqueued()).toEqual(["Why use Postgres?"]);
   });
 });
 
@@ -440,7 +225,7 @@ describe("QuestionDetector", () => {
 
   it("finds a question a line gains after its first final", () => {
     useTranscriptStore.setState({ segments: [seg("So here's the situation.")] });
-    render(<QuestionDetector />);
+    render(<Detector />);
     expect(screen.queryByText(/What would you do/)).toBeNull();
 
     act(() => useTranscriptStore.setState({ segments: [seg("So here's the situation. What would you do?")] }));
@@ -476,30 +261,24 @@ describe("Personal sources and automatic answers", () => {
     useSourcesStore.setState({ config: DEFAULT_SOURCES_CONFIG, toggles: { library: false, tools: false } });
   });
 
-  it("Auto-Answer never sends sources, even with both pills on", async () => {
+  it("Auto-Answer never sends manual sources, even with both pills on", async () => {
     vi.useFakeTimers();
     setAutoTrigger(true);
     bothPillsOn();
-    render(<QuestionDetector />);
-    send(turnLine("Thanks. What would you do first?", "end"));
+    render(<Detector />);
+    send(turnLine("Why use Postgres?", "end"));
     await settle();
-    expect(askedFor()).toEqual(["What would you do first?"]);
-    const opts = vi.mocked(runUserAction).mock.calls[0][2] as Record<string, unknown>;
-    expect(opts).not.toHaveProperty("sources");
+    expect(enqueueLiveQuestion).toHaveBeenCalledWith("meeting", expect.any(String), "Why use Postgres?", expect.not.objectContaining({ sources: expect.anything() }));
   });
 
-  it("clicking a question card is your own request, so it sends the pills that are on", async () => {
-    vi.useFakeTimers();
-    setAutoTrigger(false);
+  it("clicking a question card sends the current manual source choices", async () => {
     bothPillsOn();
-    useQuestionStore.getState().addQuestion(
-      { text: "Which database did you pick?", confidence: 1, timestamp_ms: 1, source: "Them" }, "them_old");
-    render(<QuestionDetector />);
-    fireEvent.click(screen.getByText(/Which database did you pick\?/));
-    await settle();
-    expect(vi.mocked(runUserAction)).toHaveBeenCalledWith(
-      "Assist", "Which database did you pick?", { sources: { library: true, tools: true } },
-    );
+    render(<Detector />);
+    send(seg("What would you do first?"));
+    fireEvent.click(screen.getByRole("button", { name: /get ai assistance/i }));
+    expect(runUserAction).toHaveBeenCalledWith("Assist", "What would you do first?", expect.objectContaining({
+      questionId: expect.any(String), sources: expect.objectContaining({ library: true }),
+    }));
   });
 });
 
@@ -523,7 +302,7 @@ describe("who asked", () => {
     twoRemotePeople();
     useSpeakerStore.getState().renameSpeaker("them:S1", "Alice");
     const long = "Could you walk us through how you would design the retry policy for the payment service when the upstream provider is slow?";
-    render(<QuestionDetector />);
+    render(<Detector />);
     act(() => { useTranscriptStore.setState({ segments: [onlineLine("l1", long, "S1")] }); });
     expect(screen.getByTestId("question-asker").textContent).toBe("Alice asked");
     // the whole question is on the card, not cut
@@ -535,7 +314,7 @@ describe("who asked", () => {
 
   it("a name given after an unnamed question was asked shows up on the same card", () => {
     twoRemotePeople();
-    render(<QuestionDetector />);
+    render(<Detector />);
     act(() => { useTranscriptStore.setState({ segments: [onlineLine("l1", "What is your notice period?", "S2")] }); });
     expect(screen.getByTestId("question-asker").textContent).toBe("Speaker 2 asked");
     act(() => { useSpeakerStore.getState().renameSpeaker("them:S2", "Bob"); });
@@ -545,7 +324,7 @@ describe("who asked", () => {
   it("says nothing extra when the other side is one unnamed voice", () => {
     useSpeakerStore.getState().initForOnline();
     useSpeakerStore.getState().ensureRemoteSpeaker("S1");
-    render(<QuestionDetector />);
+    render(<Detector />);
     act(() => { useTranscriptStore.setState({ segments: [onlineLine("l1", "What is your notice period?", "S1")] }); });
     expect(screen.getByText(/What is your notice period\?/)).toBeTruthy();
     expect(screen.queryByTestId("question-asker")).toBeNull();
@@ -556,7 +335,7 @@ describe("who asked", () => {
     useSpeakerStore.getState().addSpeaker("speaker_0");
     useSpeakerStore.getState().addSpeaker("speaker_1");
     useSpeakerStore.getState().renameSpeaker("speaker_1", "Carol");
-    render(<QuestionDetector />);
+    render(<Detector />);
     act(() => {
       useTranscriptStore.setState({
         segments: [{ id: "l1", text: "How big is the team?", speaker: "Them", speaker_id: "speaker_1", timestamp_ms: 1, is_final: true, confidence: 1 } as TranscriptSegment],
@@ -568,7 +347,7 @@ describe("who asked", () => {
   it("the question remembers the speaker, not the name", () => {
     twoRemotePeople();
     useSpeakerStore.getState().renameSpeaker("them:S2", "Bob");
-    render(<QuestionDetector />);
+    render(<Detector />);
     act(() => { useTranscriptStore.setState({ segments: [onlineLine("l1", "What is your notice period?", "S2")] }); });
     expect(useQuestionStore.getState().questions[0]).toMatchObject({ speakerKey: "them:S2" });
     expect(JSON.stringify(useQuestionStore.getState().questions[0])).not.toContain("Bob");
@@ -579,9 +358,9 @@ describe("who asked", () => {
     setAutoTrigger(true);
     twoRemotePeople();
     const line = { ...turnLine("What would you do first?", "end"), speaker_id: "them", speaker_tag: "S1" } as TranscriptSegment;
-    render(<QuestionDetector />);
+    render(<Detector />);
     send(line);
     await settle();
-    expect(useQuestionStore.getState().questions[0]).toMatchObject({ speakerKey: "them:S1", assisted: true });
+    expect(useQuestionStore.getState().questions[0]).toMatchObject({ speakerKey: "them:S1" });
   });
 });

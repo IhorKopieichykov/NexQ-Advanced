@@ -82,6 +82,7 @@ impl Claim {
 /// forgets the in-flight generation. Owns the fresh `CancelToken` of this generation.
 pub struct GenerationGuard {
     is_generating: Arc<AtomicBool>,
+    foreground_released: Arc<tokio::sync::Notify>,
     in_flight: Arc<Mutex<InFlight>>,
     cancel_token: Arc<CancelToken>,
     /// Tells `ai_runs` a live answer runs, so notes, chats and the brief on
@@ -102,6 +103,7 @@ impl Drop for GenerationGuard {
             *slot = None;
         }
         self.is_generating.store(false, Ordering::SeqCst);
+        self.foreground_released.notify_one();
     }
 }
 
@@ -134,6 +136,7 @@ pub struct IntelligenceEngine {
     languages: [SideLanguage; 2],
     auto_trigger: AtomicBool,
     is_generating: Arc<AtomicBool>,
+    foreground_released: Arc<tokio::sync::Notify>,
     /// Request id + cancel token of the generation in flight (for the cancelled end event).
     in_flight: Arc<Mutex<InFlight>>,
     background: Background,
@@ -162,6 +165,7 @@ impl IntelligenceEngine {
             languages: Default::default(),
             auto_trigger: AtomicBool::new(true),
             is_generating: Arc::new(AtomicBool::new(false)),
+            foreground_released: Arc::default(),
             in_flight: Arc::new(Mutex::new(None)),
             background: Arc::new(Mutex::new(std::collections::HashMap::new())),
             last_detected_question: None,
@@ -323,6 +327,7 @@ impl IntelligenceEngine {
         transcript_segments_count: usize,
         transcript_segments_total: usize,
         scope_label: Option<String>,
+        meeting_id: Option<String>,
         app_handle: tauri::AppHandle,
         cancel_token: Arc<CancelToken>,
     ) -> Result<(), String> {
@@ -365,6 +370,9 @@ impl IntelligenceEngine {
             .unwrap_or_default();
 
         // Emit stream start with actual prompt data
+        if cancel_token.is_cancelled() {
+            return Ok(());
+        }
         let _ = app_handle.emit(
             "llm_stream_start",
             crate::llm::provider::StreamStartPayload {
@@ -386,6 +394,7 @@ impl IntelligenceEngine {
                 transcript_segments_count,
                 transcript_segments_total,
                 request_id: params.request_id.clone(),
+                meeting_id,
                 session_key: None,
                 scope_label,
             },
@@ -420,6 +429,7 @@ impl IntelligenceEngine {
         }
         Some(GenerationGuard {
             is_generating: self.is_generating.clone(),
+            foreground_released: self.foreground_released.clone(),
             in_flight: self.in_flight.clone(),
             cancel_token,
             _live: crate::ai_runs::LiveGate::global().enter(),
@@ -457,6 +467,14 @@ impl IntelligenceEngine {
         let (request_id, token) = slot.take()?;
         token.cancel();
         Some(request_id)
+    }
+
+    pub(crate) fn foreground_request_id(&self) -> Option<String> {
+        self.in_flight.lock().ok()?.as_ref().map(|(id, _)| id.clone())
+    }
+
+    pub(crate) fn foreground_released(&self) -> Arc<tokio::sync::Notify> {
+        self.foreground_released.clone()
     }
 
     /// Check if currently generating.

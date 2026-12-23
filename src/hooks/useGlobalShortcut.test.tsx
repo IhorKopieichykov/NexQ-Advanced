@@ -127,21 +127,23 @@ it("reports denied audio capture while retaining the created meeting", async () 
   expect(launcher.getState().activeMeeting?.id).toBe("shortcut-meeting");
 });
 
-it("a number key stops a running automatic answer and runs what you asked for", async () => {
+it("the Assist key sends the visible question to the live scheduler", async () => {
   const useMeetingStore = await mountWindow("overlay");
-  useMeetingStore.setState({ activeMeeting: { id: "m" } as Meeting });
+  act(() => useMeetingStore.setState({ activeMeeting: { id: "m" } as Meeting }));
   const { useStreamStore } = await import("../stores/streamStore");
   const { useQuestionStore } = await import("../stores/questionStore");
   useStreamStore.getState().startStream("Assist", "m", "p", { requestId: "auto-1" });
-  useQuestionStore.getState().setAutoAnswer({
-    requestId: "auto-1", segmentId: "line", question: "Why?", early: false, done: Promise.resolve(),
-  });
+  const question = useQuestionStore.getState().addQuestion({
+    text: "Why?", source: "Them", confidence: 1, timestamp_ms: 1,
+  }, "line");
 
   await act(async () => {
-    window.dispatchEvent(new KeyboardEvent("keydown", { code: "Digit1" }));
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", key: " " }));
   });
-  await waitFor(() => expect(invoked.map(([command]) => command)).toContain("generate_assist"));
-  expect(invoked.find(([command]) => command === "cancel_generation")?.[1]).toEqual({ requestId: "auto-1" });
+  await waitFor(() => expect(invoked.map(([command]) => command)).toContain("run_live_action"));
+  expect(invoked.find(([command]) => command === "run_live_action")?.[1]).toMatchObject({
+    meetingId: "m", questionId: question.id, input: { mode: "Assist", customQuestion: "Why?" },
+  });
 });
 
 it("the keys come from Settings > Hotkeys: a changed binding runs the action, the old key stops", async () => {
@@ -152,11 +154,11 @@ it("the keys come from Settings > Hotkeys: a changed binding runs the action, th
 
   await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { code: "Digit1" })); });
   await new Promise((r) => setTimeout(r, 20));
-  expect(invoked.map(([command]) => command)).not.toContain("generate_assist");
+  expect(invoked.map(([command]) => command)).not.toContain("run_live_action");
 
   await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyQ" })); });
-  await waitFor(() => expect(invoked.map(([command]) => command)).toContain("generate_assist"));
-  expect(invoked.find(([command]) => command === "generate_assist")?.[1]).toMatchObject({ mode: "WhatToSay" });
+  await waitFor(() => expect(invoked.map(([command]) => command)).toContain("run_live_action"));
+  expect(invoked.find(([command]) => command === "run_live_action")?.[1]).toMatchObject({ input: { mode: "WhatToSay" } });
 });
 
 it("a held action key runs the action once", async () => {
@@ -167,8 +169,8 @@ it("a held action key runs the action once", async () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { code: "Digit2", repeat: true }));
     window.dispatchEvent(new KeyboardEvent("keydown", { code: "Digit2", repeat: true }));
   });
-  await waitFor(() => expect(invoked.some(([command]) => command === "generate_assist")).toBe(true));
-  expect(invoked.filter(([command]) => command === "generate_assist")).toHaveLength(1);
+  await waitFor(() => expect(invoked.some(([command]) => command === "run_live_action")).toBe(true));
+  expect(invoked.filter(([command]) => command === "run_live_action")).toHaveLength(1);
 });
 
 it("a modifier binding such as Ctrl+K runs its action", async () => {
@@ -177,8 +179,8 @@ it("a modifier binding such as Ctrl+K runs its action", async () => {
   useMeetingStore.setState({ activeMeeting: { id: "m" } as Meeting });
   act(() => useConfigStore.getState().setHotkeys({ ...useConfigStore.getState().hotkeys, mode_assist: "Ctrl+K" }));
   await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyK", ctrlKey: true })); });
-  await waitFor(() => expect(invoked.map(([command]) => command)).toContain("generate_assist"));
-  expect(invoked.find(([command]) => command === "generate_assist")?.[1]).toMatchObject({ mode: "Assist" });
+  await waitFor(() => expect(invoked.map(([command]) => command)).toContain("run_live_action"));
+  expect(invoked.find(([command]) => command === "run_live_action")?.[1]).toMatchObject({ input: { mode: "Assist" } });
 });
 
 it("holds the Assist shortcut in the overlay only while a meeting runs", async () => {
@@ -202,6 +204,7 @@ it("leaves the Assist shortcut to the overlay", async () => {
 });
 
 it("holds Hide from screen share in the launcher", async () => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
   await mountWindow("launcher");
   const { useConfigStore } = await import("../stores/configStore");
   act(() => useConfigStore.setState({ stealthShortcut: "CmdOrCtrl+Shift+H" }));
@@ -217,6 +220,7 @@ it("leaves Hide from screen share to the launcher, so the two windows never both
 });
 
 it("registers Hide from screen share exactly once, and moves with the edited key", async () => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
   await mountWindow("launcher");
   const { useConfigStore } = await import("../stores/configStore");
   act(() => useConfigStore.setState({ stealthShortcut: "CmdOrCtrl+Shift+H" }));

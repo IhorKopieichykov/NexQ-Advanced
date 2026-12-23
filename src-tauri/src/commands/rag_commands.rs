@@ -429,6 +429,7 @@ pub async fn test_rag_answer(
         0,                          // transcript_segments_count
         0,                          // transcript_segments_total
         None,                       // scope_label
+        None,                       // meeting_id
         app_handle,
         cancel_flag,
     ).await.map_err(UserError::from)

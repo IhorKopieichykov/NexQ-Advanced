@@ -4,14 +4,19 @@
 // Background generations (summary, action items, bookmarks) call
 // generateAssist directly and never carry a scope.
 
-import { generateAssist } from "./ipc";
+import { generateAssist, runLiveAction } from "./ipc";
 import { resolveScope, DEFAULT_CONTEXT_SCOPE } from "./contextScope";
 import { actionNameForMode } from "./actionNames";
 import i18n from "../i18n";
-import type { ImageAttachment, SelectionAbout, SourceToggles } from "./types";
+import type { GenerateAssistOptions, ImageAttachment, SelectionAbout, SourceToggles } from "./types";
 import { useConfigStore } from "../stores/configStore";
 import { useStreamStore } from "../stores/streamStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
+import { useDemoStore } from "../demo/demoStore";
+import { useMeetingStore } from "../stores/meetingStore";
+import { useQuestionStore } from "../stores/questionStore";
+import { useSpeakerStore } from "../stores/speakerStore";
+import { resolveAsker } from "./questionAsker";
 
 /** The name the action row shows for `mode` ("F/U", a custom action's name...), in the interface language. */
 export function actionLabel(mode: string): string {
@@ -28,6 +33,7 @@ export async function runUserAction(
   customQuestion?: string,
   opts: {
     requestId?: string;
+    questionId?: string;
     images?: ImageAttachment[];
     /**
      * The Notes / Tools pills when the user asks. Only an answer the user asked
@@ -43,7 +49,10 @@ export async function runUserAction(
   const stream = useStreamStore.getState();
   const scope = resolveScope(setting, mode, actionLabel(mode), stream.lastUserRequest, Date.now());
   const requestId = opts.requestId ?? crypto.randomUUID();
-  // Another action is already on its way: the backend will refuse this one.
+  const meetingId = useDemoStore.getState().isDemoActive ? undefined : useMeetingStore.getState().activeMeeting?.id;
+  const questionId = opts.questionId;
+  const tracked = questionId ? useQuestionStore.getState().questions.find((question) => question.id === questionId) : undefined;
+  // The slot may still belong to the preceding request.
   const busy = stream.isStreaming || stream.phase === "sending";
 
   stream.setPending(mode, requestId, opts.sources, opts.about);
@@ -54,13 +63,19 @@ export async function runUserAction(
   }
 
   try {
-    await generateAssist(mode, customQuestion, {
+    const input: GenerateAssistOptions = {
       requestId,
       scope,
       images: opts.images,
       ...(opts.sources ? { sources: opts.sources } : {}),
       ...(opts.about ? { selectedSegmentIds: opts.about.segmentIds } : {}),
-    });
+      ...(tracked ? { askedBy: resolveAsker(tracked.speakerKey, useSpeakerStore.getState().speakers)?.name ?? null } : {}),
+    };
+    if (meetingId) {
+      await runLiveAction(meetingId, questionId, mode, customQuestion, input);
+    } else {
+      await generateAssist(mode, customQuestion, input);
+    }
   } catch (err) {
     const store = useStreamStore.getState();
     store.clearPending(requestId);
@@ -70,5 +85,7 @@ export async function runUserAction(
       store.setError(typeof err === "string" ? err : err instanceof Error ? err.message : "Request failed");
     }
     throw err;
+  } finally {
+    if (meetingId) useStreamStore.getState().clearPending(requestId);
   }
 }

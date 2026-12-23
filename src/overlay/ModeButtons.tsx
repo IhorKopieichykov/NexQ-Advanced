@@ -4,6 +4,7 @@ import { useT } from "../i18n";
 import { actionDisplayName } from "../lib/actionNames";
 import { ActionTip } from "./ActionTip";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQuestionStore } from "../stores/questionStore";
 import { useStreamStore } from "../stores/streamStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 import { useConfigStore } from "../stores/configStore";
@@ -66,6 +67,11 @@ export function ModeButtons() {
   // An automatic answer gives way to what you ask for; an answer you asked for doesn't.
   const autoRunning = useAutoAnswerRunning();
   const locked = isStreaming && !autoRunning;
+  const activeQuestion = useQuestionStore((s) => s.queue?.active);
+  const latestQuestion = useQuestionStore((s) => s.questions[0]?.id);
+  const questionDetection = useAIActionsStore((s) => s.configs.globalDefaults.questionDetection);
+  const latestQuestionId = questionDetection ? latestQuestion : undefined;
+  const streamRequestId = useStreamStore((s) => s.streamRequestId);
   const contextScope = useConfigStore((s) => s.contextScope ?? DEFAULT_CONTEXT_SCOPE);
   const actions = useAIActionsStore((s) => s.configs.actions);
   const hotkeys = useConfigStore((s) => s.hotkeys);
@@ -120,11 +126,11 @@ export function ModeButtons() {
   const handleClick = useCallback(
     (mode: string) => {
       if (isStreaming) {
-        if (streaming && currentMode === mode) {
-          cancelGeneration().catch(() => showToast(t("modeButtons.cancelFailed"), "error"));
+        if (streaming && currentMode === mode && (mode !== "Assist" || !latestQuestionId)) {
+          cancelGeneration(streamRequestId ?? undefined).catch(() => showToast(t("modeButtons.cancelFailed"), "error"));
           return;
         }
-        if (locked) return;
+        if (locked && mode !== "Assist") return;
       }
       // AskQuestion mode: toggle ask input instead of direct generation
       if (mode === "AskQuestion") {
@@ -135,7 +141,7 @@ export function ModeButtons() {
       if ((SELECTION_MODES as readonly string[]).includes(mode) && askAboutSelection(mode)) return;
       runYourAction(mode).catch((err) => showToast(err instanceof Error ? err.message : t("modeButtons.generateFailed"), "error"));
     },
-    [isStreaming, locked, streaming, currentMode, t]
+    [isStreaming, locked, streaming, currentMode, latestQuestionId, streamRequestId, t]
   );
 
   const {
@@ -277,7 +283,7 @@ export function ModeButtons() {
           const isAskActive = mode === "AskQuestion" && askInputVisible && !isStreaming;
           const hint = scopeHint(contextScope, label);
           const name = hint ? `${label} · ${hint}` : label;
-          const help = isActive
+          const help = isActive && (mode !== "Assist" || !latestQuestionId)
             ? t("modeButtons.help.stop")
             : isCustom
               ? t("modeButtons.help.custom")
@@ -286,7 +292,7 @@ export function ModeButtons() {
             <Tooltip key={mode} content={<ActionTip name={name} shortcut={shortcut} help={help} />}>
             <button
               onClick={() => handleClick(mode)}
-              disabled={locked && !isActive}
+              disabled={locked && !isActive && mode !== "Assist"}
               aria-label={shortcut ? `${name} (${shortcut})` : name}
               aria-pressed={isActive || isAskActive}
               className={`flex items-center gap-1 rounded-lg px-2 py-1 text-meta font-medium transition-all duration-150 cursor-pointer ${
@@ -297,7 +303,7 @@ export function ModeButtons() {
                     : isCustom
                       ? "text-warning/60 hover:bg-warning/10 hover:text-warning border border-warning/10"
                       : "text-muted-foreground/60 hover:bg-accent/50 hover:text-foreground"
-              } ${locked && !isActive ? "opacity-40 cursor-not-allowed" : ""}`}
+              } ${locked && !isActive && mode !== "Assist" ? "opacity-40 cursor-not-allowed" : ""}`}
             >
               {isActive ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> : <Icon className="h-3 w-3" aria-hidden="true" />}
               <span>{label}</span>
@@ -305,6 +311,12 @@ export function ModeButtons() {
             </Tooltip>
           );
         })}
+        {activeQuestion && latestQuestionId && streamRequestId === activeQuestion.request_id && currentMode === "Assist" && (
+          <button type="button" className="shrink-0 rounded px-2 py-1 text-meta text-muted-foreground hover:bg-accent/50"
+            onClick={() => cancelGeneration(activeQuestion.request_id).catch(() => showToast(t("modeButtons.cancelFailed"), "error"))}>
+            {t("questions.stop")}
+          </button>
+        )}
         <ContextScopePicker />
         <SourcePills scope="live" />
       </div>

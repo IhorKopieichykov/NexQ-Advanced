@@ -842,6 +842,9 @@ pub(crate) async fn session_assist(state: &AppState, app: &AppHandle, req: Sessi
     // What was sent and to which model, for the caller (saved chat, replay).
     let sent: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
     let on_sent = |prompt: &str, model: &str, new_count: usize| {
+        if is_cancelled(params) {
+            return;
+        }
         if let Ok(mut slot) = sent.lock() {
             *slot = Some((prompt.to_string(), model.to_string()));
         }
@@ -866,6 +869,7 @@ pub(crate) async fn session_assist(state: &AppState, app: &AppHandle, req: Sessi
                 transcript_segments_count: new_count,
                 transcript_segments_total: finals.len(),
                 request_id: params.request_id.clone(),
+                meeting_id: live_owner(&req.key.scope).map(str::to_owned),
                 session_key: Some(session_key.clone()),
                 scope_label: scope_label.clone(),
             },
@@ -1168,6 +1172,72 @@ pub async fn generate_assist(
     app_handle: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), UserError> {
+    run_assist(AssistInput {
+        mode,
+        custom_question,
+        transcript_segments,
+        request_id,
+        past_meeting_id,
+        scope,
+        images,
+        sources,
+        selected_segment_ids,
+        background,
+        confirm_private,
+        asked_by,
+        summary_prompt,
+    }, app_handle, &state, None).await
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AssistInput {
+    pub mode: String,
+    pub custom_question: Option<String>,
+    pub transcript_segments: Option<String>,
+    pub request_id: Option<String>,
+    pub past_meeting_id: Option<String>,
+    pub scope: Option<ResolvedScope>,
+    pub images: Option<Vec<ImageAttachment>>,
+    pub sources: Option<SourceToggles>,
+    pub selected_segment_ids: Option<Vec<String>>,
+    pub background: Option<bool>,
+    pub confirm_private: Option<bool>,
+    pub asked_by: Option<String>,
+    pub summary_prompt: Option<String>,
+}
+
+pub(crate) async fn run_assist(
+    input: AssistInput,
+    app_handle: AppHandle,
+    state: &AppState,
+    live_claim: Option<(&str, crate::intelligence::GenerationGuard)>,
+) -> Result<(), UserError> {
+    let AssistInput {
+        mode,
+        custom_question,
+        transcript_segments,
+        request_id,
+        past_meeting_id,
+        scope,
+        images,
+        sources,
+        selected_segment_ids,
+        background,
+        confirm_private,
+        asked_by,
+        summary_prompt,
+    } = input;
+    let (meeting_id, claimed) = match live_claim {
+        Some((id, guard)) => (Some(id), Some(guard)),
+        None => (None, None),
+    };
+    let (session_scope, epoch) = request_scope(state, past_meeting_id.as_deref());
+    if let Some(id) = meeting_id {
+        if session_scope != SessionScope::Live(id.to_owned()) {
+            return Ok(());
+        }
+    }
     // The summary prompt of the scenario the meeting was held with (a summary only, see `scenario_summary_prompt`).
     // An action config of the user's own for the summary comes before it.
     let scenario_summary = crate::intelligence::prompt_templates::scenario_summary_prompt(&mode, summary_prompt.as_deref());
@@ -1175,7 +1245,7 @@ pub async fn generate_assist(
     // questions: it does not take the foreground slot, so none of them is refused.
     let background = background.unwrap_or(false) && mode == "MeetingSummary" && past_meeting_id.is_some();
     // A meeting kept out of AI: never in the background, and for the person's own click only after the window asked.
-    private_assist_gate(&state, past_meeting_id.as_deref(), background, confirm_private == Some(true))?;
+    private_assist_gate(state, past_meeting_id.as_deref(), background, confirm_private == Some(true))?;
     // The user's transcript scope (`scope` names the session scope below).
     let user_scope = scope;
     // Transcript lines the user picked: looked up in the snapshot by id and put in
@@ -1209,7 +1279,9 @@ pub async fn generate_assist(
         // The guard releases the engine on every exit path (early returns included),
         // and only once this function, and so `stream_completion`, has finished.
         // It covers the Claude session path and the fallback alike.
-        let guard = if background {
+        let guard = if let Some(claimed) = claimed {
+            crate::intelligence::Claim::Foreground(claimed)
+        } else if background {
             crate::intelligence::Claim::Background(engine.begin_background_generation(&request_id))
         } else {
             crate::intelligence::Claim::Foreground(
@@ -1239,6 +1311,9 @@ pub async fn generate_assist(
         (guard, question, cancel, (action_cfg, global_defaults), composed, presets)
     };
 
+    if cancel_token.is_cancelled() {
+        return Ok(());
+    }
     let (action_cfg, global_defaults) = action_config_snapshot;
 
     // Compute include_question early for effective_question logic
@@ -1267,13 +1342,13 @@ pub async fn generate_assist(
         .unwrap_or(global_defaults.temperature);
 
     // ── Route: warm Claude session, fallback provider, or stateless ──
-    let (scope, epoch) = request_scope(&state, past_meeting_id.as_deref());
+    let scope = session_scope;
     // What this request may use: its own meeting's scope (a past meeting's for
     // its summary and chat), never another workspace's material.
-    let scoped = crate::workspace::runtime::for_request(&state, past_meeting_id.as_deref());
+    let scoped = crate::workspace::runtime::for_session_scope(state, &scope);
     // Who asked (a live answer only), with what the workspace memory says about them.
     // Picked lines are what someone said, not a question the asker asked: no asker for them.
-    let asker = asker_section(&state, &scoped, asked_by.as_deref().filter(|_| !has_selection), &mode, past_meeting_id.as_deref());
+    let asker = asker_section(state, &scoped, asked_by.as_deref().filter(|_| !has_selection), &mode, past_meeting_id.as_deref());
     // The workspace's instructions follow the custom ones.
     let composed_instructions =
         crate::workspace::runtime::instructions_with_workspace(&composed_instructions, &scoped.scope);
@@ -1281,10 +1356,10 @@ pub async fn generate_assist(
     // was asked with and what this meeting's workspace holds. A pill that is off is a lock. Only
     // an answer the user asked for may launch folders or tools (no `sources` at all means
     // automatic: Auto-Answer, summaries, background tasks).
-    let plan = request_plan(&state, &mode, &scope, sources, &scoped);
+    let plan = request_plan(state, &mode, &scope, sources, &scoped);
     let with_sources = plan.with_sources();
     let (no_library, no_tools) = plan.key_flags();
-    let mut route = request_route_locked(&state, &mode, &scope, with_sources, no_library, no_tools);
+    let mut route = request_route_locked(state, &mode, &scope, with_sources, no_library, no_tools);
     // Only a Claude session carries images: the other CLI agents' requests with
     // images take the stateless path, which says so.
     if !images.is_empty() && matches!(route, Route::ClaudeSession(_)) && !state.cli_settings.active().supports_images() {
@@ -1337,7 +1412,7 @@ pub async fn generate_assist(
             sources: Some(plan_toggles(&plan)),
             workspace: Some(&scoped),
         };
-        match run_session_assist(&state, &app_handle, key.clone(), make_req).await {
+        match run_session_assist(state, &app_handle, key.clone(), make_req).await {
             SessionOutcome::Done(result) => {
                 // Release the engine only now that the stream has fully stopped.
                 drop(generation_guard);
@@ -1351,7 +1426,7 @@ pub async fn generate_assist(
                     cancel: Some(cancel_token.clone()),
                     ..GenerationParams::default()
                 };
-                route = route_after_outage(&state, &app_handle, &mode, &scope, kind, &reason, &params)?;
+                route = route_after_outage(state, &app_handle, &mode, &scope, kind, &reason, &params)?;
             }
         }
     }
@@ -1416,7 +1491,9 @@ pub async fn generate_assist(
             .live_meeting
             .lock()
             .ok()
-            .and_then(|m| m.as_ref().map(|m| m.start_ms))
+            .and_then(|m| m.as_ref()
+                .filter(|m| live_owner(&scope) == Some(m.id.as_str()))
+                .map(|m| m.start_ms))
             .unwrap_or(0);
         let (text, effective) = build_transcript_from_segments(segs, window, include_segment_ids, start_ms);
         window_seconds = effective;
@@ -1466,7 +1543,7 @@ pub async fn generate_assist(
     // meeting long, so a cached prefix stays valid.
     let mut system_prompt = crate::vocabulary::with_spelling_reference(
         system_with_instructions(base_system_prompt, include_instructions, &composed_instructions, &workspace_only),
-        &crate::vocabulary::for_request(&state, past_meeting_id.as_deref()),
+        &crate::vocabulary::for_request(state, past_meeting_id.as_deref()),
     );
 
     // Get the LLM provider and model info: the fallback provider when Claude
@@ -1477,7 +1554,7 @@ pub async fn generate_assist(
             cancel: Some(cancel_token.clone()),
             ..GenerationParams::default()
         };
-        stateless_provider(&state, &app_handle, &route, &params).await?
+        stateless_provider(state, &app_handle, &route, &params).await?
     };
 
     // Check for active Gemini context cache — only applies when Gemini is the provider
@@ -1526,7 +1603,7 @@ pub async fn generate_assist(
         .map(|q| q.to_string())
         .or_else(|| effective_question.as_ref().map(|q| q.text.clone()));
     let mut rag = if rag_wanted && !cache_skipped {
-        retrieve_rag(&state, question_text.clone(), tail_chars(&transcript_text, 500), rag_top_k, &scoped.scope, live_owner(&scope)).await?
+        retrieve_rag(state, question_text.clone(), tail_chars(&transcript_text, 500), rag_top_k, &scoped.scope, live_owner(&scope)).await?
     } else {
         RagRetrieval::default()
     };
@@ -1545,7 +1622,7 @@ pub async fn generate_assist(
     if plan.library && is_answer_mode(&mode) {
         let query = question_text.clone().unwrap_or_else(|| tail_chars(&transcript_text, 500));
         let limit = if small { SMALL_MODE_TOP_K } else { rag_top_k.max(3) };
-        let (text, chunks) = retrieve_folder_text(&state, &scoped.scope, query, limit).await;
+        let (text, chunks) = retrieve_folder_text(state, &scoped.scope, query, limit).await;
         folder_text = text;
         rag.chunks.extend(chunks);
     }
@@ -1569,12 +1646,9 @@ pub async fn generate_assist(
             parts.push(part);
         }
     }
-    if past_meeting_id.is_none() {
-        let live_id = state.live_meeting.lock().ok().and_then(|m| m.as_ref().map(|m| m.id.clone()));
-        if let (Some(rt), Some(id)) = (crate::live_runtime::global(), live_id) {
-            if let Some(extra) = rt.answer_extras(&id, &mode, None) {
-                parts.push(extra);
-            }
+    if let (Some(rt), Some(id)) = (crate::live_runtime::global(), live_owner(&scope)) {
+        if let Some(extra) = rt.answer_extras(id, &mode, None) {
+            parts.push(extra);
         }
     }
     let context_text = parts.join("\n\n");
@@ -1614,6 +1688,7 @@ pub async fn generate_assist(
         included_segments,
         total_segments,
         ResolvedScope::label_of(user_scope.as_ref()),
+        live_owner(&scope).map(str::to_owned),
         app_handle,
         cancel_token,
     )
@@ -1651,6 +1726,12 @@ pub async fn cancel_generation(
     };
     drop(engine);
 
+    emit_cancelled(&app_handle, in_flight);
+    log::info!("Generation cancelled");
+    Ok(())
+}
+
+pub(crate) fn emit_cancelled(app_handle: &AppHandle, in_flight: Option<String>) {
     if let Some(request_id) = in_flight {
         let _ = app_handle.emit(
             "llm_stream_end",
@@ -1663,8 +1744,6 @@ pub async fn cancel_generation(
             },
         );
     }
-    log::info!("Generation cancelled");
-    Ok(())
 }
 
 #[command]

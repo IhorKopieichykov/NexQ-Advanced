@@ -6,6 +6,7 @@
 // Two-window architecture: launcher window handles persistence/audio control;
 // overlay window subscribes to events for display only.
 
+import { useDemoStore } from "../demo/demoStore";
 import { useMeetingStore } from "../stores/meetingStore";
 import { useMeetingTimer } from "../hooks/useMeetingTimer";
 import { useTranscriptPersistence } from "../hooks/useTranscriptPersistence";
@@ -15,26 +16,39 @@ import { useAudioConfigSync } from "../hooks/useAudioConfigSync";
 import { useStreamBuffer } from "../hooks/useStreamBuffer";
 import { useCallLogCapture } from "../hooks/useCallLogCapture";
 import { useSTTStatus } from "../hooks/useSTTStatus";
+import { useQuestionDetection } from "../hooks/useQuestionDetection";
 import { useDevLog } from "../hooks/useDevLog";
 
 export function ActiveMeetingProvider({ isLauncherWindow = true }: { isLauncherWindow?: boolean }) {
   const activeMeeting = useMeetingStore((s) => s.activeMeeting);
+  const isDemo = useDemoStore((s) => s.isDemoActive);
 
   if (!activeMeeting) return null;
 
   // Overlay window: subscribe to events for display (no persistence, no audio control)
-  if (!isLauncherWindow) return <OverlayMeetingHooks />;
+  if (!isLauncherWindow) return <OverlayMeetingHooks key={activeMeeting.id} meetingId={isDemo ? null : activeMeeting.id} />;
 
-  return <LauncherMeetingHooks />;
+  return (
+    <>
+      <LauncherMeetingHooks key={activeMeeting.id} />
+      {isDemo && <DemoQuestions key={activeMeeting.id} />}
+    </>
+  );
 }
 
 // Overlay window: display-only hooks — populate local Zustand stores from Tauri events
-function OverlayMeetingHooks() {
+function OverlayMeetingHooks({ meetingId }: { meetingId: string | null }) {
   useMeetingTimer();
   useTranscript();    // transcript_final/update → local store
   useStreamBuffer();  // AI streaming events → local store
+  useQuestionDetection(meetingId);
   useSTTStatus();     // STT connection status
   useDevLog();        // debug log entries
+  return null;
+}
+
+function DemoQuestions() {
+  useQuestionDetection(null);
   return null;
 }
 

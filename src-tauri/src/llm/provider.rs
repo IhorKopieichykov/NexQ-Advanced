@@ -435,6 +435,9 @@ pub struct StreamStartPayload {
     pub transcript_segments_count: usize,
     pub transcript_segments_total: usize,
     pub request_id: Option<String>,
+    /// The live meeting that owns this answer, if any.
+    #[serde(default)]
+    pub meeting_id: Option<String>,
     /// The Claude session that answered (`live:<meeting>:fast`...); `None`
     /// on the stateless path.
     pub session_key: Option<String>,

@@ -2,6 +2,8 @@
 // Batch at 60fps via requestAnimationFrame
 
 import { useEffect, useRef } from "react";
+import { useQuestionStore } from "../stores/questionStore";
+import { useMeetingStore } from "../stores/meetingStore";
 import { useStreamStore } from "../stores/streamStore";
 import {
   onStreamStart,
@@ -40,17 +42,19 @@ export function useStreamBuffer() {
   const rafId = useRef<number | null>(null);
   // request_id of the stream this buffer is showing — only streams whose
   // start event we saw (and accepted) are displayed.
-  const activeRequestId = useRef<string | null>(null);
+  const activeRequest = useRef<{ id: string; meetingId?: string | null } | null>(null);
 
   useEffect(() => {
     const unlisteners: Array<Promise<() => void>> = [];
+    const cancelledBeforeStart = new Set<string>();
+    const inMeeting = (id?: string | null) => !id || useMeetingStore.getState().activeMeeting?.id === id;
 
     // Flush buffered tokens to the store at ~60fps
     const flushTokens = () => {
-      if (tokenBuffer.current.length > 0) {
+      if (activeRequest.current && inMeeting(activeRequest.current.meetingId) && tokenBuffer.current.length > 0) {
         appendToken(tokenBuffer.current);
-        tokenBuffer.current = "";
       }
+      tokenBuffer.current = "";
       rafId.current = null;
     };
 
@@ -62,26 +66,19 @@ export function useStreamBuffer() {
     };
 
     const isActive = (requestId: string | null) =>
-      activeRequestId.current !== null && requestId === activeRequestId.current;
+      activeRequest.current !== null && requestId === activeRequest.current.id && inMeeting(activeRequest.current.meetingId);
 
     // Subscribe to stream start
     unlisteners.push(
       onStreamStart((event) => {
-        if (PAST_MEETING_MODES.has(event.mode)) return;
-        activeRequestId.current = event.request_id;
+        if (PAST_MEETING_MODES.has(event.mode) || !inMeeting(event.meeting_id)
+            || (event.request_id && cancelledBeforeStart.delete(event.request_id))) return;
+        activeRequest.current = event.request_id ? { id: event.request_id, meetingId: event.meeting_id } : null;
         tokenBuffer.current = "";
         if (rafId.current !== null) {
           cancelAnimationFrame(rafId.current);
           rafId.current = null;
         }
-        // Remember when this request was made (the click, when this window
-        // saw it), for the "since last answer" scopes.
-        const store = useStreamStore.getState();
-        const clickedAt =
-          store.pendingRequestId !== null && store.pendingRequestId === event.request_id
-            ? store.requestStartedAt
-            : null;
-        recordUserRequest(event.mode, clickedAt ?? Date.now());
         startStream(
           event.mode as IntelligenceMode,
           event.model,
@@ -93,6 +90,9 @@ export function useStreamBuffer() {
             sessionKey: event.session_key ?? null,
           }
         );
+        // The store recovers the click time even for a request that waited for
+        // the preceding stream to release the foreground slot.
+        recordUserRequest(event.mode, useStreamStore.getState().requestStartedAt ?? Date.now());
       })
     );
 
@@ -108,8 +108,14 @@ export function useStreamBuffer() {
     // Subscribe to stream end
     unlisteners.push(
       onStreamEnd((event) => {
-        if (!isActive(event.request_id)) return;
-        activeRequestId.current = null;
+        if (!isActive(event.request_id)) {
+          if (event.cancelled && event.request_id) {
+            cancelledBeforeStart.add(event.request_id);
+            useStreamStore.getState().clearPending(event.request_id);
+          }
+          return;
+        }
+        activeRequest.current = null;
         // Flush any remaining buffered tokens immediately
         if (tokenBuffer.current.length > 0) {
           appendToken(tokenBuffer.current);
@@ -118,6 +124,10 @@ export function useStreamBuffer() {
         if (rafId.current !== null) {
           cancelAnimationFrame(rafId.current);
           rafId.current = null;
+        }
+        const active = useQuestionStore.getState().queue?.active;
+        if (event.cancelled && active?.automatic && active.request_id === event.request_id) {
+          useStreamStore.getState().discardRequest(active.request_id);
         }
         endStream(event.latency_ms);
       })
@@ -152,7 +162,7 @@ export function useStreamBuffer() {
     unlisteners.push(
       onStreamError((event) => {
         if (!isActive(event.request_id)) return;
-        activeRequestId.current = null;
+        activeRequest.current = null;
         tokenBuffer.current = "";
         if (rafId.current !== null) {
           cancelAnimationFrame(rafId.current);

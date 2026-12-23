@@ -10,13 +10,13 @@ describe("questionStore: the same words from another person", () => {
 
   it("a known different speaker asking the same thing gets a new card", () => {
     const s = useQuestionStore.getState();
-    s.addQuestion(q("What is the budget?", "alice"), "seg-1");
-    useQuestionStore.getState().markAssisted(0);
+    const first = s.addQuestion(q("What is the budget?", "alice"), "seg-1");
+    s.markSubmitted(first.id);
     useQuestionStore.getState().addQuestion(q("What is the budget?", "bob"), "seg-2");
     const qs = useQuestionStore.getState().questions;
     expect(qs).toHaveLength(2);
     expect(qs[0].speakerKey).toBe("bob");
-    expect(qs[0].assisted).toBe(false);
+    expect(s.wasSubmitted(qs[0].id)).toBe(false);
     expect(qs[1].speakerKey).toBe("alice");
   });
 

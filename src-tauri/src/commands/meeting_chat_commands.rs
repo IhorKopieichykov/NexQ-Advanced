@@ -307,6 +307,7 @@ pub async fn ask_meeting(
             transcript_segments_count: context.transcript.len(),
             transcript_segments_total: context.transcript.len(),
             request_id: Some(request_id.clone()),
+            meeting_id: None,
             session_key: None,
             scope_label: None,
         },
