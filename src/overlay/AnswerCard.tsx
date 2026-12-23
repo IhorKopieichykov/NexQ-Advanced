@@ -109,7 +109,7 @@ export const AnswerCard = memo(function AnswerCard({
     <article
       data-feed-key={card.key}
       data-feed-reading={expanded && shown?.response && !shown.running ? true : undefined}
-      className={`snap-start flex max-h-[100cqh] shrink-0 flex-col overflow-hidden rounded-xl border question-card-enter ${
+      className={`snap-start flex max-h-[var(--feed-height,none)] shrink-0 flex-col overflow-hidden rounded-xl border question-card-enter ${
         status === "Generating" ? "border-primary/30 bg-primary/5" : question ? "border-info/10 bg-info/5" : "border-border/20 bg-card/20"
       }`}
     >

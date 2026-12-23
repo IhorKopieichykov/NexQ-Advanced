@@ -10,6 +10,7 @@ import { useQuestionStore } from "../stores/questionStore";
 import { useStreamStore } from "../stores/streamStore";
 import { useT } from "../i18n";
 import { AnswerCard } from "./AnswerCard";
+import { useElementSize } from "./useElementSize";
 import { useFeedScroll } from "./useFeedScroll";
 
 function useFeed(): FeedCard[] {
@@ -25,7 +26,8 @@ function useFeed(): FeedCard[] {
   const currentMode = useStreamStore((s) => s.currentMode);
   return useMemo(
     () => buildFeed({
-      questions: [...questions, ...withdrawn], requests, answers, queue, responses,
+      // The store lists the newest first: cards of the same millisecond keep the order asked.
+      questions: [...questions].reverse().concat(withdrawn), requests, answers, queue, responses,
       isStreaming, streamRequestId, pendingRequestId, currentMode,
     }),
     [questions, withdrawn, requests, answers, queue, responses, isStreaming, streamRequestId, pendingRequestId, currentMode],
@@ -70,6 +72,9 @@ export function AnswerFeed({ proseStyle }: { proseStyle: React.CSSProperties }) 
   const automatic = useQuestionStore((s) =>
     !!s.queue?.active?.automatic && !!running?.attempts.some((a) => a.requestId === s.queue?.active?.request_id));
   const length = useStreamStore((s) => (s.isStreaming ? s.currentContent.length : 0));
+  // Caps a card at the list's height. Measured: with `container-type: size` on the list WebKitGTK
+  // jumps to the top when a card's content is replaced.
+  const [boxRef, box] = useElementSize<HTMLDivElement>();
   const scroll = useFeedScroll({
     running: running?.key, asked: !automatic, cardCount: cards.length, length, moveTo,
   });
@@ -89,59 +94,66 @@ export function AnswerFeed({ proseStyle }: { proseStyle: React.CSSProperties }) 
     : null;
 
   return (
-    <>
-    {/* The magnet is off while an answer is followed: the two would fight over the position. */}
     <div
-      ref={scroll.listRef}
-      onScroll={scroll.onScroll}
-      className={`absolute inset-0 overflow-y-auto [container-type:size] ${scroll.following ? "" : "snap-y snap-proximity"}`}
-      role="feed"
-      aria-label={t("aiResponse.contentLabel")}
+      ref={boxRef}
+      className="absolute inset-0"
+      style={box.h ? ({ "--feed-height": `${box.h}px` } as React.CSSProperties) : undefined}
     >
-      {cards.length === 0 && !error ? (
-        <div className="flex h-full flex-col items-center justify-center gap-2 text-xs text-muted-foreground/50">
-          <Sparkles className="h-5 w-5 text-primary/30" aria-hidden="true" />
-          {questionDetection && <p>{t("questions.listening")}</p>}
-          {assistKey && (
-            <p>
-              <Trans
-                i18nKey="aiResponse.emptyHint"
-                ns="overlay"
-                values={{ key: assistKey }}
-                components={{ k: <kbd className="mx-0.5 rounded border border-border/30 bg-secondary/30 px-1.5 py-0.5 font-mono text-meta text-foreground/70" /> }}
+      {/* The magnet is off while the feed holds its position: the two would fight over it. */}
+      <div
+        ref={scroll.listRef}
+        onScroll={scroll.onScroll}
+        onWheel={scroll.onUserScroll}
+        // The scrollbar: a press on a card must not move the list under the cursor.
+        onPointerDown={(e) => { if (e.target === e.currentTarget) scroll.onUserScroll(); }}
+        className={`absolute inset-0 overflow-y-auto ${scroll.held ? "" : "snap-y snap-proximity"}`}
+        role="feed"
+        aria-label={t("aiResponse.contentLabel")}
+      >
+        {cards.length === 0 && !error ? (
+          <div className="flex h-full flex-col items-center justify-center gap-2 text-xs text-muted-foreground/50">
+            <Sparkles className="h-5 w-5 text-primary/30" aria-hidden="true" />
+            {questionDetection && <p>{t("questions.listening")}</p>}
+            {assistKey && (
+              <p>
+                <Trans
+                  i18nKey="aiResponse.emptyHint"
+                  ns="overlay"
+                  values={{ key: assistKey }}
+                  components={{ k: <kbd className="mx-0.5 rounded border border-border/30 bg-secondary/30 px-1.5 py-0.5 font-mono text-meta text-foreground/70" /> }}
+                />
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-1.5">
+            {cards.map((card) => (
+              <AnswerCard
+                key={card.key}
+                card={card}
+                expanded={isExpanded(card.key)}
+                meetingId={isDemo ? undefined : activeMeetingId}
+                paused={!(questionDetection && autoTrigger)}
+                proseStyle={proseStyle}
+                onToggle={toggle}
+                onLaunch={moveTo}
               />
-            </p>
-          )}
-        </div>
-      ) : (
-        <div className="flex flex-col gap-1.5">
-          {cards.map((card) => (
-            <AnswerCard
-              key={card.key}
-              card={card}
-              expanded={isExpanded(card.key)}
-              meetingId={isDemo ? undefined : activeMeetingId}
-              paused={!(questionDetection && autoTrigger)}
-              proseStyle={proseStyle}
-              onToggle={toggle}
-              onLaunch={moveTo}
-            />
-          ))}
-          {error && <p className="text-xs text-destructive/70">{error}</p>}
-        </div>
+            ))}
+            {error && <p className="text-xs text-destructive/70">{error}</p>}
+          </div>
+        )}
+      </div>
+      {jump && (
+        <button
+          type="button"
+          // The queue is at the end; an answer on its way has a card of its own to go to.
+          onClick={scroll.missed || !waitingBelow ? scroll.goToNew : () => scroll.listRef.current?.scrollTo({ top: scroll.listRef.current.scrollHeight, behavior: "smooth" })}
+          className="absolute bottom-1.5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-border/30 bg-popover px-3 py-1 text-meta font-medium text-popover-foreground shadow-md cursor-pointer ui-focus"
+        >
+          <ArrowDown className="h-3 w-3" aria-hidden="true" />
+          {jump}
+        </button>
       )}
     </div>
-    {jump && (
-      <button
-        type="button"
-        // The queue is at the end; an answer on its way has a card of its own to go to.
-        onClick={scroll.missed || !waitingBelow ? scroll.goToNew : () => scroll.listRef.current?.scrollTo({ top: scroll.listRef.current.scrollHeight, behavior: "smooth" })}
-        className="absolute bottom-1.5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-border/30 bg-popover px-3 py-1 text-meta font-medium text-popover-foreground shadow-md cursor-pointer ui-focus"
-      >
-        <ArrowDown className="h-3 w-3" aria-hidden="true" />
-        {jump}
-      </button>
-    )}
-    </>
   );
 }

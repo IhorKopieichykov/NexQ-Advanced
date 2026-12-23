@@ -121,6 +121,15 @@ describe("AIResponsePanel", () => {
     expect(screen.queryByText("Because")).toBeNull();
   });
 
+  it("keeps the order of questions found in the same moment", () => {
+    vi.useFakeTimers();
+    for (const [segment, text] of [["a", "First?"], ["b", "Second?"]]) {
+      useQuestionStore.getState().addQuestion({ text, confidence: 1, timestamp_ms: 0, source: "Them" }, segment);
+    }
+    render(<AIResponsePanel />);
+    expect(cards().map((c) => header(c).textContent)).toEqual(["First?", "Second?"]);
+  });
+
   it("stops the answer from its card", () => {
     render(<AIResponsePanel />);
     act(() => {

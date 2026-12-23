@@ -48,8 +48,15 @@ export interface FeedScrollInput {
 
 export function useFeedScroll({ running, asked, cardCount, length, moveTo }: FeedScrollInput) {
   const listRef = useRef<HTMLDivElement>(null);
-  const [following, setFollowing] = useState(false);
+  const [following, setFollowingState] = useState(false);
+  // The reveal below runs in the commit that decides this, before the state arrives.
+  const followingNow = useRef(false);
+  const setFollowing = useCallback((value: boolean) => {
+    followingNow.current = value;
+    setFollowingState(value);
+  }, []);
   const [view, setView] = useState({ atEnd: true, hidden: false, unseen: false });
+  const measured = useRef(view);
   const atEnd = useRef(true);
   const seen = useRef({ running: undefined as string | undefined, cardCount: 0 });
 
@@ -58,16 +65,17 @@ export function useFeedScroll({ running, asked, cardCount, length, moveTo }: Fee
     if (!list) return;
     atEnd.current = isAtEnd(list);
     const card = running ? cardOf(list, running) : null;
-    setView((previous) => {
-      const next = {
-        atEnd: atEnd.current,
-        hidden: !!card && !isInPlace(list, card),
-        unseen: !atEnd.current && (previous.unseen || arrived),
-      };
-      return next.atEnd === previous.atEnd && next.hidden === previous.hidden && next.unseen === previous.unseen
-        ? previous
-        : next;
-    });
+    const previous = measured.current;
+    const next = {
+      atEnd: atEnd.current,
+      hidden: !!card && !isInPlace(list, card),
+      unseen: !atEnd.current && (previous.unseen || arrived),
+    };
+    if (next.atEnd === previous.atEnd && next.hidden === previous.hidden && next.unseen === previous.unseen) return;
+    // A value, never an updater: React runs a waiting updater again on every render, and one
+    // that builds a new object each time makes this layout effect loop until React gives up.
+    measured.current = next;
+    setView(next);
   }, [running]);
 
   useLayoutEffect(() => {
@@ -86,12 +94,12 @@ export function useFeedScroll({ running, asked, cardCount, length, moveTo }: Fee
       list.scrollTop = list.scrollHeight;
     }
     measure(arrived);
-  }, [running, asked, cardCount, moveTo, measure]);
+  }, [running, asked, cardCount, moveTo, measure, setFollowing]);
 
   // Runs after the list is redrawn without its magnet, and again as the answer grows.
   useLayoutEffect(() => {
     const list = listRef.current;
-    const card = list && running && following ? cardOf(list, running) : null;
+    const card = list && running && followingNow.current ? cardOf(list, running) : null;
     if (list && card) reveal(list, card);
     measure();
   });
@@ -102,7 +110,7 @@ export function useFeedScroll({ running, asked, cardCount, length, moveTo }: Fee
     const card = running ? cardOf(list, running) : null;
     if (card) setFollowing(isInPlace(list, card));
     measure();
-  }, [running, measure]);
+  }, [running, measure, setFollowing]);
 
   const goToNew = useCallback(() => {
     const list = listRef.current;
@@ -113,13 +121,21 @@ export function useFeedScroll({ running, asked, cardCount, length, moveTo }: Fee
     } else {
       list.scrollTop = list.scrollHeight;
     }
-  }, [running, moveTo]);
+  }, [running, moveTo, setFollowing]);
+
+  // With nothing being written there is nothing left to hold in place.
+  const onUserScroll = useCallback(() => {
+    if (!running) setFollowing(false);
+  }, [running, setFollowing]);
 
   return {
     listRef,
     onScroll,
+    onUserScroll,
+    /** The position is ours: no magnet, until the user scrolls after the answer ended. */
+    held: following,
     goToNew,
-    stopFollowing: useCallback(() => setFollowing(false), []),
+    stopFollowing: useCallback(() => setFollowing(false), [setFollowing]),
     following: !!running && following,
     atEnd: view.atEnd,
     /** The answer being written is out of sight and not followed. */

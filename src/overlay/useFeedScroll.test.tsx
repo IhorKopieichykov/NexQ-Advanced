@@ -1,4 +1,6 @@
 import { act, render } from "@testing-library/react";
+import { startTransition, useState } from "react";
+import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useFeedScroll } from "./useFeedScroll";
 
@@ -55,9 +57,51 @@ describe("useFeedScroll", () => {
     expect(api.following).toBe(true);
   });
 
+  it("does not move when the answer it followed finishes and the queue starts the next", () => {
+    const first: Card = { key: "a", top: 0, height: 80 };
+    const next: Card = { key: "b", top: 120, height: 50 };
+    const view = render(<Feed cards={[first, next]} running="a" />);
+    let scrollTop = 0;
+    Object.defineProperty(api.listRef.current!, "scrollTop", { get: () => scrollTop, set: (v: number) => { scrollTop = v; } });
+    view.rerender(<Feed cards={[{ ...first, reading: true }, next]} running="b" />);
+    expect(scrollTop).toBe(0);
+    expect(api.missed).toBe(true);
+  });
+
+  // WebKitGTK snaps the moment the magnet returns, which pulled a finished answer out of place.
+  it("keeps the magnet off after a followed answer ends, until the user scrolls", () => {
+    const cards = [{ key: "b", top: 0, height: 50 }];
+    const view = render(<Feed cards={cards} running="b" />);
+    view.rerender(<Feed cards={cards} />);
+    expect(api.held).toBe(true);
+    act(() => api.onUserScroll());
+    expect(api.held).toBe(false);
+  });
+
   it("follows a queued answer when nothing open is being read", () => {
     render(<Feed cards={[{ key: "b", top: 0, height: 50 }]} running="b" />);
     expect(moveTo).toHaveBeenCalledWith("b");
     expect(api.missed).toBe(false);
+  });
+
+  // The overlay crashed with "Maximum update depth exceeded" about a second after it opened.
+  it("does not loop when the list is measured while a slower update waits", () => {
+    let height = 100;
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(() => height);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(100);
+    let redraw!: (length: number) => void;
+    function Redrawn() {
+      const [length, setLength] = useState(0);
+      redraw = setLength;
+      api = useFeedScroll({ asked: false, cardCount: 0, length, moveTo });
+      return <div ref={api.listRef} />;
+    }
+    render(<Redrawn />);
+    height = 300;
+    act(() => {
+      startTransition(() => api.onScroll());
+      flushSync(() => redraw(1));
+    });
+    expect(api.atEnd).toBe(false);
   });
 });
