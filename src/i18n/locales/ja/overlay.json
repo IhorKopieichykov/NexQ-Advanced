@@ -25,8 +25,8 @@
     "copy": "クリップボードにコピー",
     "previousAttempt": "前の回答",
     "nextAttempt": "次の回答",
-    "goToAnswer": "新しい回答へ",
-    "goToNew": "新しいカードへ",
+    "goToLatest": "最新の回答へ",
+    "newAnswers_other": "新しい回答 {{count}} 件",
     "moreQueued_other": "待機中あと{{count}}件"
   },
   "bookmarkPanel": {

@@ -25,8 +25,10 @@
     "copy": "Copiar al portapapeles",
     "previousAttempt": "Intento anterior",
     "nextAttempt": "Intento siguiente",
-    "goToAnswer": "Ir a la respuesta nueva",
-    "goToNew": "Ir a las tarjetas nuevas",
+    "goToLatest": "Ir a la última respuesta",
+    "newAnswers_one": "{{count}} respuesta nueva",
+    "newAnswers_many": "{{count}} respuestas nuevas",
+    "newAnswers_other": "{{count}} respuestas nuevas",
     "moreQueued_one": "{{count}} más en cola",
     "moreQueued_many": "{{count}} más en cola",
     "moreQueued_other": "{{count}} más en cola"

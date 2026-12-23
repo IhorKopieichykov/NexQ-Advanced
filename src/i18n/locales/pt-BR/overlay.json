@@ -25,8 +25,10 @@
     "copy": "Copiar para a área de transferência",
     "previousAttempt": "Tentativa anterior",
     "nextAttempt": "Próxima tentativa",
-    "goToAnswer": "Ir para a nova resposta",
-    "goToNew": "Ir para os novos cartões",
+    "goToLatest": "Ir para a última resposta",
+    "newAnswers_one": "{{count}} nova resposta",
+    "newAnswers_many": "{{count}} novas respostas",
+    "newAnswers_other": "{{count}} novas respostas",
     "moreQueued_one": "Mais {{count}} na fila",
     "moreQueued_many": "Mais {{count}} na fila",
     "moreQueued_other": "Mais {{count}} na fila"

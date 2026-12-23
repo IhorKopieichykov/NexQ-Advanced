@@ -224,6 +224,31 @@ describe("AIResponsePanel", () => {
     expect(screen.queryByLabelText("Sources used")).toBeNull();
   });
 
+  it("offers a queued answer while a long one is read, and then shows it alone", () => {
+    // jsdom has no layout: a list 100 px tall, the first card running past it.
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute("role") === "feed") return { top: 0, bottom: 100 } as DOMRect;
+      const first = this === screen.queryAllByRole("article")[0];
+      return { top: first ? 0 : 310, bottom: first ? 300 : 350 } as DOMRect;
+    });
+    render(<AIResponsePanel />);
+    answer("Assist", "long one");
+    useQuestionStore.getState().addQuestion({ text: "Next?", confidence: 1, timestamp_ms: 0, source: "Them" }, "seg");
+    const questionId = useQuestionStore.getState().questions[0].id;
+    act(() => {
+      useQuestionStore.setState({
+        queue: { meeting_id: "m", questions: [], active: { question_id: questionId, request_id: "q1", automatic: true } },
+      });
+      s().startStream("Assist", "m", "p", { requestId: "q1" });
+    });
+    act(() => s().appendToken("queued words"));
+    expect(screen.getByText("long one")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "1 new answer" }));
+    expect(screen.queryByText("long one")).toBeNull();
+    expect(screen.getByText("queued words")).toBeInTheDocument();
+    rect.mockRestore();
+  });
+
   it("the empty state names the key that runs Assist now", async () => {
     const { useConfigStore } = await import("../stores/configStore");
     render(<AIResponsePanel />);

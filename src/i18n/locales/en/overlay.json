@@ -25,8 +25,9 @@
     "copy": "Copy to clipboard",
     "previousAttempt": "Previous attempt",
     "nextAttempt": "Next attempt",
-    "goToAnswer": "Go to the new answer",
-    "goToNew": "Go to the new cards",
+    "goToLatest": "Go to the latest answer",
+    "newAnswers_one": "{{count}} new answer",
+    "newAnswers_other": "{{count}} new answers",
     "moreQueued_one": "{{count}} more in queue",
     "moreQueued_other": "{{count}} more in queue"
   },

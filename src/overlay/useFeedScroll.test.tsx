@@ -1,30 +1,35 @@
-import { act, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import { startTransition, useState } from "react";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useFeedScroll } from "./useFeedScroll";
+import { useFeedScroll, type FeedScrollInput } from "./useFeedScroll";
 
 // jsdom has no layout: each card says where it is, against a list 100 px tall.
 const VIEW = { top: 0, bottom: 100 };
 
 let api: ReturnType<typeof useFeedScroll>;
 const moveTo = vi.fn();
+const showOnly = vi.fn();
+const scrollTo = vi.fn();
 
-interface Card { key: string; top: number; height: number; reading?: boolean }
+interface Card { key: string; top: number; height: number }
 
-function Feed({ cards, running, asked = false }: { cards: Card[]; running?: string; asked?: boolean }) {
-  api = useFeedScroll({ running, asked, cardCount: cards.length, length: 0, moveTo });
+type Props = Partial<FeedScrollInput> & { cards: Card[]; spacerTop?: number };
+
+function Feed({ cards, spacerTop = 0, ...input }: Props) {
+  api = useFeedScroll({ asked: false, words: false, moveTo, showOnly, ...input });
   return (
-    <div ref={api.listRef} data-list>
-      {cards.map((c) => (
-        <div key={c.key} data-feed-key={c.key} data-feed-reading={c.reading || undefined} data-top={c.top} data-height={c.height} />
-      ))}
+    <div ref={api.listRef} data-list onPointerDown={api.onPointerDown}>
+      {cards.map((c) => <div key={c.key} data-feed-key={c.key} data-top={c.top} data-height={c.height} />)}
+      <div ref={api.spacerRef} data-spacer data-top={spacerTop} data-height={0} />
     </div>
   );
 }
 
 beforeEach(() => {
   vi.stubGlobal("CSS", { escape: (s: string) => s });
+  HTMLElement.prototype.scrollTo = scrollTo;
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(100);
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     if (this.hasAttribute("data-list")) return VIEW as DOMRect;
     const top = Number(this.dataset.top);
@@ -33,75 +38,123 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  moveTo.mockClear();
+  vi.clearAllMocks();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
-const read: Card = { key: "a", top: 0, height: 80, reading: true };
+const short: Card = { key: "a", top: 0, height: 80 };
+/** Runs past the bottom of the list: its end is out of sight. */
+const long: Card = { key: "a", top: 0, height: 300 };
+const below: Card = { key: "b", top: 310, height: 40 };
+
+/** The queue starts "b" and its first words arrive. */
+function queueAnswers(first: Card, next: Card) {
+  const view = render(<Feed cards={[first]} latest="a" />);
+  moveTo.mockClear();
+  scrollTo.mockClear();
+  view.rerender(<Feed cards={[first, next]} latest="a" running="b" requestId="r2" />);
+  view.rerender(<Feed cards={[first, next]} latest="a" running="b" requestId="r2" words />);
+  return view;
+}
 
 describe("useFeedScroll", () => {
-  it("goes to an answer the user asked for, even while another is being read", () => {
-    render(<Feed cards={[read, { key: "b", top: 90, height: 50 }]} running="b" asked />);
-    expect(moveTo).toHaveBeenCalledWith("b");
-    expect(api.following).toBe(true);
+  it("opens on the start of the newest answer", () => {
+    render(<Feed cards={[short]} latest="a" />);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "auto" });
   });
 
-  it("stays on the answer being read when the queue starts the next one, and offers to go", () => {
-    const view = render(<Feed cards={[read]} />);
-    view.rerender(<Feed cards={[read, { key: "b", top: 90, height: 50 }]} running="b" />);
+  it("goes to the start of a new answer when the end of the previous one is on screen", () => {
+    queueAnswers(short, { key: "b", top: 90, height: 40 });
+    expect(moveTo).toHaveBeenCalledWith("b");
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 90, behavior: "smooth" });
+    expect(api.unseen).toBe(0);
+  });
+
+  it("waits for the first words of an answer the queue started", () => {
+    const view = render(<Feed cards={[short]} latest="a" />);
+    moveTo.mockClear();
+    view.rerender(<Feed cards={[short, below]} latest="a" running="b" requestId="r2" />);
     expect(moveTo).not.toHaveBeenCalled();
-    expect(api.missed).toBe(true);
-    act(() => api.goToNew());
+  });
+
+  it("stays on a long answer still being read, and counts the new one", () => {
+    queueAnswers(long, below);
+    expect(moveTo).not.toHaveBeenCalled();
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(api.unseen).toBe(1);
+  });
+
+  it("forgets the new answer once its start has been on screen", () => {
+    const view = queueAnswers(long, below);
+    view.rerender(<Feed cards={[{ ...long, top: -280 }, { ...below, top: 30 }]} latest="a" running="b" requestId="r2" words />);
+    expect(api.unseen).toBe(0);
+  });
+
+  it("goes at once to an answer the user asked for", () => {
+    const view = render(<Feed cards={[long]} latest="a" />);
+    view.rerender(<Feed cards={[long, below]} latest="a" running="b" requestId="r2" asked />);
     expect(moveTo).toHaveBeenCalledWith("b");
-    expect(api.following).toBe(true);
   });
 
-  it("does not move when the answer it followed finishes and the queue starts the next", () => {
-    const first: Card = { key: "a", top: 0, height: 80 };
-    const next: Card = { key: "b", top: 120, height: 50 };
-    const view = render(<Feed cards={[first, next]} running="a" />);
-    let scrollTop = 0;
-    Object.defineProperty(api.listRef.current!, "scrollTop", { get: () => scrollTop, set: (v: number) => { scrollTop = v; } });
-    view.rerender(<Feed cards={[{ ...first, reading: true }, next]} running="b" />);
-    expect(scrollTop).toBe(0);
-    expect(api.missed).toBe(true);
+  it("decides once for each answer", () => {
+    const view = queueAnswers(long, below);
+    view.rerender(<Feed cards={[{ ...long, height: 90 }, below]} latest="a" running="b" requestId="r2" words />);
+    expect(moveTo).not.toHaveBeenCalled();
   });
 
-  // WebKitGTK snaps the moment the magnet returns, which pulled a finished answer out of place.
-  it("keeps the magnet off after a followed answer ends, until the user scrolls", () => {
-    const cards = [{ key: "b", top: 0, height: 50 }];
-    const view = render(<Feed cards={cards} running="b" />);
-    view.rerender(<Feed cards={cards} />);
-    expect(api.held).toBe(true);
-    act(() => api.onUserScroll());
-    expect(api.held).toBe(false);
+  it("does not move while the mouse is held on the list", () => {
+    const view = render(<Feed cards={[short]} latest="a" />);
+    moveTo.mockClear();
+    fireEvent.pointerDown(api.listRef.current!);
+    view.rerender(<Feed cards={[short, below]} latest="a" running="b" requestId="r2" words />);
+    expect(moveTo).not.toHaveBeenCalled();
+    expect(api.unseen).toBe(1);
   });
 
-  it("follows a queued answer when nothing open is being read", () => {
-    render(<Feed cards={[{ key: "b", top: 0, height: 50 }]} running="b" />);
-    expect(moveTo).toHaveBeenCalledWith("b");
-    expect(api.missed).toBe(false);
+  it("does not move away from selected text", () => {
+    const view = render(<Feed cards={[short]} latest="a" />);
+    moveTo.mockClear();
+    vi.spyOn(window, "getSelection").mockReturnValue({ isCollapsed: false, anchorNode: api.listRef.current } as unknown as Selection);
+    view.rerender(<Feed cards={[short, below]} latest="a" running="b" requestId="r2" words />);
+    expect(moveTo).not.toHaveBeenCalled();
+  });
+
+  it("goes to the latest answer alone when asked to", () => {
+    queueAnswers(long, below);
+    act(() => api.goToLatest());
+    expect(showOnly).toHaveBeenCalledWith("b");
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 310, behavior: "smooth" });
+  });
+
+  it("says when the latest answer is entirely below", () => {
+    render(<Feed cards={[long, below]} latest="b" />);
+    expect(api.above).toBe(true);
+  });
+
+  it("leaves room under a short answer so it can start at the top", () => {
+    const view = render(<Feed cards={[{ key: "a", top: 0, height: 30 }]} latest="a" spacerTop={30} />);
+    const spacer = view.container.querySelector<HTMLElement>("[data-spacer]")!;
+    expect(spacer.style.height).toBe("70px");
+    view.rerender(<Feed cards={[long]} latest="a" spacerTop={300} />);
+    expect(spacer.style.height).toBe("0px");
   });
 
   // The overlay crashed with "Maximum update depth exceeded" about a second after it opened.
   it("does not loop when the list is measured while a slower update waits", () => {
-    let height = 100;
-    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(() => height);
-    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(100);
-    let redraw!: (length: number) => void;
+    let redraw!: (n: number) => void;
     function Redrawn() {
-      const [length, setLength] = useState(0);
-      redraw = setLength;
-      api = useFeedScroll({ asked: false, cardCount: 0, length, moveTo });
-      return <div ref={api.listRef} />;
+      const [n, setN] = useState(0);
+      redraw = setN;
+      api = useFeedScroll({ asked: false, words: false, latest: "a", moveTo, showOnly });
+      return <div ref={api.listRef} data-list data-n={n}><div data-feed-key="a" data-top={50} data-height={10} /></div>;
     }
-    render(<Redrawn />);
-    height = 300;
+    const view = render(<Redrawn />);
+    view.container.querySelector<HTMLElement>("[data-feed-key]")!.dataset.top = "200";
     act(() => {
       startTransition(() => api.onScroll());
       flushSync(() => redraw(1));
     });
-    expect(api.atEnd).toBe(false);
+    expect(api.above).toBe(true);
   });
 });

@@ -25,8 +25,8 @@
     "copy": "复制到剪贴板",
     "previousAttempt": "上一次尝试",
     "nextAttempt": "下一次尝试",
-    "goToAnswer": "查看新回答",
-    "goToNew": "查看新卡片",
+    "goToLatest": "跳到最新回答",
+    "newAnswers_other": "{{count}} 条新回答",
     "moreQueued_other": "队列中还有 {{count}} 个"
   },
   "bookmarkPanel": {

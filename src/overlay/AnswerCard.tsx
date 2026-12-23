@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import { memo, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Copy, Globe, ListMinus, ListPlus, Sparkles, Square } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -104,50 +104,54 @@ export const AnswerCard = memo(function AnswerCard({
     cancelGeneration(running?.requestId).catch(() => showToast(t("modeButtons.cancelFailed"), "error"));
   };
   const queueLabel = t(status === "Queued" ? "questions.removeFromQueue" : "questions.addToQueue");
+  const tint = status === "Generating" ? "bg-primary/5" : question ? "bg-info/5" : "bg-card/20";
 
   return (
     <article
       data-feed-key={card.key}
-      data-feed-reading={expanded && shown?.response && !shown.running ? true : undefined}
-      className={`snap-start flex max-h-[var(--feed-height,none)] shrink-0 flex-col overflow-hidden rounded-xl border question-card-enter ${
-        status === "Generating" ? "border-primary/30 bg-primary/5" : question ? "border-info/10 bg-info/5" : "border-border/20 bg-card/20"
-      }`}
+      // `clip`, not `hidden`: the header sticks to the top of the list.
+      className={`snap-start flex shrink-0 flex-col overflow-clip rounded-xl border question-card-enter ${
+        status === "Generating" ? "border-primary/30" : question ? "border-info/10" : "border-border/20"
+      } ${tint}`}
     >
-      <header className="flex shrink-0 cursor-pointer items-start gap-2 px-3 py-2 hover:bg-accent/20" onClick={() => onToggle(card.key, !expanded)}>
-        {question && !expanded && <span className="mt-1 shrink-0"><AskerDot speakerKey={question.speakerKey} /></span>}
-        <div className="min-w-0 flex-1">
-          {question && expanded && <AskedBy speakerKey={question.speakerKey} />}
-          <button type="button" aria-expanded={expanded} className="block w-full min-w-0 text-left text-sm font-medium leading-relaxed text-foreground/90 ui-focus">
-            {expanded
-              ? <span className="block whitespace-pre-wrap break-words">{title}</span>
-              : <TruncatedText text={title} className="block" />}
-          </button>
-        </div>
-        {status && <span className={`shrink-0 text-xs leading-6 ${STATUS_STYLES[status]}`}>{statusText()}</span>}
-        <div className="flex shrink-0 items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
-          {running && (
-            <Tooltip content={t("questions.stop")}>
-              <button type="button" onClick={stop} aria-label={t("questions.stop")} className={ICON_BUTTON}>
-                <Square className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </Tooltip>
-          )}
-          {question && status !== "Generating" && (
-            <Tooltip content={<ActionTip name={t("questions.assist")} help={t("questions.help.assist")} />}>
-              <button type="button" onClick={() => launch(question)} aria-label={t("questions.assist")} className={ICON_BUTTON}>
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </Tooltip>
-          )}
-          {question && meetingId && status !== "Generating" && status !== "Answered" && (
-            <Tooltip content={queueLabel}>
-              <button type="button" onClick={() => toggleQueue(question)} aria-label={queueLabel} className={ICON_BUTTON}>
-                {status === "Queued"
-                  ? <ListMinus className="h-3.5 w-3.5" aria-hidden="true" />
-                  : <ListPlus className="h-3.5 w-3.5" aria-hidden="true" />}
-              </button>
-            </Tooltip>
-          )}
+      {/* Opaque under the tint, so the answer does not show through while it scrolls past. */}
+      <header className="sticky top-0 z-[1] shrink-0 cursor-pointer bg-popover" onClick={() => onToggle(card.key, !expanded)}>
+        <div className={`flex items-start gap-2 px-3 py-2 hover:bg-accent/20 ${tint}`}>
+          {question && !expanded && <span className="mt-1 shrink-0"><AskerDot speakerKey={question.speakerKey} /></span>}
+          <div className="min-w-0 flex-1">
+            {question && expanded && <AskedBy speakerKey={question.speakerKey} />}
+            <button type="button" aria-expanded={expanded} className="block w-full min-w-0 text-left text-sm font-medium leading-relaxed text-foreground/90 ui-focus">
+              {expanded
+                ? <span className="block whitespace-pre-wrap break-words">{title}</span>
+                : <TruncatedText text={title} className="block" />}
+            </button>
+          </div>
+          {status && <span className={`shrink-0 text-xs leading-6 ${STATUS_STYLES[status]}`}>{statusText()}</span>}
+          <div className="flex shrink-0 items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
+            {running && (
+              <Tooltip content={t("questions.stop")}>
+                <button type="button" onClick={stop} aria-label={t("questions.stop")} className={ICON_BUTTON}>
+                  <Square className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </Tooltip>
+            )}
+            {question && status !== "Generating" && (
+              <Tooltip content={<ActionTip name={t("questions.assist")} help={t("questions.help.assist")} />}>
+                <button type="button" onClick={() => launch(question)} aria-label={t("questions.assist")} className={ICON_BUTTON}>
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </Tooltip>
+            )}
+            {question && meetingId && status !== "Generating" && status !== "Answered" && (
+              <Tooltip content={queueLabel}>
+                <button type="button" onClick={() => toggleQueue(question)} aria-label={queueLabel} className={ICON_BUTTON}>
+                  {status === "Queued"
+                    ? <ListMinus className="h-3.5 w-3.5" aria-hidden="true" />
+                    : <ListPlus className="h-3.5 w-3.5" aria-hidden="true" />}
+                </button>
+              </Tooltip>
+            )}
+          </div>
         </div>
       </header>
 
@@ -171,7 +175,7 @@ export const AnswerCard = memo(function AnswerCard({
               {shown.response && <CopyButton content={shown.response.content} />}
             </div>
           )}
-          <AnswerBody live={!!shown.running}>
+          <div className="px-3 pb-2">
             {shown.running ? <LiveAnswer requestId={shown.requestId} proseStyle={proseStyle} /> : (
               <div className="space-y-2.5">
                 <AttemptOutcome attempt={shown} />
@@ -179,34 +183,12 @@ export const AnswerCard = memo(function AnswerCard({
                 {shown.response && <FinishedAnswer response={shown.response} proseStyle={proseStyle} />}
               </div>
             )}
-          </AnswerBody>
+          </div>
         </>
       )}
     </article>
   );
 });
-
-/** The card's own scroll. A live answer stays on its newest words until you scroll up. */
-function AnswerBody({ live, children }: { live: boolean; children: React.ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const stuck = useRef(true);
-  const length = useStreamStore((s) => (live ? s.currentContent.length : 0));
-  useLayoutEffect(() => {
-    if (live && stuck.current && ref.current) ref.current.scrollTop = ref.current.scrollHeight;
-  }, [live, length]);
-  return (
-    <div
-      ref={ref}
-      className="min-h-0 overflow-y-auto px-3 pb-2"
-      onScroll={(e) => {
-        const el = e.currentTarget;
-        stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 30;
-      }}
-    >
-      {children}
-    </div>
-  );
-}
 
 function Markdown({ content }: { content: string }) {
   return (

@@ -25,8 +25,9 @@
     "copy": "In die Zwischenablage kopieren",
     "previousAttempt": "Vorheriger Versuch",
     "nextAttempt": "Nächster Versuch",
-    "goToAnswer": "Zur neuen Antwort",
-    "goToNew": "Zu den neuen Karten",
+    "goToLatest": "Zur neuesten Antwort",
+    "newAnswers_one": "{{count}} neue Antwort",
+    "newAnswers_other": "{{count}} neue Antworten",
     "moreQueued_one": "{{count}} weitere in der Warteschlange",
     "moreQueued_other": "{{count}} weitere in der Warteschlange"
   },

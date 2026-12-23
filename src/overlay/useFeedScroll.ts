@@ -1,7 +1,8 @@
-// The feed's scroll: follows the answer being written while you stay with it, and
-// never pulls you away from an answer you are reading.
+// The feed's scroll. It moves in one step, to the start of a new answer, and only when
+// the end of the previous answer is on screen: otherwise that one is still being read.
+// It never chases the words as they arrive.
 
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 /** How far off an edge still counts as being there. */
 const SLACK_PX = 30;
@@ -9,137 +10,163 @@ const SLACK_PX = 30;
 const cardOf = (list: HTMLElement, key: string) =>
   list.querySelector<HTMLElement>(`[data-feed-key="${CSS.escape(key)}"]`);
 
-const isAtEnd = (list: HTMLElement) => list.scrollHeight - list.scrollTop - list.clientHeight < SLACK_PX;
-
-/** The whole card is on screen. */
-function isInPlace(list: HTMLElement, card: HTMLElement): boolean {
+function isEndVisible(list: HTMLElement, card: HTMLElement): boolean {
   const view = list.getBoundingClientRect();
-  const box = card.getBoundingClientRect();
-  return box.top >= view.top - SLACK_PX && box.bottom <= view.bottom + SLACK_PX;
+  const { bottom } = card.getBoundingClientRect();
+  return bottom > view.top && bottom <= view.bottom + SLACK_PX;
 }
 
-/** A finished answer is open somewhere on screen. */
-function isReading(list: HTMLElement): boolean {
+function isStartVisible(list: HTMLElement, card: HTMLElement): boolean {
   const view = list.getBoundingClientRect();
-  return Array.from(list.querySelectorAll<HTMLElement>("[data-feed-reading]")).some((card) => {
-    const box = card.getBoundingClientRect();
-    return box.bottom > view.top && box.top < view.bottom;
-  });
+  const { top } = card.getBoundingClientRect();
+  return top >= view.top - SLACK_PX && top < view.bottom - SLACK_PX;
 }
 
-/** Scrolls just enough to show the card, keeping its top on screen. */
-function reveal(list: HTMLElement, card: HTMLElement) {
-  const view = list.getBoundingClientRect();
-  const box = card.getBoundingClientRect();
-  if (box.top < view.top) list.scrollTop += box.top - view.top;
-  else if (box.bottom > view.bottom) list.scrollTop += Math.min(box.bottom - view.bottom, box.top - view.top);
+function isSelecting(list: HTMLElement): boolean {
+  const selection = window.getSelection();
+  return !!selection && !selection.isCollapsed && list.contains(selection.anchorNode);
 }
 
 export interface FeedScrollInput {
   /** The card being answered. */
   running?: string;
-  /** The user asked for that answer, so the feed goes to it. */
+  /** The attempt at it. */
+  requestId?: string;
+  /** The user asked for that answer, so the feed goes to it at once. */
   asked: boolean;
-  cardCount: number;
-  /** Changes whenever the answer being written grows. */
-  length: number;
+  /** The answer being written has its first words. */
+  words: boolean;
+  /** The newest answered card when the feed appeared. */
+  latest?: string;
+  /** Goes to a card: the ones opened for you before it close. */
   moveTo: (key: string) => void;
+  /** Leaves this card as the only open one. */
+  showOnly: (key: string) => void;
 }
 
-export function useFeedScroll({ running, asked, cardCount, length, moveTo }: FeedScrollInput) {
+export function useFeedScroll({ running, requestId, asked, words, latest, moveTo, showOnly }: FeedScrollInput) {
   const listRef = useRef<HTMLDivElement>(null);
-  const [following, setFollowingState] = useState(false);
-  // The reveal below runs in the commit that decides this, before the state arrives.
-  const followingNow = useRef(false);
-  const setFollowing = useCallback((value: boolean) => {
-    followingNow.current = value;
-    setFollowingState(value);
-  }, []);
-  const [view, setView] = useState({ atEnd: true, hidden: false, unseen: false });
+  /** Empty room under the cards, so a new answer can start at the top before it is long. */
+  const spacerRef = useRef<HTMLDivElement>(null);
+  const [jump, setJump] = useState(() => (latest ? { key: latest, smooth: false } : null));
+  const pinned = useRef(jump?.key);
+  const newest = useRef(latest);
+  const arrived = useRef<string | undefined>(undefined);
+  const unseen = useRef(new Set<string>());
+  const pressed = useRef(false);
+  const [view, setView] = useState({ unseen: 0, above: false });
   const measured = useRef(view);
-  const atEnd = useRef(true);
-  const seen = useRef({ running: undefined as string | undefined, cardCount: 0 });
 
-  const measure = useCallback((arrived = false) => {
+  const place = useCallback(() => {
+    const list = listRef.current;
+    const spacer = spacerRef.current;
+    if (!list || !spacer) return;
+    const card = pinned.current ? cardOf(list, pinned.current) : null;
+    const filled = card ? spacer.getBoundingClientRect().top - card.getBoundingClientRect().top : 0;
+    const height = `${card ? Math.max(0, list.clientHeight - filled) : 0}px`;
+    if (spacer.style.height !== height) spacer.style.height = height;
+  }, []);
+
+  const measure = useCallback(() => {
     const list = listRef.current;
     if (!list) return;
-    atEnd.current = isAtEnd(list);
-    const card = running ? cardOf(list, running) : null;
-    const previous = measured.current;
+    for (const key of unseen.current) {
+      const card = cardOf(list, key);
+      if (!card || isStartVisible(list, card)) unseen.current.delete(key);
+    }
+    const card = newest.current ? cardOf(list, newest.current) : null;
     const next = {
-      atEnd: atEnd.current,
-      hidden: !!card && !isInPlace(list, card),
-      unseen: !atEnd.current && (previous.unseen || arrived),
+      unseen: unseen.current.size,
+      above: !!card && card.getBoundingClientRect().top >= list.getBoundingClientRect().bottom - SLACK_PX,
     };
-    if (next.atEnd === previous.atEnd && next.hidden === previous.hidden && next.unseen === previous.unseen) return;
+    const previous = measured.current;
+    if (next.unseen === previous.unseen && next.above === previous.above) return;
     // A value, never an updater: React runs a waiting updater again on every render, and one
     // that builds a new object each time makes this layout effect loop until React gives up.
     measured.current = next;
     setView(next);
-  }, [running]);
+  }, []);
 
+  const goTo = useCallback((key: string) => {
+    pinned.current = key;
+    setJump({ key, smooth: true });
+  }, []);
+
+  // A new answer: the moment to decide, once, whether to go to it.
   useLayoutEffect(() => {
     const list = listRef.current;
-    if (!list) return;
-    const before = seen.current;
-    seen.current = { running, cardCount };
-    const arrived = cardCount > before.cardCount;
-    // `atEnd` is still from before the new card was drawn.
-    const free = atEnd.current && !isReading(list);
-    if (running && running !== before.running) {
-      const move = asked || free;
-      if (move) moveTo(running);
-      setFollowing(move);
-    } else if (arrived && !running && free) {
-      list.scrollTop = list.scrollHeight;
+    const id = requestId ?? running;
+    if (!list || !running || !id || arrived.current === id || !(asked || words)) return;
+    arrived.current = id;
+    const before = newest.current ? cardOf(list, newest.current) : null;
+    newest.current = running;
+    if (asked || (!pressed.current && !isSelecting(list) && (!before || isEndVisible(list, before)))) {
+      moveTo(running);
+      goTo(running);
+    } else {
+      unseen.current.add(running);
     }
-    measure(arrived);
-  }, [running, asked, cardCount, moveTo, measure, setFollowing]);
+  }, [running, requestId, asked, words, moveTo, goTo]);
 
-  // Runs after the list is redrawn without its magnet, and again as the answer grows.
+  // Runs once the cards the jump closes are redrawn.
   useLayoutEffect(() => {
     const list = listRef.current;
-    const card = list && running && followingNow.current ? cardOf(list, running) : null;
-    if (list && card) reveal(list, card);
+    const card = list && jump ? cardOf(list, jump.key) : null;
+    if (!list || !card || !jump) return;
+    place();
+    const top = list.scrollTop + card.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    const still = !jump.smooth || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    list.scrollTo?.({ top, behavior: still ? "auto" : "smooth" });
+  }, [jump, place]);
+
+  useLayoutEffect(() => {
+    place();
     measure();
   });
 
-  const onScroll = useCallback(() => {
-    const list = listRef.current;
-    if (!list) return;
-    const card = running ? cardOf(list, running) : null;
-    if (card) setFollowing(isInPlace(list, card));
-    measure();
-  }, [running, measure, setFollowing]);
+  // Cards also change height without the feed being redrawn.
+  const contentRef = useRef<ResizeObserver | null>(null);
+  const observeContent = useCallback((el: HTMLElement | null) => {
+    contentRef.current?.disconnect();
+    contentRef.current = null;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    contentRef.current = new ResizeObserver(() => {
+      place();
+      measure();
+    });
+    contentRef.current.observe(el);
+    // The list itself: the room under the cards is counted from its height.
+    if (el.parentElement) contentRef.current.observe(el.parentElement);
+  }, [place, measure]);
 
-  const goToNew = useCallback(() => {
-    const list = listRef.current;
-    if (!list) return;
-    if (running) {
-      moveTo(running);
-      setFollowing(true);
-    } else {
-      list.scrollTop = list.scrollHeight;
-    }
-  }, [running, moveTo, setFollowing]);
+  // Nothing moves while the mouse is held, wherever it is let go.
+  useEffect(() => {
+    const release = () => { pressed.current = false; };
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+    return () => {
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+    };
+  }, []);
 
-  // With nothing being written there is nothing left to hold in place.
-  const onUserScroll = useCallback(() => {
-    if (!running) setFollowing(false);
-  }, [running, setFollowing]);
+  const goToLatest = useCallback(() => {
+    const key = newest.current;
+    if (!key) return;
+    showOnly(key);
+    goTo(key);
+  }, [showOnly, goTo]);
 
   return {
     listRef,
-    onScroll,
-    onUserScroll,
-    /** The position is ours: no magnet, until the user scrolls after the answer ended. */
-    held: following,
-    goToNew,
-    stopFollowing: useCallback(() => setFollowing(false), [setFollowing]),
-    following: !!running && following,
-    atEnd: view.atEnd,
-    /** The answer being written is out of sight and not followed. */
-    missed: !!running && !following && view.hidden,
+    spacerRef,
+    observeContent,
+    onScroll: measure,
+    onPointerDown: useCallback(() => { pressed.current = true; }, []),
+    goToLatest,
+    /** Answers that started below and were never seen. */
     unseen: view.unseen,
+    /** The newest answer is entirely below the view. */
+    above: view.above,
   };
 }

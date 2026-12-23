@@ -10,7 +10,6 @@ import { useQuestionStore } from "../stores/questionStore";
 import { useStreamStore } from "../stores/streamStore";
 import { useT } from "../i18n";
 import { AnswerCard } from "./AnswerCard";
-import { useElementSize } from "./useElementSize";
 import { useFeedScroll } from "./useFeedScroll";
 
 function useFeed(): FeedCard[] {
@@ -54,7 +53,11 @@ function useExpanded(cards: FeedCard[]) {
     setOpened(new Set([key]));
     setChosen(({ [key]: _, ...rest }) => rest);
   }, []);
-  return { isExpanded, setExpanded, moveTo };
+  const showOnly = useCallback((key: string) => {
+    setOpened(new Set([key]));
+    setChosen({});
+  }, []);
+  return { isExpanded, setExpanded, moveTo, showOnly };
 }
 
 export function AnswerFeed({ proseStyle }: { proseStyle: React.CSSProperties }) {
@@ -65,48 +68,36 @@ export function AnswerFeed({ proseStyle }: { proseStyle: React.CSSProperties }) 
   const { questionDetection, autoTrigger } = useAIActionsStore((s) => s.configs.globalDefaults);
   const assistKey = useConfigStore((s) => s.hotkeys.mode_assist);
   const error = useStreamStore((s) => (s.requests.some((r) => r.error) ? null : s.error));
-  const { isExpanded, setExpanded, moveTo } = useExpanded(cards);
+  const { isExpanded, setExpanded, moveTo, showOnly } = useExpanded(cards);
 
   const running = cards.find((c) => c.status === "Generating");
   // An answer the queue started is the only one the user did not ask for.
   const automatic = useQuestionStore((s) =>
     !!s.queue?.active?.automatic && !!running?.attempts.some((a) => a.requestId === s.queue?.active?.request_id));
-  const length = useStreamStore((s) => (s.isStreaming ? s.currentContent.length : 0));
-  // Caps a card at the list's height. Measured: with `container-type: size` on the list WebKitGTK
-  // jumps to the top when a card's content is replaced.
-  const [boxRef, box] = useElementSize<HTMLDivElement>();
+  const words = useStreamStore((s) => s.isStreaming && s.currentContent.length > 0);
   const scroll = useFeedScroll({
-    running: running?.key, asked: !automatic, cardCount: cards.length, length, moveTo,
+    running: running?.key,
+    requestId: running?.attempts.find((a) => a.running)?.requestId,
+    asked: !automatic,
+    words,
+    latest: [...cards].reverse().find((c) => c.attempts.length > 0)?.key,
+    moveTo,
+    showOnly,
   });
-  const { stopFollowing } = scroll;
-  // Opening or closing another card means the user is reading there.
-  const toggle = useCallback((key: string, open: boolean) => {
-    if (key !== running?.key) stopFollowing();
-    setExpanded(key, open);
-  }, [running?.key, setExpanded, stopFollowing]);
 
   const queued = cards.filter((c) => c.status === "Queued").length;
-  const waitingBelow = !!running && queued > 0 && !scroll.atEnd;
-  const jump = scroll.missed
-    ? [t("aiResponse.goToAnswer"), queued > 0 ? t("aiResponse.moreQueued", { count: queued }) : null].filter(Boolean).join(" · ")
-    : waitingBelow ? t("aiResponse.moreQueued", { count: queued })
-    : scroll.unseen ? t("aiResponse.goToNew")
-    : null;
+  const label = scroll.unseen > 0
+    ? t("aiResponse.newAnswers", { count: scroll.unseen })
+    : scroll.above ? t("aiResponse.goToLatest") : null;
+  const jump = label && [label, queued > 0 ? t("aiResponse.moreQueued", { count: queued }) : null].filter(Boolean).join(" · ");
 
   return (
-    <div
-      ref={boxRef}
-      className="absolute inset-0"
-      style={box.h ? ({ "--feed-height": `${box.h}px` } as React.CSSProperties) : undefined}
-    >
-      {/* The magnet is off while the feed holds its position: the two would fight over it. */}
+    <div className="absolute inset-0">
       <div
         ref={scroll.listRef}
         onScroll={scroll.onScroll}
-        onWheel={scroll.onUserScroll}
-        // The scrollbar: a press on a card must not move the list under the cursor.
-        onPointerDown={(e) => { if (e.target === e.currentTarget) scroll.onUserScroll(); }}
-        className={`absolute inset-0 overflow-y-auto ${scroll.held ? "" : "snap-y snap-proximity"}`}
+        onPointerDown={scroll.onPointerDown}
+        className="absolute inset-0 overflow-y-auto snap-y snap-proximity"
         role="feed"
         aria-label={t("aiResponse.contentLabel")}
       >
@@ -126,7 +117,7 @@ export function AnswerFeed({ proseStyle }: { proseStyle: React.CSSProperties }) 
             )}
           </div>
         ) : (
-          <div className="flex flex-col gap-1.5">
+          <div ref={scroll.observeContent} className="flex flex-col gap-1.5">
             {cards.map((card) => (
               <AnswerCard
                 key={card.key}
@@ -135,19 +126,19 @@ export function AnswerFeed({ proseStyle }: { proseStyle: React.CSSProperties }) 
                 meetingId={isDemo ? undefined : activeMeetingId}
                 paused={!(questionDetection && autoTrigger)}
                 proseStyle={proseStyle}
-                onToggle={toggle}
+                onToggle={setExpanded}
                 onLaunch={moveTo}
               />
             ))}
             {error && <p className="text-xs text-destructive/70">{error}</p>}
           </div>
         )}
+        <div ref={scroll.spacerRef} aria-hidden="true" />
       </div>
       {jump && (
         <button
           type="button"
-          // The queue is at the end; an answer on its way has a card of its own to go to.
-          onClick={scroll.missed || !waitingBelow ? scroll.goToNew : () => scroll.listRef.current?.scrollTo({ top: scroll.listRef.current.scrollHeight, behavior: "smooth" })}
+          onClick={scroll.goToLatest}
           className="absolute bottom-1.5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-border/30 bg-popover px-3 py-1 text-meta font-medium text-popover-foreground shadow-md cursor-pointer ui-focus"
         >
           <ArrowDown className="h-3 w-3" aria-hidden="true" />
