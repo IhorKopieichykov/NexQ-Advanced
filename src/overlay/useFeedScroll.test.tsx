@@ -27,7 +27,11 @@ function Feed({ cards, spacerTop = 0, ...input }: Props) {
   );
 }
 
+/** The list has stopped moving. */
+const arrive = () => act(() => vi.advanceTimersByTime(200));
+
 beforeEach(() => {
+  vi.useFakeTimers();
   vi.stubGlobal("CSS", { escape: (s: string) => s });
   HTMLElement.prototype.scrollTo = scrollTo;
   HTMLElement.prototype.scrollBy = scrollBy;
@@ -40,6 +44,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.clearAllMocks();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -68,9 +73,20 @@ describe("useFeedScroll", () => {
 
   it("goes to the start of a new answer when the end of the previous one is on screen", () => {
     queueAnswers(short, { key: "b", top: 90, height: 40 });
-    expect(moveTo).toHaveBeenCalledWith("b");
     expect(scrollTo).toHaveBeenLastCalledWith({ top: 90, behavior: "smooth" });
     expect(api.unseen).toBe(0);
+    // Closing the card before it now would leave nothing to scroll through.
+    expect(moveTo).not.toHaveBeenCalled();
+    arrive();
+    expect(moveTo).toHaveBeenCalledWith("b");
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 90, behavior: "auto" });
+  });
+
+  it("keeps the cards open when the user takes the list over on the way", () => {
+    queueAnswers(short, { key: "b", top: 90, height: 40 });
+    fireEvent.wheel(api.listRef.current!, { deltaY: -60 });
+    arrive();
+    expect(moveTo).not.toHaveBeenCalled();
   });
 
   it("waits for the first words of an answer the queue started", () => {
@@ -96,6 +112,7 @@ describe("useFeedScroll", () => {
   it("goes at once to an answer the user asked for", () => {
     const view = render(<Feed cards={[long]} latest="a" />);
     view.rerender(<Feed cards={[long, below]} latest="a" running="b" requestId="r2" asked />);
+    arrive();
     expect(moveTo).toHaveBeenCalledWith("b");
   });
 
@@ -125,8 +142,9 @@ describe("useFeedScroll", () => {
   it("goes to the latest answer alone when asked to", () => {
     queueAnswers(long, below);
     act(() => api.goToLatest());
-    expect(showOnly).toHaveBeenCalledWith("b");
     expect(scrollTo).toHaveBeenLastCalledWith({ top: 310, behavior: "smooth" });
+    arrive();
+    expect(showOnly).toHaveBeenCalledWith("b");
   });
 
   it("says when the latest answer is entirely below", () => {
@@ -162,9 +180,6 @@ describe("useFeedScroll", () => {
 });
 
 describe("useFeedScroll magnet", () => {
-  beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
-
   /** The wheel moves the list, which stops with these cards there. */
   function wheelStops(deltaY: number, ...tops: number[]) {
     render(<Feed cards={tops.map((top, i) => ({ key: `${i}`, top, height: 400 }))} />);

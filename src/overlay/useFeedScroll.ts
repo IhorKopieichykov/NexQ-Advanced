@@ -55,7 +55,7 @@ export interface FeedScrollInput {
   words: boolean;
   /** The newest answered card when the feed appeared. */
   latest?: string;
-  /** Goes to a card: the ones opened for you before it close. */
+  /** The feed has gone to a card: the ones opened for you before it close. */
   moveTo: (key: string) => void;
   /** Leaves this card as the only open one. */
   showOnly: (key: string) => void;
@@ -74,6 +74,11 @@ export function useFeedScroll({ running, requestId, asked, words, latest, moveTo
   /** Where the wheel is going. Zero when the list is moved any other way. */
   const wheel = useRef(0);
   const settle = useRef<ReturnType<typeof setTimeout>>();
+  /**
+   * Cards to close once the list has arrived. Closing them first takes away the distance
+   * there is to travel, so the list would jump there instead of scrolling.
+   */
+  const afterwards = useRef<(() => void) | null>(null);
   const [view, setView] = useState({ unseen: 0, above: false });
   const measured = useRef(view);
 
@@ -107,21 +112,43 @@ export function useFeedScroll({ running, requestId, asked, words, latest, moveTo
     setView(next);
   }, []);
 
-  const onScroll = useCallback(() => {
-    measure();
+  /** Runs once the list has been still for a moment. */
+  const arrive = useCallback(() => {
     clearTimeout(settle.current);
     settle.current = setTimeout(() => {
       const direction = wheel.current;
       wheel.current = 0;
-      if (direction && listRef.current) pullOnwards(listRef.current, direction);
+      const close = afterwards.current;
+      afterwards.current = null;
+      if (close && pinned.current) {
+        close();
+        // The same card, now with less above it: back to its top before the screen is drawn.
+        setJump({ key: pinned.current, smooth: false });
+      } else if (direction && listRef.current) {
+        pullOnwards(listRef.current, direction);
+      }
     }, SETTLE_MS);
-  }, [measure]);
+  }, []);
   useEffect(() => () => clearTimeout(settle.current), []);
 
-  const goTo = useCallback((key: string) => {
+  const onScroll = useCallback(() => {
+    measure();
+    arrive();
+  }, [measure, arrive]);
+
+  const goTo = useCallback((key: string, close: () => void) => {
     wheel.current = 0;
     pinned.current = key;
+    afterwards.current = close;
     setJump({ key, smooth: true });
+    // A list already there does not scroll, so nothing else would start the wait.
+    arrive();
+  }, [arrive]);
+
+  /** The user has taken the list over: it must not be moved back under them. */
+  const takeOver = useCallback(() => {
+    wheel.current = 0;
+    afterwards.current = null;
   }, []);
 
   // A new answer: the moment to decide, once, whether to go to it.
@@ -133,8 +160,7 @@ export function useFeedScroll({ running, requestId, asked, words, latest, moveTo
     const before = newest.current ? cardOf(list, newest.current) : null;
     newest.current = running;
     if (asked || (!pressed.current && !isSelecting(list) && (!before || isEndVisible(list, before)))) {
-      moveTo(running);
-      goTo(running);
+      goTo(running, () => moveTo(running));
     } else {
       unseen.current.add(running);
     }
@@ -185,8 +211,7 @@ export function useFeedScroll({ running, requestId, asked, words, latest, moveTo
   const goToLatest = useCallback(() => {
     const key = newest.current;
     if (!key) return;
-    showOnly(key);
-    goTo(key);
+    goTo(key, () => showOnly(key));
   }, [showOnly, goTo]);
 
   return {
@@ -194,13 +219,16 @@ export function useFeedScroll({ running, requestId, asked, words, latest, moveTo
     spacerRef,
     observeContent,
     onScroll,
-    onWheel: useCallback((e: { deltaY: number }) => { wheel.current = Math.sign(e.deltaY); }, []),
+    onWheel: useCallback((e: { deltaY: number }) => {
+      takeOver();
+      wheel.current = Math.sign(e.deltaY);
+    }, [takeOver]),
     // The scrollbar and the keys move the list exactly where they are told.
-    onKeyDown: useCallback(() => { wheel.current = 0; }, []),
+    onKeyDown: takeOver,
     onPointerDown: useCallback(() => {
       pressed.current = true;
-      wheel.current = 0;
-    }, []),
+      takeOver();
+    }, [takeOver]),
     goToLatest,
     /** Answers that started below and were never seen. */
     unseen: view.unseen,

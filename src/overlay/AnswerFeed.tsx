@@ -75,6 +75,8 @@ export function AnswerFeed({ proseStyle }: { proseStyle: React.CSSProperties }) 
   const automatic = useQuestionStore((s) =>
     !!s.queue?.active?.automatic && !!running?.attempts.some((a) => a.requestId === s.queue?.active?.request_id));
   const words = useStreamStore((s) => s.isStreaming && s.currentContent.length > 0);
+  // A launched card only has to be open: the feed goes to it when its answer starts.
+  const launch = useCallback((key: string) => setExpanded(key, true), [setExpanded]);
   const scroll = useFeedScroll({
     running: running?.key,
     requestId: running?.attempts.find((a) => a.running)?.requestId,
@@ -129,7 +131,7 @@ export function AnswerFeed({ proseStyle }: { proseStyle: React.CSSProperties }) 
                 paused={!(questionDetection && autoTrigger)}
                 proseStyle={proseStyle}
                 onToggle={setExpanded}
-                onLaunch={moveTo}
+                onLaunch={launch}
               />
             ))}
             {error && <p className="text-xs text-destructive/70">{error}</p>}
