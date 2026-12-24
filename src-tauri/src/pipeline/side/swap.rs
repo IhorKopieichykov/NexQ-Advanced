@@ -318,7 +318,7 @@ async fn swap_side_provider_within(
 mod tests {
     use super::*;
     use crate::stt::provider::TranscriptResult;
-    use crate::pipeline::side::lines::pump_accumulated;
+    use crate::pipeline::side::lines::{pump_accumulated, Pumped};
     use crate::stt::segment_accumulator::SegmentAccumulator;
     use std::sync::atomic::AtomicU64;
     use crate::audio::AudioChunk;
@@ -559,9 +559,11 @@ mod tests {
             &mut accumulator,
             &threshold,
             None,
-            |_| {},
-            |_| {},
-            |output| outputs.push(output),
+            |pumped| {
+                if let Pumped::Line(output) = pumped {
+                    outputs.push(output);
+                }
+            },
         )
         .await;
 

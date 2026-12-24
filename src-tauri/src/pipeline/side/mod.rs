@@ -2,7 +2,9 @@
 //! and the channel its results go to (see `lines` for what happens to them).
 
 pub mod drain;
+pub mod events;
 pub mod lines;
+pub mod subscribers;
 pub mod swap;
 pub mod turns;
 

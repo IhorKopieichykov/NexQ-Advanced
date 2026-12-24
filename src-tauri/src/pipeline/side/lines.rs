@@ -1,170 +1,22 @@
-//! A side's transcript: provider results become transcript lines, which go to
-//! the windows and, for the remote side, to the parts of the app that read what
-//! was said.
+//! A side's transcript task: provider results become transcript lines, which
+//! leave through the side's output (see `events`).
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
 use crate::diarize::live::{LineLabeler, LiveDiarizer};
-use crate::intelligence::IntelligenceEngine;
 use crate::state::AppState;
 use crate::stt::provider::{ProviderTurn, SttEvent, TranscriptResult};
 use crate::stt::segment_accumulator::{AccumulatorOutput, SegmentAccumulator};
 
+use super::events::{Line, SideOutput, SideSubscriber};
+use super::subscribers::{LiveFeatures, Questions, Screen, TagLearner, Tally};
 use super::swap::{SwapSignal, Tagged};
-use super::turns::TurnTracker;
 use super::Party;
-
-/// One transcript line, whichever way it was put together.
-struct Line {
-    id: String,
-    text: String,
-    speaker_tag: Option<String>,
-    timestamp_ms: u64,
-    is_final: bool,
-    confidence: f32,
-}
-
-impl Line {
-    /// A line of the accumulator.
-    fn merged(id: String, output: AccumulatorOutput) -> Self {
-        Self {
-            id,
-            text: output.text,
-            speaker_tag: output.speaker_tag,
-            timestamp_ms: output.timestamp_ms,
-            is_final: output.is_final,
-            confidence: output.confidence,
-        }
-    }
-
-    /// A line straight from a provider that segments on its own.
-    fn direct(id: String, result: TranscriptResult) -> Self {
-        Self {
-            id,
-            text: result.text,
-            speaker_tag: result.speaker_tag,
-            timestamp_ms: result.timestamp_ms,
-            is_final: result.is_final,
-            confidence: result.confidence,
-        }
-    }
-
-    /// An unconfirmed hypothesis taken back.
-    fn is_interim_clear(&self) -> bool {
-        !self.is_final && self.text.is_empty()
-    }
-
-    /// The `segment` of a `transcript_update` / `transcript_final` payload. A
-    /// diarized line also carries `speaker_tag` ("S1") and, for in-person mode,
-    /// the matching `speaker_id` ("speaker_0").
-    fn segment_json(&self, speaker: &str) -> serde_json::Value {
-        let mut seg = serde_json::json!({
-            "id": self.id,
-            "text": self.text,
-            "speaker": speaker,
-            "timestamp_ms": self.timestamp_ms,
-            "is_final": self.is_final,
-            "confidence": self.confidence
-        });
-        if let Some(ref tag) = self.speaker_tag {
-            seg["speaker_tag"] = serde_json::json!(tag);
-            if let Some(speaker_id) = crate::stt::provider::diarized_speaker_id(tag) {
-                seg["speaker_id"] = serde_json::json!(speaker_id);
-            }
-        }
-        seg
-    }
-}
-
-/// Counts a side's STT results for the log (no text): the first one, and a
-/// summary when the meeting's stream ends. "Audio flowing, no transcript"
-/// shows up as a missing "first transcript" line.
-struct TranscriptTally {
-    party: &'static str,
-    provider: String,
-    results: u64,
-    finals: u64,
-}
-
-impl TranscriptTally {
-    fn new(party: &'static str, provider: &str) -> Self {
-        Self { party, provider: provider.to_string(), results: 0, finals: 0 }
-    }
-
-    fn record(&mut self, result: &TranscriptResult) {
-        if result.is_interim_clear() {
-            return;
-        }
-        self.results += 1;
-        if result.is_final {
-            self.finals += 1;
-        }
-        if self.results == 1 {
-            log::info!("First '{}' transcript result from {}", self.party, self.provider);
-        }
-    }
-}
-
-impl Drop for TranscriptTally {
-    fn drop(&mut self) {
-        if self.results == 0 {
-            log::warn!("'{}' STT ({}) ended without producing any transcript", self.party, self.provider);
-        } else {
-            log::info!(
-                "'{}' STT ({}) ended: {} results, {} final",
-                self.party, self.provider, self.results, self.finals
-            );
-        }
-    }
-}
-
-/// Where a side's lines go.
-struct LineSink {
-    app: AppHandle,
-    party: Party,
-    /// Question detection and the live features read the remote side only.
-    engine: Option<Arc<Mutex<IntelligenceEngine>>>,
-}
-
-impl LineSink {
-    fn note_language(&self, result: &TranscriptResult) {
-        // On Auto-detect the engine says what it heard; question detection reads with that language.
-        if let (Some(language), Some(engine), false) =
-            (result.language.as_deref(), self.engine.as_ref(), result.is_interim_clear())
-        {
-            if let Ok(mut engine) = engine.lock() {
-                engine.note_reported_language(self.party.label(), language);
-            }
-        }
-    }
-
-    fn publish(&self, line: Line) {
-        let event_name = if line.is_final { "transcript_final" } else { "transcript_update" };
-        let payload = serde_json::json!({ "segment": line.segment_json(self.party.speaker()) });
-        let _ = self.app.emit(event_name, &payload);
-
-        if self.party != Party::Them || line.is_interim_clear() {
-            return;
-        }
-        if let Some(Ok(mut engine)) = self.engine.as_ref().map(|engine| engine.lock()) {
-            // A new line from Them replaces the old detected question.
-            engine.note_them_line(&line.id, &line.text, line.is_final);
-            if line.is_final {
-                engine.push_transcript(line.text.clone(), "Them".to_string(), line.timestamp_ms, true);
-            }
-        }
-        if line.is_final {
-            if let Some(runtime) = crate::live_runtime::global() {
-                runtime.feed_current("Them", &line.text, line.timestamp_ms);
-            }
-        }
-    }
-}
 
 /// How a side's lines are made.
 pub struct LinesOptions {
@@ -179,62 +31,75 @@ pub struct LinesOptions {
     pub tag_learner: Option<Arc<LiveDiarizer>>,
 }
 
+/// Who reads what a side hears.
+fn subscribers(app: &AppHandle, party: Party, options: &LinesOptions) -> Vec<Box<dyn SideSubscriber>> {
+    let mut list: Vec<Box<dyn SideSubscriber>> = Vec::new();
+    if let Some(diarizer) = options.tag_learner.clone() {
+        list.push(Box::new(TagLearner(diarizer)));
+    }
+    list.push(Box::new(Tally::new(party, &options.provider_id)));
+    list.push(Box::new(Screen(app.clone())));
+    // Question detection and the live features read the remote side only.
+    if party == Party::Them {
+        if let Some(engine) = app.state::<AppState>().intelligence.clone() {
+            list.push(Box::new(Questions(engine)));
+        }
+        list.push(Box::new(LiveFeatures));
+    }
+    list
+}
+
+/// What a transcript task hands on, in the order it happened.
+pub(super) enum Pumped<'a, L> {
+    Heard(&'a TranscriptResult),
+    Report(ProviderTurn),
+    Line(L),
+}
+
 /// Turn a side's results into lines until its result channel closes.
 pub fn spawn(app: AppHandle, party: Party, mut rx: mpsc::Receiver<Tagged>, signal: Arc<SwapSignal>, options: LinesOptions) -> JoinHandle<()> {
-    let state = app.state::<AppState>();
-    let pause_threshold = state.pause_threshold_ms.clone();
-    let engine = (party == Party::Them).then(|| state.intelligence.clone()).flatten();
-    let sink = LineSink { app: app.clone(), party, engine };
-    let mut tally = TranscriptTally::new(party.label(), &options.provider_id);
+    let pause_threshold = app.state::<AppState>().pause_threshold_ms.clone();
+    let mut output = SideOutput::new(party, subscribers(&app, party, &options));
     // Namespaced by side so the two sides' ids never collide.
     let prefix = format!("{}_{}", party.id_prefix(), options.session);
 
     tokio::spawn(async move {
-        let mut on_result = |result: &TranscriptResult| {
-            if let (Some(diarizer), true, Some(tag)) = (options.tag_learner.as_ref(), result.is_final, result.speaker_tag.as_deref()) {
-                let (start, end) = crate::diarize::live::line_window(result);
-                diarizer.note_line(tag, start, end);
-            }
-            tally.record(result);
-            sink.note_language(result);
-        };
-        let mut turns = TurnTracker::new(party);
-        let mut on_turn = |report: ProviderTurn| {
-            for turn in turns.apply(report) {
-                log::debug!("{} turn {}: {:?}", party.label(), turn.turn_id, turn.kind);
-            }
-        };
         if options.merge {
             let mut accumulator = SegmentAccumulator::new(pause_threshold.load(Ordering::Relaxed));
-            let publish = |output: AccumulatorOutput| {
-                let id = format!("{prefix}_{}", output.id);
-                sink.publish(Line::merged(id, output));
-            };
-            pump_accumulated(&mut rx, &signal, &mut accumulator, &pause_threshold, options.labeler.as_deref(), &mut on_result, &mut on_turn, publish).await;
+            let merged = |line: AccumulatorOutput| Line::merged(format!("{prefix}_{}", line.id), line);
+            pump_accumulated(&mut rx, &signal, &mut accumulator, &pause_threshold, options.labeler.as_deref(), |pumped| match pumped {
+                Pumped::Heard(result) => output.heard(result),
+                Pumped::Report(report) => output.report(report),
+                Pumped::Line(line) => output.line(merged(line)),
+            })
+            .await;
             // The line still open when the meeting ends.
-            if let Some(output) = accumulator.flush() {
-                let id = format!("{prefix}_{}", output.id);
-                sink.publish(Line::merged(id, output));
+            if let Some(line) = accumulator.flush() {
+                output.line(merged(line));
             }
         } else {
             let mut counter = 0u64;
-            pump_direct(&mut rx, &signal, &mut on_result, &mut on_turn, |generation, result| {
-                // A swapped provider's ids carry its generation, so they can't reuse the old one's.
-                let prefix = generation_prefix(&prefix, generation);
-                let id = match result.segment_id {
-                    Some(ref custom_id) => format!("{prefix}_{custom_id}"),
-                    None if result.is_final => {
-                        counter += 1;
-                        format!("{prefix}_{counter}")
-                    }
-                    None => format!("{prefix}_{}", counter + 1),
-                };
-                sink.publish(Line::direct(id, result));
+            pump_direct(&mut rx, &signal, |pumped| match pumped {
+                Pumped::Heard(result) => output.heard(result),
+                Pumped::Report(report) => output.report(report),
+                Pumped::Line((generation, result)) => {
+                    // A swapped provider's ids carry its generation, so they can't reuse the old one's.
+                    let prefix = generation_prefix(&prefix, generation);
+                    let id = match result.segment_id {
+                        Some(ref custom_id) => format!("{prefix}_{custom_id}"),
+                        None if result.is_final => {
+                            counter += 1;
+                            format!("{prefix}_{counter}")
+                        }
+                        None => format!("{prefix}_{}", counter + 1),
+                    };
+                    output.line(Line::direct(id, result));
+                }
             })
             .await;
         }
         // No provider is left to end the turn still open.
-        on_turn(ProviderTurn::Cut);
+        output.report(ProviderTurn::Cut);
     })
 }
 
@@ -275,17 +140,13 @@ fn advance_accumulated_boundary(
 /// so far, then goes on, and the result behind it follows at once, in order. A
 /// cloud engine streams interims constantly, so its finals keep the full wait
 /// (see `LineLabeler::ends_wait_early`).
-// The inputs of one side and its three outputs; a parameter struct would only restate them.
-#[allow(clippy::too_many_arguments)]
 pub(super) async fn pump_accumulated(
     rx: &mut mpsc::Receiver<Tagged>,
     signal: &SwapSignal,
     accumulator: &mut SegmentAccumulator,
     pause_threshold: &AtomicU64,
     labeler: Option<&crate::diarize::live::LineLabeler>,
-    mut on_result: impl FnMut(&TranscriptResult),
-    mut on_turn: impl FnMut(ProviderTurn),
-    mut on_output: impl FnMut(AccumulatorOutput),
+    mut on: impl FnMut(Pumped<'_, AccumulatorOutput>),
 ) {
     let mut current = 0u32;
     // Results that arrived while a final waited for its label.
@@ -303,19 +164,19 @@ pub(super) async fn pump_accumulated(
                 if generation > current {
                     // The new provider is already talking: apply every skipped
                     // boundary before accepting its first event.
-                    on_turn(ProviderTurn::Cut);
+                    on(Pumped::Report(ProviderTurn::Cut));
                     advance_accumulated_boundary(
                         accumulator,
                         signal,
                         &mut current,
                         generation,
-                        &mut on_output,
+                        &mut |line| on(Pumped::Line(line)),
                     );
                 }
                 let mut result = match event {
                     SttEvent::Transcript(result) => result,
                     SttEvent::Turn(report) => {
-                        on_turn(report);
+                        on(Pumped::Report(report));
                         continue;
                     }
                 };
@@ -337,23 +198,23 @@ pub(super) async fn pump_accumulated(
                         }
                     }
                 }
-                on_result(&result);
+                on(Pumped::Heard(&result));
                 // Live-update the threshold from settings changes.
                 accumulator.set_pause_threshold(pause_threshold.load(Ordering::Relaxed));
                 for output in accumulator.feed_result(result) {
-                    on_output(output);
+                    on(Pumped::Line(output));
                 }
             }
             _ = signal.flush.notified() => {
                 let swapped_to = signal.generation();
                 if current < swapped_to {
-                    on_turn(ProviderTurn::Cut);
+                    on(Pumped::Report(ProviderTurn::Cut));
                     advance_accumulated_boundary(
                         accumulator,
                         signal,
                         &mut current,
                         swapped_to,
-                        &mut on_output,
+                        &mut |line| on(Pumped::Line(line)),
                     );
                 }
             }
@@ -362,15 +223,13 @@ pub(super) async fn pump_accumulated(
 }
 
 /// The transcript task of a side whose provider makes its own segments (no
-/// accumulator). `on_line` gets each result with the generation of the provider
+/// accumulator). `Pumped::Line` carries each result with the generation of the provider
 /// that made it. When the provider is swapped, the interim line it left open is
 /// passed on once more as a final.
 async fn pump_direct(
     rx: &mut mpsc::Receiver<Tagged>,
     signal: &SwapSignal,
-    mut on_result: impl FnMut(&TranscriptResult),
-    mut on_turn: impl FnMut(ProviderTurn),
-    mut on_line: impl FnMut(u32, TranscriptResult),
+    mut on: impl FnMut(Pumped<'_, (u32, TranscriptResult)>),
 ) {
     let mut current = 0u32;
     let mut open: Option<(u32, TranscriptResult)> = None;
@@ -380,21 +239,21 @@ async fn pump_direct(
             received = rx.recv() => {
                 let Some(Tagged { generation, event }) = received else { break };
                 if generation > current {
-                    on_turn(ProviderTurn::Cut);
+                    on(Pumped::Report(ProviderTurn::Cut));
                     if let Some((generation, mut line)) = open.take() {
                         line.is_final = true;
-                        on_line(generation, line);
+                        on(Pumped::Line((generation, line)));
                     }
                     current = generation;
                 }
                 let result = match event {
                     SttEvent::Transcript(result) => result,
                     SttEvent::Turn(report) => {
-                        on_turn(report);
+                        on(Pumped::Report(report));
                         continue;
                     }
                 };
-                on_result(&result);
+                on(Pumped::Heard(&result));
                 if result.is_final {
                     if open.as_ref().is_some_and(|(_, line)| line.segment_id == result.segment_id) {
                         open = None;
@@ -402,15 +261,15 @@ async fn pump_direct(
                 } else if generation == current {
                     open = Some((generation, result.clone()));
                 }
-                on_line(generation, result);
+                on(Pumped::Line((generation, result)));
             }
             _ = signal.flush.notified() => {
                 let swapped_to = signal.generation();
                 if current < swapped_to {
-                    on_turn(ProviderTurn::Cut);
+                    on(Pumped::Report(ProviderTurn::Cut));
                     if let Some((generation, mut line)) = open.take() {
                         line.is_final = true;
-                        on_line(generation, line);
+                        on(Pumped::Line((generation, line)));
                     }
                     current = swapped_to;
                 }
@@ -432,6 +291,16 @@ fn generation_prefix(prefix: &str, generation: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
+
+    /// A pump callback that only looks at the lines.
+    pub(crate) fn only_lines<L>(mut on_line: impl FnMut(L)) -> impl FnMut(Pumped<'_, L>) {
+        move |pumped| {
+            if let Pumped::Line(line) = pumped {
+                on_line(line);
+            }
+        }
+    }
     use std::time::{Duration, Instant};
 
     fn result(text: &str, is_final: bool, at: u64) -> TranscriptResult {
@@ -460,9 +329,10 @@ mod tests {
             let pause = AtomicU64::new(60_000);
             let mut acc = SegmentAccumulator::new(60_000);
             let signal = SwapSignal::default();
-            pump_accumulated(&mut rx, &signal, &mut acc, &pause, Some(&labeler), move |r| {
+            pump_accumulated(&mut rx, &signal, &mut acc, &pause, Some(&labeler), move |pumped| {
+                let Pumped::Heard(r) = pumped else { return };
                 seen.lock().unwrap().push((r.text.clone(), r.is_final, Instant::now()));
-            }, |_| {}, |_| {})
+            })
             .await;
         })
     }
@@ -570,9 +440,9 @@ mod tests {
         let pause = AtomicU64::new(60_000);
         let mut acc = SegmentAccumulator::new(60_000);
         let sink = out.clone();
-        pump_accumulated(&mut rx, &signal, &mut acc, &pause, None, |_| {}, |_| {}, move |o| {
+        pump_accumulated(&mut rx, &signal, &mut acc, &pause, None, only_lines(move |o: AccumulatorOutput| {
             sink.lock().unwrap().push((format!("{}:{}", o.id, o.text), o.is_final));
-        })
+        }))
         .await;
         if let Some(o) = acc.flush() {
             out.lock().unwrap().push((format!("{}:{}", o.id, o.text), o.is_final));
@@ -717,9 +587,9 @@ mod tests {
         let task = {
             let signal = signal.clone();
             tokio::spawn(async move {
-                pump_direct(&mut rx, &signal, |_| {}, |_| {}, move |generation, r| {
+                pump_direct(&mut rx, &signal, only_lines(move |(generation, r): (u32, TranscriptResult)| {
                     sink.lock().unwrap().push((generation, r.text, r.is_final));
-                })
+                }))
                 .await;
             })
         };
@@ -733,15 +603,6 @@ mod tests {
 
         let got = lines.lock().unwrap().clone();
         assert_eq!(got, [(0, "good mor".to_string(), false), (0, "good mor".to_string(), true)]);
-    }
-
-    #[test]
-    fn accumulator_clear_is_an_empty_interim_update_payload() {
-        let clear = Line { id: "them_x_acc_1".into(), text: String::new(), speaker_tag: None, timestamp_ms: 5, is_final: false, confidence: 1.0 };
-        assert!(clear.is_interim_clear());
-        let segment = clear.segment_json("Them");
-        assert_eq!(segment["text"], "");
-        assert_eq!(segment["is_final"], false);
     }
 
     #[test]
@@ -762,7 +623,12 @@ mod tests {
         let mut reports = Vec::new();
         let mut accumulator = SegmentAccumulator::new(3_000);
         let pause = AtomicU64::new(3_000);
-        pump_accumulated(&mut rx, &signal, &mut accumulator, &pause, None, |_| {}, |report| reports.push(report), |_| {}).await;
+        pump_accumulated(&mut rx, &signal, &mut accumulator, &pause, None, |pumped| {
+            if let Pumped::Report(report) = pumped {
+                reports.push(report);
+            }
+        })
+        .await;
         assert_eq!(reports, [started, ProviderTurn::Cut, next]);
     }
 }
