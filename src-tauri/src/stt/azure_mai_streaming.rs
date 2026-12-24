@@ -1,6 +1,7 @@
 //! MAI recognition runs in Microsoft's JavaScript Speech SDK in the launcher.
 //! Rust still owns capture, the bounded PCM queue and the transcript pipeline.
 
+use crate::stt::provider::SttEvent;
 use std::{
     collections::{HashMap, VecDeque},
     sync::{
@@ -383,7 +384,7 @@ fn retryable(reason: &Failure) -> bool {
 async fn collect(
     mut session: Session,
     party: String,
-    tx: mpsc::Sender<TranscriptResult>,
+    tx: mpsc::Sender<SttEvent>,
     retry: Arc<AtomicBool>,
 ) {
     let mut has_interim = false;
@@ -448,14 +449,14 @@ async fn collect(
                     duration_ms,
                     speaker_tag: None,
                 };
-                if tx.send(result).await.is_err() {
+                if tx.send(result.into()).await.is_err() {
                     return;
                 }
                 has_interim = !is_final;
             }
             SdkEvent::ClearInterim => {
                 if std::mem::take(&mut has_interim)
-                    && tx.send(TranscriptResult::clear_interim()).await.is_err()
+                    && tx.send(TranscriptResult::clear_interim().into()).await.is_err()
                 {
                     return;
                 }
@@ -476,7 +477,7 @@ async fn collect(
         }
     }
     if has_interim {
-        let _ = tx.send(TranscriptResult::clear_interim()).await;
+        let _ = tx.send(TranscriptResult::clear_interim().into()).await;
     }
 }
 
@@ -487,7 +488,7 @@ pub struct AzureMaiSTT {
     language: String,
     party: String,
     muted: bool,
-    result_tx: Option<mpsc::Sender<TranscriptResult>>,
+    result_tx: Option<mpsc::Sender<SttEvent>>,
     pcm_tx: Option<mpsc::Sender<Vec<u8>>>,
     task: Option<JoinHandle<()>>,
     resume: bool,
@@ -537,7 +538,7 @@ impl AzureMaiSTT {
     fn connect(
         &mut self,
         config: Config,
-        tx: mpsc::Sender<TranscriptResult>,
+        tx: mpsc::Sender<SttEvent>,
     ) -> Result<(), crate::user_error::UserError> {
         let (session, pcm) = Session::open(&self.app, config, false)?;
         self.host_generation = session.host_generation;
@@ -589,7 +590,7 @@ impl STTProvider for AzureMaiSTT {
         STTProviderType::AzureMaiStreaming
     }
 
-    async fn start_stream(&mut self, tx: mpsc::Sender<TranscriptResult>) -> Result<(), SttError> {
+    async fn start_stream(&mut self, tx: mpsc::Sender<SttEvent>) -> Result<(), SttError> {
         if self.result_tx.is_some() {
             return Err("Azure MAI Streaming is already active".into());
         }
@@ -664,7 +665,7 @@ impl STTProvider for AzureMaiSTT {
                 task.abort();
                 let _ = task.await;
                 if let Some(tx) = &self.result_tx {
-                    let _ = tx.try_send(TranscriptResult::clear_interim());
+                    let _ = tx.try_send(TranscriptResult::clear_interim().into());
                 }
             }
         }

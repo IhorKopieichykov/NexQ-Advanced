@@ -10,6 +10,7 @@
 // also decoded while it is still growing (a pseudo-partial, `is_final: false`)
 // and the final decode, or a reuse of the last partial, replaces it.
 
+use crate::stt::provider::SttEvent;
 use super::{AudioMessage, TranscriptResult, SAMPLE_RATE};
 use crate::stt::vad::{self, Vad, WINDOW};
 use std::collections::HashMap;
@@ -209,7 +210,7 @@ struct Segmenter<'a, R: FnMut(&[f32], bool) -> Result<String, String>> {
     cfg: SegmenterConfig,
     vad: Box<dyn Vad>,
     recognize: R,
-    result_tx: &'a mpsc::Sender<TranscriptResult>,
+    result_tx: &'a mpsc::Sender<SttEvent>,
     language: Option<String>,
     /// Monotonic wall clock in ms; only used to time decodes.
     clock: Box<dyn Fn() -> u64 + 'a>,
@@ -244,7 +245,7 @@ struct Segmenter<'a, R: FnMut(&[f32], bool) -> Result<String, String>> {
 
 impl<'a, R: FnMut(&[f32], bool) -> Result<String, String>> Segmenter<'a, R> {
     fn new(
-        vad: Box<dyn Vad>, cfg: SegmenterConfig, recognize: R, result_tx: &'a mpsc::Sender<TranscriptResult>,
+        vad: Box<dyn Vad>, cfg: SegmenterConfig, recognize: R, result_tx: &'a mpsc::Sender<SttEvent>,
         language: &str, segment: u64, clock: Box<dyn Fn() -> u64 + 'a>,
     ) -> Self {
         Self {
@@ -412,7 +413,7 @@ impl<'a, R: FnMut(&[f32], bool) -> Result<String, String>> Segmenter<'a, R> {
             self.shown_partial = Some(text.clone());
             let duration = self.buf.len() as u64 * 1000 / SAMPLE_RATE as u64;
             // Interim lines are replaced by the next one: a full channel just drops this one.
-            let _ = self.result_tx.try_send(self.result(text, false, duration));
+            let _ = self.result_tx.try_send(self.result(text, false, duration).into());
         }
         Ok(())
     }
@@ -470,10 +471,10 @@ impl<'a, R: FnMut(&[f32], bool) -> Result<String, String>> Segmenter<'a, R> {
         if text.is_empty() {
             if self.shown_partial.is_some() {
                 // The partial turned out to be noise: take it off the screen.
-                self.result_tx.blocking_send(TranscriptResult::clear_interim()).map_err(|e| e.to_string())?;
+                self.result_tx.blocking_send(TranscriptResult::clear_interim().into()).map_err(|e| e.to_string())?;
             }
         } else {
-            self.result_tx.blocking_send(self.result(text, true, duration)).map_err(|e| e.to_string())?;
+            self.result_tx.blocking_send(self.result(text, true, duration).into()).map_err(|e| e.to_string())?;
             self.segment += 1;
         }
         self.buf.clear();
@@ -528,7 +529,7 @@ impl<'a, R: FnMut(&[f32], bool) -> Result<String, String>> Segmenter<'a, R> {
 pub(super) fn segment_loop_with_pass(
     stop: &AtomicBool,
     audio_rx: &std::sync::mpsc::Receiver<AudioMessage>,
-    result_tx: &mpsc::Sender<TranscriptResult>,
+    result_tx: &mpsc::Sender<SttEvent>,
     segment: u64,
     language: &str,
     cfg: SegmenterConfig,
@@ -547,7 +548,7 @@ pub(super) fn segment_loop_with_pass(
 fn run_segments<'a>(
     stop: &AtomicBool,
     audio_rx: &std::sync::mpsc::Receiver<AudioMessage>,
-    result_tx: &'a mpsc::Sender<TranscriptResult>,
+    result_tx: &'a mpsc::Sender<SttEvent>,
     segment: u64,
     language: &str,
     recognize: impl FnMut(&[f32], bool) -> Result<String, String>,
@@ -571,7 +572,7 @@ fn run_segments<'a>(
             }
             Ok(AudioMessage::Sync) => {
                 segmenter.flush(epoch_ms())?;
-                let _ = result_tx.blocking_send(super::synced());
+                let _ = result_tx.blocking_send(super::synced().into());
             }
             Ok(AudioMessage::Stop) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
                 return segmenter.finish(epoch_ms());
@@ -591,6 +592,7 @@ fn run_segments<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::stt::provider::ReceiveTranscripts;
     use crate::stt::vad::AdaptiveEnergyVad;
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
@@ -621,7 +623,7 @@ mod tests {
     /// A segmenter on the amplitude VAD whose recognizer answers `d<n>` (the
     /// decode count) and takes `decode_ms` of fake wall time per decode.
     fn segmenter<'a>(
-        probe: &'a Rc<Probe>, tx: &'a mpsc::Sender<TranscriptResult>, decode_ms: u64,
+        probe: &'a Rc<Probe>, tx: &'a mpsc::Sender<SttEvent>, decode_ms: u64,
     ) -> Segmenter<'a, impl FnMut(&[f32], bool) -> Result<String, String> + 'a> {
         let for_clock = Rc::clone(probe);
         let for_recognize = Rc::clone(probe);
@@ -643,9 +645,9 @@ mod tests {
         for chunk in audio.chunks(1600) { s.feed(chunk, 1_000_000_000_000).unwrap(); }
     }
 
-    fn drain(rx: &mut mpsc::Receiver<TranscriptResult>) -> Vec<TranscriptResult> {
+    fn drain(rx: &mut mpsc::Receiver<SttEvent>) -> Vec<TranscriptResult> {
         let mut results = Vec::new();
-        while let Ok(result) = rx.try_recv() { results.push(result); }
+        while let Ok(result) = rx.try_transcript() { results.push(result); }
         results
     }
 
@@ -978,7 +980,7 @@ mod tests {
         ).unwrap();
         drop(result_tx);
         let mut results = Vec::new();
-        while let Ok(result) = result_rx.try_recv() { results.push(result); }
+        while let Ok(result) = result_rx.try_transcript() { results.push(result); }
         (lengths, results)
     }
 
@@ -1071,7 +1073,7 @@ mod tests {
         // The sender stays open, so only the idle timer can flush this.
         let deadline = Instant::now() + Duration::from_secs(5);
         let result = loop {
-            match result_rx.try_recv() {
+            match result_rx.try_transcript() {
                 Ok(result) if result.is_final => break result,
                 Ok(_) => {}
                 Err(_) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
@@ -1129,7 +1131,7 @@ mod tests {
         ).unwrap();
         drop(result_tx);
         let mut results = Vec::new();
-        while let Ok(result) = result_rx.try_recv() { results.push(result); }
+        while let Ok(result) = result_rx.try_transcript() { results.push(result); }
         (lengths, results)
     }
 

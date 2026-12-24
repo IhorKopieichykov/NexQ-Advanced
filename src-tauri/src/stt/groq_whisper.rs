@@ -17,6 +17,7 @@
 //   - Pause-based newlines: speech batches accumulate into one line until silence
 //   - Live config updates: reads shared config Arc on each API call
 
+use crate::stt::provider::SttEvent;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -140,7 +141,7 @@ pub struct GroqWhisperSTT {
     /// Custom vocabulary (workspace terms first): added to the prompt of every call.
     vocabulary: Vec<String>,
     is_streaming: bool,
-    result_tx: Option<mpsc::Sender<TranscriptResult>>,
+    result_tx: Option<mpsc::Sender<SttEvent>>,
     stop_flag: Arc<AtomicBool>,
     start_time: Option<Instant>,
     /// Accumulated PCM samples for the current segment.
@@ -481,7 +482,7 @@ impl STTProvider for GroqWhisperSTT {
 
     async fn start_stream(
         &mut self,
-        result_tx: mpsc::Sender<TranscriptResult>,
+        result_tx: mpsc::Sender<SttEvent>,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         if self.is_streaming {
             return Err("Stream already active".into());
@@ -546,7 +547,7 @@ impl STTProvider for GroqWhisperSTT {
                                 segment_id: Some(utt_id.clone()),
                                 duration_ms: None,
                                 speaker_tag: None,
-                            })
+                            }.into())
                             .await;
                     }
                     AccumulatorMsg::Silence | AccumulatorMsg::Flush => {
@@ -563,7 +564,7 @@ impl STTProvider for GroqWhisperSTT {
                                     segment_id: Some(utt_id.clone()),
                                     duration_ms: None,
                                     speaker_tag: None,
-                                })
+                                }.into())
                                 .await;
                             utt_text.clear();
 
@@ -593,7 +594,7 @@ impl STTProvider for GroqWhisperSTT {
                         segment_id: Some(utt_id),
                         duration_ms: None,
                         speaker_tag: None,
-                    })
+                    }.into())
                     .await;
             }
         });

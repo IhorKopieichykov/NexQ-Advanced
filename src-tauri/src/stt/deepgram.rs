@@ -15,6 +15,7 @@
 // - Graceful close via {"type":"CloseStream"} message
 // - Improved API key validation error messages
 
+use crate::stt::provider::{ProviderTurn, SttEvent};
 use async_trait::async_trait;
 use futures::stream::SplitSink;
 use futures::{FutureExt, SinkExt, StreamExt};
@@ -30,7 +31,6 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 use crate::audio::AudioChunk;
 use crate::stt::deepgram_flux::{self, FluxMessage, FluxTurns};
-use crate::stt::turn::TurnSender;
 use crate::stt::provider::{diarized_speaker_id, STTProviderType, STTProvider, TranscriptResult};
 use crate::stt::speaker_runs::{speaker_runs, words_make_transcript, WordSpeaker};
 
@@ -259,9 +259,7 @@ pub struct DeepgramSTT {
     /// All configurable Deepgram streaming parameters
     config: DeepgramConfig,
     is_streaming: bool,
-    result_tx: Option<mpsc::Sender<TranscriptResult>>,
-    /// Where Flux connections report turn events.
-    turn_sink: Option<TurnSender>,
+    result_tx: Option<mpsc::Sender<SttEvent>>,
     /// Channel to send audio data to the WebSocket writer task
     audio_tx: Option<mpsc::Sender<Vec<u8>>>,
     stop_flag: Arc<AtomicBool>,
@@ -359,7 +357,6 @@ impl DeepgramSTT {
             config: DeepgramConfig::default(),
             is_streaming: false,
             result_tx: None,
-            turn_sink: None,
             audio_tx: None,
             stop_flag: Arc::new(AtomicBool::new(false)),
             timeline: Arc::new(Mutex::new(AudioTimeline::new())),
@@ -668,30 +665,32 @@ impl DeepgramSTT {
         Some((result, alt.words))
     }
 
-    /// A Flux message as a transcript result, if it carries one. Errors and
+    /// The events of a Flux message, the turn report first. Errors and
     /// warnings are logged (codes and descriptions only, never text).
     fn on_flux_message(
         json_str: &str,
         speaker: &str,
         turns: &mut FluxTurns,
         timeline: &AudioTimeline,
-    ) -> Option<TranscriptResult> {
-        match FluxMessage::parse(json_str)? {
-            FluxMessage::TurnInfo(info) => turns.on_turn_info(&info, |ms| timeline.epoch_at(ms), epoch_now_ms()),
+    ) -> Vec<SttEvent> {
+        let Some(message) = FluxMessage::parse(json_str) else { return Vec::new() };
+        match message {
+            FluxMessage::TurnInfo(info) => {
+                let (turn, result) = turns.on_turn_info(&info, |ms| timeline.epoch_at(ms), epoch_now_ms());
+                return turn.map(SttEvent::from).into_iter().chain(result.map(SttEvent::from)).collect();
+            }
             FluxMessage::Connected => {
                 log::info!("DeepgramSTT: Flux session ready ({})", speaker);
-                None
             }
             FluxMessage::Error { code, description } => {
                 log::warn!("DeepgramSTT: Flux error ({}): {} {}", speaker, code, description);
-                None
             }
             FluxMessage::Warning { code, description } => {
                 log::warn!("DeepgramSTT: Flux warning ({}): {} {}", speaker, code, description);
-                None
             }
-            FluxMessage::Other => None,
+            FluxMessage::Other => {}
         }
+        Vec::new()
     }
 
     /// Spawn the combined reader + keepalive + reconnect task.
@@ -702,7 +701,7 @@ impl DeepgramSTT {
         mut read_half: futures::stream::SplitStream<
             WebSocketStream<MaybeTlsStream<TcpStream>>,
         >,
-        result_tx: mpsc::Sender<TranscriptResult>,
+        result_tx: mpsc::Sender<SttEvent>,
         speaker: String,
         stop_flag: Arc<AtomicBool>,
         timeline: Arc<Mutex<AudioTimeline>>,
@@ -710,13 +709,12 @@ impl DeepgramSTT {
         app_handle: Option<tauri::AppHandle>,
         diarize_enabled: bool,
         flux: bool,
-        turn_sink: Option<TurnSender>,
     ) -> tokio::task::JoinHandle<()> {
         tokio::spawn(async move {
             connection_state.store(2, Ordering::SeqCst); // connected
             let mut seen_speakers: std::collections::HashSet<String> =
                 std::collections::HashSet::new();
-            let mut flux_turns = FluxTurns::new(&speaker, turn_sink);
+            let mut flux_turns = FluxTurns::new(&speaker);
 
             'read: while let Some(msg_result) = read_half.next().await {
                 if stop_flag.load(Ordering::SeqCst) {
@@ -725,19 +723,19 @@ impl DeepgramSTT {
 
                 match msg_result {
                     Ok(Message::Text(text)) => {
-                        let parsed: Vec<TranscriptResult> = if flux {
+                        let events: Vec<SttEvent> = if flux {
                             let timeline = timeline.lock().unwrap_or_else(|e| e.into_inner());
-                            Self::on_flux_message(&text, &speaker, &mut flux_turns, &timeline).into_iter().collect()
+                            Self::on_flux_message(&text, &speaker, &mut flux_turns, &timeline)
                         } else {
                             let timeline = timeline.lock().unwrap_or_else(|e| e.into_inner());
-                            Self::parse_response(&text, &speaker, &timeline)
+                            Self::parse_response(&text, &speaker, &timeline).into_iter().map(SttEvent::from).collect()
                         };
                         // More than one only for a final of several speakers.
-                        for result in parsed {
+                        for event in events {
                             // Emit speaker_detected for new diarization speaker IDs
                             // (in-person mode adds them as speakers; online mode
                             // ignores the event and labels lines by tag instead).
-                            if diarize_enabled {
+                            if let (true, SttEvent::Transcript(result)) = (diarize_enabled, &event) {
                                 if let Some(ref spk) = result.speaker_tag.as_deref().and_then(diarized_speaker_id) {
                                     if !seen_speakers.contains(spk) {
                                         seen_speakers.insert(spk.clone());
@@ -753,7 +751,7 @@ impl DeepgramSTT {
                                 }
                             }
 
-                            if result_tx.send(result).await.is_err() {
+                            if result_tx.send(event).await.is_err() {
                                 log::warn!("DeepgramSTT: Result channel closed");
                                 break 'read;
                             }
@@ -785,8 +783,9 @@ impl DeepgramSTT {
             // connection already replaced, whose stop flag is set.
             if flux && !stop_flag.load(Ordering::SeqCst) {
                 if let Some(last) = flux_turns.finish_open_turn() {
-                    let _ = result_tx.send(last).await;
+                    let _ = result_tx.send(last.into()).await;
                 }
+                let _ = result_tx.send(ProviderTurn::Cut.into()).await;
             }
 
             // The stream ended without Close or an error: still a lost connection.
@@ -931,13 +930,9 @@ impl STTProvider for DeepgramSTT {
         STTProviderType::Deepgram
     }
 
-    fn set_turn_sink(&mut self, sink: TurnSender) {
-        self.turn_sink = Some(sink);
-    }
-
     async fn start_stream(
         &mut self,
-        result_tx: mpsc::Sender<TranscriptResult>,
+        result_tx: mpsc::Sender<SttEvent>,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         if self.is_streaming {
             return Err("Stream already active".into());
@@ -1170,7 +1165,7 @@ impl STTProvider for DeepgramSTT {
 
 impl DeepgramSTT {
     /// Start reader/writer tasks for a connected socket.
-    fn install_session(&mut self, ws_stream: DeepgramSocket, result_tx: mpsc::Sender<TranscriptResult>) {
+    fn install_session(&mut self, ws_stream: DeepgramSocket, result_tx: mpsc::Sender<SttEvent>) {
         log::info!("DeepgramSTT: WebSocket connected");
         Self::emit_status(&self.app_handle, &self.party, "connected", None);
 
@@ -1201,7 +1196,6 @@ impl DeepgramSTT {
             self.app_handle.clone(),
             self.diarize_active() && !self.is_flux(),
             self.is_flux(),
-            self.turn_sink.clone(),
         ));
 
         Self::spawn_writer_task(
@@ -1544,6 +1538,7 @@ pub fn estimate_cost(duration_minutes: f32, streams: u32) -> (f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::stt::provider::ReceiveTranscripts;
 
     /// A saved config, whole (v3.1.0, v3.3.0) or partial, parses: a missing field takes its default.
     /// The same values the frontend loads (src/contracts/vectors/deepgram_config_saved.json).
@@ -2041,7 +2036,7 @@ mod tests {
         assert!(provider.is_streaming, "stream did not come back");
         assert!(!replayed.is_empty(), "no audio reached the new session");
         assert!(replayed[0] < value - 2, "offline audio was not replayed: first={} latest={}", replayed[0], value);
-        let result = tokio::time::timeout(Duration::from_secs(2), result_rx.recv()).await;
+        let result = tokio::time::timeout(Duration::from_secs(2), result_rx.recv_transcript()).await;
         let Ok(Some(result)) = result else { panic!("results after reconnect must reach the same channel") };
         // The result covers the first replayed chunk: it keeps that chunk's capture
         // time (chunk start = its timestamp_ms minus 100 ms), not the reconnect time.
@@ -2076,7 +2071,7 @@ mod tests {
         provider.start_stream(result_tx).await.unwrap();
         provider.feed_audio(chunk(500, 2_000)).await.unwrap();
         provider.stop_stream().await.unwrap();
-        let last = result_rx.try_recv();
+        let last = result_rx.try_transcript();
         assert!(last.is_ok(), "the result sent after CloseStream was lost");
         server.abort();
     }
@@ -2368,29 +2363,29 @@ mod tests {
         });
 
         let mut provider = flux_provider(address);
-        let (turn_tx, mut turn_rx) = mpsc::unbounded_channel();
-        provider.set_turn_sink(turn_tx);
         let (result_tx, mut result_rx) = mpsc::channel(8);
         provider.start_stream(result_tx).await.unwrap();
         provider.feed_audio(chunk(500, 2_000)).await.unwrap();
         tokio::time::sleep(Duration::from_millis(300)).await;
         provider.stop_stream().await.unwrap();
 
-        let mut got = Vec::new();
-        while let Ok(r) = result_rx.try_recv() {
-            got.push((r.text, r.is_final));
-        }
-        assert_eq!(got, vec![
-            ("What now?".to_string(), false),
-            ("What now?".to_string(), true),
-            ("And then".to_string(), false),
-            ("And then".to_string(), true),
+        let got: Vec<String> = std::iter::from_fn(|| result_rx.try_recv().ok())
+            .map(|event| match event {
+                SttEvent::Transcript(r) => format!("{} final={}", r.text, r.is_final),
+                SttEvent::Turn(ProviderTurn::EagerEnd { .. }) => "eager end".into(),
+                SttEvent::Turn(ProviderTurn::Ended { .. }) => "ended".into(),
+                SttEvent::Turn(ProviderTurn::Updated { .. }) => "updated".into(),
+                SttEvent::Turn(ProviderTurn::Cut) => "cut".into(),
+                SttEvent::Turn(other) => format!("{other:?}"),
+            })
+            .collect();
+        // Each report goes out before the result of the same message.
+        assert_eq!(got, [
+            "eager end", "What now? final=false",
+            "ended", "What now? final=true",
+            "updated", "And then final=false",
+            "And then final=true", "cut",
         ]);
-        use crate::stt::turn::TurnKind::{EagerEnd, Ended, Started};
-        assert_eq!(crate::stt::turn::tests::drain(&mut turn_rx), [
-            (Started, "What now?"), (EagerEnd, "What now?"), (Ended, "What now?"),
-            (Started, "And then"), (Ended, "And then"),
-        ].map(|(kind, text)| (kind, text.to_string())));
         server.abort();
     }
 
@@ -2486,8 +2481,8 @@ mod tests {
     }
 
     /// Results received so far: (text, is_final).
-    fn drain(rx: &mut mpsc::Receiver<TranscriptResult>) -> Vec<(String, bool)> {
-        std::iter::from_fn(|| rx.try_recv().ok()).map(|r| (r.text, r.is_final)).collect()
+    fn drain(rx: &mut mpsc::Receiver<SttEvent>) -> Vec<(String, bool)> {
+        std::iter::from_fn(|| rx.try_transcript().ok()).map(|r| (r.text, r.is_final)).collect()
     }
 
     /// Feeds chunks of `value` until the provider streams again (at most 5 s).
@@ -2696,7 +2691,7 @@ mod tests {
         stt.stop_stream().await.unwrap();
 
         let (mut interims, mut finals) = (0, Vec::new());
-        while let Ok(result) = rx.try_recv() {
+        while let Ok(result) = rx.try_transcript() {
             if result.is_final { finals.push(result) } else { interims += 1 }
         }
         println!("{} interims, {} finals", interims, finals.len());

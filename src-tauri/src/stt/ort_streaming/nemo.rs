@@ -1,5 +1,6 @@
+use crate::stt::provider::SttEvent;
 use super::segmenter::{argmax, decode_tokens, looks_collapsed, segment_loop_with_pass, SegmenterConfig};
-use super::{AudioMessage, TranscriptResult};
+use super::AudioMessage;
 use ort::session::Session;
 use ort::value::{DynValue, Tensor, TensorRef, ValueType};
 use rustfft::{num_complex::Complex, FftPlanner};
@@ -189,7 +190,7 @@ pub(super) fn run(
     encoder: &mut Session, decoder: &mut Session, joiner: &mut Session,
     vocab: &HashMap<i64, String>, language: &str, stop: &AtomicBool,
     audio_rx: &std::sync::mpsc::Receiver<AudioMessage>,
-    result_tx: &mpsc::Sender<TranscriptResult>, segment: u64,
+    result_tx: &mpsc::Sender<SttEvent>, segment: u64,
     partials: bool,
     debug: &impl Fn(&str, &str),
 ) -> Result<(), String> {

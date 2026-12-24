@@ -1,4 +1,5 @@
 // Stateful GigaAM v4 streaming RNN-T, matching the model's stream_test.py.
+use crate::stt::provider::SttEvent;
 use super::provider::{STTProvider, STTProviderType, TranscriptResult};
 use crate::audio::AudioChunk;
 use crate::user_error::UserError;
@@ -442,7 +443,7 @@ impl STTProvider for GigaAmSTT {
     fn provider_type(&self) -> STTProviderType {
         STTProviderType::GigaAm
     }
-    async fn start_stream(&mut self, results: mpsc::Sender<TranscriptResult>) -> Result<(), Error> {
+    async fn start_stream(&mut self, results: mpsc::Sender<SttEvent>) -> Result<(), Error> {
         if self.tx.is_some() {
             return Err(UserError::new("stt.gigaamAlreadyActive").into());
         }
@@ -504,7 +505,7 @@ impl STTProvider for GigaAmSTT {
                     let text = stream.text();
                     if !text.is_empty() && text != last_text {
                         endpoint.recognized();
-                        let _ = results.try_send(emit(text.clone(), false, start, segment));
+                        let _ = results.try_send(emit(text.clone(), false, start, segment).into());
                         last_text = text;
                     }
                     if (endpoint.should_finish() || segment_samples >= MAX_SEGMENT_SAMPLES)
@@ -516,7 +517,7 @@ impl STTProvider for GigaAmSTT {
                         }
                         let text = stream.text();
                         if !text.is_empty() {
-                            let _ = results.blocking_send(emit(text, true, start, segment));
+                            let _ = results.blocking_send(emit(text, true, start, segment).into());
                         }
                         segment += 1;
                         start = 0;
@@ -535,7 +536,7 @@ impl STTProvider for GigaAmSTT {
                 }
                 let text = stream.text();
                 if !text.is_empty() {
-                    let _ = results.blocking_send(emit(text, true, start, segment));
+                    let _ = results.blocking_send(emit(text, true, start, segment).into());
                 }
             })?;
         match ready_rx.await {

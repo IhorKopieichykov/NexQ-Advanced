@@ -5,7 +5,76 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
 use crate::audio::AudioChunk;
-use crate::stt::turn::TurnSender;
+
+/// What a provider sends on its one channel, in the order it happened.
+#[derive(Debug)]
+pub enum SttEvent {
+    Transcript(TranscriptResult),
+    Turn(ProviderTurn),
+}
+
+impl From<TranscriptResult> for SttEvent {
+    fn from(result: TranscriptResult) -> Self {
+        SttEvent::Transcript(result)
+    }
+}
+
+impl From<ProviderTurn> for SttEvent {
+    fn from(turn: ProviderTurn) -> Self {
+        SttEvent::Turn(turn)
+    }
+}
+
+impl SttEvent {
+    /// The transcript, for a reader that has no use for turns.
+    pub fn transcript(self) -> Option<TranscriptResult> {
+        match self {
+            SttEvent::Transcript(result) => Some(result),
+            SttEvent::Turn(_) => None,
+        }
+    }
+}
+
+/// Reading only the transcripts off a provider's channel.
+#[cfg(test)]
+pub(crate) trait ReceiveTranscripts {
+    fn try_transcript(&mut self) -> Result<TranscriptResult, mpsc::error::TryRecvError>;
+    async fn recv_transcript(&mut self) -> Option<TranscriptResult>;
+}
+
+#[cfg(test)]
+impl ReceiveTranscripts for mpsc::Receiver<SttEvent> {
+    fn try_transcript(&mut self) -> Result<TranscriptResult, mpsc::error::TryRecvError> {
+        loop {
+            if let SttEvent::Transcript(result) = self.try_recv()? {
+                return Ok(result);
+            }
+        }
+    }
+
+    async fn recv_transcript(&mut self) -> Option<TranscriptResult> {
+        loop {
+            if let SttEvent::Transcript(result) = self.recv().await? {
+                return Some(result);
+            }
+        }
+    }
+}
+
+/// What a provider with its own turn detection (Deepgram Flux, Cartesia) says
+/// about the speaker's turn. It only reports; `pipeline::side::turns` keeps the
+/// turn. Texts are the whole turn so far and may be empty; times are epoch ms.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProviderTurn {
+    Started { text: String, start_ms: u64 },
+    Updated { text: String, start_ms: u64 },
+    /// The speaker has probably finished; `Resumed` may withdraw it.
+    EagerEnd { text: String, start_ms: u64 },
+    Resumed,
+    Ended { text: String, start_ms: u64, end_ms: Option<u64> },
+    /// The stream can't say how the open turn ended.
+    Cut,
+}
 
 /// Result emitted by an STT provider for each recognition event.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -177,10 +246,10 @@ pub trait STTProvider: Send + Sync {
     fn provider_type(&self) -> STTProviderType;
 
     /// Start the recognition stream.
-    /// `result_tx` is the channel where TranscriptResults will be sent.
+    /// `result_tx` is the channel where the provider's events will be sent.
     async fn start_stream(
         &mut self,
-        result_tx: mpsc::Sender<TranscriptResult>,
+        result_tx: mpsc::Sender<SttEvent>,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>>;
 
     /// Feed an audio chunk to the provider for recognition.
@@ -201,10 +270,6 @@ pub trait STTProvider: Send + Sync {
     /// The party was muted or unmuted. A provider that bills for an open
     /// stream can close it while muted. Must not block: the audio loop calls it.
     fn set_muted(&mut self, _muted: bool) {}
-
-    /// Where to report turn events (see `stt::turn`), set before
-    /// `start_stream`. Providers that don't report them ignore it.
-    fn set_turn_sink(&mut self, _sink: TurnSender) {}
 }
 
 /// The language to put on a transcript line: the one the user picked, or

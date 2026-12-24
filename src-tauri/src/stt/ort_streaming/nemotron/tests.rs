@@ -1,3 +1,5 @@
+use crate::stt::provider::ReceiveTranscripts;
+use crate::stt::provider::SttEvent;
 use super::*;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -291,7 +293,7 @@ fn a_sync_is_answered_after_the_line_of_the_audio_before_it() {
 
 struct Fixture {
     log: Rc<RefCell<Log>>,
-    rx: mpsc::Receiver<TranscriptResult>,
+    rx: mpsc::Receiver<SttEvent>,
 }
 
 fn with_streamer(script: Vec<Vec<i64>>, cfg: SegmenterConfig, run: impl FnOnce(&mut Streamer<'_, FakeDecoder>)) -> Fixture {
@@ -312,8 +314,8 @@ fn feed_all(streamer: &mut Streamer<'_, FakeDecoder>, audio: &[i16]) {
     }
 }
 
-fn collect(rx: &mut mpsc::Receiver<TranscriptResult>) -> Vec<TranscriptResult> {
-    std::iter::from_fn(|| rx.try_recv().ok()).collect()
+fn collect(rx: &mut mpsc::Receiver<SttEvent>) -> Vec<TranscriptResult> {
+    std::iter::from_fn(|| rx.try_transcript().ok()).collect()
 }
 
 #[test]

@@ -12,10 +12,11 @@ use tokio::task::JoinHandle;
 use crate::diarize::live::{LineLabeler, LiveDiarizer};
 use crate::intelligence::IntelligenceEngine;
 use crate::state::AppState;
-use crate::stt::provider::TranscriptResult;
+use crate::stt::provider::{ProviderTurn, SttEvent, TranscriptResult};
 use crate::stt::segment_accumulator::{AccumulatorOutput, SegmentAccumulator};
 
 use super::swap::{SwapSignal, Tagged};
+use super::turns::TurnTracker;
 use super::Party;
 
 /// One transcript line, whichever way it was put together.
@@ -197,13 +198,19 @@ pub fn spawn(app: AppHandle, party: Party, mut rx: mpsc::Receiver<Tagged>, signa
             tally.record(result);
             sink.note_language(result);
         };
+        let mut turns = TurnTracker::new(party);
+        let mut on_turn = |report: ProviderTurn| {
+            for turn in turns.apply(report) {
+                log::debug!("{} turn {}: {:?}", party.label(), turn.turn_id, turn.kind);
+            }
+        };
         if options.merge {
             let mut accumulator = SegmentAccumulator::new(pause_threshold.load(Ordering::Relaxed));
             let publish = |output: AccumulatorOutput| {
                 let id = format!("{prefix}_{}", output.id);
                 sink.publish(Line::merged(id, output));
             };
-            pump_accumulated(&mut rx, &signal, &mut accumulator, &pause_threshold, options.labeler.as_deref(), &mut on_result, publish).await;
+            pump_accumulated(&mut rx, &signal, &mut accumulator, &pause_threshold, options.labeler.as_deref(), &mut on_result, &mut on_turn, publish).await;
             // The line still open when the meeting ends.
             if let Some(output) = accumulator.flush() {
                 let id = format!("{prefix}_{}", output.id);
@@ -211,7 +218,7 @@ pub fn spawn(app: AppHandle, party: Party, mut rx: mpsc::Receiver<Tagged>, signa
             }
         } else {
             let mut counter = 0u64;
-            pump_direct(&mut rx, &signal, &mut on_result, |generation, result| {
+            pump_direct(&mut rx, &signal, &mut on_result, &mut on_turn, |generation, result| {
                 // A swapped provider's ids carry its generation, so they can't reuse the old one's.
                 let prefix = generation_prefix(&prefix, generation);
                 let id = match result.segment_id {
@@ -226,6 +233,8 @@ pub fn spawn(app: AppHandle, party: Party, mut rx: mpsc::Receiver<Tagged>, signa
             })
             .await;
         }
+        // No provider is left to end the turn still open.
+        on_turn(ProviderTurn::Cut);
     })
 }
 
@@ -266,6 +275,8 @@ fn advance_accumulated_boundary(
 /// so far, then goes on, and the result behind it follows at once, in order. A
 /// cloud engine streams interims constantly, so its finals keep the full wait
 /// (see `LineLabeler::ends_wait_early`).
+// The inputs of one side and its three outputs; a parameter struct would only restate them.
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn pump_accumulated(
     rx: &mut mpsc::Receiver<Tagged>,
     signal: &SwapSignal,
@@ -273,6 +284,7 @@ pub(super) async fn pump_accumulated(
     pause_threshold: &AtomicU64,
     labeler: Option<&crate::diarize::live::LineLabeler>,
     mut on_result: impl FnMut(&TranscriptResult),
+    mut on_turn: impl FnMut(ProviderTurn),
     mut on_output: impl FnMut(AccumulatorOutput),
 ) {
     let mut current = 0u32;
@@ -283,14 +295,15 @@ pub(super) async fn pump_accumulated(
         tokio::select! {
             biased;
             received = async { match from_held { Some(t) => Some(t), None => rx.recv().await } } => {
-                let Some(Tagged { generation, mut result }) = received else { break };
+                let Some(Tagged { generation, event }) = received else { break };
                 if generation < current {
-                    log::debug!("Dropping a result of an earlier STT provider (generation {generation} < {current})");
+                    log::debug!("Dropping an event of an earlier STT provider (generation {generation} < {current})");
                     continue;
                 }
                 if generation > current {
                     // The new provider is already talking: apply every skipped
-                    // boundary before accepting its first result.
+                    // boundary before accepting its first event.
+                    on_turn(ProviderTurn::Cut);
                     advance_accumulated_boundary(
                         accumulator,
                         signal,
@@ -299,6 +312,13 @@ pub(super) async fn pump_accumulated(
                         &mut on_output,
                     );
                 }
+                let mut result = match event {
+                    SttEvent::Transcript(result) => result,
+                    SttEvent::Turn(report) => {
+                        on_turn(report);
+                        continue;
+                    }
+                };
                 if let Some(labeler) = labeler {
                     if result.is_final {
                         if labeler.ends_wait_early() {
@@ -327,6 +347,7 @@ pub(super) async fn pump_accumulated(
             _ = signal.flush.notified() => {
                 let swapped_to = signal.generation();
                 if current < swapped_to {
+                    on_turn(ProviderTurn::Cut);
                     advance_accumulated_boundary(
                         accumulator,
                         signal,
@@ -348,6 +369,7 @@ async fn pump_direct(
     rx: &mut mpsc::Receiver<Tagged>,
     signal: &SwapSignal,
     mut on_result: impl FnMut(&TranscriptResult),
+    mut on_turn: impl FnMut(ProviderTurn),
     mut on_line: impl FnMut(u32, TranscriptResult),
 ) {
     let mut current = 0u32;
@@ -356,14 +378,22 @@ async fn pump_direct(
         tokio::select! {
             biased;
             received = rx.recv() => {
-                let Some(Tagged { generation, result }) = received else { break };
+                let Some(Tagged { generation, event }) = received else { break };
                 if generation > current {
+                    on_turn(ProviderTurn::Cut);
                     if let Some((generation, mut line)) = open.take() {
                         line.is_final = true;
                         on_line(generation, line);
                     }
                     current = generation;
                 }
+                let result = match event {
+                    SttEvent::Transcript(result) => result,
+                    SttEvent::Turn(report) => {
+                        on_turn(report);
+                        continue;
+                    }
+                };
                 on_result(&result);
                 if result.is_final {
                     if open.as_ref().is_some_and(|(_, line)| line.segment_id == result.segment_id) {
@@ -377,6 +407,7 @@ async fn pump_direct(
             _ = signal.flush.notified() => {
                 let swapped_to = signal.generation();
                 if current < swapped_to {
+                    on_turn(ProviderTurn::Cut);
                     if let Some((generation, mut line)) = open.take() {
                         line.is_final = true;
                         on_line(generation, line);
@@ -431,7 +462,7 @@ mod tests {
             let signal = SwapSignal::default();
             pump_accumulated(&mut rx, &signal, &mut acc, &pause, Some(&labeler), move |r| {
                 seen.lock().unwrap().push((r.text.clone(), r.is_final, Instant::now()));
-            }, |_| {})
+            }, |_| {}, |_| {})
             .await;
         })
     }
@@ -539,7 +570,7 @@ mod tests {
         let pause = AtomicU64::new(60_000);
         let mut acc = SegmentAccumulator::new(60_000);
         let sink = out.clone();
-        pump_accumulated(&mut rx, &signal, &mut acc, &pause, None, |_| {}, move |o| {
+        pump_accumulated(&mut rx, &signal, &mut acc, &pause, None, |_| {}, |_| {}, move |o| {
             sink.lock().unwrap().push((format!("{}:{}", o.id, o.text), o.is_final));
         })
         .await;
@@ -556,7 +587,7 @@ mod tests {
     }
 
     fn tag(generation: u32, result: TranscriptResult) -> Tagged {
-        Tagged { generation, result }
+        Tagged { generation, event: result.into() }
     }
 
     #[tokio::test]
@@ -686,7 +717,7 @@ mod tests {
         let task = {
             let signal = signal.clone();
             tokio::spawn(async move {
-                pump_direct(&mut rx, &signal, |_| {}, move |generation, r| {
+                pump_direct(&mut rx, &signal, |_| {}, |_| {}, move |generation, r| {
                     sink.lock().unwrap().push((generation, r.text, r.is_final));
                 })
                 .await;
@@ -717,5 +748,21 @@ mod tests {
     fn ids_of_a_swapped_provider_get_their_own_prefix() {
         assert_eq!(generation_prefix("a3", 0), "a3");
         assert_eq!(generation_prefix("a3", 2), "a3s2");
+    }
+
+    #[tokio::test]
+    async fn a_provider_swap_cuts_the_turn_before_the_new_providers_reports() {
+        let (tx, mut rx) = mpsc::channel(8);
+        let signal = SwapSignal::default();
+        let started = ProviderTurn::Started { text: "old".into(), start_ms: 1 };
+        let next = ProviderTurn::Started { text: "new".into(), start_ms: 2 };
+        tx.send(Tagged { generation: 0, event: started.clone().into() }).await.unwrap();
+        tx.send(Tagged { generation: 1, event: next.clone().into() }).await.unwrap();
+        drop(tx);
+        let mut reports = Vec::new();
+        let mut accumulator = SegmentAccumulator::new(3_000);
+        let pause = AtomicU64::new(3_000);
+        pump_accumulated(&mut rx, &signal, &mut accumulator, &pause, None, |_| {}, |report| reports.push(report), |_| {}).await;
+        assert_eq!(reports, [started, ProviderTurn::Cut, next]);
     }
 }

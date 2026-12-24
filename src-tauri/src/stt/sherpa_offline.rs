@@ -8,6 +8,7 @@
 // This is inherently higher-latency than streaming (3–5s chunk delay) but
 // supports the full range of sherpa-onnx non-streaming model architectures.
 
+use crate::stt::provider::SttEvent;
 use async_trait::async_trait;
 use std::io::Write as IoWrite;
 use std::path::PathBuf;
@@ -117,7 +118,7 @@ impl STTProvider for SherpaOfflineSTT {
 
     async fn start_stream(
         &mut self,
-        result_tx: mpsc::Sender<TranscriptResult>,
+        result_tx: mpsc::Sender<SttEvent>,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         if self.is_streaming {
             return Err("Stream already active".into());
@@ -240,7 +241,7 @@ impl STTProvider for SherpaOfflineSTT {
                                     speaker_tag: None,
                                 };
 
-                                if let Err(e) = result_tx.blocking_send(result) {
+                                if let Err(e) = result_tx.blocking_send(result.into()) {
                                     log::error!(
                                         "SherpaOfflineSTT: Failed to send result: {}",
                                         e
@@ -386,7 +387,7 @@ impl STTProvider for SherpaOfflineSTT {
                                         segment_id: Some(segment_id.to_string()),
                                         duration_ms: None,
                                         speaker_tag: None,
-                                    });
+                                    }.into());
                                 }
                                 break;
                             }

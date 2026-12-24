@@ -5,6 +5,7 @@
 // or any OpenAI-compatible server when a custom base URL is configured).
 // Parses the JSON response for transcription text and emits TranscriptResults.
 
+use crate::stt::provider::SttEvent;
 use async_trait::async_trait;
 use serde::Deserialize;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -237,7 +238,7 @@ pub struct WhisperApiSTT {
     vocabulary: Vec<String>,
     reporter: StatusReporter,
     is_streaming: bool,
-    result_tx: Option<mpsc::Sender<TranscriptResult>>,
+    result_tx: Option<mpsc::Sender<SttEvent>>,
     stop_flag: Arc<AtomicBool>,
     start_time: Option<Instant>,
     /// Accumulated PCM samples for the current segment.
@@ -419,7 +420,7 @@ impl WhisperApiSTT {
         reporter: &StatusReporter,
         samples: Vec<i16>,
         timestamp_ms: u64,
-        result_tx: mpsc::Sender<TranscriptResult>,
+        result_tx: mpsc::Sender<SttEvent>,
     ) {
         let wav_data = Self::encode_wav(&samples);
         let form = Self::build_form(&target.model, &target.language, &target.prompt, wav_data);
@@ -460,7 +461,7 @@ impl WhisperApiSTT {
                                         duration_ms: None,
                                         speaker_tag: None,
                                     };
-                                    let _ = result_tx.send(result).await;
+                                    let _ = result_tx.send(result.into()).await;
                                 }
                             }
                         }
@@ -499,7 +500,7 @@ impl STTProvider for WhisperApiSTT {
 
     async fn start_stream(
         &mut self,
-        result_tx: mpsc::Sender<TranscriptResult>,
+        result_tx: mpsc::Sender<SttEvent>,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         if self.is_streaming {
             return Err("Stream already active".into());
@@ -576,7 +577,7 @@ impl STTProvider for WhisperApiSTT {
                     duration_ms: None,
                     speaker_tag: None,
                 };
-                let _ = tx.send(interim).await;
+                let _ = tx.send(interim.into()).await;
 
                 // Spawn the API call so it doesn't block audio feeding
                 let target = self.target();
@@ -729,6 +730,7 @@ impl STTProvider for WhisperApiSTT {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::stt::provider::ReceiveTranscripts;
 
     #[test]
     fn the_vocabulary_becomes_the_prompt_within_the_token_budget() {
@@ -1112,7 +1114,7 @@ mod tests {
 
         WhisperApiSTT::send_segment(&p.target(), &p.reporter, vec![1; 160], 0, tx.clone()).await;
         assert!(p.reporter.failing.load(Ordering::SeqCst), "200 without text must fail");
-        assert!(rx.try_recv().is_err());
+        assert!(rx.try_transcript().is_err());
 
         // A reply with no text must not clear an existing failure either.
         WhisperApiSTT::send_segment(&p.target(), &p.reporter, vec![1; 160], 0, tx.clone()).await;
@@ -1122,7 +1124,7 @@ mod tests {
         *reply.lock().unwrap() = r#"{"text":""}"#.to_string();
         WhisperApiSTT::send_segment(&p.target(), &p.reporter, vec![1; 160], 0, tx).await;
         assert!(!p.reporter.failing.load(Ordering::SeqCst));
-        assert!(rx.try_recv().is_err(), "no transcript for silence");
+        assert!(rx.try_transcript().is_err(), "no transcript for silence");
     }
 
     #[tokio::test]
@@ -1173,7 +1175,7 @@ mod tests {
         let p = mock_provider(&base, None, None);
         WhisperApiSTT::send_segment(&p.target(), &p.reporter, vec![100i16; 1600], 42, tx).await;
 
-        let result = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv())
+        let result = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv_transcript())
             .await
             .expect("timed out waiting for transcript")
             .expect("channel closed without a result");
@@ -1207,11 +1209,11 @@ mod tests {
         assert!(p.reporter.failing.load(Ordering::SeqCst));
         WhisperApiSTT::send_segment(&p.target(), &p.reporter, vec![1; 160], 0, tx.clone()).await;
         assert!(p.reporter.failing.load(Ordering::SeqCst));
-        assert!(rx.try_recv().is_err(), "failed segments emit no transcript");
+        assert!(rx.try_transcript().is_err(), "failed segments emit no transcript");
 
         fail.store(false, Ordering::SeqCst);
         WhisperApiSTT::send_segment(&p.target(), &p.reporter, vec![1; 160], 0, tx).await;
         assert!(!p.reporter.failing.load(Ordering::SeqCst));
-        assert_eq!(rx.recv().await.unwrap().text, "ok");
+        assert_eq!(rx.recv_transcript().await.unwrap().text, "ok");
     }
 }

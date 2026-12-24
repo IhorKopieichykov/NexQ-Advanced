@@ -10,6 +10,7 @@
 // - Discovers model files by pattern instead of hardcoded names
 // - Surfaces all errors to the frontend dev log via emit_stt_debug
 
+use crate::stt::provider::SttEvent;
 use async_trait::async_trait;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -142,7 +143,7 @@ pub struct OrtStreamingSTT {
     /// The language setting as given ("pt-BR"), for models that take a locale prompt.
     prompt_language: String,
     is_streaming: bool,
-    result_tx: Option<mpsc::Sender<TranscriptResult>>,
+    result_tx: Option<mpsc::Sender<SttEvent>>,
     stop_flag: Arc<AtomicBool>,
     audio_tx: Option<std::sync::mpsc::Sender<AudioMessage>>,
     inference_thread: Option<std::thread::JoinHandle<()>>,
@@ -193,7 +194,7 @@ impl STTProvider for OrtStreamingSTT {
 
     async fn start_stream(
         &mut self,
-        result_tx: mpsc::Sender<TranscriptResult>,
+        result_tx: mpsc::Sender<SttEvent>,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         if self.is_streaming {
             return Err("Stream already active".into());
@@ -358,6 +359,12 @@ struct ClipLines {
 }
 
 impl ClipLines {
+    fn take_event(&mut self, event: SttEvent) {
+        if let Some(result) = event.transcript() {
+            self.take(&result);
+        }
+    }
+
     fn take(&mut self, result: &TranscriptResult) {
         let text = result.text.trim();
         if result.is_interim_clear() {
@@ -394,7 +401,7 @@ const LIVE_QUEUE: usize = 10;
 pub(crate) struct LiveClip {
     abort: Arc<AtomicBool>,
     audio: std::sync::mpsc::SyncSender<AudioMessage>,
-    results: mpsc::Receiver<TranscriptResult>,
+    results: mpsc::Receiver<SttEvent>,
     thread: std::thread::JoinHandle<()>,
     probe: Arc<ModelProbe>,
     lines: ClipLines,
@@ -406,7 +413,7 @@ impl LiveClip {
     pub(crate) fn start(model_dir: &std::path::Path, language: &str, abort: Arc<AtomicBool>) -> Result<Self, String> {
         let discovered = discover(model_dir).map_err(|e| format!("Model discovery failed in {}: {}", model_dir.display(), e))?;
         let (audio, audio_rx) = std::sync::mpsc::sync_channel::<AudioMessage>(LIVE_QUEUE);
-        let (result_tx, results) = mpsc::channel::<TranscriptResult>(1_024);
+        let (result_tx, results) = mpsc::channel::<SttEvent>(1_024);
         let probe = Arc::new(ModelProbe::default());
         let thread_probe = Arc::clone(&probe);
         let thread_abort = Arc::clone(&abort);
@@ -426,8 +433,8 @@ impl LiveClip {
     /// engine has stopped (its model didn't load, say).
     pub(crate) fn push(&mut self, samples: &[i16]) -> Result<(), String> {
         // Taken as they come: a full channel would block the engine on its next line.
-        while let Ok(result) = self.results.try_recv() {
-            self.lines.take(&result);
+        while let Ok(event) = self.results.try_recv() {
+            self.lines.take_event(event);
         }
         self.audio.send(AudioMessage::Samples(samples.to_vec())).map_err(|_| self.why_stopped())
     }
@@ -439,8 +446,8 @@ impl LiveClip {
         }
         self.audio.send(AudioMessage::Stop).map_err(|_| self.why_stopped())?;
         // The lines of the tail, while the thread works through it.
-        while let Some(result) = self.results.blocking_recv() {
-            self.lines.take(&result);
+        while let Some(event) = self.results.blocking_recv() {
+            self.lines.take_event(event);
         }
         self.thread.join().map_err(|_| "The speech model crashed".to_string())?;
         match self.probe.error() {
@@ -463,8 +470,8 @@ impl LiveClip {
 
     fn try_send(&mut self, message: AudioMessage) -> Result<bool, String> {
         // No mark is waiting for its answer while audio is being sent.
-        while let Ok(result) = self.results.try_recv() {
-            self.lines.take(&result);
+        while let Ok(event) = self.results.try_recv() {
+            self.lines.take_event(event);
         }
         match self.audio.try_send(message) {
             Ok(()) => Ok(true),
@@ -476,9 +483,10 @@ impl LiveClip {
     /// The lines since the last mark, once every sample before this one is decoded.
     pub(crate) fn try_lines(&mut self) -> Result<Option<Vec<String>>, String> {
         loop {
-            match self.results.try_recv() {
-                Ok(result) if result.segment_id.as_deref() == Some(SYNCED) => return Ok(Some(std::mem::take(&mut self.lines).finish())),
-                Ok(result) => self.lines.take(&result),
+            match self.results.try_recv().map(SttEvent::transcript) {
+                Ok(None) => {}
+                Ok(Some(result)) if result.segment_id.as_deref() == Some(SYNCED) => return Ok(Some(std::mem::take(&mut self.lines).finish())),
+                Ok(Some(result)) => self.lines.take(&result),
                 Err(mpsc::error::TryRecvError::Empty) => return Ok(None),
                 Err(mpsc::error::TryRecvError::Disconnected) => return Err(self.why_stopped()),
             }
@@ -535,7 +543,7 @@ pub(crate) fn transcribe_clip_results(
         audio_tx.send(AudioMessage::Samples(chunk.to_vec())).map_err(|e| e.to_string())?;
     }
     audio_tx.send(AudioMessage::Stop).map_err(|e| e.to_string())?;
-    let (result_tx, mut result_rx) = mpsc::channel::<TranscriptResult>(8_192);
+    let (result_tx, mut result_rx) = mpsc::channel::<SttEvent>(8_192);
 
     let probe = Arc::new(ModelProbe::default());
     let thread_probe = Arc::clone(&probe);
@@ -571,8 +579,8 @@ pub(crate) fn transcribe_clip_results(
     }
 
     let mut results = Vec::new();
-    while let Ok(result) = result_rx.try_recv() {
-        results.push(result);
+    while let Ok(event) = result_rx.try_recv() {
+        results.extend(event.transcript());
     }
     Ok(ClipResults {
         results,
@@ -959,7 +967,7 @@ fn inference_thread_main(
     prompt_language: String,
     stop_flag: Arc<AtomicBool>,
     audio_rx: std::sync::mpsc::Receiver<AudioMessage>,
-    result_tx: mpsc::Sender<TranscriptResult>,
+    result_tx: mpsc::Sender<SttEvent>,
     segment_counter_start: u64,
     app_handle: Option<AppHandle>,
     session_threads: usize,
@@ -1184,14 +1192,14 @@ fn inference_thread_main(
                 if !emitted_tokens.is_empty() {
                     let text = detokenize(&emitted_tokens, &tokens);
                     if !text.is_empty() {
-                        let _ = result_tx.blocking_send(closing_line(text, &language, segment_counter, epoch_ms()));
+                        let _ = result_tx.blocking_send(closing_line(text, &language, segment_counter, epoch_ms()).into());
                     }
                     emitted_tokens.clear();
                     consecutive_blanks = 0;
                     segment_counter += 1;
                     decoder_state_mgr.reset_states(&decoder);
                 }
-                let _ = result_tx.blocking_send(synced());
+                let _ = result_tx.blocking_send(synced().into());
                 continue;
             }
             Ok(AudioMessage::Stop) => break,
@@ -1297,7 +1305,7 @@ fn inference_thread_main(
                             segment_id: Some(seg_id),
                             duration_ms: None,
                             speaker_tag: None,
-                        });
+                        }.into());
                     }
                 } else {
                     total_blank_frames += 1;
@@ -1318,7 +1326,7 @@ fn inference_thread_main(
                                 segment_id: Some(seg_id),
                                 duration_ms: None,
                                 speaker_tag: None,
-                            });
+                            }.into());
                         }
 
                         // Reset for next segment
@@ -1336,7 +1344,7 @@ fn inference_thread_main(
     if !emitted_tokens.is_empty() {
         let text = detokenize(&emitted_tokens, &tokens);
         if !text.is_empty() {
-            let _ = result_tx.blocking_send(closing_line(text, &language, segment_counter, epoch_ms()));
+            let _ = result_tx.blocking_send(closing_line(text, &language, segment_counter, epoch_ms()).into());
         }
     }
 
@@ -1836,6 +1844,7 @@ mod discovery_tests {
 #[cfg(test)]
 mod live_tests {
     use super::*;
+    use crate::stt::provider::ReceiveTranscripts;
     use crate::audio::AudioSource;
 
     /// Streams a 16 kHz mono WAV through the provider in 100 ms chunks, like a
@@ -1875,7 +1884,7 @@ mod live_tests {
             tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
             stt.stop_stream().await.expect("stop");
             let mut texts = Vec::new();
-            while let Ok(result) = rx.try_recv() {
+            while let Ok(result) = rx.try_transcript() {
                 println!("language tag: {:?}", result.language);
                 if language.as_deref() == Some("auto") {
                     assert_eq!(result.language, None, "Auto-detect must not tag a line with a language");

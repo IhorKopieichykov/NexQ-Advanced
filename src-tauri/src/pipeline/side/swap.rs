@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot, Notify};
 use tokio::task::JoinHandle;
 
-use crate::stt::provider::{STTProvider, TranscriptResult};
+use crate::stt::provider::{ProviderTurn, STTProvider, SttEvent};
 use crate::stt::segment_accumulator::EPOCH_MS_FLOOR;
 
 use super::Party;
@@ -35,13 +35,13 @@ const TAKE_TIMEOUT: Duration = Duration::from_secs(2);
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// The sender a provider writes its results to.
-pub type ResultTx = mpsc::Sender<TranscriptResult>;
+pub type ResultTx = mpsc::Sender<SttEvent>;
 
-/// A result with the generation of the provider that made it.
+/// An event with the generation of the provider that sent it.
 #[derive(Debug)]
 pub struct Tagged {
     pub generation: u32,
-    pub result: TranscriptResult,
+    pub event: SttEvent,
 }
 
 /// A side's result channel, read by the side's transcript task.
@@ -83,6 +83,24 @@ pub fn meeting_timestamp(timestamp_ms: u64, stream_offset_ms: u64) -> u64 {
         timestamp_ms
     } else {
         timestamp_ms + stream_offset_ms
+    }
+}
+
+/// [`meeting_timestamp`] for every time an event carries.
+fn move_to_meeting_time(event: &mut SttEvent, stream_offset_ms: u64) {
+    let shift = |ms: &mut u64| *ms = meeting_timestamp(*ms, stream_offset_ms);
+    match event {
+        SttEvent::Transcript(result) => shift(&mut result.timestamp_ms),
+        SttEvent::Turn(
+            ProviderTurn::Started { start_ms, .. }
+            | ProviderTurn::Updated { start_ms, .. }
+            | ProviderTurn::EagerEnd { start_ms, .. },
+        ) => shift(start_ms),
+        SttEvent::Turn(ProviderTurn::Ended { start_ms, end_ms, .. }) => {
+            shift(start_ms);
+            end_ms.iter_mut().for_each(shift);
+        }
+        SttEvent::Turn(ProviderTurn::Resumed | ProviderTurn::Cut) => {}
     }
 }
 
@@ -132,12 +150,12 @@ impl SwapSignal {
     pub fn attach(&self, main: &SideTx) -> ResultTx {
         let generation = self.generation();
         let offset_ms = if generation == 0 { 0 } else { self.origin.elapsed().as_millis() as u64 };
-        let (tx, mut rx) = mpsc::channel::<TranscriptResult>(256);
+        let (tx, mut rx) = mpsc::channel::<SttEvent>(256);
         let main = main.clone();
         let handle = tokio::spawn(async move {
-            while let Some(mut result) = rx.recv().await {
-                result.timestamp_ms = meeting_timestamp(result.timestamp_ms, offset_ms);
-                if main.send(Tagged { generation, result }).await.is_err() {
+            while let Some(mut event) = rx.recv().await {
+                move_to_meeting_time(&mut event, offset_ms);
+                if main.send(Tagged { generation, event }).await.is_err() {
                     break;
                 }
             }
@@ -299,6 +317,7 @@ async fn swap_side_provider_within(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::stt::provider::TranscriptResult;
     use crate::pipeline::side::lines::pump_accumulated;
     use crate::stt::segment_accumulator::SegmentAccumulator;
     use std::sync::atomic::AtomicU64;
@@ -351,7 +370,7 @@ mod tests {
             }
             self.note("start");
             for result in self.on_start.drain(..) {
-                tx.send(result).await.unwrap();
+                tx.send(result.into()).await.unwrap();
             }
             self.tx = Some(tx);
             Ok(())
@@ -365,7 +384,7 @@ mod tests {
                 tokio::spawn(async move {
                     tokio::time::sleep(after).await;
                     for result in late {
-                        let _ = tx.send(result).await;
+                        let _ = tx.send(result.into()).await;
                     }
                 });
             }
@@ -421,7 +440,8 @@ mod tests {
             let rx = self.rxs[party.index()].as_mut().unwrap();
             let mut out = vec![];
             while let Ok(t) = rx.try_recv() {
-                out.push((t.generation, t.result.text, t.result.timestamp_ms));
+                let result = match t.event { SttEvent::Transcript(r) => Some(r), SttEvent::Turn(_) => None }.expect("a transcript");
+                out.push((t.generation, result.text, result.timestamp_ms));
             }
             out
         }
@@ -516,16 +536,16 @@ mod tests {
         let (tx, mut rx) = mpsc::channel(8);
         let signal = SwapSignal::default();
         let partial = result("unconfirmed hypothesis", false, T0 + 600);
-        tx.send(Tagged { generation: 0, result: result("Confirmed.", true, T0) })
+        tx.send(Tagged { generation: 0, event: result("Confirmed.", true, T0).into() })
             .await
             .unwrap();
-        tx.send(Tagged { generation: 0, result: partial.clone() })
+        tx.send(Tagged { generation: 0, event: partial.clone().into() })
             .await
             .unwrap();
 
         // Simulate an explicit interim clear lost while the MAI adapter drained.
         signal.swapped_without_interim();
-        tx.send(Tagged { generation: 1, result: result("Next.", true, T0 + 1_000) })
+        tx.send(Tagged { generation: 1, event: result("Next.", true, T0 + 1_000).into() })
             .await
             .unwrap();
         drop(tx);
@@ -539,6 +559,7 @@ mod tests {
             &mut accumulator,
             &threshold,
             None,
+            |_| {},
             |_| {},
             |output| outputs.push(output),
         )
@@ -714,5 +735,13 @@ mod tests {
         assert_eq!(got.len(), 2);
         assert!(got[0].2 >= 90 && got[0].2 < 2_000, "relative stamp moved onto the meeting's clock: {}", got[0].2);
         assert_eq!(got[1].2, 1_800_000_000_000, "epoch stamp unchanged");
+    }
+
+    #[test]
+    fn a_replacement_streams_turn_times_move_to_the_meeting_clock() {
+        let mut event: SttEvent = ProviderTurn::Ended { text: "Hi".into(), start_ms: 100, end_ms: Some(400) }.into();
+        move_to_meeting_time(&mut event, 5_000);
+        let SttEvent::Turn(turn) = event else { panic!("still a turn") };
+        assert_eq!(turn, ProviderTurn::Ended { text: "Hi".into(), start_ms: 5_100, end_ms: Some(5_400) });
     }
 }

@@ -6,7 +6,7 @@
 // - turn.update / turn.eager_end carry the turn so far (cumulative, never
 //   revised) and become interim results
 // - turn.end carries the finished turn and becomes the final result
-// - every turn.* event is also reported as a turn event (see turn.rs)
+// - every turn.* event is also reported as a turn event (`ProviderTurn`)
 // A turn is stamped with the time its turn.start arrived (ink-preview's word
 // timestamps aren't read).
 //
@@ -22,6 +22,7 @@
 // - A connection that ends mid-turn keeps the turn's latest text as a final
 // - Status events on `stt_connection_status`, like Deepgram
 
+use crate::stt::provider::{ProviderTurn, SttEvent};
 use async_trait::async_trait;
 use futures::stream::SplitSink;
 use futures::{FutureExt, SinkExt, StreamExt};
@@ -40,7 +41,6 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 use crate::audio::AudioChunk;
 use crate::stt::deepgram::ConnectionStatusEvent;
 use crate::stt::provider::{STTProvider, STTProviderType, TranscriptResult};
-use crate::stt::turn::{TurnEmitter, TurnSender};
 use crate::user_error::UserError;
 
 type CartesiaSocket = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -200,76 +200,71 @@ impl ServerEvent {
 }
 
 /// Turns Cartesia's turn events into transcript results for one party.
-struct TurnTracker {
+struct CartesiaTurns {
     party: String,
     /// Epoch ms when the open turn started; `None` between turns.
     turn_start_ms: Option<u64>,
     /// Latest cumulative text of the open turn.
     turn_text: String,
-    events: TurnEmitter,
 }
 
-impl TurnTracker {
-    fn new(party: &str, sink: Option<TurnSender>) -> Self {
+impl CartesiaTurns {
+    fn new(party: &str) -> Self {
         Self {
-            events: TurnEmitter::new(party, sink),
             party: party.to_string(),
             turn_start_ms: None,
             turn_text: String::new(),
         }
     }
 
-    /// The result for `event` received at `now_ms`, if it carries one.
-    fn on_event(&mut self, event: &ServerEvent, now_ms: u64) -> Option<TranscriptResult> {
+    /// What `event`, received at `now_ms`, says about the turn, and the
+    /// result it carries, if any.
+    fn on_event(&mut self, event: &ServerEvent, now_ms: u64) -> (Option<ProviderTurn>, Option<TranscriptResult>) {
         match event {
             ServerEvent::TurnStart {} => {
                 self.turn_start_ms = Some(now_ms);
                 self.turn_text.clear();
-                self.events.start("", now_ms);
-                None
+                (Some(ProviderTurn::Started { text: String::new(), start_ms: now_ms }), None)
             }
             ServerEvent::TurnUpdate { transcript } | ServerEvent::TurnEagerEnd { transcript } => {
-                let start = *self.turn_start_ms.get_or_insert(now_ms);
+                let start_ms = *self.turn_start_ms.get_or_insert(now_ms);
                 self.turn_text = transcript.trim().to_string();
-                if matches!(event, ServerEvent::TurnEagerEnd { .. }) {
-                    self.events.eager_end(&self.turn_text, start);
+                let text = self.turn_text.clone();
+                let turn = if matches!(event, ServerEvent::TurnEagerEnd { .. }) {
+                    ProviderTurn::EagerEnd { text, start_ms }
                 } else {
-                    self.events.update(&self.turn_text, start);
-                }
-                if self.turn_text.is_empty() {
-                    return None;
-                }
-                Some(self.result(self.turn_text.clone(), false, start, None))
+                    ProviderTurn::Updated { text, start_ms }
+                };
+                let result = (!self.turn_text.is_empty())
+                    .then(|| self.result(self.turn_text.clone(), false, start_ms, None));
+                (Some(turn), result)
             }
             // Carries no text: the turn's latest text goes out again, marked.
             ServerEvent::TurnResume {} => {
-                self.events.resume();
-                if self.turn_text.is_empty() {
-                    return None;
-                }
-                let start = *self.turn_start_ms.get_or_insert(now_ms);
-                Some(self.result(self.turn_text.clone(), false, start, None))
+                let result = (!self.turn_text.is_empty()).then(|| {
+                    let start = *self.turn_start_ms.get_or_insert(now_ms);
+                    self.result(self.turn_text.clone(), false, start, None)
+                });
+                (Some(ProviderTurn::Resumed), result)
             }
             ServerEvent::TurnEnd { transcript } => {
-                let start = self.turn_start_ms.take().unwrap_or(now_ms);
+                let start_ms = self.turn_start_ms.take().unwrap_or(now_ms);
                 self.turn_text.clear();
-                let text = transcript.trim();
+                let text = transcript.trim().to_string();
+                let result = (!text.is_empty()).then(|| {
+                    let duration = Some(now_ms.saturating_sub(start_ms));
+                    self.result(text.clone(), true, start_ms, duration)
+                });
                 // Arrival time isn't the end of speech, so none is reported.
-                self.events.end(text, start, None);
-                if text.is_empty() {
-                    return None;
-                }
-                let duration = Some(now_ms.saturating_sub(start));
-                Some(self.result(text.to_string(), true, start, duration))
+                (Some(ProviderTurn::Ended { text, start_ms, end_ms: None }), result)
             }
-            _ => None,
+            _ => (None, None),
         }
     }
 
     /// The open turn's latest text as a final, for when the connection ends
     /// before its turn.end. Clears the turn, so it is only reported once.
     fn finish_open_turn(&mut self, now_ms: u64) -> Option<TranscriptResult> {
-        self.events.finish();
         let start = self.turn_start_ms.take()?;
         let text = std::mem::take(&mut self.turn_text);
         if text.is_empty() {
@@ -344,12 +339,11 @@ pub struct CartesiaSTT {
     /// Endpoint without query parameters (tests point it at a local server).
     base_url: String,
     audio_tx: Option<mpsc::Sender<Vec<u8>>>,
-    result_tx: Option<mpsc::Sender<TranscriptResult>>,
-    turn_sink: Option<TurnSender>,
+    result_tx: Option<mpsc::Sender<SttEvent>>,
     reader_task: Option<tokio::task::JoinHandle<()>>,
     /// Shared with the reader, so stop_stream can report an open turn the
     /// reader never got to.
-    turns: Arc<Mutex<TurnTracker>>,
+    turns: Arc<Mutex<CartesiaTurns>>,
     is_streaming: bool,
     /// Set by the reader when Cartesia reports an error a reconnect can't fix.
     fatal_error: Arc<AtomicBool>,
@@ -387,9 +381,8 @@ impl CartesiaSTT {
             base_url: DEFAULT_WS_URL.to_string(),
             audio_tx: None,
             result_tx: None,
-            turn_sink: None,
             reader_task: None,
-            turns: Arc::new(Mutex::new(TurnTracker::new("Them", None))),
+            turns: Arc::new(Mutex::new(CartesiaTurns::new("Them"))),
             is_streaming: false,
             fatal_error: Arc::new(AtomicBool::new(false)),
             reconnect_blocked: false,
@@ -474,10 +467,10 @@ impl CartesiaSTT {
     }
 
     /// Start the reader and writer tasks for a connected socket.
-    fn install_session(&mut self, socket: CartesiaSocket, result_tx: mpsc::Sender<TranscriptResult>) {
+    fn install_session(&mut self, socket: CartesiaSocket, result_tx: mpsc::Sender<SttEvent>) {
         let (write_half, read_half) = socket.split();
         let (audio_tx, audio_rx) = mpsc::channel::<Vec<u8>>(AUDIO_QUEUE_CHUNKS);
-        self.turns = Arc::new(Mutex::new(TurnTracker::new(&self.party, self.turn_sink.clone())));
+        self.turns = Arc::new(Mutex::new(CartesiaTurns::new(&self.party)));
         self.fatal_error = Arc::new(AtomicBool::new(false));
         self.audio_tx = Some(audio_tx);
         self.result_tx = Some(result_tx.clone());
@@ -573,8 +566,12 @@ impl CartesiaSTT {
         if let Some(reader) = self.reader_task.take() {
             reader.abort();
         }
-        if let (Some(last), Some(tx)) = (self.take_open_turn(), self.result_tx.as_ref()) {
-            let _ = tx.try_send(last);
+        let last = self.take_open_turn();
+        if let Some(tx) = self.result_tx.as_ref() {
+            if let Some(last) = last {
+                let _ = tx.try_send(last.into());
+            }
+            let _ = tx.try_send(ProviderTurn::Cut.into());
         }
         if self.fatal_error.load(Ordering::SeqCst) {
             log::warn!("CartesiaSTT: Cartesia refused the session ({}); not reconnecting", self.party);
@@ -636,8 +633,8 @@ impl CartesiaSTT {
 /// turn still open, its latest text is sent as a final.
 fn spawn_reader_task(
     mut read_half: futures::stream::SplitStream<CartesiaSocket>,
-    result_tx: mpsc::Sender<TranscriptResult>,
-    turns: Arc<Mutex<TurnTracker>>,
+    result_tx: mpsc::Sender<SttEvent>,
+    turns: Arc<Mutex<CartesiaTurns>>,
     fatal_error: Arc<AtomicBool>,
     party: String,
     app_handle: Option<tauri::AppHandle>,
@@ -666,15 +663,21 @@ fn spawn_reader_task(
                         }
                         _ => {}
                     }
-                    let result = turns
+                    let (turn, result) = turns
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
                         .on_event(&event, epoch_now_ms());
+                    if let Some(turn) = turn {
+                        if result_tx.send(turn.into()).await.is_err() {
+                            log::warn!("CartesiaSTT: result channel closed");
+                            return;
+                        }
+                    }
                     if let Some(result) = result {
                         if result.is_final {
                             log::debug!("CartesiaSTT: final turn ({}, {} chars)", party, result.text.len());
                         }
-                        if result_tx.send(result).await.is_err() {
+                        if result_tx.send(result.into()).await.is_err() {
                             log::warn!("CartesiaSTT: result channel closed");
                             return;
                         }
@@ -697,8 +700,9 @@ fn spawn_reader_task(
             .finish_open_turn(epoch_now_ms());
         if let Some(result) = last {
             log::info!("CartesiaSTT: connection ended mid-turn ({}); kept the turn's latest text", party);
-            let _ = result_tx.send(result).await;
+            let _ = result_tx.send(result.into()).await;
         }
+        let _ = result_tx.send(ProviderTurn::Cut.into()).await;
         log::info!("CartesiaSTT: reader exiting ({})", party);
     })
 }
@@ -760,13 +764,9 @@ impl STTProvider for CartesiaSTT {
         STTProviderType::Cartesia
     }
 
-    fn set_turn_sink(&mut self, sink: TurnSender) {
-        self.turn_sink = Some(sink);
-    }
-
     async fn start_stream(
         &mut self,
-        result_tx: mpsc::Sender<TranscriptResult>,
+        result_tx: mpsc::Sender<SttEvent>,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         if self.is_streaming {
             return Err("Stream already active".into());
@@ -881,8 +881,12 @@ impl STTProvider for CartesiaSTT {
             if tokio::time::timeout(FINAL_RESULTS_WAIT, reader).await.is_err() {
                 log::warn!("CartesiaSTT: Cartesia didn't close within 5 s ({}); keeping the open turn as it is", self.party);
                 abort.abort();
-                if let (Some(last), Some(tx)) = (self.take_open_turn(), self.result_tx.as_ref()) {
-                    let _ = tx.send(last).await;
+                let last = self.take_open_turn();
+                if let Some(tx) = self.result_tx.as_ref() {
+                    if let Some(last) = last {
+                        let _ = tx.send(last.into()).await;
+                    }
+                    let _ = tx.send(ProviderTurn::Cut.into()).await;
                 }
             }
         }
@@ -950,6 +954,7 @@ impl STTProvider for CartesiaSTT {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::stt::provider::ReceiveTranscripts;
     use crate::audio::AudioSource;
     use tokio::net::TcpListener;
     use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
@@ -974,8 +979,8 @@ mod tests {
         (listener, url)
     }
 
-    async fn next_result(rx: &mut mpsc::Receiver<TranscriptResult>) -> TranscriptResult {
-        tokio::time::timeout(Duration::from_secs(5), rx.recv())
+    async fn next_result(rx: &mut mpsc::Receiver<SttEvent>) -> TranscriptResult {
+        tokio::time::timeout(Duration::from_secs(5), rx.recv_transcript())
             .await
             .expect("a result within 5 s")
             .expect("result channel open")
@@ -1045,7 +1050,7 @@ mod tests {
         let last = next_result(&mut rx).await;
         assert_eq!((last.text.as_str(), last.is_final), ("Hello there.", true));
         assert_eq!(last.speaker.as_deref(), Some("You"));
-        assert!(rx.recv().await.is_none(), "no further results after stop");
+        assert!(rx.recv_transcript().await.is_none(), "no further results after stop");
     }
 
     /// The server drops mid-turn: the turn's latest text still arrives as a final.
@@ -1232,7 +1237,7 @@ mod tests {
             let started = Instant::now();
             stt.feed_audio(chunk(vec![7; 160])).await.unwrap();
             slowest_feed = slowest_feed.max(started.elapsed());
-            while let Ok(result) = rx.try_recv() {
+            while let Ok(result) = rx.try_transcript() {
                 if result.is_final { finals.push(result.text) }
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -1296,7 +1301,7 @@ mod tests {
         let mut got = None;
         while got.is_none() && Instant::now() < deadline {
             stt.feed_audio(chunk(vec![7; 160])).await.unwrap();
-            if let Ok(result) = rx.try_recv() {
+            if let Ok(result) = rx.try_transcript() {
                 got = Some(result.text);
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -1387,7 +1392,7 @@ mod tests {
         }
         assert_eq!(accepts.load(Ordering::SeqCst), 1, "reconnected while muted");
         assert!(!stt.is_streaming);
-        assert!(rx.try_recv().is_err(), "results while muted");
+        assert!(rx.try_transcript().is_err(), "results while muted");
     }
 
     /// Unmuting reconnects at once, and the first words (fed while Cartesia is
@@ -1526,7 +1531,7 @@ mod tests {
         let until = Instant::now() + Duration::from_millis(800);
         while Instant::now() < until {
             stt.feed_audio(chunk(vec![7; 160])).await.unwrap();
-            while let Ok(result) = rx.try_recv() {
+            while let Ok(result) = rx.try_transcript() {
                 if result.is_final { finals.push(result.text) }
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -1572,7 +1577,7 @@ mod tests {
 
         let mut interims = 0;
         let mut finals = Vec::new();
-        while let Ok(result) = rx.try_recv() {
+        while let Ok(result) = rx.try_transcript() {
             if result.is_final { finals.push(result) } else { interims += 1 }
         }
         println!("{} interim results, {} final turns", interims, finals.len());
@@ -1604,7 +1609,7 @@ mod tests {
         }
         tokio::time::sleep(Duration::from_secs(3)).await; // "muted": nothing fed
         let mut during_gap = Vec::new();
-        while let Ok(result) = rx.try_recv() {
+        while let Ok(result) = rx.try_transcript() {
             if result.is_final { during_gap.push(result.text) }
         }
         println!("finals during the gap: {:?}", during_gap);
@@ -1614,7 +1619,7 @@ mod tests {
         }
         stt.stop_stream().await.unwrap();
         let mut after = Vec::new();
-        while let Ok(result) = rx.try_recv() {
+        while let Ok(result) = rx.try_transcript() {
             if result.is_final { after.push(result.text) }
         }
         println!("finals after the gap: {:?}", after);
@@ -1643,7 +1648,7 @@ mod tests {
         stt.set_muted(true);
         tokio::time::sleep(Duration::from_secs(3)).await;
         let mut by_end_of_mute = Vec::new();
-        while let Ok(result) = rx.try_recv() {
+        while let Ok(result) = rx.try_transcript() {
             if result.is_final { by_end_of_mute.push(result.text) }
         }
         println!("finals by the end of the mute: {:?}", by_end_of_mute);
@@ -1656,7 +1661,7 @@ mod tests {
         }
         stt.stop_stream().await.unwrap();
         let mut after = Vec::new();
-        while let Ok(result) = rx.try_recv() {
+        while let Ok(result) = rx.try_transcript() {
             if result.is_final { after.push(result.text) }
         }
         println!("finals after unmute: {:?}", after);
@@ -1695,28 +1700,28 @@ mod tests {
         assert_eq!(event(r#"{"type":"turn.something_new","x":1}"#), ServerEvent::Unknown);
         assert_eq!(ServerEvent::parse("not json"), None);
         assert_eq!(ServerEvent::parse(r#"{"transcript":"no type"}"#), None);
-        let mut turns = TurnTracker::new("Them", None);
-        assert!(turns.on_event(&ServerEvent::Unknown, 1_000).is_none());
+        let mut turns = CartesiaTurns::new("Them");
+        assert!(turns.on_event(&ServerEvent::Unknown, 1_000).1.is_none());
     }
 
     #[test]
     fn a_turn_becomes_interims_then_one_final() {
-        let mut turns = TurnTracker::new("Them", None);
-        assert!(turns.on_event(&event(r#"{"type":"turn.start"}"#), 10_000).is_none());
+        let mut turns = CartesiaTurns::new("Them");
+        assert!(turns.on_event(&event(r#"{"type":"turn.start"}"#), 10_000).1.is_none());
 
-        let update = turns.on_event(&event(r#"{"type":"turn.update","transcript":"Hi I"}"#), 10_400).unwrap();
+        let update = turns.on_event(&event(r#"{"type":"turn.update","transcript":"Hi I"}"#), 10_400).1.unwrap();
         assert_eq!(update.text, "Hi I");
         assert!(!update.is_final);
         assert_eq!(update.timestamp_ms, 10_000);
         assert_eq!(update.speaker.as_deref(), Some("Them"));
 
-        let eager = turns.on_event(&event(r#"{"type":"turn.eager_end","transcript":"Hi I need to cancel"}"#), 11_000).unwrap();
+        let eager = turns.on_event(&event(r#"{"type":"turn.eager_end","transcript":"Hi I need to cancel"}"#), 11_000).1.unwrap();
         assert!(!eager.is_final);
         assert_eq!(eager.text, "Hi I need to cancel");
-        let resumed = turns.on_event(&event(r#"{"type":"turn.resume"}"#), 11_100).unwrap();
+        let resumed = turns.on_event(&event(r#"{"type":"turn.resume"}"#), 11_100).1.unwrap();
         assert_eq!((resumed.text.as_str(), resumed.is_final), ("Hi I need to cancel", false));
 
-        let end = turns.on_event(&event(r#"{"type":"turn.end","transcript":"Hi I need to cancel my plan. "}"#), 12_500).unwrap();
+        let end = turns.on_event(&event(r#"{"type":"turn.end","transcript":"Hi I need to cancel my plan. "}"#), 12_500).1.unwrap();
         assert!(end.is_final);
         assert_eq!(end.text, "Hi I need to cancel my plan.");
         assert_eq!(end.timestamp_ms, 10_000);
@@ -1726,78 +1731,76 @@ mod tests {
     }
 
     #[test]
-    fn cartesia_events_reach_the_turn_channel() {
-        use crate::stt::turn::TurnKind::{EagerEnd, Ended, Resumed, Started, Updated};
-        let (tx, mut rx) = mpsc::unbounded_channel();
-        let mut turns = TurnTracker::new("Them", Some(tx));
-        for (at, message) in [
+    fn cartesia_events_are_reported_as_turns() {
+        let mut turns = CartesiaTurns::new("Them");
+        let reports: Vec<ProviderTurn> = [
             r#"{"type":"turn.start"}"#,
             r#"{"type":"turn.update","transcript":"Why"}"#,
             r#"{"type":"turn.eager_end","transcript":"Why"}"#,
             r#"{"type":"turn.resume"}"#,
             r#"{"type":"turn.end","transcript":""}"#,
-            r#"{"type":"turn.start"}"#,
-            r#"{"type":"turn.update","transcript":"And"}"#,
         ]
         .into_iter()
         .enumerate()
-        {
-            turns.on_event(&ServerEvent::parse(message).unwrap(), 1_000 + at as u64);
-        }
-        turns.finish_open_turn(2_000);
-        assert_eq!(crate::stt::turn::tests::drain(&mut rx), [
-            (Started, ""), (Updated, "Why"), (EagerEnd, "Why"), (Resumed, "Why"), (Ended, "Why"),
-            (Started, ""), (Updated, "And"), (Ended, "And"),
-        ].map(|(kind, text)| (kind, text.to_string())));
+        .filter_map(|(at, message)| turns.on_event(&event(message), 1_000 + at as u64).0)
+        .collect();
+        let why = || "Why".to_string();
+        assert_eq!(reports, [
+            ProviderTurn::Started { text: String::new(), start_ms: 1_000 },
+            ProviderTurn::Updated { text: why(), start_ms: 1_000 },
+            ProviderTurn::EagerEnd { text: why(), start_ms: 1_000 },
+            ProviderTurn::Resumed,
+            ProviderTurn::Ended { text: String::new(), start_ms: 1_000, end_ms: None },
+        ]);
     }
 
     #[test]
     fn turn_events_become_interims_and_a_final() {
-        let mut turns = TurnTracker::new("Them", None);
+        let mut turns = CartesiaTurns::new("Them");
         turns.on_event(&event(r#"{"type":"turn.start"}"#), 10_000);
-        let update = turns.on_event(&event(r#"{"type":"turn.update","transcript":"What would you"}"#), 10_300).unwrap();
+        let update = turns.on_event(&event(r#"{"type":"turn.update","transcript":"What would you"}"#), 10_300).1.unwrap();
         assert!(!update.is_final);
 
-        let eager = turns.on_event(&event(r#"{"type":"turn.eager_end","transcript":"What would you do"}"#), 10_800).unwrap();
+        let eager = turns.on_event(&event(r#"{"type":"turn.eager_end","transcript":"What would you do"}"#), 10_800).1.unwrap();
         assert!(!eager.is_final);
 
         // turn.resume carries no text: it reports the turn's latest text again.
-        let resumed = turns.on_event(&event(r#"{"type":"turn.resume"}"#), 11_000).unwrap();
+        let resumed = turns.on_event(&event(r#"{"type":"turn.resume"}"#), 11_000).1.unwrap();
         assert!(!resumed.is_final);
         assert_eq!((resumed.text.as_str(), resumed.timestamp_ms), ("What would you do", 10_000));
 
-        let end = turns.on_event(&event(r#"{"type":"turn.end","transcript":"What would you do first?"}"#), 12_000).unwrap();
+        let end = turns.on_event(&event(r#"{"type":"turn.end","transcript":"What would you do first?"}"#), 12_000).1.unwrap();
         assert!(end.is_final);
     }
 
     #[test]
     fn a_resume_before_any_text_reports_nothing() {
-        let mut turns = TurnTracker::new("Them", None);
+        let mut turns = CartesiaTurns::new("Them");
         turns.on_event(&event(r#"{"type":"turn.start"}"#), 1_000);
-        assert!(turns.on_event(&event(r#"{"type":"turn.resume"}"#), 1_100).is_none());
+        assert!(turns.on_event(&event(r#"{"type":"turn.resume"}"#), 1_100).1.is_none());
     }
 
     #[test]
     fn empty_turns_produce_nothing() {
-        let mut turns = TurnTracker::new("You", None);
+        let mut turns = CartesiaTurns::new("You");
         turns.on_event(&event(r#"{"type":"turn.start"}"#), 1_000);
-        assert!(turns.on_event(&event(r#"{"type":"turn.update","transcript":"  "}"#), 1_200).is_none());
-        assert!(turns.on_event(&event(r#"{"type":"turn.end","transcript":""}"#), 1_500).is_none());
+        assert!(turns.on_event(&event(r#"{"type":"turn.update","transcript":"  "}"#), 1_200).1.is_none());
+        assert!(turns.on_event(&event(r#"{"type":"turn.end","transcript":""}"#), 1_500).1.is_none());
         assert!(turns.finish_open_turn(2_000).is_none());
     }
 
     #[test]
     fn a_turn_without_turn_start_is_stamped_at_its_first_event() {
-        let mut turns = TurnTracker::new("Them", None);
-        let update = turns.on_event(&event(r#"{"type":"turn.update","transcript":"Hello"}"#), 5_000).unwrap();
+        let mut turns = CartesiaTurns::new("Them");
+        let update = turns.on_event(&event(r#"{"type":"turn.update","transcript":"Hello"}"#), 5_000).1.unwrap();
         assert_eq!(update.timestamp_ms, 5_000);
-        let end = turns.on_event(&event(r#"{"type":"turn.end","transcript":"Hello there"}"#), 6_000).unwrap();
+        let end = turns.on_event(&event(r#"{"type":"turn.end","transcript":"Hello there"}"#), 6_000).1.unwrap();
         assert_eq!((end.timestamp_ms, end.duration_ms), (5_000, Some(1_000)));
     }
 
     #[test]
     fn an_open_turn_is_finished_once_with_its_latest_text() {
-        let mut turns = TurnTracker::new("Them", None);
+        let mut turns = CartesiaTurns::new("Them");
         turns.on_event(&event(r#"{"type":"turn.start"}"#), 1_000);
         turns.on_event(&event(r#"{"type":"turn.update","transcript":"half a sente"}"#), 1_600);
         let last = turns.finish_open_turn(2_000).unwrap();

@@ -15,6 +15,7 @@
 //   - Aggressive stop: drop channels immediately, don't block on pending tasks
 //   - Queue limit: drop stale fast passes if inference falls behind
 
+use crate::stt::provider::SttEvent;
 use async_trait::async_trait;
 use std::collections::BinaryHeap;
 use std::cmp::Ordering;
@@ -191,7 +192,7 @@ pub struct WhisperCppSTT {
     /// Custom vocabulary (workspace terms first), given to the model as its initial prompt.
     vocabulary: Vec<String>,
     is_streaming: bool,
-    result_tx: Option<mpsc::Sender<TranscriptResult>>,
+    result_tx: Option<mpsc::Sender<SttEvent>>,
     stop_flag: Arc<AtomicBool>,
     start_time: Option<Instant>,
     config: Arc<RwLock<DualPassConfig>>,
@@ -327,7 +328,7 @@ impl STTProvider for WhisperCppSTT {
 
     async fn start_stream(
         &mut self,
-        result_tx: mpsc::Sender<TranscriptResult>,
+        result_tx: mpsc::Sender<SttEvent>,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         if self.is_streaming {
             return Err("Stream already active".into());
@@ -541,7 +542,7 @@ impl STTProvider for WhisperCppSTT {
                                     segment_id: Some(segment_id),
                                     duration_ms: None,
                                     speaker_tag: None,
-                                });
+                                }.into());
                             }
                         }
                         // After the feedback above, so the text can be read once the count reads zero.
@@ -579,7 +580,7 @@ impl STTProvider for WhisperCppSTT {
                                 segment_id: Some(segment_id),
                                 duration_ms: None,
                                 speaker_tag: None,
-                            });
+                            }.into());
                         }
                     }
 
@@ -601,7 +602,7 @@ impl STTProvider for WhisperCppSTT {
                                 segment_id: Some(segment_id),
                                 duration_ms: None,
                                 speaker_tag: None,
-                            });
+                            }.into());
                         }
                     }
                 }

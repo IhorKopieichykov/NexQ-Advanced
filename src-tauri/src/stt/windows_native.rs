@@ -11,6 +11,7 @@
 // The Windows.Media.SpeechRecognition API provides built-in speech recognition
 // that ships with Windows 10/11. No downloads needed if the language pack is installed.
 
+use crate::stt::provider::SttEvent;
 use async_trait::async_trait;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -34,7 +35,7 @@ pub enum SapiInputMode {
 pub struct WindowsNativeSTT {
     language: String,
     is_streaming: bool,
-    result_tx: Option<mpsc::Sender<TranscriptResult>>,
+    result_tx: Option<mpsc::Sender<SttEvent>>,
     /// Channel to feed PCM audio to the recognition thread (CustomStream mode only)
     audio_tx: Option<std::sync::mpsc::Sender<Vec<i16>>>,
     /// The recognition thread handle
@@ -141,7 +142,7 @@ impl STTProvider for WindowsNativeSTT {
 
     async fn start_stream(
         &mut self,
-        result_tx: mpsc::Sender<TranscriptResult>,
+        result_tx: mpsc::Sender<SttEvent>,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         if self.is_streaming {
             return Err("Stream already active".into());
@@ -353,7 +354,7 @@ fn recognition_thread_main(
     language: String,
     input_mode: SapiInputMode,
     audio_rx: std::sync::mpsc::Receiver<Vec<i16>>,
-    result_tx: mpsc::Sender<TranscriptResult>,
+    result_tx: mpsc::Sender<SttEvent>,
     app_handle: Option<tauri::AppHandle>,
     party: String,
 ) {
@@ -385,7 +386,7 @@ fn recognition_thread_main(
 fn run_windows_speech_recognizer(
     stop_flag: &Arc<AtomicBool>,
     language: &str,
-    result_tx: &mpsc::Sender<TranscriptResult>,
+    result_tx: &mpsc::Sender<SttEvent>,
     app_handle: &Option<tauri::AppHandle>,
     party: &str,
 ) -> bool {
@@ -560,7 +561,7 @@ fn run_windows_speech_recognizer(
                             speaker_tag: None,
                         };
                         // try_send to avoid blocking the COM STA thread
-                        let _ = hypothesis_tx.try_send(transcript);
+                        let _ = hypothesis_tx.try_send(transcript.into());
                     }
                 }
             }
@@ -614,7 +615,7 @@ fn run_windows_speech_recognizer(
                             "WindowsNativeSTT: Final #{}: '{}' (confidence={:.2})",
                             seg, text_str, confidence
                         );
-                        let _ = tx_clone.blocking_send(transcript);
+                        let _ = tx_clone.blocking_send(transcript.into());
                     }
                 }
             }
@@ -804,7 +805,7 @@ fn energy_detection_with_accumulation(
     stop_flag: Arc<AtomicBool>,
     input_mode: SapiInputMode,
     audio_rx: std::sync::mpsc::Receiver<Vec<i16>>,
-    result_tx: mpsc::Sender<TranscriptResult>,
+    result_tx: mpsc::Sender<SttEvent>,
 ) {
     log::info!("WindowsNativeSTT: Running energy-based detection");
 
@@ -859,7 +860,7 @@ fn energy_detection_with_accumulation(
                                 segment_id: Some(format!("win_{}", segment_counter)),
                                 duration_ms: None,
                                 speaker_tag: None,
-                            });
+                            }.into());
                         }
                     }
                 } else {
@@ -888,7 +889,7 @@ fn energy_detection_with_accumulation(
                             segment_id: Some(format!("win_{}", segment_counter)),
                             duration_ms: None,
                             speaker_tag: None,
-                        });
+                        }.into());
 
                         utterance_active = false;
                         speech_frame_count = 0;

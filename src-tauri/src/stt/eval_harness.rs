@@ -1,3 +1,4 @@
+use crate::stt::provider::ReceiveTranscripts;
 // Real-audio evaluation harness for the local speech models (ignored tests, no data inside).
 //
 // These tests only run when someone points them at audio and a downloaded model through
@@ -24,6 +25,7 @@
 //     NEXQ_EVAL_INTERVAL_MS=160|320|640 [NEXQ_EVAL_LANG=ru] [NEXQ_EVAL_PACED=1] [NEXQ_EVAL_LIMIT=n]
 //     NEXQ_REQUIRE_ORT=1 cargo test --release --lib eval_gigaam_list -- --ignored --nocapture
 
+use crate::stt::provider::SttEvent;
 use crate::audio::{AudioChunk, AudioSource};
 use crate::stt::provider::{STTProvider, TranscriptResult};
 use serde_json::json;
@@ -167,14 +169,14 @@ fn eval_gigaam_list() {
         let mut provider = crate::stt::gigaam::GigaAmSTT::with_context_ms(interval);
         provider.set_model_dir(PathBuf::from(&dir));
         provider.set_language(&lang);
-        let (tx, mut rx) = tokio::sync::mpsc::channel::<TranscriptResult>(8_192);
+        let (tx, mut rx) = tokio::sync::mpsc::channel::<SttEvent>(8_192);
         let load_started = Instant::now();
         provider.start_stream(tx).await.expect("the stream starts (model loads)");
         let load_secs = load_started.elapsed().as_secs_f64();
         let t0 = Instant::now();
         let collector = tokio::spawn(async move {
             let mut arrivals: Vec<(f64, TranscriptResult)> = Vec::new();
-            while let Some(result) = rx.recv().await {
+            while let Some(result) = rx.recv_transcript().await {
                 arrivals.push((t0.elapsed().as_secs_f64(), result));
             }
             arrivals

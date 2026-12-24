@@ -7,9 +7,10 @@
 // blank), the same contract sherpa-onnx's own offline-ctc-greedy-search
 // decoder implements against the same model family.
 
+use crate::stt::provider::SttEvent;
 use super::nemo::Features;
 use super::segmenter::{argmax, decode_tokens, segment_loop_with_pass, SegmenterConfig};
-use super::{AudioMessage, TranscriptResult};
+use super::AudioMessage;
 use ort::session::Session;
 use ort::value::{TensorRef, ValueType};
 use std::collections::HashMap;
@@ -131,7 +132,7 @@ fn check_contract(
 pub(super) fn run(
     encoder: &mut Session, vocab: &HashMap<i64, String>, language: &str, stop: &AtomicBool,
     audio_rx: &std::sync::mpsc::Receiver<AudioMessage>,
-    result_tx: &mpsc::Sender<TranscriptResult>, segment: u64,
+    result_tx: &mpsc::Sender<SttEvent>, segment: u64,
     partials: bool,
     debug: &impl Fn(&str, &str),
 ) -> Result<(), String> {

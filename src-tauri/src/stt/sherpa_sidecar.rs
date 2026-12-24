@@ -9,6 +9,7 @@
 // - Captures stderr and surfaces errors to dev log
 // - Sets working directory for DLL resolution
 
+use crate::stt::provider::SttEvent;
 use async_trait::async_trait;
 use serde::Deserialize;
 use std::io::{BufRead, BufReader, Write};
@@ -50,7 +51,7 @@ pub struct SherpaSidecarSTT {
     /// Whether the stream is currently active.
     is_streaming: bool,
     /// Channel sender for transcript results (set during start_stream).
-    result_tx: Option<mpsc::Sender<TranscriptResult>>,
+    result_tx: Option<mpsc::Sender<SttEvent>>,
     /// Shared stop flag for coordinating shutdown across tasks.
     stop_flag: Arc<AtomicBool>,
     /// Handle to the child process.
@@ -137,7 +138,7 @@ impl STTProvider for SherpaSidecarSTT {
 
     async fn start_stream(
         &mut self,
-        result_tx: mpsc::Sender<TranscriptResult>,
+        result_tx: mpsc::Sender<SttEvent>,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         if self.is_streaming {
             return Err("Stream already active".into());
@@ -298,7 +299,7 @@ impl STTProvider for SherpaSidecarSTT {
                     speaker_tag: None,
                 };
 
-                if let Err(e) = tx.blocking_send(result) {
+                if let Err(e) = tx.blocking_send(result.into()) {
                     log::error!("SherpaSidecarSTT: Failed to send result: {}", e);
                     break;
                 }

@@ -10,7 +10,7 @@
 
 use super::*;
 use crate::audio::{AudioChunk, AudioSource};
-use crate::stt::provider::STTProvider;
+use crate::stt::provider::{ReceiveTranscripts, STTProvider};
 use std::path::{Path, PathBuf};
 
 /// One reference line.
@@ -280,7 +280,7 @@ fn live_provider_streams_partials_and_matches_sherpa() {
             let t0 = Instant::now();
             let collector = tokio::spawn(async move {
                 let mut seen: Vec<(f32, bool, String)> = Vec::new();
-                while let Some(r) = rx.recv().await {
+                while let Some(r) = rx.recv_transcript().await {
                     seen.push((t0.elapsed().as_secs_f32(), r.is_final, r.text));
                 }
                 seen

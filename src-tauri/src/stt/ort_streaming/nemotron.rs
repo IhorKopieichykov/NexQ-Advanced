@@ -17,6 +17,7 @@
 // Text is not produced after the fact: every 560 ms chunk is decoded as it
 // arrives, so a partial (`is_final: false`) goes out whenever it has new tokens.
 
+use crate::stt::provider::SttEvent;
 use super::nemo::{gather_encoder_frame, predict, Features, Prediction};
 use super::segmenter::{argmax, SegmenterConfig};
 use super::{AudioMessage, StateTensor, TranscriptResult, SAMPLE_RATE};
@@ -663,7 +664,7 @@ pub(super) struct Streamer<'a, D: ChunkDecoder> {
     dim: usize,
     vad: Box<dyn Vad>,
     vocab: &'a HashMap<i64, String>,
-    result_tx: &'a mpsc::Sender<TranscriptResult>,
+    result_tx: &'a mpsc::Sender<SttEvent>,
     language: Option<String>,
     /// Id number of the line being built; advances when a final has text.
     segment: u64,
@@ -690,7 +691,7 @@ impl<'a, D: ChunkDecoder> Streamer<'a, D> {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn new(
         dec: D, meta: &NemotronMeta, vad: Box<dyn Vad>, cfg: SegmenterConfig, vocab: &'a HashMap<i64, String>,
-        result_tx: &'a mpsc::Sender<TranscriptResult>, language: &str, segment: u64,
+        result_tx: &'a mpsc::Sender<SttEvent>, language: &str, segment: u64,
     ) -> Self {
         Self {
             cfg, dec, window: meta.window, shift: meta.shift, dim: meta.feat_dim, vad, vocab, result_tx,
@@ -816,7 +817,7 @@ impl<'a, D: ChunkDecoder> Streamer<'a, D> {
             self.shown_partial = Some(text.clone());
             let duration = self.utterance_samples as u64 * 1000 / SAMPLE_RATE as u64;
             // Interim lines are replaced by the next one: a full channel just drops this one.
-            let _ = self.result_tx.try_send(self.result(text, false, duration));
+            let _ = self.result_tx.try_send(self.result(text, false, duration).into());
         }
     }
 
@@ -858,7 +859,7 @@ impl<'a, D: ChunkDecoder> Streamer<'a, D> {
         let text = assemble_text(&self.tokens, self.vocab);
         if !text.is_empty() {
             let duration = self.utterance_samples as u64 * 1000 / SAMPLE_RATE as u64;
-            self.result_tx.blocking_send(self.result(text, true, duration)).map_err(|e| e.to_string())?;
+            self.result_tx.blocking_send(self.result(text, true, duration).into()).map_err(|e| e.to_string())?;
             self.segment += 1;
         }
         self.tokens.clear();
@@ -887,7 +888,7 @@ impl<'a, D: ChunkDecoder> Streamer<'a, D> {
     /// Ends the open line, then answers a [`AudioMessage::Sync`].
     fn sync(&mut self, end_ms: u64) -> Result<(), String> {
         self.flush(end_ms)?;
-        let _ = self.result_tx.blocking_send(super::synced());
+        let _ = self.result_tx.blocking_send(super::synced().into());
         Ok(())
     }
 
@@ -960,7 +961,7 @@ pub(super) fn run(
     encoder: &mut Session, decoder: &mut Session, joiner: &mut Session,
     vocab: &HashMap<i64, String>, language: &str, prompt_language: &str, stop: &AtomicBool,
     audio_rx: &std::sync::mpsc::Receiver<AudioMessage>,
-    result_tx: &mpsc::Sender<TranscriptResult>, segment: u64,
+    result_tx: &mpsc::Sender<SttEvent>, segment: u64,
     debug: &impl Fn(&str, &str),
 ) -> Result<(), String> {
     let meta = read_meta(encoder)?;

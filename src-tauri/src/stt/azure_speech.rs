@@ -7,6 +7,7 @@
 // Uses Ocp-Apim-Subscription-Key header for authentication.
 // Supports language selection via the `language` query parameter.
 
+use crate::stt::provider::SttEvent;
 use async_trait::async_trait;
 use serde::Deserialize;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -44,7 +45,7 @@ pub struct AzureSpeechSTT {
     region: String,
     language: String,
     is_streaming: bool,
-    result_tx: Option<mpsc::Sender<TranscriptResult>>,
+    result_tx: Option<mpsc::Sender<SttEvent>>,
     stop_flag: Arc<AtomicBool>,
     start_time: Option<Instant>,
     /// Accumulated PCM samples for the current segment.
@@ -144,7 +145,7 @@ impl AzureSpeechSTT {
         samples: Vec<i16>,
         timestamp_ms: u64,
         language: &str,
-        result_tx: mpsc::Sender<TranscriptResult>,
+        result_tx: mpsc::Sender<SttEvent>,
     ) {
         let wav_data = Self::encode_wav(&samples);
 
@@ -183,7 +184,7 @@ impl AzureSpeechSTT {
                                             duration_ms: None,
                                             speaker_tag: None,
                                         };
-                                        let _ = result_tx.send(result).await;
+                                        let _ = result_tx.send(result.into()).await;
                                     }
                                 }
                             } else if status == "NoMatch" {
@@ -228,7 +229,7 @@ impl STTProvider for AzureSpeechSTT {
 
     async fn start_stream(
         &mut self,
-        result_tx: mpsc::Sender<TranscriptResult>,
+        result_tx: mpsc::Sender<SttEvent>,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         if self.is_streaming {
             return Err("Stream already active".into());
@@ -304,7 +305,7 @@ impl STTProvider for AzureSpeechSTT {
                     duration_ms: None,
                     speaker_tag: None,
                 };
-                let _ = tx.send(interim).await;
+                let _ = tx.send(interim.into()).await;
 
                 // Spawn the API call
                 let subscription_key = self.subscription_key.clone();

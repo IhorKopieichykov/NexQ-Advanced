@@ -6,7 +6,7 @@
 // - Thresholds are Deepgram's documented Low-Latency profile: eager end of
 //   turn at 0.4, end of turn at 0.7, forced end after 6 s
 // - TurnInfo events become results (interims, EndOfTurn the final) and turn
-//   events (see turn.rs)
+//   reports (`ProviderTurn`)
 // - Flux has no KeepAlive and detects turns from the audio itself, so gaps are
 //   filled with silence (idle system loopback sends none)
 // - Audio goes out in 80 ms frames, as Deepgram strongly recommends for Flux;
@@ -18,8 +18,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 
 use super::deepgram::{encode_query_value, DeepgramConfig};
-use super::provider::TranscriptResult;
-use super::turn::{TurnEmitter, TurnSender};
+use super::provider::{ProviderTurn, TranscriptResult};
 
 /// Flux turn thresholds: Deepgram's Low-Latency profile.
 pub const EAGER_EOT_THRESHOLD: &str = "0.4";
@@ -195,22 +194,21 @@ pub struct FluxTurns {
     party: String,
     /// The open turn's latest result (an interim), until its EndOfTurn.
     open: Option<TranscriptResult>,
-    events: TurnEmitter,
 }
 
 impl FluxTurns {
-    pub fn new(party: &str, sink: Option<TurnSender>) -> Self {
-        Self { party: party.to_string(), open: None, events: TurnEmitter::new(party, sink) }
+    pub fn new(party: &str) -> Self {
+        Self { party: party.to_string(), open: None }
     }
 
-    /// The result for `info`, if it carries text. `epoch_at` maps an offset (ms)
+    /// What `info` says about the turn, and its result if it carries text. `epoch_at` maps an offset (ms)
     /// on Deepgram's clock to wall-clock time; `now_ms` dates a turn without words.
     pub fn on_turn_info(
         &mut self,
         info: &TurnInfo,
         epoch_at: impl Fn(u64) -> Option<u64>,
         now_ms: u64,
-    ) -> Option<TranscriptResult> {
+    ) -> (Option<ProviderTurn>, Option<TranscriptResult>) {
         let ended = info.event == "EndOfTurn";
         let open = if ended { self.open.take() } else { self.open.clone() };
         let mut text = info.transcript.trim().to_string();
@@ -224,16 +222,20 @@ impl FluxTurns {
             .and_then(&epoch_at)
             .or(open.as_ref().map(|o| o.timestamp_ms))
             .unwrap_or(now_ms);
-        match info.event.as_str() {
-            "StartOfTurn" => self.events.start(&text, timestamp_ms),
-            "Update" => self.events.update(&text, timestamp_ms),
-            "EagerEndOfTurn" => self.events.eager_end(&text, timestamp_ms),
-            "TurnResumed" => self.events.resume(),
-            "EndOfTurn" => self.events.end(&text, timestamp_ms, last_end.and_then(&epoch_at)),
-            _ => {}
-        }
+        let start_ms = timestamp_ms;
+        let turn = match info.event.as_str() {
+            "StartOfTurn" => Some(ProviderTurn::Started { text: text.clone(), start_ms }),
+            "Update" => Some(ProviderTurn::Updated { text: text.clone(), start_ms }),
+            "EagerEndOfTurn" => Some(ProviderTurn::EagerEnd { text: text.clone(), start_ms }),
+            "TurnResumed" => Some(ProviderTurn::Resumed),
+            "EndOfTurn" => {
+                let end_ms = last_end.and_then(&epoch_at);
+                Some(ProviderTurn::Ended { text: text.clone(), start_ms, end_ms })
+            }
+            _ => None,
+        };
         if text.is_empty() {
-            return None;
+            return (turn, None);
         }
 
         let duration_ms = match (ended, first_start, last_end) {
@@ -254,13 +256,12 @@ impl FluxTurns {
         if !ended {
             self.open = Some(result.clone());
         }
-        Some(result)
+        (turn, Some(result))
     }
 
     /// The open turn's latest text as a final, for when the stream ends before
     /// its EndOfTurn (CloseStream, a lost connection). Reported once.
     pub fn finish_open_turn(&mut self) -> Option<TranscriptResult> {
-        self.events.finish();
         let open = self.open.take()?;
         Some(TranscriptResult { is_final: true, duration_ms: None, ..open })
     }
@@ -437,22 +438,22 @@ mod tests {
 
     #[test]
     fn a_turn_becomes_interims_then_one_final() {
-        let mut turns = FluxTurns::new("Them", None);
-        assert!(turns.on_turn_info(&turn("StartOfTurn", "", &[]), clock, 5).is_none());
+        let mut turns = FluxTurns::new("Them");
+        assert!(turns.on_turn_info(&turn("StartOfTurn", "", &[]), clock, 5).1.is_none());
 
-        let update = turns.on_turn_info(&turn("Update", "What would", &[(1.0, 1.3), (1.3, 1.6)]), clock, 5).unwrap();
+        let update = turns.on_turn_info(&turn("Update", "What would", &[(1.0, 1.3), (1.3, 1.6)]), clock, 5).1.unwrap();
         assert_eq!((update.is_final, update.text.as_str()), (false, "What would"));
         assert_eq!(update.timestamp_ms, 1_001_000);
         assert_eq!(update.speaker.as_deref(), Some("Them"));
 
-        let eager = turns.on_turn_info(&turn("EagerEndOfTurn", "What would you do?", &[(1.0, 1.3), (1.3, 2.4)]), clock, 5).unwrap();
+        let eager = turns.on_turn_info(&turn("EagerEndOfTurn", "What would you do?", &[(1.0, 1.3), (1.3, 2.4)]), clock, 5).1.unwrap();
         assert!(!eager.is_final);
 
-        let resumed = turns.on_turn_info(&turn("TurnResumed", "", &[]), clock, 5).unwrap();
+        let resumed = turns.on_turn_info(&turn("TurnResumed", "", &[]), clock, 5).1.unwrap();
         assert!(!resumed.is_final);
         assert_eq!(resumed.text, "What would you do?");
 
-        let end = turns.on_turn_info(&turn("EndOfTurn", " What would you do first? ", &[(1.0, 1.3), (1.3, 3.0)]), clock, 5).unwrap();
+        let end = turns.on_turn_info(&turn("EndOfTurn", " What would you do first? ", &[(1.0, 1.3), (1.3, 3.0)]), clock, 5).1.unwrap();
         assert_eq!((end.is_final, end.text.as_str()), (true, "What would you do first?"));
         assert_eq!((end.timestamp_ms, end.duration_ms), (1_001_000, Some(2_000)));
         assert!((end.confidence - 0.9).abs() < 1e-6);
@@ -462,7 +463,7 @@ mod tests {
 
     #[test]
     fn an_open_turn_is_finished_once() {
-        let mut turns = FluxTurns::new("Them", None);
+        let mut turns = FluxTurns::new("Them");
         turns.on_turn_info(&turn("EagerEndOfTurn", "Half a sente", &[(2.0, 2.5)]), clock, 5);
         let last = turns.finish_open_turn().unwrap();
         assert_eq!((last.is_final, last.text.as_str()), (true, "Half a sente"));
@@ -472,9 +473,9 @@ mod tests {
 
     #[test]
     fn a_turn_without_words_is_dated_by_its_arrival() {
-        let mut turns = FluxTurns::new("You", None);
-        let update = turns.on_turn_info(&turn("Update", "Hello", &[]), clock, 42).unwrap();
+        let mut turns = FluxTurns::new("You");
+        let update = turns.on_turn_info(&turn("Update", "Hello", &[]), clock, 42).1.unwrap();
         assert_eq!(update.timestamp_ms, 42);
-        assert!(turns.on_turn_info(&turn("EndOfTurn", "  ", &[]), clock, 43).is_none());
+        assert!(turns.on_turn_info(&turn("EndOfTurn", "  ", &[]), clock, 43).1.is_none());
     }
 }
