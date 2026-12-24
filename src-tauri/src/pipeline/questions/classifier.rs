@@ -48,7 +48,8 @@ DO NOT ANSWER:
 
 When in doubt, answer: a needless hint is better than a missed question. A sentence that mixes a skipped topic with an answered one is answered."#;
 
-/// The part that describes the data, always appended: the code depends on it.
+/// The part that describes the data, always between the user's two texts: the
+/// code depends on it.
 const FORMAT: &str = r#"
 
 Input: CONTEXT is the talk before the sentence. QUEUE lists questions already sent for an answer. TARGET is the sentence to judge; judge only it.
@@ -56,10 +57,10 @@ Input: CONTEXT is the talk before the sentence. QUEUE lists questions already se
 Reply in JSON:
 - "shouldAnswer": true or false. When false, give nothing else.
 - "question": the question to answer, in the language of the TARGET. The speech recognizer often cuts one sentence into pieces: a period may appear in the middle of a question. If the TARGET starts with a preposition, a conjunction or another word that cannot open a question on its own, it is the end of the previous Them line: write both as one sentence, with every word of both. Otherwise repeat the TARGET unchanged. Never invent details.
-- "replaces": the numbers of the QUEUE entries that are earlier pieces of this same sentence. A separate question is never replaced. Usually [].
+- "replaces": the numbers of the QUEUE entries that are earlier pieces of this same sentence. A separate question is never replaced. Usually []."#;
 
-Examples
-CONTEXT: Them: Can you explain how you would.
+/// Shown after the description of the data; the user may rewrite them too.
+pub const DEFAULT_EXAMPLES: &str = r#"CONTEXT: Them: Can you explain how you would.
 QUEUE: 1. Can you explain how you would.
 TARGET: Scale a database for writes?
 {"shouldAnswer": true, "question": "Can you explain how you would scale a database for writes?", "replaces": [1]}
@@ -103,14 +104,18 @@ pub struct LocalClassifier {
 }
 
 impl LocalClassifier {
-    /// `prompt` is the user's own text; the default without one.
-    pub fn new(config: ModelConfig, prompt: Option<&str>) -> Result<Self, SetupError> {
-        let prompt = prompt
-            .filter(|text| !text.trim().is_empty())
-            .unwrap_or(DEFAULT_PROMPT);
+    /// `prompt` and `examples` are the user's own texts; the default without one.
+    pub fn new(
+        config: ModelConfig,
+        prompt: Option<&str>,
+        examples: Option<&str>,
+    ) -> Result<Self, SetupError> {
+        let own = |text: Option<&str>| text.filter(|t| !t.trim().is_empty()).map(str::to_owned);
+        let prompt = own(prompt).unwrap_or_else(|| DEFAULT_PROMPT.into());
+        let examples = own(examples).unwrap_or_else(|| DEFAULT_EXAMPLES.into());
         Ok(Self {
             model: ClassifierModel::new(config, &schema())?,
-            system: format!("{prompt}{FORMAT}"),
+            system: format!("{prompt}{FORMAT}\n\nExamples\n{examples}"),
         })
     }
 

@@ -52,8 +52,12 @@ async fn the_fixed_part_comes_first_and_the_sentence_last() {
         )
     })
     .await;
-    let classifier =
-        LocalClassifier::new(config(Some(server.base.clone()), "small"), Some("MY RULES")).unwrap();
+    let classifier = LocalClassifier::new(
+        config(Some(server.base.clone()), "small"),
+        Some("MY RULES"),
+        Some("MY EXAMPLES"),
+    )
+    .unwrap();
     let questions = queued(&["one", "two", "three", "four"]);
     let judgement = classifier.classify("And?", "Them: Hi", &questions).await;
     // The oldest question was not shown, so number 1 is the second.
@@ -62,6 +66,7 @@ async fn the_fixed_part_comes_first_and_the_sentence_last() {
     let body: Value = serde_json::from_slice(&server.request(0).body).unwrap();
     let system = body["messages"][0]["content"].as_str().unwrap();
     assert!(system.starts_with("MY RULES\n\nInput:"), "{system}");
+    assert!(system.ends_with("\n\nExamples\nMY EXAMPLES"), "{system}");
     assert_eq!(
         body["messages"][1]["content"],
         "CONTEXT:\nThem: Hi\n\nQUEUE:\n1. two\n2. three\n3. four\n\nTARGET: And?"
@@ -480,7 +485,7 @@ const HELD_OUT: &[Case] = &[
 #[ignore]
 async fn evaluate_with_a_real_model() {
     let model = std::env::var("CLASSIFIER_MODEL").unwrap_or_else(|_| "qwen3.5-4b".into());
-    let classifier = LocalClassifier::new(config(None, &model), None).unwrap();
+    let classifier = LocalClassifier::new(config(None, &model), None, None).unwrap();
     classifier.warm_up().await.unwrap();
     // A full window of talk before every sentence.
     let filler = "Them: We talked about the architecture of our services and how they exchange data.\nYou: Right, I worked on something similar with queues and a database.\n".repeat(5);
