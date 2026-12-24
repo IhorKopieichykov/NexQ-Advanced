@@ -1,0 +1,6 @@
+//! From the turns of a meeting to the sentences worth answering. Sees only
+//! `TurnEvent`s, so it works the same whatever recognizes the speech.
+
+mod align;
+pub mod sentences;
+mod split;
