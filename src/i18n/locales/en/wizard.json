@@ -104,7 +104,7 @@
         },
         "cartesia": {
           "audio": "Audio goes to Cartesia, online.",
-          "help": "Ink-2 streaming that ends each line where a thought ends. Needs your Cartesia key and bills every second of audio it receives."
+          "help": "Ink preview streaming that ends each line where a thought ends. Needs your Cartesia key and bills every second of audio it receives."
         }
       },
       "youBadge": "You",

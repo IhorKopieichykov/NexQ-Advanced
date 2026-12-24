@@ -46,7 +46,7 @@ describe("Deepgram model grid", () => {
     expect(nova3).toHaveTextContent("$0.0059/min");
 
     const flux = within(grid()).getByRole("radio", { name: /^Flux Multilingual/ });
-    expect(flux).toHaveTextContent("Turn detection in 10 languages");
+    expect(flux).toHaveTextContent("Turn detection in 55 languages");
     expect(flux).toHaveTextContent("$0.0078/min");
 
     const base = within(grid()).getByRole("radio", { name: /^Base/ });

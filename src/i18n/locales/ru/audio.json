@@ -240,7 +240,6 @@
     "parakeetV3": "{{model}} расшифровывает только 25 европейских языков. Для этого языка выберите многоязычную модель Whisper, Deepgram Nova-3 или Azure Speech.",
     "fluxEnglishOnlyMulti": "Flux расшифровывает только английский. Для этого языка перейдите на Flux Multilingual или Nova-3.",
     "fluxEnglishOnly": "Flux расшифровывает только английский. Для этого языка перейдите на Nova-3.",
-    "fluxUkrainian": "Для расшифровки украинского перейдите с Flux на Nova-3.",
     "fluxMultiNoCover": "Flux Multilingual не поддерживает этот язык. Перейдите на Nova-3.",
     "deepgramVietnamese": "Выберите модель Deepgram с поддержкой вьетнамского, например Nova-3.",
     "nemotronNoCover": "Nemotron 3.5 ASR Streaming не поддерживает этот язык. Выберите многоязычную модель Whisper, Deepgram Nova-3 или Azure Speech.",
@@ -248,7 +247,7 @@
     "sherpaSenseVoice": "Эта модель Sherpa-ONNX не поддерживает этот язык. Выберите SenseVoice Small или другого поставщика для этого языка.",
     "sherpaOther": "Эта модель Sherpa-ONNX не поддерживает этот язык. Выберите другого поставщика для этого языка.",
     "whisperEnglishOnly": "Модель Whisper {{model}} работает только с английским. Для этого языка выберите многоязычную модель Whisper (Tiny, Base, Small, Medium или Large v3 Turbo).",
-    "cartesia": "Cartesia расшифровывает только английский, французский, хинди, японский и испанский. Для этого языка выберите другого поставщика.",
+    "cartesia": "Cartesia не поддерживает этот язык. Выберите для него другого поставщика.",
     "gigaam": "GigaAM Streaming расшифровывает только русский и английский. Для этого источника выберите русский или английский язык либо другого поставщика."
   },
   "autoDetect": {

@@ -104,7 +104,7 @@
         },
         "cartesia": {
           "audio": "El audio va a Cartesia, en línea.",
-          "help": "Streaming Ink-2 que termina cada línea donde termina una idea. Necesita tu clave de Cartesia y factura cada segundo de audio que recibe."
+          "help": "Streaming Ink preview que termina cada línea donde termina una idea. Necesita tu clave de Cartesia y factura cada segundo de audio que recibe."
         }
       },
       "youBadge": "Tú",

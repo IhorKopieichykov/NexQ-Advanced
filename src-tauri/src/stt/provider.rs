@@ -121,7 +121,7 @@ pub enum STTProviderType {
     /// NVIDIA Parakeet TDT — CTC/TDT architecture via ONNX Runtime.
     /// #1 on Open ASR Leaderboard (~6% WER), native streaming.
     ParakeetTdt,
-    /// Cartesia ink-2 over WebSocket, with Cartesia's own turn detection.
+    /// Cartesia ink-preview over WebSocket, with Cartesia's own turn detection.
     Cartesia,
 }
 

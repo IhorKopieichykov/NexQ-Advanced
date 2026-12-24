@@ -85,8 +85,8 @@
       "help": "在 Groq 的高速服务器上运行 Whisper，以短批次发送。便宜且准确，但文字会晚几秒出现。"
     },
     "cartesia": {
-      "description": "支持话轮检测的 Ink-2 流式模型",
-      "help": "Cartesia 的 Ink-2 流式模型，还能察觉说话人何时说完。它需要密钥，支持英语、法语、印地语、日语和西班牙语。"
+      "description": "支持话轮检测的 Ink preview 流式模型",
+      "help": "Cartesia 的 Ink preview 模型，还能察觉说话人何时说完。它需要密钥，支持包括俄语和乌克兰语在内的 44 种语言。预览模型可能会在不另行通知的情况下更改。"
     },
     "gigaam": {
       "description": "俄语和英语、实时、离线",
@@ -197,7 +197,7 @@
     "autoMai": "MAI-Transcribe-2-Streaming 默认使用多语言模式，并自动检测语言。",
     "autoNova3": "Nova-3 可以在同一个句子中转录多种语言。",
     "autoOther": "如果说话时会在句中切换语言，请使用 Deepgram Nova-3。",
-    "cartesia": "Cartesia 能自行检测英语、法语、印地语、日语和西班牙语。"
+    "cartesia": "Cartesia 会收到你选择的语言；使用自动检测时由它自行识别。"
   },
   "connection": {
     "title": "连接",
@@ -263,7 +263,7 @@
       "desc": {
         "nova-3": "准确度最高，最新模型",
         "flux-general-en": "能判断说话人何时说完，因此“自动回答”会立即回复（英语）",
-        "flux-general-multi": "支持 10 种语言的话轮检测",
+        "flux-general-multi": "支持 55 种语言的话轮检测",
         "nova-2": "准确度很高，应用广泛",
         "nova": "上一代",
         "enhanced": "高准确度，较保守",

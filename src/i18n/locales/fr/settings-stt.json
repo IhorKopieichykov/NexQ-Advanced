@@ -85,8 +85,8 @@
       "help": "Whisper sur les serveurs rapides de Groq, envoyé par petits lots. Économique et précis, mais les mots apparaissent avec quelques secondes de retard."
     },
     "cartesia": {
-      "description": "Streaming Ink-2 avec détection des tours de parole",
-      "help": "Le modèle de streaming Ink-2 de Cartesia, qui repère aussi quand un intervenant a fini. Il nécessite une clé et couvre l'anglais, le français, l'hindi, le japonais et l'espagnol."
+      "description": "Streaming Ink preview avec détection des tours de parole",
+      "help": "Le modèle Ink preview de Cartesia, qui repère aussi quand un intervenant a fini. Il nécessite une clé et couvre 44 langues, dont le russe et l'ukrainien. Un modèle en préversion peut changer sans préavis."
     },
     "gigaam": {
       "description": "Russe et anglais, en direct, hors ligne",
@@ -197,7 +197,7 @@
     "autoMai": "MAI-Transcribe-2-Streaming utilise par défaut le mode multilingue avec détection automatique de la langue.",
     "autoNova3": "Nova-3 peut transcrire plusieurs langues au sein d'une même phrase.",
     "autoOther": "Pour une parole qui change de langue en pleine phrase, utilisez Deepgram Nova-3.",
-    "cartesia": "Cartesia détecte seul l'anglais, le français, l'hindi, le japonais et l'espagnol."
+    "cartesia": "Cartesia reçoit la langue choisie et, avec la détection automatique, la détecte elle-même."
   },
   "connection": {
     "title": "Connexion",
@@ -265,7 +265,7 @@
       "desc": {
         "nova-3": "Meilleure précision, dernier modèle",
         "flux-general-en": "Repère la fin de parole d'un intervenant, la réponse automatique répond donc aussitôt (anglais)",
-        "flux-general-multi": "Détection des tours de parole dans 10 langues",
+        "flux-general-multi": "Détection des tours de parole dans 55 langues",
         "nova-2": "Excellente précision, très utilisé",
         "nova": "Génération précédente",
         "enhanced": "Haute précision, prudent",

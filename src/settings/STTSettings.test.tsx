@@ -106,7 +106,7 @@ async function chooseRegion(user: ReturnType<typeof userEvent.setup>, option: Re
 const deepgramYou: MeetingAudioConfig = { ...config, you: { ...config.you, stt_provider: "deepgram" } };
 
 it("judges the You provider by the language You is transcribed in", () => {
-  const flux = { ...useConfigStore.getState().deepgramConfig, model: "flux-general-multi" };
+  const flux = { ...useConfigStore.getState().deepgramConfig, model: "flux-general-en" };
   // Shared Ukrainian, but You has its own English: Flux is fine.
   useConfigStore.setState({
     sttLanguage: "uk-UA",
@@ -114,7 +114,7 @@ it("judges the You provider by the language You is transcribed in", () => {
     meetingAudioConfig: { ...deepgramYou, you: { ...deepgramYou.you, language: "en-US" } },
   });
   render(<STTSettings />);
-  expect(screen.queryByText(/Switch from Flux to Nova-3/)).toBeNull();
+  expect(screen.queryByText(/Flux transcribes English only/)).toBeNull();
 
   // Shared English, but You has its own Ukrainian: not fine.
   cleanup();
@@ -123,13 +123,13 @@ it("judges the You provider by the language You is transcribed in", () => {
     meetingAudioConfig: { ...deepgramYou, you: { ...deepgramYou.you, language: "uk-UA" } },
   });
   render(<STTSettings />);
-  expect(screen.getByText("Switch from Flux to Nova-3 for Ukrainian transcription.")).toBeInTheDocument();
+  expect(screen.getByText("Flux transcribes English only. Switch to Flux Multilingual or Nova-3 for this language.")).toBeInTheDocument();
 
   // Without a language of its own, the shared one counts, as before.
   cleanup();
   useConfigStore.setState({ sttLanguage: "uk-UA", meetingAudioConfig: deepgramYou });
   render(<STTSettings />);
-  expect(screen.getByText("Switch from Flux to Nova-3 for Ukrainian transcription.")).toBeInTheDocument();
+  expect(screen.getByText("Flux transcribes English only. Switch to Flux Multilingual or Nova-3 for this language.")).toBeInTheDocument();
 });
 
 it("keeps the Cartesia line and the other provider hints", () => {
@@ -138,11 +138,11 @@ it("keeps the Cartesia line and the other provider hints", () => {
     meetingAudioConfig: { ...config, you: { ...config.you, stt_provider: "cartesia" } },
   });
   render(<STTSettings />);
-  expect(screen.getByText("Cartesia detects English, French, Hindi, Japanese and Spanish on its own.")).toBeInTheDocument();
+  expect(screen.getByText("Cartesia is told the language you pick, and detects it on its own with Auto-detect.")).toBeInTheDocument();
   cleanup();
   useConfigStore.setState({ sttLanguage: "de-DE" });
   render(<STTSettings />);
-  expect(screen.getByText(/Cartesia transcribes only English, French, Hindi, Japanese and Spanish/)).toBeInTheDocument();
+  expect(screen.queryByText(/Cartesia doesn't cover this language/)).toBeNull();
   cleanup();
   useConfigStore.setState({
     sttLanguage: "vi-VN",

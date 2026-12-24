@@ -85,8 +85,8 @@
       "help": "Whisper en los servidores rápidos de Groq, enviado en lotes cortos. Barato y preciso, pero las palabras aparecen con unos segundos de retraso."
     },
     "cartesia": {
-      "description": "Streaming Ink-2 con detección de turnos",
-      "help": "El modelo de streaming Ink-2 de Cartesia, que además detecta cuándo termina de hablar alguien. Necesita una clave y cubre inglés, francés, hindi, japonés y español."
+      "description": "Streaming Ink preview con detección de turnos",
+      "help": "El modelo Ink preview de Cartesia, que además detecta cuándo termina de hablar alguien. Necesita una clave y cubre 44 idiomas, entre ellos ruso y ucraniano. Un modelo preliminar puede cambiar sin previo aviso."
     },
     "gigaam": {
       "description": "Ruso e inglés, en vivo, sin conexión",
@@ -197,7 +197,7 @@
     "autoMai": "MAI-Transcribe-2-Streaming usa de forma predeterminada el modo multilingüe con detección automática del idioma.",
     "autoNova3": "Nova-3 puede transcribir varios idiomas dentro de la misma frase.",
     "autoOther": "Para voz que cambia de idioma en mitad de una frase, usa Deepgram Nova-3.",
-    "cartesia": "Cartesia detecta por sí solo inglés, francés, hindi, japonés y español."
+    "cartesia": "Cartesia recibe el idioma que elijas y, con la detección automática, lo detecta por sí sola."
   },
   "connection": {
     "title": "Conexión",
@@ -265,7 +265,7 @@
       "desc": {
         "nova-3": "La mejor precisión, el modelo más reciente",
         "flux-general-en": "Sabe cuándo termina de hablar alguien, así que la Respuesta automática responde al instante (inglés)",
-        "flux-general-multi": "Detección de turnos en 10 idiomas",
+        "flux-general-multi": "Detección de turnos en 55 idiomas",
         "nova-2": "Gran precisión, muy usado",
         "nova": "Generación anterior",
         "enhanced": "Alta precisión, conservador",

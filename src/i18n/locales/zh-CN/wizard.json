@@ -104,7 +104,7 @@
         },
         "cartesia": {
           "audio": "音频会发送到 Cartesia（在线）。",
-          "help": "在一个想法结束的地方结束每一行的 Ink-2 流式模型。需要你的 Cartesia 密钥，并对它收到的每一秒音频计费。"
+          "help": "在一个想法结束的地方结束每一行的 Ink preview 流式模型。需要你的 Cartesia 密钥，并对它收到的每一秒音频计费。"
         }
       },
       "youBadge": "你",

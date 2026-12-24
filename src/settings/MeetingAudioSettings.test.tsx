@@ -325,7 +325,7 @@ describe("a language for each side", () => {
   it("uses the side's language for the provider hints", async () => {
     useConfigStore.setState({
       sttLanguage: "en-US",
-      deepgramConfig: { ...useConfigStore.getState().deepgramConfig, model: "flux-general-multi" },
+      deepgramConfig: { ...useConfigStore.getState().deepgramConfig, model: "flux-general-en" },
       meetingAudioConfig: {
         ...initialConfig,
         you: { ...initialConfig.you, stt_provider: "cartesia" },
@@ -335,14 +335,12 @@ describe("a language for each side", () => {
     render(<MeetingAudioSettings />);
     expect(screen.queryByRole("alert")).toBeNull();
 
-    // Ukrainian is a problem for Flux on Them only.
+    // Ukrainian is a problem for English Flux on Them only.
     await pick("Them", "Ukrainian");
-    expect(screen.getByRole("alert")).toHaveTextContent("Switch from Flux to Nova-3 for Ukrainian transcription.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Flux transcribes English only. Switch to Flux Multilingual or Nova-3 for this language.");
     await pick("You", "Russian");
-    expect(screen.getAllByRole("alert")).toHaveLength(2);
-    expect(
-      screen.getByText(/Cartesia transcribes only English, French, Hindi, Japanese and Spanish/),
-    ).toBeInTheDocument();
+    // Cartesia takes Russian.
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
 
     // Sides with a language of their own ignore the shared one.
     await pick("You", "Spanish");

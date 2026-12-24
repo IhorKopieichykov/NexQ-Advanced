@@ -104,7 +104,7 @@
         },
         "cartesia": {
           "audio": "Das Audio geht online an Cartesia.",
-          "help": "Ink-2-Streaming, das jede Zeile dort beendet, wo ein Gedanke endet. Braucht Ihren Cartesia-Schlüssel und berechnet jede Sekunde empfangenen Audios."
+          "help": "Ink-Preview-Streaming, das jede Zeile dort beendet, wo ein Gedanke endet. Braucht Ihren Cartesia-Schlüssel und berechnet jede Sekunde empfangenen Audios."
         }
       },
       "youBadge": "Ich",

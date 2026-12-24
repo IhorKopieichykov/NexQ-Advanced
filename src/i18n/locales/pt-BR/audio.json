@@ -240,7 +240,6 @@
     "parakeetV3": "O {{model}} transcreve apenas 25 idiomas europeus. Para este idioma, escolha um modelo Whisper multilíngue, o Deepgram Nova-3 ou o Azure Speech.",
     "fluxEnglishOnlyMulti": "O Flux transcreve somente em inglês. Para este idioma, mude para o Flux Multilingual ou o Nova-3.",
     "fluxEnglishOnly": "O Flux transcreve somente em inglês. Para este idioma, mude para o Nova-3.",
-    "fluxUkrainian": "Para transcrever em ucraniano, mude do Flux para o Nova-3.",
     "fluxMultiNoCover": "O Flux Multilingual não cobre este idioma. Mude para o Nova-3.",
     "deepgramVietnamese": "Selecione um modelo do Deepgram que ofereça suporte ao vietnamita, como o Nova-3.",
     "nemotronNoCover": "O Nemotron 3.5 ASR Streaming não cobre este idioma. Escolha um modelo Whisper multilíngue, o Deepgram Nova-3 ou o Azure Speech.",
@@ -248,7 +247,7 @@
     "sherpaSenseVoice": "Este modelo Sherpa-ONNX não cobre este idioma. Para este idioma, escolha o SenseVoice Small ou outro provedor.",
     "sherpaOther": "Este modelo Sherpa-ONNX não cobre este idioma. Escolha outro provedor para este idioma.",
     "whisperEnglishOnly": "O modelo Whisper {{model}} é somente em inglês. Para este idioma, escolha um modelo Whisper multilíngue (Tiny, Base, Small, Medium ou Large v3 Turbo).",
-    "cartesia": "A Cartesia transcreve apenas inglês, francês, hindi, japonês e espanhol. Escolha outro provedor para este idioma.",
+    "cartesia": "O Cartesia não cobre este idioma. Escolha outro provedor para ele.",
     "gigaam": "O GigaAM Streaming transcreve apenas russo e inglês. Escolha russo ou inglês para esta fonte, ou outro provedor."
   },
   "autoDetect": {

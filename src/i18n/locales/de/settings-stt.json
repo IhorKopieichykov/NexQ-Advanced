@@ -85,8 +85,8 @@
       "help": "Whisper auf den schnellen Servern von Groq, in kurzen Stapeln gesendet. Günstig und genau, aber Wörter erscheinen mit ein paar Sekunden Verzögerung."
     },
     "cartesia": {
-      "description": "Ink-2-Streaming mit Redeende-Erkennung",
-      "help": "Das Ink-2-Streaming-Modell von Cartesia, das auch bemerkt, wenn jemand fertig gesprochen hat. Es braucht einen Schlüssel und deckt Englisch, Französisch, Hindi, Japanisch und Spanisch ab."
+      "description": "Ink-Preview-Streaming mit Redeende-Erkennung",
+      "help": "Das Ink-Preview-Modell von Cartesia, das auch bemerkt, wenn jemand fertig gesprochen hat. Es braucht einen Schlüssel und deckt 44 Sprachen ab, darunter Russisch und Ukrainisch. Ein Vorschaumodell kann sich ohne Ankündigung ändern."
     },
     "gigaam": {
       "description": "Russisch und Englisch, live, offline",
@@ -197,7 +197,7 @@
     "autoMai": "MAI-Transcribe-2-Streaming verwendet standardmäßig den mehrsprachigen Modus mit automatischer Spracherkennung.",
     "autoNova3": "Nova-3 kann mehrere Sprachen im selben Satz transkribieren.",
     "autoOther": "Wenn mitten im Satz die Sprache wechselt, verwenden Sie Deepgram Nova-3.",
-    "cartesia": "Cartesia erkennt Englisch, Französisch, Hindi, Japanisch und Spanisch von selbst."
+    "cartesia": "Cartesia erhält die gewählte Sprache und erkennt sie bei automatischer Erkennung selbst."
   },
   "connection": {
     "title": "Verbindung",
@@ -264,7 +264,7 @@
       "desc": {
         "nova-3": "Beste Genauigkeit, neuestes Modell",
         "flux-general-en": "Erkennt, wann jemand fertig ist, sodass die Automatische Antwort sofort reagiert (Englisch)",
-        "flux-general-multi": "Redeende-Erkennung in 10 Sprachen",
+        "flux-general-multi": "Redeende-Erkennung in 55 Sprachen",
         "nova-2": "Sehr genau, weit verbreitet",
         "nova": "Vorherige Generation",
         "enhanced": "Hohe Genauigkeit, konservativ",

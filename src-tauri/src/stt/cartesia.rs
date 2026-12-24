@@ -1,14 +1,14 @@
 // Cartesia Realtime STT (Auto): WebSocket streaming with built-in turn detection
 //
-// Connects to wss://api.cartesia.ai/stt/turns/websocket (model ink-2) and sends
-// 16 kHz mono PCM as binary frames. Cartesia decides where each speaker turn
+// Connects to wss://api.cartesia.ai/stt/turns/websocket (model
+// ink-preview) and sends 16 kHz mono PCM as binary frames. Cartesia decides where each speaker turn
 // starts and ends, and reports it as events:
 // - turn.update / turn.eager_end carry the turn so far (cumulative, never
 //   revised) and become interim results
 // - turn.end carries the finished turn and becomes the final result
 // - every turn.* event is also reported as a turn event (see turn.rs)
-// Cartesia sends no word timestamps, so a turn is stamped with the time its
-// turn.start arrived.
+// A turn is stamped with the time its turn.start arrived (ink-preview's word
+// timestamps aren't read).
 //
 // - API key in the X-API-Key handshake header, never in the URL
 // - Gaps are filled with silence: Cartesia waits for audio instead of assuming
@@ -46,7 +46,7 @@ use crate::user_error::UserError;
 type CartesiaSocket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 /// Cartesia model used for realtime transcription with turn detection.
-const MODEL: &str = "ink-2";
+const MODEL: &str = "ink-preview";
 
 /// Cartesia API version sent as the `cartesia_version` query parameter.
 const API_VERSION: &str = "2026-08-14";
@@ -57,8 +57,13 @@ const DEFAULT_WS_URL: &str = "wss://api.cartesia.ai/stt/turns/websocket";
 /// Sample rate of the audio sent to Cartesia (`sample_rate=16000`, mono).
 const SAMPLE_RATE: u32 = 16_000;
 
-/// Languages ink-2 detects on its own (ISO 639-1). There is no language parameter.
-pub const SUPPORTED_LANGUAGES: [&str; 5] = ["en", "fr", "hi", "ja", "es"];
+/// Languages ink-preview transcribes, as its `language_hint` codes.
+pub const SUPPORTED_LANGUAGES: [&str; 44] = [
+    "ar", "bn", "bg", "yue", "cs", "da", "nl", "en", "fi", "fr", "ka",
+    "de", "el", "gu", "he", "hi", "hu", "id", "it", "ja", "kn", "ko",
+    "ms", "ml", "zh", "mr", "no", "or", "pl", "pt", "pa", "ro", "ru",
+    "sk", "es", "sv", "tl", "ta", "te", "th", "tr", "uk", "ur", "vi",
+];
 
 /// How long a connection attempt (handshake, or waiting for `connected`) may take.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -297,11 +302,23 @@ impl TurnTracker {
 
 /// The endpoint URL with every required query parameter. The API key goes in
 /// the `X-API-Key` header, never in the URL.
-fn build_ws_url(base_url: &str) -> String {
-    format!(
+fn build_ws_url(base_url: &str, language: &str) -> String {
+    let url = format!(
         "{}?model={}&encoding=pcm_s16le&sample_rate={}&cartesia_version={}",
         base_url, MODEL, SAMPLE_RATE, API_VERSION
-    )
+    );
+    // Without a hint (Auto-detect, or a language it can't be hinted) Cartesia
+    // detects the language itself.
+    match hint_code(language) {
+        Some(code) => format!("{url}&language_hint={code}"),
+        None => url,
+    }
+}
+
+/// The `language_hint` code of an app language such as "uk-UA".
+fn hint_code(language: &str) -> Option<String> {
+    let code = language.split(['-', '_']).next().unwrap_or("").to_lowercase();
+    SUPPORTED_LANGUAGES.contains(&code.as_str()).then_some(code)
 }
 
 /// 16-bit samples as little-endian bytes (`pcm_s16le`).
@@ -316,11 +333,10 @@ fn epoch_now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// Cartesia ink-2 streaming STT for one party.
+/// Cartesia streaming STT for one party.
 pub struct CartesiaSTT {
     api_key: String,
-    /// The app's STT language. ink-2 detects the language itself; this is
-    /// only checked against SUPPORTED_LANGUAGES for a warning.
+    /// The app's STT language, sent as the `language_hint`.
     language: String,
     /// Speaker label for results ("You" or "Them").
     party: String,
@@ -611,7 +627,7 @@ impl CartesiaSTT {
         if self.next_reconnect_at.is_some_and(|at| Instant::now() < at) {
             return;
         }
-        let (key, url) = (self.api_key.clone(), build_ws_url(&self.base_url));
+        let (key, url) = (self.api_key.clone(), build_ws_url(&self.base_url, &self.language));
         self.reconnect_task = Some(tokio::spawn(async move { Self::connect(&key, &url).await }));
     }
 }
@@ -771,11 +787,11 @@ impl STTProvider for CartesiaSTT {
         }
 
         log::info!(
-            "CartesiaSTT: connecting ({}, model {}, app language {}; ink-2 detects the language itself)",
+            "CartesiaSTT: connecting ({}, model {}, app language {})",
             self.party, MODEL, self.language
         );
         self.emit_status("connecting", None);
-        match Self::connect(&self.api_key, &build_ws_url(&self.base_url)).await {
+        match Self::connect(&self.api_key, &build_ws_url(&self.base_url, &self.language)).await {
             Ok(socket) => {
                 self.install_session(socket, result_tx);
                 log::info!("CartesiaSTT: stream started ({})", self.party);
@@ -881,7 +897,7 @@ impl STTProvider for CartesiaSTT {
         if self.api_key.is_empty() {
             return Err(key_missing().into());
         }
-        let mut socket = Self::connect(&self.api_key, &build_ws_url(&self.base_url)).await.map_err(UserError::from)?;
+        let mut socket = Self::connect(&self.api_key, &build_ws_url(&self.base_url, &self.language)).await.map_err(UserError::from)?;
         // Wait for `connected` without sending audio, so the test costs nothing.
         let outcome = tokio::time::timeout(CONNECT_TIMEOUT, async {
             while let Some(message) = socket.next().await {
@@ -914,15 +930,8 @@ impl STTProvider for CartesiaSTT {
 
     fn set_language(&mut self, language: &str) {
         self.language = language.to_string();
-        if language.eq_ignore_ascii_case("auto") {
-            return;
-        }
-        let base = language.split(['-', '_']).next().unwrap_or("").to_lowercase();
-        if !SUPPORTED_LANGUAGES.contains(&base.as_str()) {
-            log::warn!(
-                "CartesiaSTT: ink-2 transcribes English, French, Hindi, Japanese and Spanish; '{}' isn't one of them",
-                language
-            );
+        if !language.eq_ignore_ascii_case("auto") && hint_code(language).is_none() {
+            log::warn!("CartesiaSTT: {MODEL} doesn't cover '{language}'");
         }
     }
 
@@ -1024,7 +1033,7 @@ mod tests {
             seen.push(line);
         }
         assert_eq!(seen[0], "key=test-key");
-        assert_eq!(seen[1], "query=model=ink-2&encoding=pcm_s16le&sample_rate=16000&cartesia_version=2026-08-14");
+        assert_eq!(seen[1], "query=model=ink-preview&encoding=pcm_s16le&sample_rate=16000&cartesia_version=2026-08-14&language_hint=en");
         assert_eq!(&seen[2..], [
             "audio=[1, 0, 2, 0]".to_string(),
             "audio=[255, 255]".to_string(),
@@ -1542,7 +1551,7 @@ mod tests {
 
     /// Streams a test clip to the real Cartesia API at real-time pace. Needs
     /// CARTESIA_API_KEY and CARTESIA_TEST_WAV (16 kHz mono 16-bit WAV with
-    /// speech that mentions "meeting"). ink-2 costs 3 credits per second of audio.
+    /// speech that mentions "meeting"). ink-2 cost 3 credits per second of audio.
     #[tokio::test]
     #[ignore = "calls the Cartesia API; needs CARTESIA_API_KEY and CARTESIA_TEST_WAV"]
     async fn live_transcribes_the_test_clip() {
@@ -1804,10 +1813,10 @@ mod tests {
 
     #[test]
     fn url_has_required_params_and_no_key() {
-        let url = build_ws_url(DEFAULT_WS_URL);
+        let url = build_ws_url(DEFAULT_WS_URL, "en-US");
         assert_eq!(
             url,
-            "wss://api.cartesia.ai/stt/turns/websocket?model=ink-2&encoding=pcm_s16le&sample_rate=16000&cartesia_version=2026-08-14"
+            "wss://api.cartesia.ai/stt/turns/websocket?model=ink-preview&encoding=pcm_s16le&sample_rate=16000&cartesia_version=2026-08-14&language_hint=en"
         );
         assert!(!url.to_lowercase().contains("key"));
     }
@@ -1823,7 +1832,9 @@ mod tests {
             .find(|p| p.provider_type == "cartesia")
             .expect("listed");
         assert!(info.requires_api_key && !info.is_local);
-        assert_eq!(info.supported_languages, ["en", "fr", "hi", "ja", "es"]);
+        assert!(["en", "ru", "uk"].iter().all(|l| info.supported_languages.iter().any(|s| s == l)));
+        assert!(build_ws_url(DEFAULT_WS_URL, "uk-UA").ends_with("&language_hint=uk"));
+        assert!(!build_ws_url(DEFAULT_WS_URL, "auto").contains("language_hint"));
     }
 
     #[test]

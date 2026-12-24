@@ -249,7 +249,7 @@ const PARAKEET_V3_LANGUAGES = [
 ];
 
 /**
- * The languages Deepgram's Flux Multilingual takes (en es fr de hi ru pt ja it nl).
+ * The languages Deepgram's Flux Multilingual (v1.5) takes.
  * One list for both sides: `MULTI_LANGUAGES` in src-tauri/src/stt/deepgram_flux.rs is
  * checked against autoDetectCases.json by a Rust test.
  */
@@ -327,9 +327,7 @@ export function sideLanguageHint(
       if (model === "flux-general-multi" && !inFluxMulti) {
         return {
           tone: "warning",
-          text: language === "uk-UA"
-            ? i18n.t("audio:sttHint.fluxUkrainian")
-            : i18n.t("audio:sttHint.fluxMultiNoCover"),
+          text: i18n.t("audio:sttHint.fluxMultiNoCover"),
         };
       }
       if (language === "vi-VN") {
@@ -386,10 +384,15 @@ export function sideLanguageHint(
   }
 }
 
-/** Languages Cartesia ink-2 detects on its own (it has no language setting). */
-const CARTESIA_LANGUAGES = ["en", "fr", "hi", "ja", "es"];
+/** Languages Cartesia ink-preview transcribes; `SUPPORTED_LANGUAGES` in src-tauri/src/stt/cartesia.rs. */
+const CARTESIA_LANGUAGES = [
+  "ar", "bn", "bg", "yue", "cs", "da", "nl", "en", "fi", "fr", "ka",
+  "de", "el", "gu", "he", "hi", "hu", "id", "it", "ja", "kn", "ko",
+  "ms", "ml", "zh", "mr", "no", "or", "pl", "pt", "pa", "ro", "ru",
+  "sk", "es", "sv", "tl", "ta", "te", "th", "tr", "uk", "ur", "vi",
+];
 
-/** Whether Cartesia ink-2 transcribes `language`, an STT_LANGUAGES value such as "fr-FR". */
+/** Whether Cartesia transcribes `language`, an STT_LANGUAGES value such as "fr-FR". */
 export function cartesiaSupportsLanguage(language: string): boolean {
   return CARTESIA_LANGUAGES.includes(language.split("-")[0].toLowerCase());
 }

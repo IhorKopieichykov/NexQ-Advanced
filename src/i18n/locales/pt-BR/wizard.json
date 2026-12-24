@@ -104,7 +104,7 @@
         },
         "cartesia": {
           "audio": "O áudio vai para a Cartesia, online.",
-          "help": "Streaming Ink-2 que encerra cada linha onde um pensamento termina. Precisa da sua chave da Cartesia e cobra cada segundo de áudio recebido."
+          "help": "Streaming Ink preview que encerra cada linha onde um pensamento termina. Precisa da sua chave da Cartesia e cobra cada segundo de áudio recebido."
         }
       },
       "youBadge": "Você",

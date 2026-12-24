@@ -93,22 +93,11 @@ describe("supportsSTTAutoDetection", () => {
 });
 
 describe("cartesiaSupportsLanguage", () => {
-  it("accepts the five languages ink-2 detects", () => {
-    for (const lang of ["en-US", "en-GB", "fr-FR", "hi-IN", "ja-JP", "es-ES"]) {
-      expect(cartesiaSupportsLanguage(lang)).toBe(true);
+  it("accepts every language the app lists, Russian and Ukrainian among them", () => {
+    for (const { value } of STT_LANGUAGES.filter((l) => l.value !== "auto")) {
+      expect(cartesiaSupportsLanguage(value), value).toBe(true);
     }
-  });
-
-  it("rejects the other app languages", () => {
-    const unsupported = STT_LANGUAGES.map((l) => l.value).filter(
-      (v) => !["en", "fr", "hi", "ja", "es"].includes(v.split("-")[0])
-    );
-    expect(unsupported).toContain("ru-RU");
-    expect(unsupported).toContain("uk-UA");
-    expect(unsupported).toContain("vi-VN");
-    for (const lang of unsupported) {
-      expect(cartesiaSupportsLanguage(lang)).toBe(false);
-    }
+    expect(cartesiaSupportsLanguage("et-EE")).toBe(false);
   });
 });
 
@@ -127,13 +116,9 @@ describe("sideLanguage", () => {
 
 describe("sideLanguageHint", () => {
   const none = {};
-  it("warns about Flux and Ukrainian, Cartesia languages, Parakeet CTC and Vietnamese", () => {
-    expect(sideLanguageHint({ provider: "deepgram" }, "uk-UA", { deepgram: "flux-general-multi" })).toEqual({
-      tone: "warning",
-      text: "Switch from Flux to Nova-3 for Ukrainian transcription.",
-    });
-    expect(sideLanguageHint({ provider: "deepgram" }, "uk-UA", { deepgram: "nova-3" })).toBeNull();
-    expect(sideLanguageHint({ provider: "cartesia" }, "de-DE", none)?.tone).toBe("warning");
+  it("takes Ukrainian on Flux Multilingual and Cartesia, and warns about Parakeet CTC and Vietnamese", () => {
+    expect(sideLanguageHint({ provider: "deepgram" }, "uk-UA", { deepgram: "flux-general-multi" })).toBeNull();
+    expect(sideLanguageHint({ provider: "cartesia" }, "uk-UA", none)).toBeNull();
     expect(sideLanguageHint({ provider: "cartesia" }, "es-ES", none)).toBeNull();
     expect(
       sideLanguageHint({ provider: "parakeet_tdt", localModel: "parakeet-tdt-ctc-110m-int8" }, "es-ES", none)?.text,
@@ -174,23 +159,15 @@ describe("sideLanguageHint", () => {
     expect(sideLanguageHint({ provider: "deepgram" }, "es-ES", { deepgram: "flux-general-en" })?.text).toMatch(
       /English only/,
     );
-    // Flux Multilingual is only suggested for the languages it takes (Spanish: yes, Ukrainian: no).
-    expect(sideLanguageHint({ provider: "deepgram" }, "es-ES", { deepgram: "flux-general-en" })?.text).toMatch(
-      /Flux Multilingual or Nova-3/,
-    );
     expect(sideLanguageHint({ provider: "deepgram" }, "uk-UA", { deepgram: "flux-general-en" })?.text).toBe(
-      "Flux transcribes English only. Switch to Nova-3 for this language.",
+      "Flux transcribes English only. Switch to Flux Multilingual or Nova-3 for this language.",
     );
     expect(sideLanguageHint({ provider: "deepgram" }, "en-GB", { deepgram: "flux-general-en" })).toBeNull();
     expect(sideLanguageHint({ provider: "deepgram" }, "es-ES", { deepgram: "flux-general-multi" })).toBeNull();
-    // Flux Multilingual with one of the app's languages it doesn't take.
-    expect(FLUX_MULTI_LANGUAGES).toEqual(["en", "es", "fr", "de", "hi", "ru", "pt", "ja", "it", "nl"]);
-    for (const language of ["zh-CN", "ko-KR", "ar-SA", "tr-TR", "pl-PL", "cs-CZ", "sv-SE", "vi-VN"]) {
-      expect(sideLanguageHint({ provider: "deepgram" }, language, { deepgram: "flux-general-multi" })?.text, language)
-        .toBe("Flux Multilingual doesn't cover this language. Switch to Nova-3.");
-    }
-    for (const language of ["en-US", "fr-FR", "hi-IN", "ja-JP", "nl-NL"]) {
-      expect(sideLanguageHint({ provider: "deepgram" }, language, { deepgram: "flux-general-multi" }), language).toBeNull();
+    // Flux Multilingual takes every language the app lists.
+    for (const { value } of STT_LANGUAGES.filter((l) => l.value !== "auto")) {
+      expect(FLUX_MULTI_LANGUAGES, value).toContain(value.split("-")[0]);
+      expect(sideLanguageHint({ provider: "deepgram" }, value, { deepgram: "flux-general-multi" })?.tone, value).not.toBe("warning");
     }
     expect(sideLanguageHint({ provider: "deepgram" }, "es-ES", { deepgram: "nova-3" })).toBeNull();
     // Auto-detect on Flux (English) is the Auto-detect refusal's business.

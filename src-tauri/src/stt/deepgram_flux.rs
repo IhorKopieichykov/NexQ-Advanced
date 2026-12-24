@@ -26,8 +26,15 @@ pub const EAGER_EOT_THRESHOLD: &str = "0.4";
 pub const EOT_THRESHOLD: &str = "0.7";
 pub const EOT_TIMEOUT_MS: u32 = 6000;
 
-/// Languages `flux-general-multi` takes as a `language_hint`.
-const MULTI_LANGUAGES: [&str; 10] = ["en", "es", "fr", "de", "hi", "ru", "pt", "ja", "it", "nl"];
+/// Languages `flux-general-multi-v1.5` takes as a `language_hint` (Chinese only
+/// with a region, see `ws_url`).
+const MULTI_LANGUAGES: [&str; 53] = [
+    "en", "es", "fr", "de", "hi", "ru", "pt", "ja", "it", "nl", "af", "ar",
+    "be", "bn", "bs", "bg", "ca", "zh", "hr", "cs", "da", "et", "fi", "gl",
+    "el", "gu", "he", "hu", "id", "kn", "ko", "lv", "lt", "mk", "ms", "mr",
+    "no", "fa", "pl", "ro", "sr", "sk", "sl", "sv", "tl", "ta", "te", "th",
+    "tr", "uk", "vi", "xh", "zu",
+];
 
 /// Silence fills a gap once nothing has been sent for this long (150 ms);
 /// capture delivers a chunk every ~10 ms, so real audio never trips it.
@@ -54,7 +61,9 @@ pub fn is_flux_model(model: &str) -> bool {
 /// diarization...) don't exist on Flux and aren't sent.
 pub fn ws_url(base: &str, config: &DeepgramConfig, language: &str) -> String {
     let mut params = vec![
-        format!("model={}", config.model),
+        // The unversioned multilingual name still means v1.0, which lacks
+        // Ukrainian; the saved setting keeps the unversioned name.
+        format!("model={}", if config.model == "flux-general-multi" { "flux-general-multi-v1.5" } else { &config.model }),
         "encoding=linear16".to_string(),
         format!("sample_rate={}", SAMPLE_RATE),
         format!("eager_eot_threshold={}", EAGER_EOT_THRESHOLD),
@@ -75,7 +84,13 @@ pub fn ws_url(base: &str, config: &DeepgramConfig, language: &str) -> String {
     if config.model == "flux-general-multi" {
         let code = language.trim().split('-').next().unwrap_or("").to_lowercase();
         if MULTI_LANGUAGES.contains(&code.as_str()) {
-            params.push(format!("language_hint={}", code));
+            // A bare "zh" is refused.
+            let hint = match code.as_str() {
+                "zh" if language.trim().eq_ignore_ascii_case("zh-HK") => "zh-HK",
+                "zh" => "zh-CN",
+                other => other,
+            };
+            params.push(format!("language_hint={}", hint));
         }
     }
     format!("{}?{}", base, params.join("&"))
@@ -364,13 +379,18 @@ mod tests {
     }
 
     #[test]
-    fn multilingual_flux_gets_a_hint_only_for_its_ten_languages() {
+    fn multilingual_flux_gets_a_hint_only_for_languages_it_takes() {
         let es = ws_url("wss://x/v2/listen", &config("flux-general-multi"), "es");
         assert!(params(&es).contains(&"language_hint=es".to_string()));
         let pt = ws_url("wss://x/v2/listen", &config("flux-general-multi"), "pt-BR");
         assert!(params(&pt).contains(&"language_hint=pt".to_string()));
-        let ko = ws_url("wss://x/v2/listen", &config("flux-general-multi"), "ko");
-        assert!(!ko.contains("language_hint"), "Flux auto-detects a language it can't be hinted: {ko}");
+        let uk = ws_url("wss://x/v2/listen", &config("flux-general-multi"), "uk-UA");
+        assert!(params(&uk).contains(&"model=flux-general-multi-v1.5".to_string()));
+        assert!(params(&uk).contains(&"language_hint=uk".to_string()));
+        let zh = ws_url("wss://x/v2/listen", &config("flux-general-multi"), "zh");
+        assert!(params(&zh).contains(&"language_hint=zh-CN".to_string()));
+        let unknown = ws_url("wss://x/v2/listen", &config("flux-general-multi"), "ka");
+        assert!(!unknown.contains("language_hint"), "Flux auto-detects a language it can't be hinted: {unknown}");
     }
 
     #[test]
