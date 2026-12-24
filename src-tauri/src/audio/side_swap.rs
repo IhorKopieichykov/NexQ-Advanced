@@ -666,7 +666,6 @@ mod tests {
             segment_id: None,
             duration_ms: Some(500),
             speaker_tag: None,
-            turn: None,
         }
     }
 

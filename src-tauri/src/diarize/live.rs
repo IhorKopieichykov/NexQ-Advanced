@@ -533,7 +533,6 @@ mod tests {
             segment_id: None,
             duration_ms,
             speaker_tag: tag.map(str::to_string),
-            turn: None,
         }
     }
 

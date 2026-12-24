@@ -12,14 +12,6 @@ export interface TrackedQuestion extends DetectedQuestion {
   addedAt: number;
 }
 
-/** A turn signal can revise only the tentative (early) question from its own line. */
-export interface AutoAnswerRef {
-  id: string;
-  segmentId: string;
-  question: string;
-  early: boolean;
-}
-
 interface QuestionState {
   questions: TrackedQuestion[];
   queue: LiveQuestionQueue | null;
@@ -28,7 +20,7 @@ interface QuestionState {
   /** How every attempt of the meeting ended, oldest first. */
   answers: LiveAnswerEvent[];
   addAnswer: (answer: LiveAnswerEvent) => void;
-  addQuestion: (question: DetectedQuestion, segmentId?: string, revision?: number) => TrackedQuestion;
+  addQuestion: (question: DetectedQuestion, segmentId?: string) => TrackedQuestion;
   checkLine: (id: string, text: string) => boolean;
   markSubmitted: (id: string) => boolean;
   wasSubmitted: (id: string) => boolean;
@@ -50,8 +42,8 @@ export const useQuestionStore = create<QuestionState>((set, get) => ({
 
   addAnswer: (answer) => set(({ answers }) => ({ answers: [...answers, answer] })),
 
-  addQuestion: (question, segmentId, revision = 0) => {
-    const id = JSON.stringify([segmentId ?? [question.source, question.timestamp_ms, question.speaker_tag], questionWords(question.text), revision]);
+  addQuestion: (question, segmentId) => {
+    const id = JSON.stringify([segmentId ?? [question.source, question.timestamp_ms, question.speaker_tag], questionWords(question.text)]);
     const tracked = { ...question, id, segmentId, addedAt: Date.now() };
     if (dismissed.has(id)) return tracked;
     const questions = get().questions;

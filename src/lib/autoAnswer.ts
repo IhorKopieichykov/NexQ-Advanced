@@ -1,4 +1,4 @@
-// Adapts the detector's turn signals and dispatches live AI actions.
+// Queues detected questions and dispatches live AI actions.
 import { useAIActionsStore } from "../stores/aiActionsStore";
 import { useConfigStore } from "../stores/configStore";
 import { useStreamStore } from "../stores/streamStore";
@@ -8,35 +8,12 @@ import { enqueueLiveQuestion } from "./ipc";
 import { resolveAsker } from "./questionAsker";
 import { actionLabel, runUserAction } from "./userAction";
 import { requestToggles } from "../stores/assistSourcesStore";
-import type { ImageAttachment, SelectionAbout, TurnSignal } from "./types";
-import { questionWords, useQuestionStore, type AutoAnswerRef, type TrackedQuestion } from "../stores/questionStore";
+import type { ImageAttachment, SelectionAbout } from "./types";
+import { questionWords, useQuestionStore, type TrackedQuestion } from "../stores/questionStore";
 
 /** The same words, whatever the punctuation or case ("…first" and "…first?"). */
 export function sameQuestion(a: string | null | undefined, b: string | null | undefined): boolean {
   return a != null && b != null && questionWords(a) === questionWords(b);
-}
-
-export type TurnStep =
-  | { kind: "answer"; question: string; early: boolean }
-  | { kind: "confirm" }
-  | { kind: "withdraw" }
-  | { kind: "none" };
-
-export function decideTurnStep(
-  turn: TurnSignal,
-  segmentId: string,
-  question: string | null,
-  current: AutoAnswerRef | null,
-): TurnStep {
-  const previous = current?.segmentId === segmentId ? current : null;
-  if (turn === "resumed") {
-    return previous?.early ? { kind: "withdraw" } : { kind: "none" };
-  }
-  if (!question) return { kind: "none" };
-  if (sameQuestion(previous?.question, question)) {
-    return turn === "end" && previous?.early ? { kind: "confirm" } : { kind: "none" };
-  }
-  return { kind: "answer", question, early: turn === "eager_end" };
 }
 
 /**

@@ -5,22 +5,20 @@
 // ("flux-general-en", "flux-general-multi"); Nova keeps its own code paths.
 // - Thresholds are Deepgram's documented Low-Latency profile: eager end of
 //   turn at 0.4, end of turn at 0.7, forced end after 6 s
-// - TurnInfo events become results: Update / StartOfTurn as interims,
-//   EagerEndOfTurn and TurnResumed as interims with a turn signal, EndOfTurn as
-//   the final with the End signal
+// - TurnInfo events become results (interims, EndOfTurn the final) and turn
+//   events (see turn.rs)
 // - Flux has no KeepAlive and detects turns from the audio itself, so gaps are
 //   filled with silence (idle system loopback sends none)
 // - Audio goes out in 80 ms frames, as Deepgram strongly recommends for Flux;
 //   capture delivers 10 ms chunks
-// - CloseStream doesn't end the open turn: its latest text is kept as a final,
-//   without a turn signal
+// - CloseStream doesn't end the open turn: its latest text is kept as a final
 
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 
 use super::deepgram::{encode_query_value, DeepgramConfig};
-use super::provider::{TranscriptResult, TurnSignal};
+use super::provider::TranscriptResult;
 use super::turn::{TurnEmitter, TurnSender};
 
 /// Flux turn thresholds: Deepgram's Low-Latency profile.
@@ -223,12 +221,6 @@ impl FluxTurns {
             return None;
         }
 
-        let turn = match info.event.as_str() {
-            "EagerEndOfTurn" => Some(TurnSignal::EagerEnd),
-            "TurnResumed" => Some(TurnSignal::Resumed),
-            "EndOfTurn" => Some(TurnSignal::End),
-            _ => None,
-        };
         let duration_ms = match (ended, first_start, last_end) {
             (true, Some(start), Some(end)) => Some(end.saturating_sub(start)),
             _ => None,
@@ -243,7 +235,6 @@ impl FluxTurns {
             segment_id: None,
             duration_ms,
             speaker_tag: None,
-            turn,
         };
         if !ended {
             self.open = Some(result.clone());
@@ -252,12 +243,11 @@ impl FluxTurns {
     }
 
     /// The open turn's latest text as a final, for when the stream ends before
-    /// its EndOfTurn (CloseStream, a lost connection). Flux never said the
-    /// speaker finished, so it carries no turn signal. Reported once.
+    /// its EndOfTurn (CloseStream, a lost connection). Reported once.
     pub fn finish_open_turn(&mut self) -> Option<TranscriptResult> {
         self.events.finish();
         let open = self.open.take()?;
-        Some(TranscriptResult { is_final: true, turn: None, duration_ms: None, ..open })
+        Some(TranscriptResult { is_final: true, duration_ms: None, ..open })
     }
 }
 
@@ -426,24 +416,24 @@ mod tests {
     }
 
     #[test]
-    fn a_turn_becomes_interims_with_signals_then_one_final() {
+    fn a_turn_becomes_interims_then_one_final() {
         let mut turns = FluxTurns::new("Them", None);
         assert!(turns.on_turn_info(&turn("StartOfTurn", "", &[]), clock, 5).is_none());
 
         let update = turns.on_turn_info(&turn("Update", "What would", &[(1.0, 1.3), (1.3, 1.6)]), clock, 5).unwrap();
-        assert_eq!((update.is_final, update.turn, update.text.as_str()), (false, None, "What would"));
+        assert_eq!((update.is_final, update.text.as_str()), (false, "What would"));
         assert_eq!(update.timestamp_ms, 1_001_000);
         assert_eq!(update.speaker.as_deref(), Some("Them"));
 
         let eager = turns.on_turn_info(&turn("EagerEndOfTurn", "What would you do?", &[(1.0, 1.3), (1.3, 2.4)]), clock, 5).unwrap();
-        assert_eq!((eager.is_final, eager.turn), (false, Some(TurnSignal::EagerEnd)));
+        assert!(!eager.is_final);
 
         let resumed = turns.on_turn_info(&turn("TurnResumed", "", &[]), clock, 5).unwrap();
-        assert_eq!((resumed.is_final, resumed.turn), (false, Some(TurnSignal::Resumed)));
+        assert!(!resumed.is_final);
         assert_eq!(resumed.text, "What would you do?");
 
         let end = turns.on_turn_info(&turn("EndOfTurn", " What would you do first? ", &[(1.0, 1.3), (1.3, 3.0)]), clock, 5).unwrap();
-        assert_eq!((end.is_final, end.turn, end.text.as_str()), (true, Some(TurnSignal::End), "What would you do first?"));
+        assert_eq!((end.is_final, end.text.as_str()), (true, "What would you do first?"));
         assert_eq!((end.timestamp_ms, end.duration_ms), (1_001_000, Some(2_000)));
         assert!((end.confidence - 0.9).abs() < 1e-6);
         // The turn ended: nothing left to finish.
@@ -451,11 +441,11 @@ mod tests {
     }
 
     #[test]
-    fn an_open_turn_is_finished_once_without_a_signal() {
+    fn an_open_turn_is_finished_once() {
         let mut turns = FluxTurns::new("Them", None);
         turns.on_turn_info(&turn("EagerEndOfTurn", "Half a sente", &[(2.0, 2.5)]), clock, 5);
         let last = turns.finish_open_turn().unwrap();
-        assert_eq!((last.is_final, last.turn, last.text.as_str()), (true, None, "Half a sente"));
+        assert_eq!((last.is_final, last.text.as_str()), (true, "Half a sente"));
         assert_eq!(last.timestamp_ms, 1_002_000);
         assert!(turns.finish_open_turn().is_none());
     }

@@ -447,7 +447,6 @@ async fn collect(
                     segment_id: None,
                     duration_ms,
                     speaker_tag: None,
-                    turn: None,
                 };
                 if tx.send(result).await.is_err() {
                     return;

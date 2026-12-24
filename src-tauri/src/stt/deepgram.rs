@@ -664,7 +664,6 @@ impl DeepgramSTT {
             segment_id: None,
             duration_ms,
             speaker_tag,
-            turn: None,
         };
         Some((result, alt.words))
     }
@@ -1545,7 +1544,6 @@ pub fn estimate_cost(duration_minutes: f32, streams: u32) -> (f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::stt::provider::TurnSignal;
 
     /// A saved config, whole (v3.1.0, v3.3.0) or partial, parses: a missing field takes its default.
     /// The same values the frontend loads (src/contracts/vectors/deepgram_config_saved.json).
@@ -2334,7 +2332,7 @@ mod tests {
     /// Turn events come through with their signals, and on stop the turn
     /// still open (Flux sends no EndOfTurn after CloseStream) becomes a final.
     #[tokio::test]
-    async fn flux_turns_carry_signals_and_stop_keeps_the_open_turn() {
+    async fn flux_turns_are_reported_and_stop_keeps_the_open_turn() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let turn_info = |event: &str, transcript: &str| {
@@ -2380,13 +2378,13 @@ mod tests {
 
         let mut got = Vec::new();
         while let Ok(r) = result_rx.try_recv() {
-            got.push((r.text, r.is_final, r.turn));
+            got.push((r.text, r.is_final));
         }
         assert_eq!(got, vec![
-            ("What now?".to_string(), false, Some(TurnSignal::EagerEnd)),
-            ("What now?".to_string(), true, Some(TurnSignal::End)),
-            ("And then".to_string(), false, None),
-            ("And then".to_string(), true, None),
+            ("What now?".to_string(), false),
+            ("What now?".to_string(), true),
+            ("And then".to_string(), false),
+            ("And then".to_string(), true),
         ]);
         use crate::stt::turn::TurnKind::{EagerEnd, Ended, Started};
         assert_eq!(crate::stt::turn::tests::drain(&mut turn_rx), [
@@ -2487,9 +2485,9 @@ mod tests {
         FluxServer { address, sessions, closes, frames }
     }
 
-    /// Results received so far: (text, is_final, turn).
-    fn drain(rx: &mut mpsc::Receiver<TranscriptResult>) -> Vec<(String, bool, Option<TurnSignal>)> {
-        std::iter::from_fn(|| rx.try_recv().ok()).map(|r| (r.text, r.is_final, r.turn)).collect()
+    /// Results received so far: (text, is_final).
+    fn drain(rx: &mut mpsc::Receiver<TranscriptResult>) -> Vec<(String, bool)> {
+        std::iter::from_fn(|| rx.try_recv().ok()).map(|r| (r.text, r.is_final)).collect()
     }
 
     /// Feeds chunks of `value` until the provider streams again (at most 5 s).
@@ -2521,8 +2519,8 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
         assert_eq!(drain(&mut result_rx), vec![
-            ("said before mute".to_string(), false, None),
-            ("said before mute".to_string(), true, None),
+            ("said before mute".to_string(), false),
+            ("said before mute".to_string(), true),
         ]);
         assert_eq!(server.closes.load(Ordering::SeqCst), 1, "no CloseStream on mute");
         assert_eq!(server.sessions.load(Ordering::SeqCst), 1, "reconnected while muted");
@@ -2540,7 +2538,7 @@ mod tests {
         provider.feed_audio(chunk(500, 1_000)).await.unwrap();
         provider.set_muted(true);
         provider.stop_stream().await.unwrap();
-        assert_eq!(drain(&mut result_rx).last(), Some(&("last words".to_string(), true, None)));
+        assert_eq!(drain(&mut result_rx).last(), Some(&("last words".to_string(), true)));
     }
 
     /// Unmuting reconnects at once, and the first words, fed while Deepgram is
@@ -2619,7 +2617,7 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(200)).await;
 
         let finals: Vec<_> = drain(&mut result_rx).into_iter().filter(|r| r.1).collect();
-        assert_eq!(finals, vec![("once".to_string(), true, Some(TurnSignal::End))]);
+        assert_eq!(finals, vec![("once".to_string(), true)]);
         let streams: std::collections::HashSet<usize> =
             std::iter::from_fn(|| server.frames.try_recv().ok()).map(|(session, _)| session).collect();
         assert_eq!(streams.len(), 1, "audio reached more than one stream: {streams:?}");
@@ -2697,19 +2695,15 @@ mod tests {
         tokio::time::sleep(Duration::from_secs(2)).await;
         stt.stop_stream().await.unwrap();
 
-        let mut signals = std::collections::BTreeMap::new();
         let (mut interims, mut finals) = (0, Vec::new());
         while let Ok(result) = rx.try_recv() {
-            if let Some(turn) = result.turn {
-                *signals.entry(turn.as_str()).or_insert(0) += 1;
-            }
             if result.is_final { finals.push(result) } else { interims += 1 }
         }
-        println!("{} interims, {} finals, turn signals {:?}", interims, finals.len(), signals);
+        println!("{} interims, {} finals", interims, finals.len());
         for f in &finals {
-            println!("final ({:?}): {:?} ms long, {} chars", f.turn, f.duration_ms, f.text.chars().count());
+            println!("final: {:?} ms long, {} chars", f.duration_ms, f.text.chars().count());
         }
-        assert!(finals.iter().filter(|f| f.turn == Some(TurnSignal::End)).count() >= 2, "expected a turn end in each pass");
+        assert!(finals.len() >= 2, "expected a turn end in each pass");
         let all = finals.iter().map(|f| f.text.to_lowercase()).collect::<Vec<_>>().join(" ");
         assert!(all.contains("meeting"), "unexpected transcript");
     }
@@ -2747,14 +2741,14 @@ mod tests {
         stt.stop_stream().await.unwrap();
         let after_unmute = drain(&mut rx);
 
-        let finals = |results: &[(String, bool, Option<TurnSignal>)]| {
-            results.iter().filter(|r| r.1).map(|r| (r.2, r.0.chars().count())).collect::<Vec<_>>()
+        let finals = |results: &[(String, bool)]| {
+            results.iter().filter(|r| r.1).map(|r| r.0.chars().count()).collect::<Vec<_>>()
         };
-        println!("before unmute: {} results, finals (signal, chars) {:?}", before_unmute.len(), finals(&before_unmute));
+        println!("before unmute: {} results, final lengths {:?}", before_unmute.len(), finals(&before_unmute));
         println!("after unmute ({} ms of clip fed): {} results, finals {:?}",
             unmuted_at.elapsed().as_millis(), after_unmute.len(), finals(&after_unmute));
-        assert!(before_unmute.iter().any(|r| r.1 && r.2.is_none()), "the sentence cut by the mute wasn't kept");
-        assert!(after_unmute.iter().filter(|r| r.1 && r.2 == Some(TurnSignal::End)).count() >= 2, "expected both turns after the unmute");
+        assert!(before_unmute.iter().any(|r| r.1), "the sentence cut by the mute wasn't kept");
+        assert!(after_unmute.iter().filter(|r| r.1).count() >= 2, "expected both turns after the unmute");
         let all = after_unmute.iter().filter(|r| r.1).map(|r| r.0.to_lowercase()).collect::<Vec<_>>().join(" ");
         assert!(all.contains("meeting"), "unexpected transcript");
     }

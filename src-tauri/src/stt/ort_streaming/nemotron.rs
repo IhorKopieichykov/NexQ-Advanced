@@ -825,7 +825,7 @@ impl<'a, D: ChunkDecoder> Streamer<'a, D> {
             text, is_final, confidence: if is_final { 0.9 } else { 0.8 },
             timestamp_ms: self.segment_start_ms,
             speaker: None, language: self.language.clone(), segment_id: Some(format!("ort_{}", self.segment)),
-            duration_ms: Some(duration_ms), speaker_tag: None, turn: None,
+            duration_ms: Some(duration_ms), speaker_tag: None,
         }
     }
 

@@ -1,24 +1,11 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// Transcript event handlers the hook subscribes, so a test can send lines.
-const listeners = vi.hoisted(() => ({
-  update: [] as Array<(e: { segment: unknown }) => void>,
-  final: [] as Array<(e: { segment: unknown }) => void>,
+vi.mock("../lib/events", () => ({
+  onLiveQuestionQueue: () => Promise.resolve(() => {}),
+  onLiveAnswerFinished: () => Promise.resolve(() => {}),
+  onQuestionDetected: () => Promise.resolve(() => {}),
 }));
-vi.mock("../lib/events", () => {
-  const subscribe = (list: Array<(e: { segment: unknown }) => void>) => (h: (e: { segment: unknown }) => void) => {
-    list.push(h);
-    return Promise.resolve(() => { list.splice(list.indexOf(h), 1); });
-  };
-  return {
-    onLiveQuestionQueue: () => Promise.resolve(() => {}),
-    onLiveAnswerFinished: () => Promise.resolve(() => {}),
-    onQuestionDetected: () => Promise.resolve(() => {}),
-    onTranscriptUpdate: subscribe(listeners.update),
-    onTranscriptFinal: subscribe(listeners.final),
-  };
-});
 vi.mock("../lib/userAction", () => ({ runUserAction: vi.fn(() => Promise.resolve()), actionLabel: () => "Assist" }));
 vi.mock("../lib/ipc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/ipc")>()),
@@ -40,7 +27,7 @@ import { DEFAULT_SOURCES_CONFIG, useSourcesStore } from "../stores/sourcesStore"
 import { useMeetingStore } from "../stores/meetingStore";
 import { useTranscriptStore } from "../stores/transcriptStore";
 import { useSpeakerStore } from "../stores/speakerStore";
-import type { GlobalDefaults, TranscriptSegment, TurnSignal } from "../lib/types";
+import type { GlobalDefaults, TranscriptSegment } from "../lib/types";
 
 const seg = (text: string, is_final = true): TranscriptSegment =>
   ({ id: "them_1", text, speaker: "Them", timestamp_ms: 1, is_final, confidence: 1 }) as TranscriptSegment;
@@ -68,24 +55,18 @@ afterEach(() => {
   useTranscriptStore.setState({ segments: [] });
   useQuestionStore.getState().clear();
   useStreamStore.getState().resetForMeeting();
-  listeners.update.length = 0;
-  listeners.final.length = 0;
 });
 
-/** A line from the other party carrying a provider turn signal. */
-const turnLine = (text: string, turn: TurnSignal, id = "them_t1"): TranscriptSegment =>
-  ({ id, text, speaker: "Them", timestamp_ms: 1, is_final: turn === "end", confidence: 1, turn }) as TranscriptSegment;
+/** A final line from the other party. */
+const line = (text: string, id = "them_t1"): TranscriptSegment => ({ ...seg(text), id });
 
-/** Delivers a line as the transcript events do (store first, as useTranscript does). */
-function send(line: TranscriptSegment) {
-  act(() => {
-    if (line.is_final) useTranscriptStore.setState({ segments: [line] });
-    for (const h of [...(line.is_final ? listeners.final : listeners.update)]) h({ segment: line });
-  });
+function send(segment: TranscriptSegment) {
+  act(() => useTranscriptStore.setState({ segments: [segment] }));
 }
 
-/** Lets queued Auto-Answer steps (and their stops) finish. */
+/** Waits out the quiet moment and lets the queued steps finish. */
 async function settle() {
+  await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS); });
   for (let i = 0; i < 6; i++) await act(async () => { await vi.advanceTimersByTimeAsync(0); });
 }
 
@@ -97,31 +78,17 @@ function Detector({ panel = true }: { panel?: boolean }) {
 }
 
 describe("live question queue", () => {
-  it("sends independent turn questions to Rust immediately without cancelling the first", async () => {
+  it("sends independent questions to Rust without cancelling the first", async () => {
     vi.useFakeTimers();
     setAutoTrigger(true);
     render(<Detector />);
-    send(turnLine("Why use Postgres?", "end", "first"));
-    send(turnLine("How do you handle retries?", "end", "second"));
-    send(turnLine("How do you handle retries?", "end", "second"));
+    send(line("Why use Postgres?", "first"));
+    send(line("How do you handle retries?", "second"));
+    send(line("How do you handle retries?", "second"));
     await settle();
     expect(enqueued()).toEqual(["Why use Postgres?", "How do you handle retries?"]);
     expect(dismissLiveQuestion).not.toHaveBeenCalled();
     expect(runUserAction).not.toHaveBeenCalled();
-  });
-
-  it("withdraws only the early question for the explicitly resumed line", async () => {
-    vi.useFakeTimers();
-    setAutoTrigger(true);
-    render(<Detector />);
-    send(turnLine("How would you store it?", "eager_end"));
-    send(turnLine("Who owns it?", "end", "independent"));
-    send(turnLine("How would you store it if it changes?", "resumed"));
-    send(turnLine("How would you store it if it changes?", "end"));
-    await settle();
-    const firstId = vi.mocked(enqueueLiveQuestion).mock.calls[0][1];
-    expect(enqueued()).toEqual(["How would you store it?", "Who owns it?", "How would you store it if it changes?"]);
-    expect(dismissLiveQuestion).toHaveBeenCalledExactlyOnceWith("meeting", firstId, true);
   });
 
   it("keeps the existing quiet wait and queues a new final question without a withdrawal", async () => {
@@ -154,16 +121,17 @@ describe("live question queue", () => {
     vi.useFakeTimers();
     setAutoTrigger(false);
     const view = render(<Detector />);
-    send(turnLine("Why use Postgres?", "end", "initially-off"));
+    send(line("Why use Postgres?", "initially-off"));
     await settle();
     expect(enqueued()).toEqual([]);
     expect(screen.getByText("Why use Postgres?")).toBeTruthy();
 
     act(() => setAutoTrigger(true));
-    send(turnLine("What is the first table?", "end", "started"));
+    send(line("What is the first table?", "started"));
+    await settle();
     act(() => setAutoTrigger(false));
     view.rerender(<Detector panel={false} />);
-    send(turnLine("What is the next table?", "end", "paused"));
+    send(line("What is the next table?", "paused"));
     await settle();
     expect(enqueued()).toEqual(["What is the first table?", "What is the next table?"]);
     expect(setLiveQuestionAuto).toHaveBeenLastCalledWith("meeting", false);
@@ -197,7 +165,7 @@ describe("live question queue", () => {
     vi.useFakeTimers();
     setAutoTrigger(true);
     render(<Detector />);
-    send(turnLine("Why use Postgres?", "end"));
+    send(line("Why use Postgres?"));
     await settle();
     const id = vi.mocked(enqueueLiveQuestion).mock.calls[0][1];
     act(() => useQuestionStore.getState().addAnswer({
@@ -214,7 +182,7 @@ describe("live question queue", () => {
     vi.useFakeTimers();
     setAutoTrigger(true);
     render(<Detector />);
-    send(turnLine("Why use Postgres?", "end"));
+    send(line("Why use Postgres?"));
     await settle();
     const id = vi.mocked(enqueueLiveQuestion).mock.calls[0][1];
     act(() => useQuestionStore.getState().setQueue({
@@ -229,7 +197,7 @@ describe("live question queue", () => {
     expect(dismissLiveQuestion).toHaveBeenCalledWith("meeting", id);
     // The question stays on the list after it left the queue.
     expect(screen.getByText("Why use Postgres?")).toBeTruthy();
-    send(turnLine("Why use Postgres?", "end"));
+    send(line("Why use Postgres?"));
     await settle();
     expect(enqueued()).toEqual(["Why use Postgres?"]);
   });
@@ -310,7 +278,7 @@ describe("Personal sources and automatic answers", () => {
     setAutoTrigger(true);
     bothPillsOn();
     render(<Detector />);
-    send(turnLine("Why use Postgres?", "end"));
+    send(line("Why use Postgres?"));
     await settle();
     expect(enqueueLiveQuestion).toHaveBeenCalledWith("meeting", expect.any(String), "Why use Postgres?", expect.not.objectContaining({ sources: expect.anything() }), false);
   });
@@ -400,13 +368,13 @@ describe("who asked", () => {
     expect(JSON.stringify(useQuestionStore.getState().questions[0])).not.toContain("Bob");
   });
 
-  it("an Auto-Answer turn line carries its speaker too", async () => {
+  it("an Auto-Answer line carries its speaker too", async () => {
     vi.useFakeTimers();
     setAutoTrigger(true);
     twoRemotePeople();
-    const line = { ...turnLine("What would you do first?", "end"), speaker_id: "them", speaker_tag: "S1" } as TranscriptSegment;
+    const asked = { ...line("What would you do first?"), speaker_id: "them", speaker_tag: "S1" } as TranscriptSegment;
     render(<Detector />);
-    send(line);
+    send(asked);
     await settle();
     expect(useQuestionStore.getState().questions[0]).toMatchObject({ speakerKey: "them:S1" });
   });

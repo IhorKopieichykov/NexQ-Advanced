@@ -1297,7 +1297,6 @@ fn inference_thread_main(
                             segment_id: Some(seg_id),
                             duration_ms: None,
                             speaker_tag: None,
-                            turn: None,
                         });
                     }
                 } else {
@@ -1319,7 +1318,6 @@ fn inference_thread_main(
                                 segment_id: Some(seg_id),
                                 duration_ms: None,
                                 speaker_tag: None,
-                                turn: None,
                             });
                         }
 
@@ -1357,7 +1355,6 @@ fn closing_line(text: String, language: &str, segment: u64, timestamp_ms: u64) -
         segment_id: Some(format!("ort_{segment}")),
         duration_ms: None,
         speaker_tag: None,
-        turn: None,
     }
 }
 

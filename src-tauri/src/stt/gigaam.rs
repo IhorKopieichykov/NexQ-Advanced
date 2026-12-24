@@ -483,7 +483,6 @@ impl STTProvider for GigaAmSTT {
                     segment_id: Some(format!("gigaam_{segment}")),
                     duration_ms: None,
                     speaker_tag: None,
-                    turn: None,
                 };
                 for chunk in rx {
                     if start == 0 {
