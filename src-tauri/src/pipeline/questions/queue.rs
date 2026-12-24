@@ -1,0 +1,487 @@
+//! Sentences waiting for the classifier, judged one at a time in the order they
+//! came. A sentence that grew ([`SentenceEvent::Grown`]):
+//! - still waiting: is judged with its new text, in its old place;
+//! - being judged: a "yes" carries the new text, anything else judges it again;
+//! - skipped or failed: is judged again, at the end of the queue;
+//! - already a "yes": nothing happens.
+//!
+//! Dropping the queue ends the session: the running call is cancelled, what
+//! waits is discarded and the results channel closes.
+
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use tokio::sync::{mpsc, Notify};
+use tokio::task::JoinHandle;
+
+use super::sentences::{Sentence, SentenceEvent};
+
+/// How many sentences are remembered; only judged ones are forgotten.
+const KEPT: usize = 256;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ClassifyError {
+    /// The model answered something else than a verdict. Tried once more.
+    InvalidReply,
+    Timeout,
+    Failed(String),
+}
+
+#[async_trait]
+pub trait Classifier: Send + Sync {
+    /// Whether `sentence` needs an answer, given the talk before it.
+    async fn classify(&self, sentence: &str, context: &str) -> Result<bool, ClassifyError>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Verdict {
+    Answer,
+    Skip,
+    /// Not a "no": nobody knows whether the sentence needs an answer.
+    Failed(ClassifyError),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Classified {
+    pub sentence: Sentence,
+    /// As it was when the sentence was queued.
+    pub context: String,
+    pub verdict: Verdict,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Status {
+    Waiting,
+    Running {
+        grown: bool,
+    },
+    Answered,
+    /// Skipped or failed: a longer version is worth another look.
+    Unanswered,
+}
+
+struct Entry {
+    sentence: Sentence,
+    context: String,
+    status: Status,
+}
+
+#[derive(Default)]
+struct State {
+    /// By sentence id, which grows with every new sentence.
+    entries: BTreeMap<u64, Entry>,
+    waiting: VecDeque<u64>,
+}
+
+impl State {
+    fn push(&mut self, event: SentenceEvent, context: String) {
+        match event {
+            SentenceEvent::Ready(sentence) => {
+                let id = sentence.id;
+                if self.entries.contains_key(&id) {
+                    return;
+                }
+                self.entries.insert(
+                    id,
+                    Entry {
+                        sentence,
+                        context,
+                        status: Status::Waiting,
+                    },
+                );
+                self.waiting.push_back(id);
+                self.forget_old();
+            }
+            SentenceEvent::Grown(sentence) => {
+                let id = sentence.id;
+                let Some(entry) = self.entries.get_mut(&id) else {
+                    return;
+                };
+                entry.sentence = sentence;
+                match entry.status {
+                    Status::Running { .. } => entry.status = Status::Running { grown: true },
+                    Status::Unanswered => {
+                        entry.status = Status::Waiting;
+                        self.waiting.push_back(id);
+                    }
+                    Status::Waiting | Status::Answered => {}
+                }
+            }
+        }
+    }
+
+    /// The next sentence to judge and its context.
+    fn start(&mut self) -> Option<(u64, String, String)> {
+        let id = self.waiting.pop_front()?;
+        let entry = self.entries.get_mut(&id)?;
+        entry.status = Status::Running { grown: false };
+        Some((id, entry.sentence.text.clone(), entry.context.clone()))
+    }
+
+    /// What to report; nothing when the sentence has to be judged again.
+    fn finish(&mut self, id: u64, result: Result<bool, ClassifyError>) -> Option<Classified> {
+        let entry = self.entries.get_mut(&id)?;
+        let grown = entry.status == Status::Running { grown: true };
+        let verdict = match result {
+            Ok(true) => Verdict::Answer,
+            Ok(false) => Verdict::Skip,
+            Err(error) => Verdict::Failed(error),
+        };
+        if verdict == Verdict::Answer {
+            entry.status = Status::Answered;
+        } else if grown {
+            entry.status = Status::Waiting;
+            self.waiting.push_back(id);
+            return None;
+        } else {
+            entry.status = Status::Unanswered;
+        }
+        let classified = Classified {
+            sentence: entry.sentence.clone(),
+            context: entry.context.clone(),
+            verdict,
+        };
+        self.forget_old();
+        Some(classified)
+    }
+
+    fn forget_old(&mut self) {
+        while self.entries.len() > KEPT {
+            let judged = |(_, entry): &(&u64, &Entry)| {
+                matches!(entry.status, Status::Answered | Status::Unanswered)
+            };
+            let Some(id) = self.entries.iter().find(judged).map(|(id, _)| *id) else {
+                return;
+            };
+            self.entries.remove(&id);
+        }
+    }
+}
+
+#[derive(Default)]
+struct Shared {
+    state: Mutex<State>,
+    changed: Notify,
+}
+
+impl Shared {
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// One meeting's classification queue and the task that works it off.
+pub struct ClassificationQueue {
+    shared: Arc<Shared>,
+    worker: JoinHandle<()>,
+}
+
+impl ClassificationQueue {
+    /// Each attempt of `classifier` gets `timeout`. Needs a tokio runtime.
+    pub fn start(
+        classifier: Arc<dyn Classifier>,
+        timeout: Duration,
+    ) -> (Self, mpsc::UnboundedReceiver<Classified>) {
+        let shared = Arc::new(Shared::default());
+        let (results, receiver) = mpsc::unbounded_channel();
+        let worker = tokio::spawn(work(shared.clone(), classifier, timeout, results));
+        (Self { shared, worker }, receiver)
+    }
+
+    /// Never waits for the classifier. `context` is the talk before a new
+    /// sentence; a grown one keeps the context it was queued with.
+    pub fn push(&self, event: SentenceEvent, context: String) {
+        self.shared.state().push(event, context);
+        self.shared.changed.notify_one();
+    }
+}
+
+impl Drop for ClassificationQueue {
+    fn drop(&mut self) {
+        self.worker.abort();
+    }
+}
+
+async fn work(
+    shared: Arc<Shared>,
+    classifier: Arc<dyn Classifier>,
+    timeout: Duration,
+    results: mpsc::UnboundedSender<Classified>,
+) {
+    loop {
+        let next = shared.state().start();
+        let Some((id, text, context)) = next else {
+            shared.changed.notified().await;
+            continue;
+        };
+        let attempt = || async {
+            tokio::time::timeout(timeout, classifier.classify(&text, &context))
+                .await
+                .unwrap_or(Err(ClassifyError::Timeout))
+        };
+        let mut result = attempt().await;
+        if result == Err(ClassifyError::InvalidReply) {
+            result = attempt().await;
+        }
+        if result.is_err() {
+            // The error may quote the transcript, so only the id is logged.
+            log::warn!("Classification of sentence {id} failed");
+        }
+        let classified = shared.state().finish(id, result);
+        if let Some(classified) = classified {
+            let _ = results.send(classified);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pipeline::side::Party;
+
+    type Reply = Result<bool, ClassifyError>;
+
+    /// Asks the test for every reply, so the test decides when a call ends.
+    struct Fake(mpsc::UnboundedSender<Call>);
+
+    struct Call {
+        sentence: String,
+        context: String,
+        reply: tokio::sync::oneshot::Sender<Reply>,
+    }
+
+    #[async_trait]
+    impl Classifier for Fake {
+        async fn classify(&self, sentence: &str, context: &str) -> Reply {
+            let (reply, answer) = tokio::sync::oneshot::channel();
+            let call = Call {
+                sentence: sentence.into(),
+                context: context.into(),
+                reply,
+            };
+            self.0.send(call).unwrap();
+            answer
+                .await
+                .unwrap_or(Err(ClassifyError::Failed("dropped".into())))
+        }
+    }
+
+    struct Rig {
+        queue: ClassificationQueue,
+        results: mpsc::UnboundedReceiver<Classified>,
+        calls: mpsc::UnboundedReceiver<Call>,
+    }
+
+    fn rig() -> Rig {
+        let (calls_tx, calls) = mpsc::unbounded_channel();
+        let (queue, results) =
+            ClassificationQueue::start(Arc::new(Fake(calls_tx)), Duration::from_secs(5));
+        Rig {
+            queue,
+            results,
+            calls,
+        }
+    }
+
+    impl Rig {
+        fn ready(&self, id: u64, text: &str) {
+            self.queue.push(
+                SentenceEvent::Ready(sentence(id, text)),
+                format!("before {id}"),
+            );
+        }
+
+        fn grown(&self, id: u64, text: &str) {
+            self.queue.push(
+                SentenceEvent::Grown(sentence(id, text)),
+                "later talk".into(),
+            );
+        }
+
+        async fn call(&mut self, expected: &str) -> Call {
+            let call = self.calls.recv().await.unwrap();
+            assert_eq!(call.sentence, expected);
+            call
+        }
+
+        async fn answer(&mut self, expected: &str, reply: Reply) {
+            self.call(expected).await.reply.send(reply).unwrap();
+        }
+
+        async fn result(&mut self) -> (u64, String, Verdict) {
+            let result = self.results.recv().await.unwrap();
+            (result.sentence.id, result.sentence.text, result.verdict)
+        }
+
+        /// Nothing left to judge or to report.
+        async fn assert_idle(&mut self) {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            assert!(self.calls.try_recv().is_err());
+            assert!(self.results.try_recv().is_err());
+        }
+    }
+
+    fn sentence(id: u64, text: &str) -> Sentence {
+        Sentence {
+            id,
+            party: Party::Them,
+            turn_id: 1,
+            text: text.into(),
+            span: 0..text.len(),
+            turn_start_ms: 0,
+            ready_at_ms: 0,
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn sentences_are_judged_one_at_a_time_in_order() {
+        let mut rig = rig();
+        rig.ready(1, "one");
+        rig.ready(2, "two");
+        let first = rig.call("one").await;
+        assert_eq!(first.context, "before 1");
+        // Queuing goes on while a call runs, and the next call waits for it.
+        rig.ready(3, "three");
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert!(rig.calls.try_recv().is_err());
+
+        first.reply.send(Ok(true)).unwrap();
+        rig.answer("two", Ok(false)).await;
+        rig.answer("three", Ok(true)).await;
+        assert_eq!(rig.result().await, (1, "one".into(), Verdict::Answer));
+        assert_eq!(rig.result().await, (2, "two".into(), Verdict::Skip));
+        assert_eq!(rig.result().await, (3, "three".into(), Verdict::Answer));
+        rig.assert_idle().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_sentence_is_queued_only_once() {
+        let mut rig = rig();
+        rig.ready(1, "one");
+        rig.ready(1, "one");
+        rig.answer("one", Ok(true)).await;
+        rig.result().await;
+        rig.ready(1, "one");
+        rig.grown(1, "one and more");
+        rig.grown(9, "never queued");
+        rig.assert_idle().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_waiting_sentence_that_grew_keeps_its_place_and_context() {
+        let mut rig = rig();
+        rig.ready(1, "one");
+        rig.ready(2, "two");
+        rig.ready(3, "three");
+        rig.grown(2, "two, longer");
+        rig.answer("one", Ok(false)).await;
+        let second = rig.call("two, longer").await;
+        assert_eq!(second.context, "before 2");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_skipped_or_failed_sentence_that_grew_is_judged_again() {
+        for reply in [Ok(false), Err(ClassifyError::Failed("offline".into()))] {
+            let mut rig = rig();
+            rig.ready(1, "one");
+            rig.answer("one", reply).await;
+            rig.result().await;
+            rig.ready(2, "two");
+            rig.grown(1, "one, longer");
+            rig.answer("two", Ok(false)).await;
+            let again = rig.call("one, longer").await;
+            assert_eq!(again.context, "before 1");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn growth_during_a_call_updates_a_yes_and_repeats_anything_else() {
+        let mut rig = rig();
+        rig.ready(1, "one");
+        let call = rig.call("one").await;
+        rig.grown(1, "one, longer");
+        call.reply.send(Ok(true)).unwrap();
+        assert_eq!(
+            rig.result().await,
+            (1, "one, longer".into(), Verdict::Answer)
+        );
+        rig.assert_idle().await;
+
+        rig.ready(2, "two");
+        let call = rig.call("two").await;
+        rig.grown(2, "two, longer");
+        call.reply.send(Ok(false)).unwrap();
+        rig.answer("two, longer", Ok(true)).await;
+        // The outdated "no" was never reported.
+        assert_eq!(
+            rig.result().await,
+            (2, "two, longer".into(), Verdict::Answer)
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_invalid_reply_is_tried_once_more() {
+        let mut rig = rig();
+        rig.ready(1, "one");
+        rig.answer("one", Err(ClassifyError::InvalidReply)).await;
+        rig.answer("one", Ok(true)).await;
+        assert_eq!(rig.result().await.2, Verdict::Answer);
+
+        rig.ready(2, "two");
+        rig.answer("two", Err(ClassifyError::InvalidReply)).await;
+        rig.answer("two", Err(ClassifyError::InvalidReply)).await;
+        assert_eq!(
+            rig.result().await.2,
+            Verdict::Failed(ClassifyError::InvalidReply)
+        );
+        rig.assert_idle().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failure_or_timeout_is_reported_and_the_queue_goes_on() {
+        let mut rig = rig();
+        rig.ready(1, "one");
+        rig.ready(2, "two");
+        rig.ready(3, "three");
+        let offline = ClassifyError::Failed("offline".into());
+        rig.answer("one", Err(offline.clone())).await;
+        assert_eq!(rig.result().await.2, Verdict::Failed(offline));
+
+        let _hanging = rig.call("two").await;
+        assert_eq!(
+            rig.result().await.2,
+            Verdict::Failed(ClassifyError::Timeout)
+        );
+        rig.answer("three", Ok(true)).await;
+        assert_eq!(rig.result().await.0, 3);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn dropping_the_queue_cancels_the_call_and_discards_the_rest() {
+        let mut rig = rig();
+        rig.ready(1, "one");
+        rig.ready(2, "two");
+        let mut call = rig.call("one").await;
+        drop(rig.queue);
+        call.reply.closed().await;
+        assert!(rig.results.recv().await.is_none());
+        assert!(rig.calls.recv().await.is_none());
+    }
+
+    #[test]
+    fn only_judged_sentences_are_forgotten() {
+        let mut state = State::default();
+        for id in 1..=KEPT as u64 + 2 {
+            state.push(SentenceEvent::Ready(sentence(id, "x")), String::new());
+        }
+        assert_eq!(state.entries.len(), KEPT + 2);
+        for _ in 0..3 {
+            let (id, ..) = state.start().unwrap();
+            state.finish(id, Ok(false));
+        }
+        assert_eq!(state.entries.len(), KEPT);
+        assert_eq!(state.entries.keys().next(), Some(&3));
+    }
+}

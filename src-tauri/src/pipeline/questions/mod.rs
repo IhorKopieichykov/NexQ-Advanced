@@ -2,5 +2,6 @@
 //! `TurnEvent`s, so it works the same whatever recognizes the speech.
 
 mod align;
+pub mod queue;
 pub mod sentences;
 mod split;
