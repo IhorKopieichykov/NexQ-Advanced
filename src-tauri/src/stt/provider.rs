@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
 use crate::audio::AudioChunk;
+use crate::stt::turn::TurnSender;
 
 /// Result emitted by an STT provider for each recognition event.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -251,6 +252,10 @@ pub trait STTProvider: Send + Sync {
     /// The party was muted or unmuted. A provider that bills for an open
     /// stream can close it while muted. Must not block: the audio loop calls it.
     fn set_muted(&mut self, _muted: bool) {}
+
+    /// Where to report turn events (see `stt::turn`), set before
+    /// `start_stream`. Providers that don't report them ignore it.
+    fn set_turn_sink(&mut self, _sink: TurnSender) {}
 }
 
 /// The language to put on a transcript line: the one the user picked, or

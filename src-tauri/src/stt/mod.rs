@@ -1,6 +1,7 @@
 pub mod gigaam;
 pub mod deepgram;
 pub mod deepgram_flux;
+pub mod turn;
 pub mod fbank;
 pub mod lat_probe;
 pub mod local_engines;
