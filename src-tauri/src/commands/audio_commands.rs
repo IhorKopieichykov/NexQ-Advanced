@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use crate::user_error::UserError;
 use std::sync::Arc;
 
@@ -10,54 +10,12 @@ use crate::audio::device_manager;
 use crate::audio::recording_mixer::{wall_clock_ms, CaptureTimes, MixSide, RecordingMixer};
 use crate::audio::session_monitor;
 use crate::audio::vad::{calculate_peak, calculate_rms, VoiceActivityDetector};
-use crate::audio::side_swap::{self, Side, SideSwapMsg, SwapSignal, Tagged};
 use crate::audio::{AudioCaptureManager, AudioLevel, AudioSource};
 use crate::stt::provider::STTProvider;
-use crate::stt::segment_accumulator::AccumulatorOutput;
+use crate::pipeline::side::lines::{self, LinesOptions};
+use crate::pipeline::side::swap::{self, SideSwapMsg};
+use crate::pipeline::side::{Party, Side};
 use crate::state::AppState;
-
-/// The `segment` of a `transcript_update` / `transcript_final` payload for an
-/// accumulator output, under `id` and labelled `speaker`. A diarized line
-/// also carries `speaker_tag` ("S1") and, for in-person mode, the matching
-/// `speaker_id` ("speaker_0").
-/// Counts a party's STT results for the log (no text): the first one, and a
-/// summary when the meeting's stream ends. "Audio flowing, no transcript"
-/// shows up as a missing "first transcript" line.
-struct TranscriptTally {
-    party: &'static str,
-    provider: String,
-    results: u64,
-    finals: u64,
-}
-
-impl TranscriptTally {
-    fn new(party: &'static str, provider: &str) -> Self {
-        Self { party, provider: provider.to_string(), results: 0, finals: 0 }
-    }
-
-    fn record(&mut self, is_final: bool) {
-        self.results += 1;
-        if is_final {
-            self.finals += 1;
-        }
-        if self.results == 1 {
-            log::info!("First '{}' transcript result from {}", self.party, self.provider);
-        }
-    }
-}
-
-impl Drop for TranscriptTally {
-    fn drop(&mut self) {
-        if self.results == 0 {
-            log::warn!("'{}' STT ({}) ended without producing any transcript", self.party, self.provider);
-        } else {
-            log::info!(
-                "'{}' STT ({}) ended: {} results, {} final",
-                self.party, self.provider, self.results, self.finals
-            );
-        }
-    }
-}
 
 // Above STOP_LIMIT (4s) + MAI_TRANSCRIPT_DRAIN_TIMEOUT (8s), with slack.
 const MAI_CAPTURE_DRAIN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(14);
@@ -133,37 +91,6 @@ async fn drain_transcript_tasks(
         }
     }
     drained
-}
-
-fn accumulator_segment_json(id: &str, speaker: &str, output: &AccumulatorOutput) -> serde_json::Value {
-    let mut seg = serde_json::json!({
-        "id": id,
-        "text": output.text,
-        "speaker": speaker,
-        "timestamp_ms": output.timestamp_ms,
-        "is_final": output.is_final,
-        "confidence": output.confidence
-    });
-    if let Some(ref tag) = output.speaker_tag {
-        seg["speaker_tag"] = serde_json::json!(tag);
-        if let Some(speaker_id) = crate::stt::provider::diarized_speaker_id(tag) {
-            seg["speaker_id"] = serde_json::json!(speaker_id);
-        }
-    }
-    seg
-}
-
-/// A line straight from a provider that segments on its own (Web Speech,
-/// whisper.cpp), without the accumulator.
-fn result_segment_json(id: &str, speaker: &str, result: &crate::stt::provider::TranscriptResult) -> serde_json::Value {
-    serde_json::json!({
-        "id": id,
-        "text": result.text,
-        "speaker": speaker,
-        "timestamp_ms": result.timestamp_ms,
-        "is_final": result.is_final,
-        "confidence": result.confidence
-    })
 }
 
 /// List all available audio input and output devices.
@@ -716,22 +643,6 @@ fn capture_counts(counters: &CaptureCounters) -> String {
     format!(", xruns: {}, rebuilds: {}", counters.xruns(), counters.rebuilds())
 }
 
-/// The `stt_connection_status` event of a side whose speech-to-text did not start. A reason NexQ
-/// words itself (the provider's coded error) keeps its own code; any other goes inside
-/// "Couldn't start speech-to-text: ...".
-fn start_failed_event(provider: &str, party: &str, error: &(dyn std::error::Error + 'static)) -> serde_json::Value {
-    crate::stt::status_json(provider, party, "error", &crate::stt::user_error_or(error, "stt.startFailed"))
-}
-
-/// Pass a party's mute flag on to its provider when it changed.
-fn sync_mute(provider: &mut Option<Box<dyn STTProvider>>, applied: &mut bool, flag: &AtomicBool) {
-    if crate::stt::provider::mute_changed(applied, flag.load(Ordering::Relaxed)) {
-        if let Some(p) = provider.as_mut() {
-            p.set_muted(*applied);
-        }
-    }
-}
-
 /// Start per-party audio capture with independent STT pipelines.
 ///
 /// Each party (You / Them) independently selects:
@@ -981,65 +892,15 @@ pub async fn start_capture_per_party(
     }
 
     // Start STT streams
-    // Each side's results arrive tagged with the generation of the provider that made
-    // them (a side's provider can be swapped alone, see audio::side_swap).
-    let (you_stt_tx, mut you_stt_rx) = mpsc::channel::<Tagged>(256);
-    let (them_stt_tx, mut them_stt_rx) = mpsc::channel::<Tagged>(256);
-    let you_signal = Arc::new(SwapSignal::default());
-    let them_signal = Arc::new(SwapSignal::default());
+    let you_provider_id = you.stt_provider.as_str();
+    let them_provider_id = them.stt_provider.as_str();
+    let (mut you_side, you_results) = Side::new(Party::You, you_provider_id, you_stt, state.you_muted.clone());
+    let (mut them_side, them_results) = Side::new(Party::Them, them_provider_id, them_stt, state.them_muted.clone());
+    you_side.start(&app).await;
+    them_side.start(&app).await;
 
-    let mut you_stt_provider = you_stt;
-    let mut them_stt_provider = them_stt;
-
-    // A party that's already muted (hot-swap, in-person) starts muted, so a
-    // provider that bills for an open stream doesn't connect until unmute.
-    let you_muted_at_start = state.you_muted.load(Ordering::Relaxed);
-    let them_muted_at_start = state.them_muted.load(Ordering::Relaxed);
-
-    if let Some(ref mut provider) = you_stt_provider {
-        crate::stt::emit_stt_debug(&app, "info", "stt",
-            &format!("Starting 'You' STT ({})", you.stt_provider));
-        provider.set_muted(you_muted_at_start);
-        match provider.start_stream(you_signal.attach(&you_stt_tx)).await {
-            Ok(()) => {
-                log::info!("'You' party STT started ({})", you.stt_provider);
-                crate::stt::emit_stt_debug(&app, "info", "stt",
-                    &format!("'You' STT started: {}", you.stt_provider));
-            }
-            Err(e) => {
-                log::warn!("Failed to start 'You' STT: {}", e);
-                crate::stt::emit_stt_debug(&app, "error", "stt",
-                    &format!("'You' STT failed to start: {}", e));
-                let _ = app.emit("stt_connection_status", start_failed_event(&you.stt_provider, "You", e.as_ref()));
-                you_stt_provider = None;
-            }
-        }
-    }
-
-    if let Some(ref mut provider) = them_stt_provider {
-        crate::stt::emit_stt_debug(&app, "info", "stt",
-            &format!("Starting 'Them' STT ({})", them.stt_provider));
-        provider.set_muted(them_muted_at_start);
-        match provider.start_stream(them_signal.attach(&them_stt_tx)).await {
-            Ok(()) => {
-                log::info!("'Them' party STT started ({})", them.stt_provider);
-                crate::stt::emit_stt_debug(&app, "info", "stt",
-                    &format!("'Them' STT started: {}", them.stt_provider));
-            }
-            Err(e) => {
-                log::warn!("Failed to start 'Them' STT: {}", e);
-                crate::stt::emit_stt_debug(&app, "error", "stt",
-                    &format!("'Them' STT failed to start: {}", e));
-                let _ = app.emit("stt_connection_status", start_failed_event(&them.stt_provider, "Them", e.as_ref()));
-                them_stt_provider = None;
-            }
-        }
-    }
-
-    let mai_you_active =
-        you_stt_provider.is_some() && you.stt_provider == crate::stt::azure_mai_streaming::ID;
-    let mai_them_active =
-        them_stt_provider.is_some() && them.stt_provider == crate::stt::azure_mai_streaming::ID;
+    let mai_you_active = you_side.has_provider() && you.stt_provider == crate::stt::azure_mai_streaming::ID;
+    let mai_them_active = them_side.has_provider() && them.stt_provider == crate::stt::azure_mai_streaming::ID;
     let (mai_drain_tx, mai_drain_rx) = if mai_you_active || mai_them_active {
         let (sender, receiver) = tokio::sync::oneshot::channel();
         (Some(sender), Some(receiver))
@@ -1055,108 +916,24 @@ pub async fn start_capture_per_party(
         .unwrap_or_default()
         .as_millis() % 0xFFFF);
 
-    // Emit transcript events from "You" STT (speaker = "User")
-    // Uses SegmentAccumulator for cloud providers (Deepgram, Groq, etc.)
-    // Skips accumulator for web_speech (browser handles segmentation)
-    // and whisper_cpp (dual-pass engine manages its own line breaking).
     let mut mai_transcript_tasks = Vec::new();
-    if you_stt_provider.is_some() {
-        let stt_app = app.clone();
-        let prefix = session_prefix.clone();
-        let use_accumulator = you.stt_provider != "web_speech"
-            && you.stt_provider != "whisper_cpp";
-        let mut tally = TranscriptTally::new("You", &you.stt_provider);
-        let you_signal_for_task = you_signal.clone();
-        let pause_threshold = if use_accumulator {
-            Some(app.state::<AppState>().pause_threshold_ms.clone())
-        } else {
-            None
-        };
-        let transcript_task = tokio::spawn(async move {
-            if let Some(pause_threshold) = pause_threshold {
-                // Accumulator path: merge same-speaker segments
-                use std::sync::atomic::Ordering;
-                let threshold = pause_threshold.load(Ordering::Relaxed);
-                let mut accumulator =
-                    crate::stt::segment_accumulator::SegmentAccumulator::new(threshold);
-
-                side_swap::pump_accumulated(
-                    &mut you_stt_rx,
-                    &you_signal_for_task,
-                    &mut accumulator,
-                    &pause_threshold,
-                    |result| {
-                        if !result.is_interim_clear() {
-                            tally.record(result.is_final);
-                        }
-                    },
-                    |output| {
-                        let event_name = if output.is_final {
-                            "transcript_final"
-                        } else {
-                            "transcript_update"
-                        };
-                        let seg_id = format!("you_{}_{}", prefix, output.id);
-                        let payload = serde_json::json!({
-                            "segment": accumulator_segment_json(&seg_id, "User", &output)
-                        });
-                        let _ = stt_app.emit(event_name, &payload);
-                    },
-                )
-                .await;
-
-                // Flush remaining accumulated segment on meeting end
-                if let Some(output) = accumulator.flush() {
-                    let seg_id = format!("you_{}_{}", prefix, output.id);
-                    let payload = serde_json::json!({
-                        "segment": accumulator_segment_json(&seg_id, "User", &output)
-                    });
-                    let _ = stt_app.emit("transcript_final", &payload);
-                }
-            } else {
-                // Direct path: web_speech / whisper_cpp handle their own segmentation
-                let mut counter = 0u64;
-                side_swap::pump_direct(
-                    &mut you_stt_rx,
-                    &you_signal_for_task,
-                    |result| tally.record(result.is_final),
-                    |generation, result| {
-                        // A swapped provider's ids carry its generation, so they can't reuse the old one's.
-                        let prefix = side_swap::generation_prefix(&prefix, generation);
-                        let seg_id = if let Some(ref custom_id) = result.segment_id {
-                            format!("you_{}_{}", prefix, custom_id)
-                        } else {
-                            if result.is_final {
-                                counter += 1;
-                            }
-                            if result.is_final {
-                                format!("you_{}_{}", prefix, counter)
-                            } else {
-                                format!("you_{}_{}", prefix, counter + 1)
-                            }
-                        };
-                        let event_name = if result.is_final {
-                            "transcript_final"
-                        } else {
-                            "transcript_update"
-                        };
-                        let payload = serde_json::json!({
-                            "segment": result_segment_json(&seg_id, "User", &result)
-                        });
-                        let _ = stt_app.emit(event_name, &payload);
-                    },
-                )
-                .await;
-            }
+    if you_side.has_provider() {
+        let task = lines::spawn(app.clone(), Party::You, you_results, you_side.signal(), LinesOptions {
+            provider_id: you.stt_provider.clone(),
+            session: session_prefix.clone(),
+            // whisper.cpp's dual-pass engine breaks its own lines.
+            merge: you.stt_provider != "web_speech" && you.stt_provider != "whisper_cpp",
+            labeler: None,
+            tag_learner: None,
         });
         if mai_you_active {
-            mai_transcript_tasks.push(transcript_task);
+            mai_transcript_tasks.push(task);
         }
     }
 
     // "Tell speakers apart on this PC": a worker beside the meeting that names
     // who is talking on the remote side (or the room, in person).
-    let local_diarizer = if them_stt_provider.is_some() {
+    let local_diarizer = if them_side.has_provider() {
         let dg = get_deepgram_config(&app.state::<AppState>());
         let engine_names = them.stt_provider == "deepgram" && dg.diarize && !crate::stt::deepgram_flux::is_flux_model(&dg.model);
         crate::diarize::session::start_for_meeting(&app, skip_you_stt, engine_names)
@@ -1164,7 +941,7 @@ pub async fn start_capture_per_party(
         None
     };
     // The microphone of an online meeting teaches speaker memory the user's own voice (collects voiceprints only).
-    let you_diarizer = if !skip_you_stt && you_stt_provider.is_some() { crate::diarize::session::start_you_for_meeting(&app) } else { None };
+    let you_diarizer = if !skip_you_stt && you_side.has_provider() { crate::diarize::session::start_you_for_meeting(&app) } else { None };
     let them_engine_is_local = crate::jobs::store::is_local_live_engine(Some(them.stt_provider.as_str()));
     // A worker that only collects voiceprints (Deepgram names the lines) gets no
     // labeler: it still hears the audio below, but never touches a line.
@@ -1172,112 +949,17 @@ pub async fn start_capture_per_party(
         Arc::new(crate::diarize::live::LineLabeler::new(d, skip_you_stt).for_local_engine(them_engine_is_local))
     });
 
-    // Emit transcript events from "Them" STT (speaker = "Them")
-    // Uses SegmentAccumulator to merge consecutive same-speaker segments
-    // within the configurable pause threshold, producing longer lines.
-    if them_stt_provider.is_some() {
-        let stt_app = app.clone();
-        let prefix = session_prefix.clone();
-        let intel_arc = app.state::<AppState>().intelligence.clone();
-        let pause_threshold = app.state::<AppState>().pause_threshold_ms.clone();
-        let mut tally = TranscriptTally::new("Them", &them.stt_provider);
-        let them_signal_for_task = them_signal.clone();
-        let line_labeler_for_task = line_labeler.clone();
-        // With Deepgram naming the lines, the live matcher learns each final line's tag.
-        let tagged_lines_for_task = local_diarizer.clone().filter(|d| d.is_embed_only());
-        let transcript_task = tokio::spawn(async move {
-            use std::sync::atomic::Ordering;
-            let threshold = pause_threshold.load(Ordering::Relaxed);
-            let mut accumulator =
-                crate::stt::segment_accumulator::SegmentAccumulator::new(threshold);
-
-            side_swap::pump_accumulated_labelled(
-                &mut them_stt_rx,
-                &them_signal_for_task,
-                &mut accumulator,
-                &pause_threshold,
-                line_labeler_for_task.as_deref(),
-                |result| {
-                    if let (Some(diarizer), true, Some(tag)) = (tagged_lines_for_task.as_ref(), result.is_final, result.speaker_tag.as_deref()) {
-                        let (start, end) = crate::diarize::live::line_window(result);
-                        diarizer.note_line(tag, start, end);
-                    }
-                    if !result.is_interim_clear() {
-                        tally.record(result.is_final);
-                        // On Auto-detect the engine says what it heard; question detection reads with that language.
-                        if let (Some(language), Some(intel)) = (result.language.as_deref(), intel_arc.as_ref()) {
-                            if let Ok(mut engine) = intel.lock() {
-                                engine.note_reported_language("Them", language);
-                            }
-                        }
-                    }
-                },
-                |output| {
-                    let event_name = if output.is_final {
-                        "transcript_final"
-                    } else {
-                        "transcript_update"
-                    };
-                    // Namespace IDs to avoid collision with "You" accumulator
-                    let seg_id = format!("them_{}_{}", prefix, output.id);
-                    let seg = accumulator_segment_json(&seg_id, "Them", &output);
-                    let payload = serde_json::json!({ "segment": seg });
-                    let _ = stt_app.emit(event_name, &payload);
-
-                    // A new line from Them replaces the old detected question.
-                    let is_interim_clear = !output.is_final && output.text.is_empty();
-                    if !is_interim_clear {
-                        if let Some(ref intel) = intel_arc {
-                            if let Ok(mut engine) = intel.lock() {
-                                engine.note_them_line(&seg_id, &output.text, output.is_final);
-                            }
-                        }
-                    }
-
-                    // Push final segments to the intelligence engine
-                    if output.is_final && !is_interim_clear {
-                        if let Some(ref intel) = intel_arc {
-                            if let Ok(mut engine) = intel.lock() {
-                                engine.push_transcript(
-                                    output.text.clone(),
-                                    "Them".to_string(),
-                                    output.timestamp_ms,
-                                    true,
-                                );
-                            }
-                        }
-                        if let Some(rt) = crate::live_runtime::global() {
-                            rt.feed_current("Them", &output.text, output.timestamp_ms);
-                        }
-                    }
-                },
-            )
-            .await;
-
-            // Flush remaining accumulated segment on meeting end
-            if let Some(output) = accumulator.flush() {
-                let seg_id = format!("them_{}_{}", prefix, output.id);
-                let seg = accumulator_segment_json(&seg_id, "Them", &output);
-                let payload = serde_json::json!({ "segment": seg });
-                let _ = stt_app.emit("transcript_final", &payload);
-
-                if let Some(ref intel) = intel_arc {
-                    if let Ok(mut engine) = intel.lock() {
-                        engine.push_transcript(
-                            output.text.clone(),
-                            "Them".to_string(),
-                            output.timestamp_ms,
-                            true,
-                        );
-                    }
-                }
-                if let Some(rt) = crate::live_runtime::global() {
-                    rt.feed_current("Them", &output.text, output.timestamp_ms);
-                }
-            }
+    if them_side.has_provider() {
+        let task = lines::spawn(app.clone(), Party::Them, them_results, them_side.signal(), LinesOptions {
+            provider_id: them.stt_provider.clone(),
+            session: session_prefix.clone(),
+            merge: true,
+            labeler: line_labeler.clone(),
+            // With Deepgram naming the lines, the live matcher learns each final line's tag.
+            tag_learner: local_diarizer.clone().filter(|d| d.is_embed_only()),
         });
         if mai_them_active {
-            mai_transcript_tasks.push(transcript_task);
+            mai_transcript_tasks.push(task);
         }
     }
 
@@ -1288,10 +970,6 @@ pub async fn start_capture_per_party(
         let mgr = guard.as_ref().ok_or_else(UserError::not_ready)?;
         (mgr.get_recorder(), mgr.capture_counters())
     };
-
-    // Grab mute flags so the audio loop can check them lock-free
-    let you_muted_flag = state.you_muted.clone();
-    let them_muted_flag = state.them_muted.clone();
 
     // Echo cancellation: what "Them" plays on the speakers is the reference
     // for the mic. Only for an output: an input "Them" (a second mic, the
@@ -1311,10 +989,6 @@ pub async fn start_capture_per_party(
     if let Ok(mut slot) = state.side_swap.lock() {
         *slot = Some(swap_tx);
     }
-    // The loop keeps each side's result channel for the provider swapped in.
-    let you_stt_tx = Some(you_stt_tx);
-    let them_stt_tx = Some(them_stt_tx);
-
     // Audio processing task: levels + recording + STT feed per party
     let app_handle = app.clone();
     let loop_diarizer = local_diarizer.clone();
@@ -1345,17 +1019,11 @@ pub async fn start_capture_per_party(
         let mut mic_times = CaptureTimes::new();
         let mut mic_pieces: Vec<(usize, u64)> = Vec::new();
 
-        // Track feed_audio errors per provider (emit once, not every chunk)
-        let mut you_feed_error_emitted = false;
-        let mut them_feed_error_emitted = false;
-
         let mut echo = crate::audio::echo_cancel::MicEchoFilter::new();
 
-        // Mute state last passed to each provider. Checked on every chunk and on
-        // a timer: Windows loopback sends no chunks while nothing plays, and a
-        // mute then must still reach the provider.
-        let mut you_muted_applied = you_muted_at_start;
-        let mut them_muted_applied = them_muted_at_start;
+        // Mute flags are checked on every chunk and on a timer: Windows loopback
+        // sends no chunks while nothing plays, and a mute then must still reach
+        // the provider.
         let mut mute_check = tokio::time::interval(MUTE_CHECK_INTERVAL);
         mute_check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
 
@@ -1369,8 +1037,8 @@ pub async fn start_capture_per_party(
                     None => break,
                 },
                 _ = mute_check.tick() => {
-                    sync_mute(&mut you_stt_provider, &mut you_muted_applied, &you_muted_flag);
-                    sync_mute(&mut them_stt_provider, &mut them_muted_applied, &them_muted_flag);
+                    you_side.sync_mute();
+                    them_side.sync_mute();
                     // Time passes while no audio arrives: the recording pads
                     // a side that went quiet as it happens.
                     if let Some(ref rec) = recorder {
@@ -1381,21 +1049,15 @@ pub async fn start_capture_per_party(
                 // One side's provider is being swapped for a new language; the other side,
                 // the audio and the recording carry on.
                 Some(msg) = swap_rx.recv() => {
-                    match msg {
-                        SideSwapMsg::Take { side: Side::You, reply } => side_swap::handle_take(
-                            &mut you_stt_provider, you_stt_tx.as_ref(), &you_signal, reply),
-                        SideSwapMsg::Take { side: Side::Them, reply } => side_swap::handle_take(
-                            &mut them_stt_provider, them_stt_tx.as_ref(), &them_signal, reply),
-                        SideSwapMsg::Put { side: Side::You, provider, muted } => side_swap::handle_put(
-                            &mut you_stt_provider, &mut you_muted_applied, provider, muted),
-                        SideSwapMsg::Put { side: Side::Them, provider, muted } => side_swap::handle_put(
-                            &mut them_stt_provider, &mut them_muted_applied, provider, muted),
+                    match msg.party() {
+                        Party::You => you_side.handle_swap(msg),
+                        Party::Them => them_side.handle_swap(msg),
                     }
                     continue;
                 }
             };
-            sync_mute(&mut you_stt_provider, &mut you_muted_applied, &you_muted_flag);
-            sync_mute(&mut them_stt_provider, &mut them_muted_applied, &them_muted_flag);
+            you_side.sync_mute();
+            them_side.sync_mute();
 
             // Echo cancellation comes first: levels, recording and STT all
             // get the cleaned mic.
@@ -1529,12 +1191,11 @@ pub async fn start_capture_per_party(
                 }
             }
 
-            // Route to the correct party's STT provider (surface errors once).
-            // Mute gate: when a party is muted, skip feed_audio entirely —
-            // audio levels + recording still flow, only STT is silenced.
+            // Route to the side's STT provider. A muted side's audio is still
+            // metered and recorded, only STT is silenced.
             match chunk.source {
                 AudioSource::Mic => {
-                    if !you_muted_flag.load(Ordering::Relaxed) {
+                    if !you_side.is_muted() {
                         if let Some(ref diarizer) = loop_you_diarizer {
                             // Each piece by when it was captured: the echo stage holds some audio back.
                             let mut off = 0;
@@ -1543,24 +1204,18 @@ pub async fn start_capture_per_party(
                                 off += n;
                             }
                         }
-                        if let Some(ref mut provider) = you_stt_provider {
-                            if let Err(e) = provider.feed_audio(chunk).await {
-                                if !you_feed_error_emitted {
-                                    crate::stt::emit_stt_debug(&app_handle, "error", "stt",
-                                        &format!("'You' feed_audio error: {}", e));
-                                    you_feed_error_emitted = true;
-                                }
-                            }
-                        }
                     }
+                    you_side.feed(&app_handle, chunk).await;
                 }
-                AudioSource::System | AudioSource::SystemReference => {
-                    if !them_muted_flag.load(Ordering::Relaxed) {
-                        if log::log_enabled!(log::Level::Debug) && feed_onset.is_onset(&chunk.pcm_data) {
-                            let now_ms = std::time::SystemTime::now()
-                                .duration_since(std::time::UNIX_EPOCH)
-                                .map(|d| d.as_millis() as u64)
-                                .unwrap_or(0);
+                // In person the room microphone is the "Them" side, whose
+                // provider tells the speakers apart.
+                AudioSource::System | AudioSource::SystemReference | AudioSource::Room => {
+                    if !them_side.is_muted() {
+                        if chunk.source != AudioSource::Room
+                            && log::log_enabled!(log::Level::Debug)
+                            && feed_onset.is_onset(&chunk.pcm_data)
+                        {
+                            let now_ms = wall_clock_ms();
                             log::debug!(
                                 "Them feed: sound starts; captured at {} ms epoch, fed at {} ms ({} ms in the queue)",
                                 chunk.timestamp_ms,
@@ -1571,34 +1226,8 @@ pub async fn start_capture_per_party(
                         if let Some(ref diarizer) = loop_diarizer {
                             diarizer.feed(&chunk.pcm_data, chunk.timestamp_ms);
                         }
-                        if let Some(ref mut provider) = them_stt_provider {
-                            if let Err(e) = provider.feed_audio(chunk).await {
-                                if !them_feed_error_emitted {
-                                    crate::stt::emit_stt_debug(&app_handle, "error", "stt",
-                                        &format!("'Them' feed_audio error: {}", e));
-                                    them_feed_error_emitted = true;
-                                }
-                            }
-                        }
                     }
-                }
-                AudioSource::Room => {
-                    // In-person mode: room audio routes to the "Them" provider
-                    // (which handles diarization). Use the same mute gate.
-                    if !them_muted_flag.load(Ordering::Relaxed) {
-                        if let Some(ref diarizer) = loop_diarizer {
-                            diarizer.feed(&chunk.pcm_data, chunk.timestamp_ms);
-                        }
-                        if let Some(ref mut provider) = them_stt_provider {
-                            if let Err(e) = provider.feed_audio(chunk).await {
-                                if !them_feed_error_emitted {
-                                    crate::stt::emit_stt_debug(&app_handle, "error", "stt",
-                                        &format!("'Room' feed_audio error: {}", e));
-                                    them_feed_error_emitted = true;
-                                }
-                            }
-                        }
-                    }
+                    them_side.feed(&app_handle, chunk).await;
                 }
             }
         }
@@ -1618,21 +1247,10 @@ pub async fn start_capture_per_party(
 
         // Clean shutdown, both parties at once: a cloud provider waits for its
         // last results here (Deepgram up to a few seconds).
-        tokio::join!(
-            async {
-                if let Some(ref mut provider) = you_stt_provider {
-                    let _ = provider.stop_stream().await;
-                }
-            },
-            async {
-                if let Some(ref mut provider) = them_stt_provider {
-                    let _ = provider.stop_stream().await;
-                }
-            },
-        );
+        tokio::join!(you_side.stop(), them_side.stop());
         // The transcript tasks end (and flush) once no result channel is left open.
-        drop(you_stt_tx);
-        drop(them_stt_tx);
+        drop(you_side);
+        drop(them_side);
         if let Some(drain_tx) = mai_drain_tx {
             if drain_transcript_tasks(mai_transcript_tasks).await {
                 let _ = drain_tx.send(());
@@ -2544,7 +2162,7 @@ pub async fn set_source_muted(
 
 /// Change one side's transcription language mid-meeting by restarting only that
 /// side's speech-to-text. The other side's capture and STT, the audio levels and
-/// the recording keep running (see `audio::side_swap`).
+/// the recording keep running (see `pipeline::side::swap`).
 ///
 /// `config` is the side's whole `PartyAudioConfig` with the new language;
 /// `party` is "you" or "them" ("Room" in an in-person meeting is "them").
@@ -2561,7 +2179,7 @@ pub async fn set_party_language(
     config: String,
     skip_you_stt: Option<bool>,
 ) -> Result<bool, UserError> {
-    let side = Side::parse(&party)
+    let side = Party::parse(&party)
         .ok_or_else(|| UserError::internal(format!("Unknown party: '{}' (expected 'you' or 'them')", party)))?;
     let config: crate::audio::PartyAudioConfig =
         serde_json::from_str(&config).map_err(|e| UserError::internal(format!("Invalid party config: {e}")))?;
@@ -2570,7 +2188,7 @@ pub async fn set_party_language(
 
     // Question detection follows the side's language: right away when the browser runs its
     // speech recognition (no Rust provider restarts), else once the new provider is running.
-    let speaker = if side == Side::You { "You" } else { "Them" };
+    let speaker = if side == Party::You { "You" } else { "Them" };
     let side_language = config.effective_language(&get_stt_language(&state));
     if uses_frontend_stt(&config) {
         set_question_language(&state, speaker, &side_language);
@@ -2582,12 +2200,12 @@ pub async fn set_party_language(
         .map(|guard| guard.as_ref().is_some_and(|mgr| mgr.is_capturing()))
         .unwrap_or(false);
     // An in-person meeting runs no "You" provider; Web Speech runs in the frontend.
-    if !capturing || (side == Side::You && skip_you_stt) || uses_frontend_stt(&config) {
+    if !capturing || (side == Party::You && skip_you_stt) || uses_frontend_stt(&config) {
         return Ok(false);
     }
     let (role, label) = match side {
-        Side::You => ("You", "You"),
-        Side::Them => (if skip_you_stt { "Room" } else { "Them" }, "Them"),
+        Party::You => ("You", "You"),
+        Party::Them => (if skip_you_stt { "Room" } else { "Them" }, "Them"),
     };
 
     let created = create_stt_provider_for_party(&config, &state, &app, role).await;
@@ -2603,15 +2221,15 @@ pub async fn set_party_language(
         return Ok(false);
     };
     let muted_flag = match side {
-        Side::You => state.you_muted.clone(),
-        Side::Them => state.them_muted.clone(),
+        Party::You => state.you_muted.clone(),
+        Party::Them => state.them_muted.clone(),
     };
 
     crate::stt::emit_stt_debug(&app, "info", "stt", &format!(
         "[{}] Language change: restarting only this side's STT ({})",
         role, config.stt_provider
     ));
-    let answer = side_swap::swap_side_provider(&sender, side, provider, &muted_flag)
+    let answer = swap::swap_side_provider(&sender, side, provider, &muted_flag)
         .await
         .into_answer();
     match &answer {
@@ -2752,29 +2370,6 @@ mod tests {
         assert!(selector_entry.requires_api_key);
         assert!(!selector_entry.is_local);
         assert!(selector_entry.supported_languages.iter().any(|language| language == "auto"));
-    }
-
-    fn output() -> crate::stt::segment_accumulator::AccumulatorOutput {
-        crate::stt::segment_accumulator::AccumulatorOutput {
-            id: "acc_1".into(),
-            text: "What would you do?".into(),
-            speaker: "Them".into(),
-            speaker_tag: None,
-            timestamp_ms: 5,
-            is_final: true,
-            confidence: 1.0,
-        }
-    }
-
-    #[test]
-    fn accumulator_clear_is_an_empty_interim_update_payload() {
-        let mut clear = output();
-        clear.text.clear();
-        clear.is_final = false;
-
-        let segment = accumulator_segment_json("them_x_acc_1", "Them", &clear);
-        assert_eq!(segment["text"], "");
-        assert_eq!(segment["is_final"], false);
     }
 
     #[test]

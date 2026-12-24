@@ -23,6 +23,7 @@ pub mod intelligence;
 pub mod jobs;
 pub mod retranscribe;
 pub mod logging;
+pub mod pipeline;
 pub mod rag;
 pub mod sources;
 pub mod live_brief;

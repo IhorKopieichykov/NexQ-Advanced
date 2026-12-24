@@ -124,8 +124,8 @@ pub struct AppState {
     /// A swap that gets the same refusal again isn't news. Cleared when capture stops.
     pub auto_refusals: Mutex<[Option<String>; 2]>,
     /// Where a language change for one side reaches the running audio loop
-    /// (audio::side_swap). Replaced at every capture start; None before the first.
-    pub side_swap: Mutex<Option<crate::audio::side_swap::SideSwapSender>>,
+    /// (pipeline::side::swap). Replaced at every capture start; None before the first.
+    pub side_swap: Mutex<Option<crate::pipeline::side::swap::SideSwapSender>>,
     /// Completion signal for an active MAI capture's provider and transcript drain.
     /// Stop/restart waits for this before emitting stopped or persisting the recording.
     pub mai_capture_drain: tokio::sync::Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
