@@ -21,6 +21,7 @@ use serde::Deserialize;
 
 use super::deepgram::{encode_query_value, DeepgramConfig};
 use super::provider::{TranscriptResult, TurnSignal};
+use super::turn::{TurnEmitter, TurnSender};
 
 /// Flux turn thresholds: Deepgram's Low-Latency profile.
 pub const EAGER_EOT_THRESHOLD: &str = "0.4";
@@ -181,11 +182,12 @@ pub struct FluxTurns {
     party: String,
     /// The open turn's latest result (an interim), until its EndOfTurn.
     open: Option<TranscriptResult>,
+    events: TurnEmitter,
 }
 
 impl FluxTurns {
-    pub fn new(party: &str) -> Self {
-        Self { party: party.to_string(), open: None }
+    pub fn new(party: &str, sink: Option<TurnSender>) -> Self {
+        Self { party: party.to_string(), open: None, events: TurnEmitter::new(party, sink) }
     }
 
     /// The result for `info`, if it carries text. `epoch_at` maps an offset (ms)
@@ -203,16 +205,24 @@ impl FluxTurns {
         if text.is_empty() && info.event == "TurnResumed" {
             text = open.as_ref().map(|o| o.text.clone()).unwrap_or_default();
         }
-        if text.is_empty() {
-            return None;
-        }
-
         let first_start = info.words.first().and_then(|w| w.start).map(seconds_to_ms);
         let last_end = info.words.iter().rev().find_map(|w| w.end).map(seconds_to_ms);
         let timestamp_ms = first_start
             .and_then(&epoch_at)
             .or(open.as_ref().map(|o| o.timestamp_ms))
             .unwrap_or(now_ms);
+        match info.event.as_str() {
+            "StartOfTurn" => self.events.start(&text, timestamp_ms),
+            "Update" => self.events.update(&text, timestamp_ms),
+            "EagerEndOfTurn" => self.events.eager_end(&text, timestamp_ms),
+            "TurnResumed" => self.events.resume(),
+            "EndOfTurn" => self.events.end(&text, timestamp_ms, last_end.and_then(&epoch_at)),
+            _ => {}
+        }
+        if text.is_empty() {
+            return None;
+        }
+
         let turn = match info.event.as_str() {
             "EagerEndOfTurn" => Some(TurnSignal::EagerEnd),
             "TurnResumed" => Some(TurnSignal::Resumed),
@@ -245,6 +255,7 @@ impl FluxTurns {
     /// its EndOfTurn (CloseStream, a lost connection). Flux never said the
     /// speaker finished, so it carries no turn signal. Reported once.
     pub fn finish_open_turn(&mut self) -> Option<TranscriptResult> {
+        self.events.finish();
         let open = self.open.take()?;
         Some(TranscriptResult { is_final: true, turn: None, duration_ms: None, ..open })
     }
@@ -416,7 +427,7 @@ mod tests {
 
     #[test]
     fn a_turn_becomes_interims_with_signals_then_one_final() {
-        let mut turns = FluxTurns::new("Them");
+        let mut turns = FluxTurns::new("Them", None);
         assert!(turns.on_turn_info(&turn("StartOfTurn", "", &[]), clock, 5).is_none());
 
         let update = turns.on_turn_info(&turn("Update", "What would", &[(1.0, 1.3), (1.3, 1.6)]), clock, 5).unwrap();
@@ -441,7 +452,7 @@ mod tests {
 
     #[test]
     fn an_open_turn_is_finished_once_without_a_signal() {
-        let mut turns = FluxTurns::new("Them");
+        let mut turns = FluxTurns::new("Them", None);
         turns.on_turn_info(&turn("EagerEndOfTurn", "Half a sente", &[(2.0, 2.5)]), clock, 5);
         let last = turns.finish_open_turn().unwrap();
         assert_eq!((last.is_final, last.turn, last.text.as_str()), (true, None, "Half a sente"));
@@ -451,7 +462,7 @@ mod tests {
 
     #[test]
     fn a_turn_without_words_is_dated_by_its_arrival() {
-        let mut turns = FluxTurns::new("You");
+        let mut turns = FluxTurns::new("You", None);
         let update = turns.on_turn_info(&turn("Update", "Hello", &[]), clock, 42).unwrap();
         assert_eq!(update.timestamp_ms, 42);
         assert!(turns.on_turn_info(&turn("EndOfTurn", "  ", &[]), clock, 43).is_none());

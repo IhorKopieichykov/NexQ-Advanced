@@ -30,6 +30,7 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 use crate::audio::AudioChunk;
 use crate::stt::deepgram_flux::{self, FluxMessage, FluxTurns};
+use crate::stt::turn::TurnSender;
 use crate::stt::provider::{diarized_speaker_id, STTProviderType, STTProvider, TranscriptResult};
 use crate::stt::speaker_runs::{speaker_runs, words_make_transcript, WordSpeaker};
 
@@ -259,6 +260,8 @@ pub struct DeepgramSTT {
     config: DeepgramConfig,
     is_streaming: bool,
     result_tx: Option<mpsc::Sender<TranscriptResult>>,
+    /// Where Flux connections report turn events.
+    turn_sink: Option<TurnSender>,
     /// Channel to send audio data to the WebSocket writer task
     audio_tx: Option<mpsc::Sender<Vec<u8>>>,
     stop_flag: Arc<AtomicBool>,
@@ -356,6 +359,7 @@ impl DeepgramSTT {
             config: DeepgramConfig::default(),
             is_streaming: false,
             result_tx: None,
+            turn_sink: None,
             audio_tx: None,
             stop_flag: Arc::new(AtomicBool::new(false)),
             timeline: Arc::new(Mutex::new(AudioTimeline::new())),
@@ -707,12 +711,13 @@ impl DeepgramSTT {
         app_handle: Option<tauri::AppHandle>,
         diarize_enabled: bool,
         flux: bool,
+        turn_sink: Option<TurnSender>,
     ) -> tokio::task::JoinHandle<()> {
         tokio::spawn(async move {
             connection_state.store(2, Ordering::SeqCst); // connected
             let mut seen_speakers: std::collections::HashSet<String> =
                 std::collections::HashSet::new();
-            let mut flux_turns = FluxTurns::new(&speaker);
+            let mut flux_turns = FluxTurns::new(&speaker, turn_sink);
 
             'read: while let Some(msg_result) = read_half.next().await {
                 if stop_flag.load(Ordering::SeqCst) {
@@ -925,6 +930,10 @@ impl STTProvider for DeepgramSTT {
 
     fn provider_type(&self) -> STTProviderType {
         STTProviderType::Deepgram
+    }
+
+    fn set_turn_sink(&mut self, sink: TurnSender) {
+        self.turn_sink = Some(sink);
     }
 
     async fn start_stream(
@@ -1193,6 +1202,7 @@ impl DeepgramSTT {
             self.app_handle.clone(),
             self.diarize_active() && !self.is_flux(),
             self.is_flux(),
+            self.turn_sink.clone(),
         ));
 
         Self::spawn_writer_task(
@@ -2360,6 +2370,8 @@ mod tests {
         });
 
         let mut provider = flux_provider(address);
+        let (turn_tx, mut turn_rx) = mpsc::unbounded_channel();
+        provider.set_turn_sink(turn_tx);
         let (result_tx, mut result_rx) = mpsc::channel(8);
         provider.start_stream(result_tx).await.unwrap();
         provider.feed_audio(chunk(500, 2_000)).await.unwrap();
@@ -2376,6 +2388,11 @@ mod tests {
             ("And then".to_string(), false, None),
             ("And then".to_string(), true, None),
         ]);
+        use crate::stt::turn::TurnKind::{EagerEnd, Ended, Started};
+        assert_eq!(crate::stt::turn::tests::drain(&mut turn_rx), [
+            (Started, "What now?"), (EagerEnd, "What now?"), (Ended, "What now?"),
+            (Started, "And then"), (Ended, "And then"),
+        ].map(|(kind, text)| (kind, text.to_string())));
         server.abort();
     }
 

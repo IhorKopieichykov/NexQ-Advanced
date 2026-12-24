@@ -41,6 +41,7 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 use crate::audio::AudioChunk;
 use crate::stt::deepgram::ConnectionStatusEvent;
 use crate::stt::provider::{STTProvider, STTProviderType, TranscriptResult, TurnSignal};
+use crate::stt::turn::{TurnEmitter, TurnSender};
 use crate::user_error::UserError;
 
 type CartesiaSocket = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -201,11 +202,13 @@ struct TurnTracker {
     turn_start_ms: Option<u64>,
     /// Latest cumulative text of the open turn.
     turn_text: String,
+    events: TurnEmitter,
 }
 
 impl TurnTracker {
-    fn new(party: &str) -> Self {
+    fn new(party: &str, sink: Option<TurnSender>) -> Self {
         Self {
+            events: TurnEmitter::new(party, sink),
             party: party.to_string(),
             turn_start_ms: None,
             turn_text: String::new(),
@@ -218,11 +221,17 @@ impl TurnTracker {
             ServerEvent::TurnStart {} => {
                 self.turn_start_ms = Some(now_ms);
                 self.turn_text.clear();
+                self.events.start("", now_ms);
                 None
             }
             ServerEvent::TurnUpdate { transcript } | ServerEvent::TurnEagerEnd { transcript } => {
                 let start = *self.turn_start_ms.get_or_insert(now_ms);
                 self.turn_text = transcript.trim().to_string();
+                if matches!(event, ServerEvent::TurnEagerEnd { .. }) {
+                    self.events.eager_end(&self.turn_text, start);
+                } else {
+                    self.events.update(&self.turn_text, start);
+                }
                 if self.turn_text.is_empty() {
                     return None;
                 }
@@ -231,6 +240,7 @@ impl TurnTracker {
             }
             // Carries no text: the turn's latest text goes out again, marked.
             ServerEvent::TurnResume {} => {
+                self.events.resume();
                 if self.turn_text.is_empty() {
                     return None;
                 }
@@ -241,6 +251,8 @@ impl TurnTracker {
                 let start = self.turn_start_ms.take().unwrap_or(now_ms);
                 self.turn_text.clear();
                 let text = transcript.trim();
+                // Arrival time isn't the end of speech, so none is reported.
+                self.events.end(text, start, None);
                 if text.is_empty() {
                     return None;
                 }
@@ -255,6 +267,7 @@ impl TurnTracker {
     /// before its turn.end. Clears the turn, so it is only reported once.
     /// Cartesia never said the speaker finished, so it carries no turn signal.
     fn finish_open_turn(&mut self, now_ms: u64) -> Option<TranscriptResult> {
+        self.events.finish();
         let start = self.turn_start_ms.take()?;
         let text = std::mem::take(&mut self.turn_text);
         if text.is_empty() {
@@ -321,6 +334,7 @@ pub struct CartesiaSTT {
     base_url: String,
     audio_tx: Option<mpsc::Sender<Vec<u8>>>,
     result_tx: Option<mpsc::Sender<TranscriptResult>>,
+    turn_sink: Option<TurnSender>,
     reader_task: Option<tokio::task::JoinHandle<()>>,
     /// Shared with the reader, so stop_stream can report an open turn the
     /// reader never got to.
@@ -362,8 +376,9 @@ impl CartesiaSTT {
             base_url: DEFAULT_WS_URL.to_string(),
             audio_tx: None,
             result_tx: None,
+            turn_sink: None,
             reader_task: None,
-            turns: Arc::new(Mutex::new(TurnTracker::new("Them"))),
+            turns: Arc::new(Mutex::new(TurnTracker::new("Them", None))),
             is_streaming: false,
             fatal_error: Arc::new(AtomicBool::new(false)),
             reconnect_blocked: false,
@@ -451,7 +466,7 @@ impl CartesiaSTT {
     fn install_session(&mut self, socket: CartesiaSocket, result_tx: mpsc::Sender<TranscriptResult>) {
         let (write_half, read_half) = socket.split();
         let (audio_tx, audio_rx) = mpsc::channel::<Vec<u8>>(AUDIO_QUEUE_CHUNKS);
-        self.turns = Arc::new(Mutex::new(TurnTracker::new(&self.party)));
+        self.turns = Arc::new(Mutex::new(TurnTracker::new(&self.party, self.turn_sink.clone())));
         self.fatal_error = Arc::new(AtomicBool::new(false));
         self.audio_tx = Some(audio_tx);
         self.result_tx = Some(result_tx.clone());
@@ -732,6 +747,10 @@ impl STTProvider for CartesiaSTT {
 
     fn provider_type(&self) -> STTProviderType {
         STTProviderType::Cartesia
+    }
+
+    fn set_turn_sink(&mut self, sink: TurnSender) {
+        self.turn_sink = Some(sink);
     }
 
     async fn start_stream(
@@ -1677,13 +1696,13 @@ mod tests {
         assert_eq!(event(r#"{"type":"turn.something_new","x":1}"#), ServerEvent::Unknown);
         assert_eq!(ServerEvent::parse("not json"), None);
         assert_eq!(ServerEvent::parse(r#"{"transcript":"no type"}"#), None);
-        let mut turns = TurnTracker::new("Them");
+        let mut turns = TurnTracker::new("Them", None);
         assert!(turns.on_event(&ServerEvent::Unknown, 1_000).is_none());
     }
 
     #[test]
     fn a_turn_becomes_interims_then_one_final() {
-        let mut turns = TurnTracker::new("Them");
+        let mut turns = TurnTracker::new("Them", None);
         assert!(turns.on_event(&event(r#"{"type":"turn.start"}"#), 10_000).is_none());
 
         let update = turns.on_event(&event(r#"{"type":"turn.update","transcript":"Hi I"}"#), 10_400).unwrap();
@@ -1708,8 +1727,34 @@ mod tests {
     }
 
     #[test]
+    fn cartesia_events_reach_the_turn_channel() {
+        use crate::stt::turn::TurnKind::{EagerEnd, Ended, Resumed, Started, Updated};
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let mut turns = TurnTracker::new("Them", Some(tx));
+        for (at, message) in [
+            r#"{"type":"turn.start"}"#,
+            r#"{"type":"turn.update","transcript":"Why"}"#,
+            r#"{"type":"turn.eager_end","transcript":"Why"}"#,
+            r#"{"type":"turn.resume"}"#,
+            r#"{"type":"turn.end","transcript":""}"#,
+            r#"{"type":"turn.start"}"#,
+            r#"{"type":"turn.update","transcript":"And"}"#,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            turns.on_event(&ServerEvent::parse(message).unwrap(), 1_000 + at as u64);
+        }
+        turns.finish_open_turn(2_000);
+        assert_eq!(crate::stt::turn::tests::drain(&mut rx), [
+            (Started, ""), (Updated, "Why"), (EagerEnd, "Why"), (Resumed, "Why"), (Ended, "Why"),
+            (Started, ""), (Updated, "And"), (Ended, "And"),
+        ].map(|(kind, text)| (kind, text.to_string())));
+    }
+
+    #[test]
     fn turn_events_carry_cartesias_turn_signals() {
-        let mut turns = TurnTracker::new("Them");
+        let mut turns = TurnTracker::new("Them", None);
         turns.on_event(&event(r#"{"type":"turn.start"}"#), 10_000);
         let update = turns.on_event(&event(r#"{"type":"turn.update","transcript":"What would you"}"#), 10_300).unwrap();
         assert_eq!(update.turn, None);
@@ -1728,7 +1773,7 @@ mod tests {
 
     #[test]
     fn a_resume_before_any_text_reports_nothing() {
-        let mut turns = TurnTracker::new("Them");
+        let mut turns = TurnTracker::new("Them", None);
         turns.on_event(&event(r#"{"type":"turn.start"}"#), 1_000);
         assert!(turns.on_event(&event(r#"{"type":"turn.resume"}"#), 1_100).is_none());
     }
@@ -1737,7 +1782,7 @@ mod tests {
     fn a_turn_cut_short_by_the_connection_has_no_turn_signal() {
         // Cartesia didn't say the speaker finished, so Auto-Answer must not
         // treat it as a turn end.
-        let mut turns = TurnTracker::new("Them");
+        let mut turns = TurnTracker::new("Them", None);
         turns.on_event(&event(r#"{"type":"turn.start"}"#), 1_000);
         turns.on_event(&event(r#"{"type":"turn.eager_end","transcript":"What would"}"#), 1_500);
         let last = turns.finish_open_turn(2_000).unwrap();
@@ -1746,7 +1791,7 @@ mod tests {
 
     #[test]
     fn empty_turns_produce_nothing() {
-        let mut turns = TurnTracker::new("You");
+        let mut turns = TurnTracker::new("You", None);
         turns.on_event(&event(r#"{"type":"turn.start"}"#), 1_000);
         assert!(turns.on_event(&event(r#"{"type":"turn.update","transcript":"  "}"#), 1_200).is_none());
         assert!(turns.on_event(&event(r#"{"type":"turn.end","transcript":""}"#), 1_500).is_none());
@@ -1755,7 +1800,7 @@ mod tests {
 
     #[test]
     fn a_turn_without_turn_start_is_stamped_at_its_first_event() {
-        let mut turns = TurnTracker::new("Them");
+        let mut turns = TurnTracker::new("Them", None);
         let update = turns.on_event(&event(r#"{"type":"turn.update","transcript":"Hello"}"#), 5_000).unwrap();
         assert_eq!(update.timestamp_ms, 5_000);
         let end = turns.on_event(&event(r#"{"type":"turn.end","transcript":"Hello there"}"#), 6_000).unwrap();
@@ -1764,7 +1809,7 @@ mod tests {
 
     #[test]
     fn an_open_turn_is_finished_once_with_its_latest_text() {
-        let mut turns = TurnTracker::new("Them");
+        let mut turns = TurnTracker::new("Them", None);
         turns.on_event(&event(r#"{"type":"turn.start"}"#), 1_000);
         turns.on_event(&event(r#"{"type":"turn.update","transcript":"half a sente"}"#), 1_600);
         let last = turns.finish_open_turn(2_000).unwrap();
