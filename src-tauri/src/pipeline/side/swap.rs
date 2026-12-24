@@ -25,6 +25,7 @@ use tokio::task::JoinHandle;
 use crate::stt::provider::{ProviderTurn, STTProvider, SttEvent};
 use crate::stt::segment_accumulator::EPOCH_MS_FLOOR;
 
+use super::turn_rule::FinalResultRule;
 use super::Party;
 
 /// How long the command waits for the audio loop to answer a `Take`.
@@ -58,6 +59,8 @@ pub struct SwapSignal {
     /// The start of the meeting's capture: stream-relative timestamps of a
     /// replacement provider are offset by the time since it.
     origin: Instant,
+    /// The same moment on the wall clock, for turn times.
+    origin_epoch_ms: u64,
     /// The forwarding task of the newest provider.
     adapter: Mutex<Option<JoinHandle<()>>>,
 }
@@ -69,6 +72,10 @@ impl Default for SwapSignal {
             flush: Notify::new(),
             preserve_only: Mutex::new(HashSet::new()),
             origin: Instant::now(),
+            origin_epoch_ms: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis() as u64,
             adapter: Mutex::new(None),
         }
     }
@@ -146,8 +153,10 @@ impl SwapSignal {
 
     /// A sender for the side's newest provider (the one of the current
     /// generation). Its results reach the side's channel tagged and on the
-    /// meeting's time base.
-    pub fn attach(&self, main: &SideTx) -> ResultTx {
+    /// meeting's time base. For a provider that doesn't report turns
+    /// (`reports_turns`), each result is preceded by what it means for the turn.
+    pub fn attach(&self, main: &SideTx, reports_turns: bool) -> ResultTx {
+        let mut rule = (!reports_turns).then(|| FinalResultRule::new(self.origin_epoch_ms));
         let generation = self.generation();
         let offset_ms = if generation == 0 { 0 } else { self.origin.elapsed().as_millis() as u64 };
         let (tx, mut rx) = mpsc::channel::<SttEvent>(256);
@@ -155,6 +164,15 @@ impl SwapSignal {
         let handle = tokio::spawn(async move {
             while let Some(mut event) = rx.recv().await {
                 move_to_meeting_time(&mut event, offset_ms);
+                let turn = match (&mut rule, &event) {
+                    (Some(rule), SttEvent::Transcript(result)) => rule.report(result),
+                    _ => None,
+                };
+                if let Some(turn) = turn {
+                    if main.send(Tagged { generation, event: turn.into() }).await.is_err() {
+                        break;
+                    }
+                }
                 if main.send(Tagged { generation, event }).await.is_err() {
                     break;
                 }
@@ -301,7 +319,8 @@ async fn swap_side_provider_within(
 
     let muted = muted_flag.load(Ordering::Relaxed);
     new_provider.set_muted(muted);
-    let (started, outcome) = match new_provider.start_stream(signal.attach(&tx)).await {
+    let results = signal.attach(&tx, new_provider.reports_turns());
+    let (started, outcome) = match new_provider.start_stream(results).await {
         Ok(()) => (Some(new_provider), SwapOutcome::Swapped),
         Err(e) => (None, SwapOutcome::StartFailed(e.to_string())),
     };
@@ -440,8 +459,9 @@ mod tests {
             let rx = self.rxs[party.index()].as_mut().unwrap();
             let mut out = vec![];
             while let Ok(t) = rx.try_recv() {
-                let result = match t.event { SttEvent::Transcript(r) => Some(r), SttEvent::Turn(_) => None }.expect("a transcript");
-                out.push((t.generation, result.text, result.timestamp_ms));
+                if let Some(result) = t.event.transcript() {
+                    out.push((t.generation, result.text, result.timestamp_ms));
+                }
             }
             out
         }
@@ -669,7 +689,7 @@ mod tests {
         // Sends its last chunk 50 ms after stop_stream, like a provider with a request in flight.
         old.late_after_stop = Some((vec![result("last words", true, 4_000)], Duration::from_millis(50)));
         let mut old: Box<dyn STTProvider> = Box::new(old);
-        old.start_stream(signal.attach(&tx)).await.unwrap();
+        old.start_stream(signal.attach(&tx, false)).await.unwrap();
         fake.providers[Party::Them.index()] = Some(old);
         let mut new = Mock::new("them_new", &log);
         new.on_start = vec![result("nuevas palabras", true, 100)];
@@ -694,7 +714,7 @@ mod tests {
         let mut old = Mock::new("you_old", &log);
         old.late_after_stop = Some((vec![result("very late", true, 4_000)], Duration::from_millis(300)));
         let mut old: Box<dyn STTProvider> = Box::new(old);
-        old.start_stream(signal.attach(&tx)).await.unwrap();
+        old.start_stream(signal.attach(&tx, false)).await.unwrap();
         fake.providers[0] = Some(old);
 
         swap_within(&mut fake, Party::You, Mock::boxed("you_new", &log), &AtomicBool::new(false), Duration::from_millis(20)).await;

@@ -6,16 +6,20 @@ pub mod events;
 pub mod lines;
 pub mod subscribers;
 pub mod swap;
+pub mod turn_rule;
 pub mod turns;
+pub mod web_speech;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 
 use crate::audio::{AudioChunk, AudioSource};
-use crate::stt::provider::STTProvider;
+use crate::stt::provider::{ProviderTurn, STTProvider};
 
 use swap::{SideSwapMsg, SideTx, SwapSignal, Tagged};
 
@@ -67,6 +71,10 @@ impl Party {
     }
 }
 
+/// How long after a mute the provider still gets to send the final of what was
+/// said before it: no more audio reaches it, so it may never come.
+const MUTED_FINAL_WAIT: Duration = Duration::from_secs(2);
+
 /// A side as the audio loop owns it.
 pub struct Side {
     party: Party,
@@ -79,6 +87,8 @@ pub struct Side {
     tx: SideTx,
     signal: Arc<SwapSignal>,
     feed_error_reported: bool,
+    /// Ends the turn a mute left open, once `MUTED_FINAL_WAIT` has passed.
+    muted_cut: Option<JoinHandle<()>>,
 }
 
 impl Side {
@@ -101,6 +111,7 @@ impl Side {
             tx,
             signal: Arc::new(SwapSignal::default()),
             feed_error_reported: false,
+            muted_cut: None,
         };
         (side, rx)
     }
@@ -113,7 +124,8 @@ impl Side {
         // A side that's already muted (hot-swap, in-person) starts muted, so a
         // provider that bills for an open stream doesn't connect until unmute.
         provider.set_muted(self.muted_applied);
-        match provider.start_stream(self.signal.attach(&self.tx)).await {
+        let results = self.signal.attach(&self.tx, provider.reports_turns());
+        match provider.start_stream(results).await {
             Ok(()) => {
                 log::info!("'{label}' party STT started ({id})");
                 crate::stt::emit_stt_debug(app, "info", "stt", &format!("'{label}' STT started: {id}"));
@@ -147,6 +159,16 @@ impl Side {
             if let Some(provider) = self.provider.as_mut() {
                 provider.set_muted(self.muted_applied);
             }
+            self.cancel_muted_cut();
+            if self.muted_applied {
+                self.muted_cut = Some(cut_turn_later(self.tx.clone(), self.signal.clone()));
+            }
+        }
+    }
+
+    fn cancel_muted_cut(&mut self) {
+        if let Some(cut) = self.muted_cut.take() {
+            cut.abort();
         }
     }
 
@@ -177,10 +199,20 @@ impl Side {
     }
 
     pub async fn stop(&mut self) {
+        // It holds the side's channel open, and the end of the stream cuts the turn anyway.
+        self.cancel_muted_cut();
         if let Some(provider) = self.provider.as_mut() {
             let _ = provider.stop_stream().await;
         }
     }
+}
+
+fn cut_turn_later(tx: SideTx, signal: Arc<SwapSignal>) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        tokio::time::sleep(MUTED_FINAL_WAIT).await;
+        let cut = Tagged { generation: signal.generation(), event: ProviderTurn::Cut.into() };
+        let _ = tx.send(cut).await;
+    })
 }
 
 /// The `stt_connection_status` event of a side whose speech-to-text did not start. A reason NexQ
@@ -193,6 +225,30 @@ fn start_failed_event(provider: &str, party: &str, error: &(dyn std::error::Erro
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::stt::provider::SttEvent;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_mute_cuts_the_open_turn_after_the_wait_unless_unmuted_first() {
+        let muted = Arc::new(AtomicBool::new(false));
+        let (mut side, mut rx) = Side::new(Party::Them, "test", None, muted.clone());
+        let toggle = |side: &mut Side, on: bool| {
+            muted.store(on, Ordering::Relaxed);
+            side.sync_mute();
+        };
+
+        toggle(&mut side, true);
+        tokio::time::sleep(MUTED_FINAL_WAIT / 2).await;
+        toggle(&mut side, false);
+        tokio::time::sleep(MUTED_FINAL_WAIT * 2).await;
+        assert!(rx.try_recv().is_err(), "unmuted in time");
+
+        toggle(&mut side, true);
+        tokio::time::sleep(MUTED_FINAL_WAIT / 2).await;
+        assert!(rx.try_recv().is_err(), "the final can still come");
+        tokio::time::sleep(MUTED_FINAL_WAIT).await;
+        let cut = rx.try_recv().expect("a cut").event;
+        assert!(matches!(cut, SttEvent::Turn(ProviderTurn::Cut)));
+    }
 
     #[test]
     fn sides_parse_from_the_party_names() {

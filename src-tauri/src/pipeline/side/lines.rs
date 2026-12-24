@@ -182,19 +182,33 @@ pub(super) async fn pump_accumulated(
                 };
                 if let Some(labeler) = labeler {
                     if result.is_final {
-                        if labeler.ends_wait_early() {
+                        // A result already waiting behind ends the wait of an engine that hurries.
+                        let mut hurried = labeler.ends_wait_early() && !held.is_empty();
+                        if !hurried {
                             let mut waiting = Box::pin(labeler.label(&mut result));
-                            let behind = tokio::select! {
-                                _ = &mut waiting => None,
-                                next = rx.recv() => Some(next),
-                            };
-                            drop(waiting);
-                            if let Some(next) = behind {
-                                labeler.label_without_waiting(&mut result);
-                                held.extend(next);
+                            let mut open = true;
+                            loop {
+                                tokio::select! {
+                                    _ = &mut waiting => break,
+                                    next = rx.recv(), if open => match next {
+                                        // Turns don't wait for the speaker's name.
+                                        Some(Tagged { generation, event: SttEvent::Turn(report) }) if generation == current => {
+                                            on(Pumped::Report(report));
+                                        }
+                                        next => {
+                                            open = next.is_some();
+                                            held.extend(next);
+                                            if labeler.ends_wait_early() {
+                                                hurried = true;
+                                                break;
+                                            }
+                                        }
+                                    },
+                                }
                             }
-                        } else {
-                            labeler.label(&mut result).await;
+                        }
+                        if hurried {
+                            labeler.label_without_waiting(&mut result);
                         }
                     }
                 }
@@ -630,5 +644,34 @@ mod tests {
         })
         .await;
         assert_eq!(reports, [started, ProviderTurn::Cut, next]);
+    }
+
+    #[tokio::test]
+    async fn a_turn_report_is_not_held_back_by_the_speaker_labeler() {
+        let (tx, mut rx) = mpsc::channel(8);
+        let labeler = crate::diarize::live::lagging_labeler_for_test(0, false);
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = seen.clone();
+        let task = tokio::spawn(async move {
+            let mut accumulator = SegmentAccumulator::new(3_000);
+            let pause = AtomicU64::new(3_000);
+            let signal = SwapSignal::default();
+            pump_accumulated(&mut rx, &signal, &mut accumulator, &pause, Some(&labeler), move |pumped| {
+                let what = match pumped {
+                    Pumped::Heard(_) => "heard",
+                    Pumped::Report(_) => "turn",
+                    Pumped::Line(_) => return,
+                };
+                sink.lock().unwrap().push(what);
+            })
+            .await;
+        });
+        tx.send(tag(0, result("the first line", true, 1_000))).await.unwrap();
+        tx.send(Tagged { generation: 0, event: ProviderTurn::Cut.into() }).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(*seen.lock().unwrap(), ["turn"]);
+        drop(tx);
+        task.await.unwrap();
+        assert_eq!(*seen.lock().unwrap(), ["turn", "heard"]);
     }
 }

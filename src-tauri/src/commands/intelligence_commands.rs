@@ -1796,6 +1796,14 @@ pub async fn push_transcript(
     app_handle: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), UserError> {
+    if is_final {
+        if let Ok(mut side) = state.web_speech_side.lock() {
+            if let Some(side) = side.as_mut() {
+                side.push_final(&text, timestamp_ms);
+            }
+        }
+    }
+
     let intel = state
         .intelligence
         .as_ref()

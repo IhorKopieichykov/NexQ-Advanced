@@ -764,6 +764,10 @@ impl STTProvider for CartesiaSTT {
         STTProviderType::Cartesia
     }
 
+    fn reports_turns(&self) -> bool {
+        true
+    }
+
     async fn start_stream(
         &mut self,
         result_tx: mpsc::Sender<SttEvent>,

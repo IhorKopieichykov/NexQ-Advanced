@@ -184,6 +184,50 @@ struct FastPassFeedback {
     text: String,
 }
 
+/// The text shown for the line the passes are working on: what the last
+/// correction made of its beginning, and the fast passes' words since.
+#[derive(Default)]
+struct LineText {
+    segment_id: String,
+    fast_words: Vec<String>,
+    /// The corrected text and how many of `fast_words` it replaces.
+    corrected: Option<(String, usize)>,
+}
+
+impl LineText {
+    fn follow(&mut self, segment_id: &str) {
+        if self.segment_id != segment_id {
+            *self = LineText { segment_id: segment_id.to_string(), ..Default::default() };
+        }
+    }
+
+    /// The line after a fast pass heard `chunk`.
+    fn heard(&mut self, segment_id: &str, chunk: &str) -> String {
+        self.follow(segment_id);
+        self.fast_words.extend(chunk.split_whitespace().map(str::to_string));
+        self.text()
+    }
+
+    /// The line after a correction made `text` of its first `covered` fast words.
+    fn correct(&mut self, segment_id: &str, text: String, covered: usize) -> String {
+        // Corrections run after fast passes, so one can come when the next line has begun.
+        if self.segment_id != segment_id {
+            return text;
+        }
+        self.corrected = Some((text, covered));
+        self.text()
+    }
+
+    fn text(&self) -> String {
+        let (start, covered) = match &self.corrected {
+            Some((text, covered)) => (Some(text.as_str()), *covered),
+            None => (None, 0),
+        };
+        let newer = self.fast_words.iter().skip(covered).map(String::as_str);
+        start.into_iter().chain(newer).collect::<Vec<_>>().join(" ")
+    }
+}
+
 // ── WhisperCppSTT ──
 
 pub struct WhisperCppSTT {
@@ -450,6 +494,8 @@ impl STTProvider for WhisperCppSTT {
                 }
             };
 
+            let mut line = LineText::default();
+
             loop {
                 // Check stop flag FIRST — exit immediately if stopped
                 if stop_flag.load(AtomicOrdering::SeqCst) {
@@ -530,20 +576,18 @@ impl STTProvider for WhisperCppSTT {
                                 text: text.clone(),
                             });
 
-                            if text != last_emitted_text {
-                                last_emitted_text = text.clone();
-                                let _ = tx.blocking_send(TranscriptResult {
-                                    text,
-                                    is_final: false,
-                                    confidence: 0.80,
-                                    timestamp_ms,
-                                    speaker: None,
-                                    language: detected_language,
-                                    segment_id: Some(segment_id),
-                                    duration_ms: None,
-                                    speaker_tag: None,
-                                }.into());
-                            }
+                            last_emitted_text = line.heard(&segment_id, &text);
+                            let _ = tx.blocking_send(TranscriptResult {
+                                text: last_emitted_text.clone(),
+                                is_final: false,
+                                confidence: 0.80,
+                                timestamp_ms,
+                                speaker: None,
+                                language: detected_language,
+                                segment_id: Some(segment_id),
+                                duration_ms: None,
+                                speaker_tag: None,
+                            }.into());
                         }
                         // After the feedback above, so the text can be read once the count reads zero.
                         outstanding.fetch_sub(1, AtomicOrdering::SeqCst);
@@ -568,10 +612,14 @@ impl STTProvider for WhisperCppSTT {
 
                         let merged = word_diff::merge_correction(&old_words, &correction_words);
 
-                        if !merged.is_empty() && merged != last_emitted_text {
-                            last_emitted_text = merged.clone();
+                        if merged.is_empty() {
+                            continue;
+                        }
+                        let shown = line.correct(&segment_id, merged, fast_words.len());
+                        if shown != last_emitted_text {
+                            last_emitted_text = shown.clone();
                             let _ = tx.blocking_send(TranscriptResult {
-                                text: merged,
+                                text: shown,
                                 is_final: false,
                                 confidence: 0.92,
                                 timestamp_ms,
@@ -885,6 +933,18 @@ pub fn transcribe_clip(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_interim_line_holds_every_chunk_and_keeps_words_newer_than_a_correction() {
+        let mut line = LineText::default();
+        assert_eq!(line.heard("line_0", "what and titties"), "what and titties");
+        assert_eq!(line.heard("line_0", "would you"), "what and titties would you");
+        assert_eq!(line.correct("line_0", "What entities".into(), 3), "What entities would you");
+        assert_eq!(line.heard("line_0", "create"), "What entities would you create");
+        assert_eq!(line.heard("line_1", "next"), "next");
+        assert_eq!(line.correct("line_0", "Late".into(), 5), "Late");
+        assert_eq!(line.heard("line_1", "words"), "next words", "the new line keeps its words");
+    }
 
     #[test]
     fn the_default_pause_is_shortened_with_a_vad_and_a_custom_one_is_kept() {

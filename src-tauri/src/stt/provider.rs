@@ -270,6 +270,12 @@ pub trait STTProvider: Send + Sync {
     /// The party was muted or unmuted. A provider that bills for an open
     /// stream can close it while muted. Must not block: the audio loop calls it.
     fn set_muted(&mut self, _muted: bool) {}
+
+    /// Whether the provider sends `ProviderTurn`s itself. For one that
+    /// doesn't, turns are made from its results.
+    fn reports_turns(&self) -> bool {
+        false
+    }
 }
 
 /// The language to put on a transcript line: the one the user picked, or

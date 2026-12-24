@@ -930,6 +930,10 @@ impl STTProvider for DeepgramSTT {
         STTProviderType::Deepgram
     }
 
+    fn reports_turns(&self) -> bool {
+        self.is_flux()
+    }
+
     async fn start_stream(
         &mut self,
         result_tx: mpsc::Sender<SttEvent>,

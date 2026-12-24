@@ -126,6 +126,9 @@ pub struct AppState {
     /// Where a language change for one side reaches the running audio loop
     /// (pipeline::side::swap). Replaced at every capture start; None before the first.
     pub side_swap: Mutex<Option<crate::pipeline::side::swap::SideSwapSender>>,
+    /// The turns of the side Web Speech transcribes, whose text the frontend
+    /// pushes. Replaced at every capture start; None when no side uses it.
+    pub web_speech_side: Mutex<Option<crate::pipeline::side::web_speech::WebSpeechSide>>,
     /// Completion signal for the active capture's provider and transcript drain.
     /// Stop/restart waits for this before emitting stopped or persisting the recording.
     pub transcript_drain: tokio::sync::Mutex<Option<crate::pipeline::side::drain::TranscriptDrain>>,
@@ -258,6 +261,7 @@ impl AppState {
             pending_recording: Arc::new(Mutex::new(None)),
             auto_refusals: Mutex::new([None, None]),
             side_swap: Mutex::new(None),
+            web_speech_side: Mutex::new(None),
             transcript_drain: tokio::sync::Mutex::new(None),
             openrouter_cache: Arc::new(Mutex::new(None)),
             tray_manager: Arc::new(Mutex::new(None)),

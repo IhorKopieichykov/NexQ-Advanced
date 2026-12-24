@@ -16,6 +16,7 @@ use crate::pipeline::side::lines::{self, LinesOptions};
 use crate::pipeline::side::swap::{self, SideSwapMsg};
 use crate::pipeline::side::{Party, Side};
 use crate::pipeline::side::drain::{self, TranscriptDrain};
+use crate::pipeline::side::web_speech::WebSpeechSide;
 use crate::state::AppState;
 
 /// List all available audio input and output devices.
@@ -904,6 +905,12 @@ pub async fn start_capture_per_party(
         mpsc::unbounded_channel::<SideSwapMsg<Box<dyn STTProvider>>>();
     if let Ok(mut slot) = state.side_swap.lock() {
         *slot = Some(swap_tx);
+    }
+    // Web Speech has one recognizer; with both sides set to it, it is Them's.
+    if let Ok(mut slot) = state.web_speech_side.lock() {
+        let [you_web, them_web] = frontend_stt;
+        let party = them_web.then_some(Party::Them).or(you_web.then_some(Party::You));
+        *slot = party.map(WebSpeechSide::new);
     }
     // Audio processing task: levels + recording + STT feed per party
     let app_handle = app.clone();
