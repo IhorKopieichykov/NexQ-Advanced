@@ -721,7 +721,6 @@
   },
   "stt": {
     "autoDetect": {
-      "needsSeparateSetup": "Die automatische Erkennung braucht getrennte Einstellungen für „Ich“ und „Andere“. Öffnen Sie „Audio und Geräte“, wählen Sie für jede Seite einen Anbieter für die Spracherkennung und starten Sie dann erneut.",
       "notTranscribed": "„{{side}}“ wird nicht transkribiert: {{name}} kann die Sprache nicht erkennen. Ändern Sie das unter „Audio und Geräte“ oder wählen Sie eine Sprache.",
       "notTranscribedWhisper": "„{{side}}“ wird nicht transkribiert: Das Whisper-Modell „{{model}}“ kann die Sprache nicht erkennen. Ändern Sie das unter „Audio und Geräte“ oder wählen Sie eine Sprache.",
       "refused": "Die automatische Erkennung funktioniert nicht mit „{{name}}“, das für „{{side}}“ verwendet wird. Wählen Sie für diese Seite Deepgram Nova-3, Parakeet TDT 0.6B v3, Groq Whisper oder Whisper API oder wählen Sie eine Sprache.",

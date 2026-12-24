@@ -33,7 +33,7 @@ vi.mock("@tauri-apps/plugin-store", () => ({
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: async (command: string, args?: Record<string, unknown>) => {
     invoked.push([command, args]);
-    if (command === "start_capture" && captureFailure.message) throw captureFailure.message;
+    if (command === "start_capture_per_party" && captureFailure.message) throw captureFailure.message;
     if (command === "start_meeting") {
       const meeting: Meeting = {
         id: "shortcut-meeting", title: "Shortcut meeting", start_time: "2026-10-24T00:00:00Z",
@@ -81,7 +81,13 @@ async function mountHook(label: "launcher" | "overlay", config: Record<string, u
   const { useGlobalShortcut } = await import("./useGlobalShortcut");
   const { useMeetingStore } = await import("../stores/meetingStore");
   const { useConfigStore } = await import("../stores/configStore");
-  useConfigStore.setState({ stealthShortcut: "", meetingAudioConfig: null, ...config });
+  const side = (role: "You" | "Them", is_input_device: boolean) =>
+    ({ role, device_id: "default", is_input_device, stt_provider: "deepgram" as const, is_recording: false });
+  useConfigStore.setState({
+    stealthShortcut: "",
+    meetingAudioConfig: { you: side("You", true), them: side("Them", false), recording_enabled: false, preset_name: null },
+    ...config,
+  });
   stores.push(useMeetingStore);
   renderHook(() => useGlobalShortcut());
   return useMeetingStore;

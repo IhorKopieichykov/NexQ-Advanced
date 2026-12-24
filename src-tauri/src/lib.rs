@@ -431,8 +431,7 @@ pub fn run() {
             }
 
             // -- Initialize STTRouter --
-            let mut stt_router = stt::STTRouter::new();
-            stt_router.set_app_handle(app.handle().clone());
+            let stt_router = stt::STTRouter::new();
             app_state.stt = Some(Arc::new(Mutex::new(stt_router)));
             log::info!("STT router initialized");
 
@@ -825,7 +824,6 @@ pub fn run() {
         .invoke_handler(startup_gate(tauri::generate_handler![
             // == COMMANDS: audio ==
             audio_commands::list_audio_devices,
-            audio_commands::start_capture,
             audio_commands::stop_capture,
             audio_commands::get_audio_level,
             audio_commands::test_audio_device,

@@ -721,7 +721,6 @@
   },
   "stt": {
     "autoDetect": {
-      "needsSeparateSetup": "Auto-detect needs You and Them to be set up separately. Open Audio & Devices, choose a speech-to-text provider for each side, then start again.",
       "notTranscribed": "{{side}} won't be transcribed: {{name}} can't detect the language. Change it in Audio & Devices or pick a language.",
       "notTranscribedWhisper": "{{side}} won't be transcribed: the {{model}} Whisper model can't detect the language. Change it in Audio & Devices or pick a language.",
       "refused": "Auto-detect doesn't work with {{name}}, used for {{side}}. Choose Deepgram Nova-3, Parakeet TDT 0.6B v3, Groq Whisper or Whisper API for that side, or pick a language.",

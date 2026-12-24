@@ -721,7 +721,6 @@
   },
   "stt": {
     "autoDetect": {
-      "needsSeparateSetup": "自动检测需要分别设置“你”和“对方”。请打开“音频和设备”，为两方各选择一个语音转文字提供商，然后重新开始。",
       "notTranscribed": "“{{side}}”不会被转录：{{name}} 无法检测语言。请在“音频和设备”中更改它，或选择一种语言。",
       "notTranscribedWhisper": "“{{side}}”不会被转录：Whisper 模型 {{model}} 无法检测语言。请在“音频和设备”中更改它，或选择一种语言。",
       "refused": "自动检测不适用于 {{name}}（用于“{{side}}”）。请为这一方选择 Deepgram Nova-3、Parakeet TDT 0.6B v3、Groq Whisper 或 Whisper API，或选择一种语言。",

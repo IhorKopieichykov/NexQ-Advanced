@@ -101,16 +101,6 @@ export async function listAudioDevices(): Promise<AudioDeviceList> {
   return JSON.parse(result);
 }
 
-export async function startCapture(
-  micDeviceId: string,
-  systemDeviceId: string
-): Promise<void> {
-  return invoke("start_capture", {
-    micDeviceId,
-    systemDeviceId,
-  });
-}
-
 /** `keepRecording`: a device change mid-meeting; the recording continues after the restart. */
 export async function stopCapture(keepRecording = false): Promise<void> {
   return invoke("stop_capture", { keepRecording });

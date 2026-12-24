@@ -721,7 +721,6 @@
   },
   "stt": {
     "autoDetect": {
-      "needsSeparateSetup": "La détection automatique exige que « Vous » et « Autres » soient configurés séparément. Ouvrez Audio et appareils, choisissez un fournisseur de reconnaissance vocale pour chaque côté, puis recommencez.",
       "notTranscribed": "Rien ne sera transcrit pour « {{side}} » : {{name}} ne peut pas détecter la langue. Changez cela dans Audio et appareils ou choisissez une langue.",
       "notTranscribedWhisper": "Rien ne sera transcrit pour « {{side}} » : le modèle Whisper {{model}} ne peut pas détecter la langue. Changez cela dans Audio et appareils ou choisissez une langue.",
       "refused": "La détection automatique ne fonctionne pas avec {{name}}, utilisé pour « {{side}} ». Choisissez Deepgram Nova-3, Parakeet TDT 0.6B v3, Groq Whisper ou Whisper API pour ce côté, ou choisissez une langue.",

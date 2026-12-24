@@ -7,7 +7,6 @@ import {
   endMeeting as ipcEndMeeting,
   listMeetings as ipcListMeetings,
   saveMeetingAiInteractions,
-  startCapture,
   startCapturePerParty,
   stopCapture,
 } from "../lib/ipc";
@@ -373,7 +372,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
           await setRecordingEnabled(config.recordingEnabled);
         } catch { /* non-critical */ }
 
-        // 3. Start audio capture — use per-party config if available, else legacy
+        // 3. Start audio capture
         try {
           if (config.meetingAudioConfig) {
             const live = liveAudioConfig(config.meetingAudioConfig, resolvedMode, roomMic);
@@ -393,10 +392,9 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
               } catch { /* non-critical */ }
             }
           } else {
-            // Legacy fallback: use old mic + system device IDs
-            const micId = config.micDeviceId || "default";
-            const sysId = config.systemDeviceId || "default";
-            await startCapture(micId, sysId);
+            // The config store creates one while loading, so this means loading failed.
+            const { default: i18n } = await import("../i18n");
+            throw new Error(i18n.t("app:meeting.noAudioSetup"));
           }
         } catch (err) {
           console.warn("[meetingStore] Audio capture failed to start:", err);

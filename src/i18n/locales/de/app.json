@@ -309,6 +309,7 @@
     "openAiSettings": "KI-Einstellungen öffnen",
     "openSttSettings": "STT-Einstellungen öffnen",
     "captureFailed": "Audioaufnahme fehlgeschlagen: {{error}}",
+    "noAudioSetup": "Die Audioeinstellungen konnten nicht geladen werden. Starten Sie NexQ neu.",
     "drainFailed": "Azure MAI Streaming konnte das Transkript nicht vollständig abrufen. Das Meeting ist noch offen. Drücken Sie erneut auf „Beenden“.",
     "closeFailed": "Das Meeting konnte in der Datenbank nicht geschlossen werden. Es ist noch offen. Drücken Sie erneut auf „Beenden“."
   },

@@ -303,6 +303,7 @@
     "openAiSettings": "AI設定を開く",
     "openSttSettings": "STT設定を開く",
     "captureFailed": "音声のキャプチャに失敗しました：{{error}}",
+    "noAudioSetup": "音声の設定を読み込めませんでした。NexQを再起動してください。",
     "drainFailed": "Azure MAI Streamingが文字起こしの処理を完了できませんでした。会議はまだ開いています。もう一度「終了」を押してください。",
     "closeFailed": "データベースで会議を閉じることができませんでした。会議はまだ開いています。もう一度「終了」を押してください。"
   },

@@ -721,7 +721,6 @@
   },
   "stt": {
     "autoDetect": {
-      "needsSeparateSetup": "言語の自動検出を使うには、自分と相手を別々に設定する必要があります。「音声とデバイス」を開き、それぞれの音声認識プロバイダーを選択してから、もう一度開始してください。",
       "notTranscribed": "{{side}}の音声は文字起こしされません。{{name}}では言語を自動検出できません。「音声とデバイス」で変更するか、言語を選択してください。",
       "notTranscribedWhisper": "{{side}}の音声は文字起こしされません。Whisperモデル「{{model}}」では言語を自動検出できません。「音声とデバイス」で変更するか、言語を選択してください。",
       "refused": "{{side}}に使用している「{{name}}」では、言語の自動検出は使えません。その側には、Deepgram Nova-3、Parakeet TDT 0.6B v3、Groq Whisper、Whisper APIのいずれかを選ぶか、言語を選択してください。",

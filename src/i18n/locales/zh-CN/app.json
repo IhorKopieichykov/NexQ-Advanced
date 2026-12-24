@@ -303,6 +303,7 @@
     "openAiSettings": "打开 AI 设置",
     "openSttSettings": "打开 STT 设置",
     "captureFailed": "音频采集失败：{{error}}",
+    "noAudioSetup": "无法加载音频设置。请重启 NexQ。",
     "drainFailed": "Azure MAI Streaming 无法完成转录文本的收尾。会议仍处于打开状态。请再按一次“结束”。",
     "closeFailed": "无法在数据库中关闭此会议。它仍处于打开状态。请再按一次“结束”。"
   },

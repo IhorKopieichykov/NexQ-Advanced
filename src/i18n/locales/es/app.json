@@ -315,6 +315,7 @@
     "openAiSettings": "Abrir ajustes de IA",
     "openSttSettings": "Abrir configuración de STT",
     "captureFailed": "Error en la captura de audio: {{error}}",
+    "noAudioSetup": "No se pudo cargar la configuración de audio. Reinicia NexQ.",
     "drainFailed": "Azure MAI Streaming no pudo terminar de entregar el resto de la transcripción. La reunión sigue abierta. Pulsa Finalizar de nuevo.",
     "closeFailed": "No se pudo cerrar la reunión en la base de datos. Sigue abierta. Pulsa Finalizar de nuevo."
   },

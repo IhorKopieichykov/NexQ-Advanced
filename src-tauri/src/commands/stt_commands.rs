@@ -76,12 +76,7 @@ pub async fn set_stt_provider(app: AppHandle, provider: String) -> Result<(), Us
         }
     }
 
-    // For async operations on the router, we use block_in_place
-    // since the Mutex is std::sync, not tokio
-    tokio::task::block_in_place(|| {
-        let rt = tokio::runtime::Handle::current();
-        rt.block_on(async { router.set_provider(provider_type).await })
-    })?;
+    router.set_provider(provider_type);
 
     log::info!("STT provider set to: {}", provider);
     Ok(())
