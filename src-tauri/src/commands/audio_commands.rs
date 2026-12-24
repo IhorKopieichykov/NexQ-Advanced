@@ -15,83 +15,8 @@ use crate::stt::provider::STTProvider;
 use crate::pipeline::side::lines::{self, LinesOptions};
 use crate::pipeline::side::swap::{self, SideSwapMsg};
 use crate::pipeline::side::{Party, Side};
+use crate::pipeline::side::drain::{self, TranscriptDrain};
 use crate::state::AppState;
-
-// Above STOP_LIMIT (4s) + MAI_TRANSCRIPT_DRAIN_TIMEOUT (8s), with slack.
-const MAI_CAPTURE_DRAIN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(14);
-const MAI_TRANSCRIPT_DRAIN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
-
-/// Wait only for captures that installed the MAI drain receiver. On timeout or
-/// a worker failure, preserve the receiver and fail the stop/restart instead
-/// of allowing post-stop transcript events to race persistence.
-async fn wait_for_mai_capture_drain(state: &AppState) -> Result<(), UserError> {
-    // Keep the async mutex for the entire wait so concurrent stop/restart
-    // commands cannot observe an empty slot and pass the barrier.
-    let mut slot = state.mai_capture_drain.lock().await;
-    let Some(mut receiver) = slot.take() else {
-        return Ok(());
-    };
-
-    match tokio::time::timeout(MAI_CAPTURE_DRAIN_TIMEOUT, &mut receiver).await {
-        Ok(Ok(())) => Ok(()),
-        // The worker closed the channel without confirming a successful drain.
-        // Do not leave a closed receiver in AppState; surface the failure once.
-        Ok(Err(_)) => Err(UserError::new("stt.maiDrainStopped")),
-        Err(_) => {
-            // Keep a still-live receiver so a retry can observe eventual
-            // completion; it is not a consumed/closed oneshot.
-            *slot = Some(receiver);
-            Err(UserError::new("stt.maiDrainTimeout"))
-        }
-    }
-}
-
-async fn store_mai_capture_drain(
-    state: &AppState,
-    receiver: tokio::sync::oneshot::Receiver<()>,
-) -> Result<(), UserError> {
-    // Called after the new capture is already running, so never fail here: an
-    // older receiver still in the slot belongs to a capture that is gone.
-    let mut slot = state.mai_capture_drain.lock().await;
-    if slot.replace(receiver).is_some() {
-        log::warn!("Azure MAI Streaming: replaced a drain barrier from an earlier capture");
-    }
-    Ok(())
-}
-
-async fn drain_transcript_tasks(
-    mut tasks: Vec<tokio::task::JoinHandle<()>>,
-) -> bool {
-    let mut completed = vec![false; tasks.len()];
-    let drained = tokio::time::timeout(MAI_TRANSCRIPT_DRAIN_TIMEOUT, async {
-        for (index, task) in tasks.iter_mut().enumerate() {
-            if (&mut *task).await.is_err() {
-                completed[index] = true;
-                return false;
-            }
-            completed[index] = true;
-        }
-        true
-    })
-    .await
-    .unwrap_or(false);
-
-    if !drained {
-        for (index, task) in tasks.iter().enumerate() {
-            if !completed[index] {
-                task.abort();
-            }
-        }
-        // Do not close the drain oneshot until aborted transcript tasks can no
-        // longer emit a late result.
-        for (index, task) in tasks.iter_mut().enumerate() {
-            if !completed[index] {
-                let _ = (&mut *task).await;
-            }
-        }
-    }
-    drained
-}
 
 /// List all available audio input and output devices.
 #[command]
@@ -133,7 +58,7 @@ pub async fn stop_capture(app: AppHandle, keep_recording: Option<bool>) -> Resul
         }
     };
 
-    // Park the recorder result even if the bounded MAI drain times out. A retry
+    // Park the recorder result even if the bounded transcript drain times out. A retry
     // can then finish the drain without losing the WAV that end_meeting needs.
     if let Some((wav_path, start_time_ms)) = recording_info {
         let mut pending = state
@@ -147,10 +72,9 @@ pub async fn stop_capture(app: AppHandle, keep_recording: Option<bool>) -> Resul
         log::info!("Recording info stored for post-meeting pipeline");
     }
 
-    // MAI closes the SDK stream asynchronously and may emit its last transcript
-    // only after the capture device has stopped. Keep the UI and meeting
-    // persistence behind that bounded drain barrier.
-    wait_for_mai_capture_drain(&state).await?;
+    // Providers hand over their last words only after the capture device has
+    // stopped. Keep the UI and meeting persistence behind that bounded barrier.
+    drain::wait(&state.transcript_drain).await?;
 
     // Every side's thread has stopped: the windows drop what they showed about reconnecting.
     let _ = app.emit("audio_capture_stopped", ());
@@ -684,9 +608,9 @@ pub async fn start_capture_per_party(
         .map(|guard| guard.as_ref().is_some_and(|mgr| mgr.is_capturing()))
         .unwrap_or(false);
     if !was_capturing {
-        // A previous stop can have closed the devices while its MAI transcript
+        // A previous stop can have closed the devices while its transcript
         // task is still finishing. Do not replace that capture's resources.
-        wait_for_mai_capture_drain(&state).await?;
+        drain::wait(&state.transcript_drain).await?;
     }
     let you_result = if skip_you_stt {
         crate::stt::emit_stt_debug(&app, "info", "stt", "'You' STT skipped (in-person meeting)");
@@ -746,12 +670,12 @@ pub async fn start_capture_per_party(
         }
     }
     if stopped_existing_capture {
-        // The old capture is already stopped. If its MAI transcripts don't
+        // The old capture is already stopped. If its transcripts don't
         // drain in time, drop the barrier and start the new capture anyway:
         // a late transcript is better than a meeting left with no audio.
-        if let Err(e) = wait_for_mai_capture_drain(&state).await {
+        if let Err(e) = drain::wait(&state.transcript_drain).await {
             log::warn!("start_capture_per_party: {e}; restarting capture anyway");
-            state.mai_capture_drain.lock().await.take();
+            state.transcript_drain.lock().await.take();
         }
     }
     if stopped_existing_capture {
@@ -899,14 +823,10 @@ pub async fn start_capture_per_party(
     you_side.start(&app).await;
     them_side.start(&app).await;
 
-    let mai_you_active = you_side.has_provider() && you.stt_provider == crate::stt::azure_mai_streaming::ID;
-    let mai_them_active = them_side.has_provider() && them.stt_provider == crate::stt::azure_mai_streaming::ID;
-    let (mai_drain_tx, mai_drain_rx) = if mai_you_active || mai_them_active {
-        let (sender, receiver) = tokio::sync::oneshot::channel();
-        (Some(sender), Some(receiver))
-    } else {
-        (None, None)
-    };
+    let mai_active = [(&you_side, &you), (&them_side, &them)]
+        .iter()
+        .any(|(side, config)| side.has_provider() && config.stt_provider == crate::stt::azure_mai_streaming::ID);
+    let (drain_tx, transcript_drain) = TranscriptDrain::new(mai_active);
 
     // Unique session prefix to avoid segment ID collisions across mid-meeting restarts.
     // Each restart of start_capture_per_party gets a distinct prefix, so segment IDs
@@ -916,7 +836,7 @@ pub async fn start_capture_per_party(
         .unwrap_or_default()
         .as_millis() % 0xFFFF);
 
-    let mut mai_transcript_tasks = Vec::new();
+    let mut line_tasks = Vec::new();
     if you_side.has_provider() {
         let task = lines::spawn(app.clone(), Party::You, you_results, you_side.signal(), LinesOptions {
             provider_id: you.stt_provider.clone(),
@@ -926,9 +846,7 @@ pub async fn start_capture_per_party(
             labeler: None,
             tag_learner: None,
         });
-        if mai_you_active {
-            mai_transcript_tasks.push(task);
-        }
+        line_tasks.push(task);
     }
 
     // "Tell speakers apart on this PC": a worker beside the meeting that names
@@ -958,9 +876,7 @@ pub async fn start_capture_per_party(
             // With Deepgram naming the lines, the live matcher learns each final line's tag.
             tag_learner: local_diarizer.clone().filter(|d| d.is_embed_only()),
         });
-        if mai_them_active {
-            mai_transcript_tasks.push(task);
-        }
+        line_tasks.push(task);
     }
 
     // Grab the recorder handle for WAV recording (with mic/system mixing), and
@@ -1251,12 +1167,10 @@ pub async fn start_capture_per_party(
         // The transcript tasks end (and flush) once no result channel is left open.
         drop(you_side);
         drop(them_side);
-        if let Some(drain_tx) = mai_drain_tx {
-            if drain_transcript_tasks(mai_transcript_tasks).await {
-                let _ = drain_tx.send(());
-            } else {
-                log::error!("Azure MAI transcript task did not drain before timeout");
-            }
+        if drain::finish_tasks(line_tasks).await {
+            let _ = drain_tx.send(());
+        } else {
+            log::error!("Transcript tasks did not drain before timeout");
         }
 
         // Restore IPolicyConfig override if active (crash recovery for async task exit)
@@ -1273,8 +1187,10 @@ pub async fn start_capture_per_party(
         log::info!("Per-party audio processing task exiting");
     });
 
-    if let Some(receiver) = mai_drain_rx {
-        store_mai_capture_drain(&state, receiver).await?;
+    // Called after the new capture is running, so never fail here: an older
+    // barrier still in the slot belongs to a capture that is gone.
+    if state.transcript_drain.lock().await.replace(transcript_drain).is_some() {
+        log::warn!("Replaced a transcript drain barrier from an earlier capture");
     }
 
     log::info!("Per-party audio capture started");

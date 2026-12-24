@@ -1,6 +1,7 @@
 //! One side of a running meeting: its speech-to-text provider, its mute state
 //! and the channel its results go to (see `lines` for what happens to them).
 
+pub mod drain;
 pub mod lines;
 pub mod swap;
 
