@@ -18,6 +18,7 @@ import type { CustomLlmAuthType as CustomAuthType, LLMProviderType, ModelInfo, O
 import { OpenRouterModelCatalog } from "./openrouter/OpenRouterModelCatalog";
 import { CliAgentSettings } from "./CliAgentSettings";
 import { cliTierLabel, isCliAgent } from "../lib/cliAgents";
+import { connectionErrorText, filterChatModels } from "../lib/localModels";
 import { ThinkingSettings } from "./ThinkingSettings";
 import { ProviderCard, type StatusTone } from "./ProviderCard";
 import { SettingsSection } from "./SettingsSection";
@@ -68,18 +69,6 @@ const ALL_PROVIDERS: LLMProviderType[] = [
   "ollama", "lm_studio", "openai", "anthropic", "groq", "gemini", "openrouter", "custom",
 ];
 
-// Filter out known embedding-only models
-const EMBEDDING_ONLY_PATTERNS = [
-  "all-minilm", "mxbai-embed", "nomic-embed", "bge-",
-  "text-embedding", "snowflake-arctic-embed", "jina-embeddings",
-];
-
-function filterChatModels(models: ModelInfo[]): ModelInfo[] {
-  return models.filter(
-    (m) => !EMBEDDING_ONLY_PATTERNS.some((p) => m.id.toLowerCase().includes(p))
-  );
-}
-
 // ── Provider status ──
 // One word per card, always about the provider itself and never about whether
 // it is the one in use. Local servers are probed once when the panel opens.
@@ -121,12 +110,6 @@ function getProviderStatus(
 }
 
 // ══════════════════════════════════════════════════════════════
-
-/** Tauri rejects with the backend's text as a plain string, not an Error. */
-function connectionErrorText(err: unknown, fallback: string): string {
-  const raw = typeof err === "string" ? err : err instanceof Error ? err.message : "";
-  return raw.replace(/^Connection test failed:\s*/, "").trim() || fallback;
-}
 
 export function LLMSettings() {
   const t = useT("settings-llm");
