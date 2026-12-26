@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadFixture } from "../contracts/loadFixture";
+import { DEFAULT_CLASSIFIER_CONFIG } from "../lib/classifierConfig";
+import type { ClassifierConfig } from "../lib/types";
 
 // In-memory plugin-store and a recording `invoke`.
 const saved = vi.hoisted(() => new Map<string, unknown>());
@@ -1129,5 +1132,46 @@ describe("configStore: speakers and the voice model on this PC", () => {
     } finally {
       invoke.mockImplementation(async () => null);
     }
+  });
+});
+
+describe("configStore: classifier settings", () => {
+  beforeEach(() => {
+    saved.clear();
+    invoke.mockClear();
+    vi.spyOn(console, "log").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const pushed = () =>
+    invoke.mock.calls.filter(([cmd]) => cmd === "set_classifier_config").map(([, args]) => args);
+
+  it("starts with the defaults, pushes them on load and writes nothing", async () => {
+    const store = await freshStore();
+    await store.getState().loadConfig();
+    expect(store.getState().classifier).toEqual(DEFAULT_CLASSIFIER_CONFIG);
+    await vi.waitFor(() => expect(pushed()).toEqual([{ config: DEFAULT_CLASSIFIER_CONFIG }]));
+    expect(saved.has("classifier")).toBe(false);
+  });
+
+  it("reads a damaged setting field by field", async () => {
+    saved.set("classifier", { provider: "openai", model: "small", window_seconds: 9000, timeout_seconds: "2", prompt: "  " });
+    const store = await freshStore();
+    await store.getState().loadConfig();
+    expect(store.getState().classifier).toEqual({ ...DEFAULT_CLASSIFIER_CONFIG, model: "small", window_seconds: 300 });
+  });
+
+  it("saves a change and pushes it in the shape the backend reads", async () => {
+    const store = await freshStore();
+    await store.getState().loadConfig();
+    await vi.waitFor(() => expect(pushed()).toHaveLength(1));
+    invoke.mockClear();
+    const fixture = loadFixture<{ config: ClassifierConfig }>("set_classifier_config");
+    store.getState().setClassifier(fixture.config);
+    await vi.waitFor(() => expect(saved.get("classifier")).toEqual(fixture.config));
+    await vi.waitFor(() => expect(pushed()).toEqual([fixture]));
   });
 });

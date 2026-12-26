@@ -27,6 +27,8 @@ import type {
   VoiceNoteTarget,
   MeetingDetectionConfig,
   MeetingDetectionSupport,
+  ClassifierConfig,
+  ClassifierDefaults,
   ProxyConfig,
   ProxyTestResult,
   AudioApp,
@@ -1230,6 +1232,16 @@ export async function getMeetingDetectionSupport(): Promise<MeetingDetectionSupp
 /** macOS: ask for Accessibility, so calls in browser tabs can be recognized. */
 export async function requestMeetingDetectionPermission(): Promise<void> {
   return invoke("request_meeting_detection_permission");
+}
+
+/** Classifier: give the backend the settings the next meeting starts with. */
+export async function setClassifierConfig(config: ClassifierConfig): Promise<void> {
+  return invoke("set_classifier_config", { config });
+}
+
+/** Classifier: the rules and examples used until the user writes their own. */
+export async function getClassifierDefaults(): Promise<ClassifierDefaults> {
+  return invoke("get_classifier_defaults");
 }
 
 /** Network: put the proxy setting in force for the next connection. Rejects a manual address that is not valid. */

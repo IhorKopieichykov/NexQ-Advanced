@@ -48,6 +48,7 @@ import type {
   StatsPeriod,
   ModelIdleMinutes,
   ModelPickerPrefs,
+  ClassifierConfig,
 } from "../lib/types";
 import {
   normalizeExtraJsonMap,
@@ -76,6 +77,7 @@ import { setLanguage } from "../i18n/setLanguage";
 import i18n from "../i18n";
 import { plainError } from "../lib/plainError";
 import { keepOnTopMode } from "../lib/keepOnTop";
+import { DEFAULT_CLASSIFIER_CONFIG, normalizeClassifierConfig } from "../lib/classifierConfig";
 
 const DEFAULT_DEEPGRAM_CONFIG: DeepgramConfig = {
   model: "nova-3",
@@ -287,6 +289,14 @@ function pushLocalDiarization(state: {
       console.warn("[configStore] Failed to update speaker memory on the backend:", e),
     );
   });
+}
+
+function pushClassifierConfig(config: ClassifierConfig): void {
+  import("../lib/ipc").then(({ setClassifierConfig }) =>
+    setClassifierConfig(config).catch((e) =>
+      console.warn("[configStore] Failed to apply the classifier settings:", e),
+    ),
+  );
 }
 
 function pushMeetingDetection(config: MeetingDetectionConfig): void {
@@ -636,6 +646,8 @@ interface ConfigState {
   captureShortcut: string;
   /** Offer to start NexQ when Zoom, Teams, Meet… start a call. */
   meetingDetection: MeetingDetectionConfig;
+  /** The question classifier (persisted + pushed to the backend). */
+  classifier: ClassifierConfig;
   /**
    * Which audio "Them" listens to: all system audio (the default, also for
    * configs saved before this setting), the call app, or one app by exe name.
@@ -789,6 +801,8 @@ interface ConfigState {
   resetShortcuts: () => void;
   setAssistShortcut: (shortcut: string) => void;
   setCaptureShortcut: (shortcut: string) => void;
+  /** Change some of the classifier settings (persisted + pushed to the backend). */
+  setClassifier: (patch: Partial<ClassifierConfig>) => void;
   /** Replace the meeting detection settings (persisted + pushed to the backend). */
   setMeetingDetection: (config: MeetingDetectionConfig) => void;
   /** Choose when unused models are freed from memory (persisted + applied in the backend). */
@@ -905,6 +919,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
   assistShortcut: DEFAULT_ASSIST_SHORTCUT,
   captureShortcut: DEFAULT_CAPTURE_SHORTCUT,
   meetingDetection: DEFAULT_MEETING_DETECTION,
+  classifier: DEFAULT_CLASSIFIER_CONFIG,
   themAudioSource: ALL_SYSTEM_AUDIO,
   proxy: DEFAULT_PROXY,
   proxyError: null,
@@ -1553,6 +1568,13 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
     set({ captureShortcut: shortcut });
     persistValue("captureShortcut", shortcut);
   },
+  setClassifier: (patch) => {
+    const next = normalizeClassifierConfig({ ...get().classifier, ...patch });
+    set({ classifier: next });
+    persistValue("classifier", next);
+    pushClassifierConfig(next);
+  },
+
   setMeetingDetection: (config) => {
     set({ meetingDetection: config });
     persistValue("meetingDetection", config);
@@ -1700,6 +1722,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       const keepOnTop = await store.get<boolean>("keepOnTop");
       // A config saved by v3.1.0 has one boolean per app and none of the newer keys.
       const meetingDetection = normalizeMeetingDetection(await store.get<unknown>("meetingDetection"));
+      const classifier = normalizeClassifierConfig(await store.get<unknown>("classifier"));
       // A config saved before per-app audio has no key: that means all system audio.
       const themAudioSource = normalizeThemAudioSource(await store.get<unknown>("themAudioSource"));
       // A config saved before the proxy setting has no key: that means "system".
@@ -1945,6 +1968,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         ...(stealthMode != null && { stealthMode }),
         ...(typeof keepOnTop === "boolean" && { keepOnTop }),
         meetingDetection,
+        classifier,
         themAudioSource,
         proxy,
         modelIdleMinutes,
@@ -2119,6 +2143,9 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       store.onKeyChange<MeetingDetectionConfig>("meetingDetection", (val) => {
         if (val != null) set({ meetingDetection: normalizeMeetingDetection(val) });
       });
+      store.onKeyChange<unknown>("classifier", (val) => {
+        if (val != null) set({ classifier: normalizeClassifierConfig(val) });
+      });
       store.onKeyChange<number>("modelIdleMinutes", (val) => {
         if (val != null) set({ modelIdleMinutes: normalizeIdleMinutes(val) });
       });
@@ -2134,6 +2161,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
 
       // The backend detector stays idle until it has the saved settings.
       pushMeetingDetection(meetingDetection);
+      pushClassifierConfig(classifier);
       pushThemAudioSource(themAudioSource, true);
       // Every window pushes it too, so a late-opening window never leaves the backend on an older one.
       void pushProxy(proxy).then((error) => {

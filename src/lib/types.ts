@@ -1627,6 +1627,33 @@ export interface MeetingDetectionConfig {
 /** How NexQ reaches the network (mirrors `ProxyMode` in net/config.rs). */
 export type ProxyMode = "system" | "none" | "manual";
 
+/** The local servers the question classifier can use. */
+export type ClassifierProvider = "ollama" | "lm_studio";
+
+/**
+ * Settings of the question classifier (mirrors `ClassifierSettings` in
+ * pipeline/questions/settings.rs). The server is at the provider's usual address.
+ */
+export interface ClassifierConfig {
+  provider: ClassifierProvider;
+  /** "" until one is picked: the classifier is not set up. */
+  model: string;
+  /** Talk shown before the judged sentence. */
+  window_seconds: number;
+  /** Time one call gets. */
+  timeout_seconds: number;
+  /** The user's own rules; null means the default. */
+  prompt: string | null;
+  /** The user's own examples; null means the default. */
+  examples: string | null;
+}
+
+/** The texts used until the user writes their own (mirrors `ClassifierDefaults`). */
+export interface ClassifierDefaults {
+  prompt: string;
+  examples: string;
+}
+
 /**
  * Proxy setting for every outgoing connection (mirrors `ProxyConfig` in
  * net/config.rs). The password is not here: it is kept in the OS credential
