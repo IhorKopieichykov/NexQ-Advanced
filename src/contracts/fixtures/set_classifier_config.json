@@ -1,0 +1,10 @@
+{
+  "config": {
+    "examples": null,
+    "model": "qwen3.5-4b",
+    "prompt": "Answer technical questions only.",
+    "provider": "lm_studio",
+    "timeout_seconds": 2,
+    "window_seconds": 60
+  }
+}

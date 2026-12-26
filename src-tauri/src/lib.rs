@@ -70,6 +70,7 @@ use tauri::{
 
 // == MODULE COMMANDS: audio ==
 use commands::audio_commands;
+use commands::classifier_commands;
 // == MODULE COMMANDS: stt ==
 use commands::stt_commands;
 use commands::them_source_commands;
@@ -919,6 +920,9 @@ pub fn run() {
             llm_commands::check_meeting_ai,
             llm_commands::get_llm_providers,
             llm_commands::list_openrouter_models,
+            // == COMMANDS: classifier ==
+            classifier_commands::set_classifier_config,
+            classifier_commands::get_classifier_defaults,
             // == COMMANDS: intelligence ==
             intelligence_commands::generate_assist,
             question_queue_commands::set_live_question_auto,

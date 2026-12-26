@@ -129,6 +129,8 @@ pub struct AppState {
     /// The turns of the side Web Speech transcribes, whose text the frontend
     /// pushes. Replaced at every capture start; None when no side uses it.
     pub web_speech_side: Mutex<Option<crate::pipeline::side::web_speech::WebSpeechSide>>,
+    /// The question classifier's settings, pushed by the frontend.
+    pub classifier_settings: Mutex<crate::pipeline::questions::settings::ClassifierSettings>,
     /// Completion signal for the active capture's provider and transcript drain.
     /// Stop/restart waits for this before emitting stopped or persisting the recording.
     pub transcript_drain: tokio::sync::Mutex<Option<crate::pipeline::side::drain::TranscriptDrain>>,
@@ -262,6 +264,7 @@ impl AppState {
             auto_refusals: Mutex::new([None, None]),
             side_swap: Mutex::new(None),
             web_speech_side: Mutex::new(None),
+            classifier_settings: Default::default(),
             transcript_drain: tokio::sync::Mutex::new(None),
             openrouter_cache: Arc::new(Mutex::new(None)),
             tray_manager: Arc::new(Mutex::new(None)),

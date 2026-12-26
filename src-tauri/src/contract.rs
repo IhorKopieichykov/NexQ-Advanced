@@ -211,6 +211,12 @@ Ship it.".into() };
     }
 
     #[test]
+    fn set_classifier_config_fits_its_type() {
+        use crate::pipeline::questions::settings::ClassifierSettings;
+        let _: ClassifierSettings = input("set_classifier_config", "config");
+    }
+
+    #[test]
     fn a_talking_point_without_in_context_is_refused() {
         let mut content = read("create_talking_point")["content"].clone();
         content.as_object_mut().unwrap().remove("in_context");

@@ -1,4 +1,5 @@
 pub mod audio_commands;
+pub mod classifier_commands;
 pub mod claude_cli_commands;
 pub mod cli_agent_commands;
 pub mod context_commands;
