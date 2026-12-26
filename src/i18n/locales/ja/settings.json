@@ -754,7 +754,7 @@
       "vocabulary": "語彙",
       "calendar": "カレンダー",
       "speakers": "話者と人物",
-      "llm": "LLMプロバイダー",
+      "llm": "メインLLMプロバイダー",
       "stt": "STTプロバイダー",
       "translation": "翻訳",
       "ai_actions": "AIアクション",
@@ -768,7 +768,7 @@
       "hotkeys": "ホットキー",
       "general": "全般",
       "about": "バージョン情報",
-      "classifier": "分類器"
+      "classifier": "分類用LLMプロバイダー"
     },
     "intros": {
       "meeting_audio": "通話の各側で、NexQが何を聞き取るかを選びます。",

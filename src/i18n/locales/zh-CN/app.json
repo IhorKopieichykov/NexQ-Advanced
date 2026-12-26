@@ -186,7 +186,7 @@
   },
   "modelPicker": {
     "filterModels": "筛选模型",
-    "noProvider": "尚未设置提供商。请在设置的“LLM 提供商”下添加密钥或登录。",
+    "noProvider": "尚未设置提供商。请在设置的“主 LLM 提供商”下添加密钥或登录。",
     "capabilityToolsOff": "{{capability}}。{{toolsOff}}",
     "loading": "正在加载模型",
     "listFailed": "无法列出模型。",

@@ -185,7 +185,7 @@
       "notInstalled": "{{product}} is not installed on this PC",
       "outdated": "{{line}}. {{note}}",
       "signIn": "Not logged in: sign in from Settings",
-      "pickModel": "Pick a model for each tier in Settings > LLM Providers",
+      "pickModel": "Pick a model for each tier in Settings > Main LLM Providers",
       "npmOnly": "Found an npm install of Claude Code. NexQ needs the native installer."
     },
     "login": {

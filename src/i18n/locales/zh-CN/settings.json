@@ -754,7 +754,7 @@
       "vocabulary": "词汇表",
       "calendar": "日历",
       "speakers": "说话人和人员",
-      "llm": "LLM 提供商",
+      "llm": "主 LLM 提供商",
       "stt": "STT 提供商",
       "translation": "翻译",
       "ai_actions": "AI 操作",
@@ -768,7 +768,7 @@
       "hotkeys": "快捷键",
       "general": "常规",
       "about": "关于",
-      "classifier": "分类器"
+      "classifier": "分类器 LLM 提供商"
     },
     "intros": {
       "meeting_audio": "选择 NexQ 在通话两方各听什么。",

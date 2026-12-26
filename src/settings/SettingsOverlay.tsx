@@ -74,9 +74,10 @@ const TAB_GROUPS: TabGroup[] = [
   {
     id: "providers",
     items: [
-      { id: "llm", icon: <Brain className="h-4 w-4" /> },
-      { id: "classifier", icon: <ListFilter className="h-4 w-4" /> },
+      // In the order a sentence goes through them.
       { id: "stt", icon: <Mic className="h-4 w-4" /> },
+      { id: "classifier", icon: <ListFilter className="h-4 w-4" /> },
+      { id: "llm", icon: <Brain className="h-4 w-4" /> },
       { id: "translation", icon: <Globe className="h-4 w-4" /> },
     ],
   },

@@ -185,7 +185,7 @@
       "notInstalled": "{{product}} n'est pas installé sur ce PC",
       "outdated": "{{line}}. {{note}}",
       "signIn": "Non connecté : connectez-vous depuis les paramètres",
-      "pickModel": "Choisissez un modèle pour chaque niveau dans Paramètres > Fournisseurs LLM",
+      "pickModel": "Choisissez un modèle pour chaque niveau dans Paramètres > Fournisseurs du LLM principal",
       "npmOnly": "Une installation npm de Claude Code a été trouvée. NexQ nécessite l'installateur natif."
     },
     "login": {

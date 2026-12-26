@@ -202,7 +202,7 @@
     "loading": "Cargando modelos…",
     "provider": {
       "label": "Proveedor de respaldo",
-      "help": "Otra IA que responde por ti mientras {{name}} no puede, para que la reunión no se quede sin ayuda. Necesita su propia configuración en Configuración > Proveedores de LLM."
+      "help": "Otra IA que responde por ti mientras {{name}} no puede, para que la reunión no se quede sin ayuda. Necesita su propia configuración en Configuración > Proveedores del LLM principal."
     },
     "model": {
       "label": "Modelo de respaldo",

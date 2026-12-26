@@ -185,7 +185,7 @@
       "notInstalled": "{{product}} no está instalado en este PC",
       "outdated": "{{line}}. {{note}}",
       "signIn": "Sin iniciar sesión: inicia sesión desde Configuración",
-      "pickModel": "Elige un modelo para cada nivel en Configuración > Proveedores de LLM",
+      "pickModel": "Elige un modelo para cada nivel en Configuración > Proveedores del LLM principal",
       "npmOnly": "Se encontró una instalación de Claude Code con npm. NexQ necesita el instalador nativo."
     },
     "login": {

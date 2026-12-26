@@ -35,7 +35,7 @@ vi.mock("../lib/ipc", async (importOriginal) => ({
 import { PersonalSourcesEditor } from "./PersonalSourcesEditor";
 
 const SOURCES_GATING_LINE =
-  "Personal sources work with the subscription providers (Claude, Antigravity, Codex). Switch to one in LLM Providers to use them.";
+  "Personal sources work with the subscription providers (Claude, Antigravity, Codex). Switch to one in Main LLM Providers to use them.";
 import { DEFAULT_SOURCES_CONFIG, useSourcesStore } from "../stores/sourcesStore";
 import { useConfigStore } from "../stores/configStore";
 import { useToastStore } from "../stores/toastStore";
@@ -84,7 +84,7 @@ describe("PersonalSourcesEditor", () => {
     useConfigStore.setState({ llmProvider: "openai" });
     const { container } = render(<PersonalSourcesEditor variant="full" />);
     expect(screen.getByText(SOURCES_GATING_LINE)).toBeInTheDocument();
-    expect(SOURCES_GATING_LINE).toBe("Personal sources work with the subscription providers (Claude, Antigravity, Codex). Switch to one in LLM Providers to use them.");
+    expect(SOURCES_GATING_LINE).toBe("Personal sources work with the subscription providers (Claude, Antigravity, Codex). Switch to one in Main LLM Providers to use them.");
     expect(screen.getByRole("button", { name: /add folder/i })).toBeEnabled();
     expect(screen.getByRole("button", { name: /add server/i })).toBeEnabled();
     const dimmed = container.querySelector(".opacity-60");

@@ -1,6 +1,6 @@
 {
   "intro": "让 AI 在回答你时，查阅你自己的笔记和工具。在会议中，“知识”和“工具”标签决定哪些回答可以使用它们。",
-  "gating": "个人来源适用于订阅类提供商（Claude、Antigravity、Codex）。请在“LLM 提供商”中切换到其中一个后使用。",
+  "gating": "个人来源适用于订阅类提供商（Claude、Antigravity、Codex）。请在“主 LLM 提供商”中切换到其中一个后使用。",
   "modal": {
     "close": "关闭",
     "closeHint": "关闭（Esc）"

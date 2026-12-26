@@ -185,7 +185,7 @@
       "notInstalled": "{{product}}がこのPCにインストールされていません",
       "outdated": "{{line}}。{{note}}",
       "signIn": "未ログインです。設定からログインしてください",
-      "pickModel": "設定の「LLMプロバイダー」で、各レベルのモデルを選択してください",
+      "pickModel": "設定の「メインLLMプロバイダー」で、各レベルのモデルを選択してください",
       "npmOnly": "Claude Codeのnpm版が見つかりました。NexQにはネイティブ版のインストーラーが必要です。"
     },
     "login": {

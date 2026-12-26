@@ -754,7 +754,7 @@
       "vocabulary": "Vokabular",
       "calendar": "Kalender",
       "speakers": "Sprecher und Personen",
-      "llm": "LLM-Anbieter",
+      "llm": "Haupt-LLM-Anbieter",
       "stt": "STT-Anbieter",
       "translation": "Übersetzung",
       "ai_actions": "KI-Aktionen",
@@ -768,7 +768,7 @@
       "hotkeys": "Hotkeys",
       "general": "Allgemein",
       "about": "Info",
-      "classifier": "Klassifikator"
+      "classifier": "Klassifikator-LLM-Anbieter"
     },
     "intros": {
       "meeting_audio": "Legen Sie fest, was NexQ auf jeder Seite eines Anrufs hört.",

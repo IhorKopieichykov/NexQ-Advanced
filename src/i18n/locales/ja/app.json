@@ -186,7 +186,7 @@
   },
   "modelPicker": {
     "filterModels": "モデルを絞り込み",
-    "noProvider": "プロバイダーがまだ設定されていません。設定の「LLMプロバイダー」で、キーを追加するかログインしてください。",
+    "noProvider": "プロバイダーがまだ設定されていません。設定の「メインLLMプロバイダー」で、キーを追加するかログインしてください。",
     "capabilityToolsOff": "{{capability}}。{{toolsOff}}",
     "loading": "モデルを読み込んでいます",
     "listFailed": "モデルの一覧を取得できませんでした。",

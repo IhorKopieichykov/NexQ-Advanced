@@ -1,6 +1,6 @@
 {
   "intro": "Laissez l'IA consulter vos propres notes et outils pendant qu'elle vous répond. Dans une réunion, les pastilles Connaissances et Outils décident quelles réponses peuvent les utiliser.",
-  "gating": "Les sources personnelles fonctionnent avec les fournisseurs par abonnement (Claude, Antigravity, Codex). Passez à l'un d'eux dans Fournisseurs LLM pour les utiliser.",
+  "gating": "Les sources personnelles fonctionnent avec les fournisseurs par abonnement (Claude, Antigravity, Codex). Passez à l'un d'eux dans Fournisseurs du LLM principal pour les utiliser.",
   "modal": {
     "close": "Fermer",
     "closeHint": "Fermer (Esc)"

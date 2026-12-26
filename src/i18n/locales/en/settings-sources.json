@@ -1,6 +1,6 @@
 {
   "intro": "Let the AI look things up in your own notes and tools while it answers you. In a meeting, the Knowledge and Tools pills decide which answers may use them.",
-  "gating": "Personal sources work with the subscription providers (Claude, Antigravity, Codex). Switch to one in LLM Providers to use them.",
+  "gating": "Personal sources work with the subscription providers (Claude, Antigravity, Codex). Switch to one in Main LLM Providers to use them.",
   "modal": {
     "close": "Close",
     "closeHint": "Close (Esc)"

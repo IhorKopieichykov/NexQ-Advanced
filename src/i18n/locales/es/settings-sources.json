@@ -1,6 +1,6 @@
 {
   "intro": "Deja que la IA consulte tus propias notas y herramientas mientras te responde. En una reunión, los botones Conocimiento y Herramientas deciden qué respuestas pueden usarlas.",
-  "gating": "Las fuentes personales funcionan con los proveedores de suscripción (Claude, Antigravity, Codex). Cambia a uno en Proveedores de LLM para usarlas.",
+  "gating": "Las fuentes personales funcionan con los proveedores de suscripción (Claude, Antigravity, Codex). Cambia a uno en Proveedores del LLM principal para usarlas.",
   "modal": {
     "close": "Cerrar",
     "closeHint": "Cerrar (Esc)"

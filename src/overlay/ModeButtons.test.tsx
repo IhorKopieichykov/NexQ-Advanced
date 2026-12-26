@@ -369,7 +369,7 @@ describe("ModeButtons screen text", () => {
 
 describe("ModeButtons screenshot button", () => {
   const openAsk = () => fireEvent.click(button(/^Ask/));
-  const NEED_PROVIDER = "Images work with Claude (subscription) or OpenCode. Choose one in Settings > LLM Providers.";
+  const NEED_PROVIDER = "Images work with Claude (subscription) or OpenCode. Choose one in Settings > Main LLM Providers.";
 
   beforeEach(() => {
     useMeetingStore.setState({ activeMeeting: { id: "shot-meeting" } as never });
@@ -437,7 +437,7 @@ describe("ModeButtons screenshot button", () => {
     expect(button(/^Take screenshot$/)).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(button(/^Take screenshot$/));
     expect(useToastStore.getState().toasts.map((t) => t.message)).toEqual([
-      "This model can't see images. Pick another model in Settings > LLM Providers.",
+      "This model can't see images. Pick another model in Settings > Main LLM Providers.",
     ]);
   });
 

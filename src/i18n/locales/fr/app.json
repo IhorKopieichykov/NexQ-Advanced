@@ -194,7 +194,7 @@
   },
   "modelPicker": {
     "filterModels": "Filtrer les modèles",
-    "noProvider": "Aucun fournisseur n'est encore configuré. Ajoutez une clé ou connectez-vous sous Fournisseurs LLM dans les paramètres.",
+    "noProvider": "Aucun fournisseur n'est encore configuré. Ajoutez une clé ou connectez-vous sous Fournisseurs du LLM principal dans les paramètres.",
     "capabilityToolsOff": "{{capability}}. {{toolsOff}}",
     "loading": "Chargement des modèles",
     "listFailed": "Impossible de lister les modèles.",

@@ -216,6 +216,7 @@
     }
   },
   "terms": [
+    {"id": "main_llm", "en": "Main LLM", "pos": "noun", "meaning": "The model that writes answers and summaries, as opposed to the classifier's.", "tr": {"de": "Haupt-LLM", "es": "LLM principal", "fr": "LLM principal", "pt-BR": "LLM principal", "zh-CN": "主 LLM", "ja": "メインLLM", "ru": "основная LLM"}},
     {"id": "classifier", "en": "classifier", "pos": "noun", "meaning": "The local model that decides which sentences of the other side need an answer.", "tr": {"de": "Klassifikator", "es": "clasificador", "fr": "classificateur", "pt-BR": "classificador", "zh-CN": "分类器", "ja": "分類器", "ru": "классификатор"}},
     {
       "id": "you",

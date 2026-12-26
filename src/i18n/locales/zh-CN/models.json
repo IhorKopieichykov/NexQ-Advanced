@@ -185,7 +185,7 @@
       "notInstalled": "此电脑上未安装 {{product}}",
       "outdated": "{{line}}。{{note}}",
       "signIn": "未登录：请在“设置”中登录",
-      "pickModel": "请在“设置 > LLM 提供商”中为每个档位选择模型",
+      "pickModel": "请在“设置 > 主 LLM 提供商”中为每个档位选择模型",
       "npmOnly": "检测到通过 npm 安装的 Claude Code。NexQ 需要原生安装程序。"
     },
     "login": {

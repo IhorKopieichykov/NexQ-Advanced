@@ -754,7 +754,7 @@
       "vocabulary": "Vocabulary",
       "calendar": "Calendar",
       "speakers": "Speakers & People",
-      "llm": "LLM Providers",
+      "llm": "Main LLM Providers",
       "stt": "STT Providers",
       "translation": "Translation",
       "ai_actions": "AI Actions",
@@ -768,7 +768,7 @@
       "hotkeys": "Hotkeys",
       "general": "General",
       "about": "About",
-      "classifier": "Classifier"
+      "classifier": "Classifier LLM Providers"
     },
     "intros": {
       "meeting_audio": "Choose what NexQ listens to on each side of a call.",
