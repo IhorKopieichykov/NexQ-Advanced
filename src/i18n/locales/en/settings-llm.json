@@ -64,7 +64,6 @@
     "help": "Makes {{provider}} the provider NexQ answers with, now and in your next meetings. The footer chip changes too."
   },
   "apiKey": {
-    "title": "API Key",
     "label": "API key",
     "description": "Stored securely in your system keychain",
     "help": "The key is kept {{store}}, never in a settings file, and is sent only to {{provider}}. It is saved when you leave the box. Empty the box to remove it.",
@@ -74,7 +73,6 @@
     "hide": "Hide API key"
   },
   "custom": {
-    "title": "Custom Provider",
     "baseUrl": {
       "label": "Base URL",
       "help": "The address of your server, usually ending in /v1. NexQ adds the chat path itself.",
@@ -100,7 +98,6 @@
     "lmStudio": "Requires LM Studio running on localhost:1234"
   },
   "connection": {
-    "title": "Connection",
     "success": "Connected successfully",
     "failed": "Connection failed",
     "test": {
@@ -118,9 +115,7 @@
   },
   "model": {
     "title": "Model",
-    "label": "Model",
-    "help": "The model that writes answers. Bigger models answer better but are slower and cost more.",
-    "default": "The last one used with this provider",
+    "help": "The model that writes answers, saved until you pick another. Bigger models answer better but are slower and cost more.",
     "placeholder": "Select a model…",
     "filterEmpty": "No model matches",
     "loading": "Loading models…",
@@ -129,7 +124,15 @@
     "noChatModels": "No chat models found (embedding-only models filtered)",
     "noModels": "No models found",
     "loadFailed": "Failed to load models",
-    "optionWithContext": "{{name}} ({{k}}K ctx)"
+    "optionWithContext": "{{name}} ({{k}}K ctx)",
+    "selected": {
+      "label": "Selected model"
+    },
+    "lastUsed": {
+      "label": "Last used model",
+      "help": "The model last used with this provider. \"Use\" takes it unless you pick another."
+    },
+    "none": "None"
   },
   "toast": {
     "customApplyFailed": "Couldn't apply the custom endpoint: {{error}}",
@@ -225,20 +228,16 @@
     }
   },
   "classifier": {
-    "server": {
-      "title": "Classifier model",
-      "description": "Decides which of the other side's sentences need an answer. It runs on this computer, and changes apply from the next meeting."
+    "banner": {
+      "sorting": "NexQ sorts sentences with this model",
+      "setupHint": "Load the models below and pick one"
     },
-    "provider": {
-      "label": "Provider",
-      "help": "The local server that runs the classifier, at its usual address. Start it before the meeting."
-    },
-    "test": {
-      "description": "Check that the server is running"
+    "providers": {
+      "title": "Local providers",
+      "description": "The server that runs the classifier on this computer. Changes apply from the next meeting."
     },
     "model": {
-      "help": "The model that sorts sentences. A small one is enough and replies faster.",
-      "default": "None"
+      "help": "The model that sorts sentences. A small one is enough and replies faster."
     },
     "warning": {
       "ollama": "The classifier and answers share one Ollama model, so requests wait. Set OLLAMA_NUM_PARALLEL=2 and restart Ollama.",

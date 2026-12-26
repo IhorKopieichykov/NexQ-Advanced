@@ -55,28 +55,39 @@ describe("ClassifierSettings", () => {
     expect(screen.getByText("Connected successfully")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Load Models" }));
-    await user.click(screen.getByRole("combobox", { name: "Model" }));
+    await user.click(screen.getByRole("combobox", { name: "Available models" }));
     expect(screen.queryByRole("option", { name: "nomic-embed-text" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("option", { name: "small" }));
     expect(classifier().model).toBe("small");
   });
 
   it("shows why the server was not reached", async () => {
-    ipc.testLLMConnection.mockRejectedValueOnce("Connection test failed: refused");
     const user = userEvent.setup();
     await open();
+    ipc.testLLMConnection.mockRejectedValueOnce("Connection test failed: refused");
     await user.click(screen.getByRole("button", { name: "Test Connection" }));
     expect(screen.getByRole("alert")).toHaveTextContent("refused");
+    expect(screen.getByRole("button", { name: /^LM Studio,/ })).toHaveAccessibleName(/not running/);
   });
 
-  it("another provider has its own models and results", async () => {
+  it("shows the saved model without loading the list", async () => {
     useConfigStore.setState({ classifier: { ...DEFAULT_CLASSIFIER_CONFIG, model: "small" } });
+    await open();
+    expect(screen.getByRole("group", { name: "Selected model" })).toHaveTextContent("small");
+    expect(screen.getByText("In use: LM Studio · small")).toBeInTheDocument();
+    expect(ipc.listModels).not.toHaveBeenCalled();
+  });
+
+  it("another provider has its own model and results", async () => {
+    useConfigStore.setState({ classifier: { ...DEFAULT_CLASSIFIER_CONFIG, model: "small" }, classifierLastModels: {} });
     const user = userEvent.setup();
     await open();
     await user.click(screen.getByRole("button", { name: "Test Connection" }));
-    await user.click(screen.getByRole("radio", { name: "Ollama" }));
+    await user.click(screen.getByRole("button", { name: /^Ollama,/ }));
     expect(classifier()).toMatchObject({ provider: "ollama", model: "" });
     expect(screen.queryByText("Connected successfully")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^LM Studio,/ }));
+    expect(classifier().model).toBe("small");
   });
 
   it.each([

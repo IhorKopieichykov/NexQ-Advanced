@@ -2,138 +2,96 @@
 // the provider's usual address; a change applies from the next meeting.
 
 import { useEffect, useState } from "react";
-import { CheckCircle, Loader2, RefreshCw, Wifi, XCircle } from "lucide-react";
+import { Server } from "lucide-react";
 import { CLASSIFIER_TIMEOUT_SECONDS, CLASSIFIER_WINDOW_SECONDS } from "../lib/classifierConfig";
 import { getClassifierDefaults, listModels, testLLMConnection } from "../lib/ipc";
 import { connectionErrorText, filterChatModels } from "../lib/localModels";
-import type { ClassifierDefaults, ClassifierProvider, ModelInfo } from "../lib/types";
+import type { ClassifierDefaults, ModelInfo } from "../lib/types";
 import { useT } from "../i18n";
 import { useConfigStore } from "../stores/configStore";
-import { Button, Notice, Segmented, Select, SettingRow } from "../ui";
+import { Notice } from "../ui";
+import { ConnectionRow, type Connection } from "./ConnectionRow";
+import { InUseBanner } from "./InUseBanner";
+import { LOCAL_PROVIDER_NAMES, LOCAL_PROVIDERS, localHint, localStatus, useLocalReach, type LocalProvider } from "./localProviders";
+import { ModelSection } from "./ModelSection";
 import { PromptCard } from "./PromptCard";
+import { ProviderCard } from "./ProviderCard";
 import { SettingsSection } from "./SettingsSection";
 import { SliderRow } from "./SttWhisperTuning";
-
-// Brand names stay as they are.
-const PROVIDERS: { value: ClassifierProvider; label: string }[] = [
-  { value: "lm_studio", label: "LM Studio" },
-  { value: "ollama", label: "Ollama" },
-];
 
 const PROMPT_FIELDS = [
   { field: "prompt", text: "rules" },
   { field: "examples", text: "examples" },
 ] as const;
 
-type Connection = { status: "idle" | "testing" | "success" } | { status: "error"; message: string };
-
-/** Connection check and model pick. Remounted per provider, so nothing of one server shows for the other. */
-function ServerRows() {
+/** Connection check of the chosen server. Remounted per provider, so one server's result never shows for the other. */
+function ClassifierConnection({ onReached }: { onReached: (provider: LocalProvider, up: boolean) => void }) {
   const t = useT("settings-llm");
   const provider = useConfigStore((s) => s.classifier.provider);
-  const model = useConfigStore((s) => s.classifier.model);
-  const setClassifier = useConfigStore((s) => s.setClassifier);
   const [connection, setConnection] = useState<Connection>({ status: "idle" });
-  const [models, setModels] = useState<ModelInfo[]>([]);
-  const [modelsLoading, setModelsLoading] = useState(false);
-  const [modelsError, setModelsError] = useState("");
-
-  const label = PROVIDERS.find((p) => p.value === provider)?.label ?? provider;
-  const server = JSON.stringify({ provider_type: provider });
 
   async function testConnection() {
     setConnection({ status: "testing" });
     try {
-      const reached = await testLLMConnection(server);
+      const reached = await testLLMConnection(JSON.stringify({ provider_type: provider }));
+      onReached(provider, reached);
       setConnection(reached ? { status: "success" } : { status: "error", message: t("connection.failed") });
     } catch (err) {
+      onReached(provider, false);
       setConnection({ status: "error", message: connectionErrorText(err, t("connection.failed")) });
     }
   }
 
+  return (
+    <ConnectionRow
+      provider={LOCAL_PROVIDER_NAMES[provider]}
+      description={localHint(t, provider)}
+      connection={connection}
+      onTest={testConnection}
+    />
+  );
+}
+
+/** The model block of the chosen server. Remounted per provider, as its list is that server's. */
+function ClassifierModel() {
+  const t = useT("settings-llm");
+  const provider = useConfigStore((s) => s.classifier.provider);
+  const model = useConfigStore((s) => s.classifier.model);
+  const setClassifier = useConfigStore((s) => s.setClassifier);
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
   async function loadModels() {
-    setModelsLoading(true);
-    setModelsError("");
+    setLoading(true);
+    setError("");
     try {
-      const all = await listModels(server);
+      const all = await listModels(JSON.stringify({ provider_type: provider }));
       const chat = filterChatModels(all);
       setModels(chat);
-      if (chat.length === 0) setModelsError(all.length > 0 ? t("model.noChatModels") : t("model.noModels"));
+      if (chat.length === 0) setError(all.length > 0 ? t("model.noChatModels") : t("model.noModels"));
     } catch (err) {
-      setModelsError(connectionErrorText(err, t("model.loadFailed")));
+      setError(connectionErrorText(err, t("model.loadFailed")));
     } finally {
-      setModelsLoading(false);
+      setLoading(false);
     }
   }
 
-  const options = models.map((m) => ({ value: m.id, label: m.name }));
-  // The saved model shows before the list is loaded.
-  if (model && !models.some((m) => m.id === model)) options.unshift({ value: model, label: model });
-
   return (
-    <>
-      <SettingRow
-        label={t("connection.test.label")}
-        description={t("classifier.test.description")}
-        help={{ body: t("connection.test.help", { provider: label }) }}
-        layout="stacked"
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={testConnection} disabled={connection.status === "testing"}>
-            {connection.status === "testing" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wifi className="h-3.5 w-3.5" />}
-            {t("connection.test.button")}
-          </Button>
-          {connection.status === "success" && (
-            <div role="status" className="flex items-center gap-1 text-success">
-              <CheckCircle className="h-3.5 w-3.5" aria-hidden />
-              <span className="text-xs">{t("connection.success")}</span>
-            </div>
-          )}
-          {connection.status === "error" && (
-            <div role="alert" className="flex items-center gap-1 text-destructive">
-              <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden />
-              <span className="text-xs max-w-[360px]">{connection.message}</span>
-            </div>
-          )}
-        </div>
-      </SettingRow>
-      <SettingRow
-        label={t("connection.load.label")}
-        description={t("connection.load.description")}
-        help={{ body: t("connection.load.help", { provider: label }) }}
-        layout="stacked"
-      >
-        <Button onClick={loadModels} disabled={modelsLoading}>
-          {modelsLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-          {t("connection.load.button")}
-        </Button>
-      </SettingRow>
-      <SettingRow
-        label={t("model.label")}
-        help={{ body: t("classifier.model.help"), defaultValue: t("classifier.model.default") }}
-        layout="stacked"
-      >
-        <div>
-          {options.length > 0 && (
-            <Select
-              label={t("model.label")}
-              value={model || null}
-              onChange={(id) => setClassifier({ model: id })}
-              options={options}
-              placeholder={t("model.placeholder")}
-              filterable={options.length > 10}
-              emptyText={t("model.filterEmpty")}
-              className="w-full"
-            />
-          )}
-          {(options.length === 0 || modelsError) && (
-            <p className="text-xs text-muted-foreground">
-              {modelsError || (modelsLoading ? t("model.loading") : t("model.loadHint"))}
-            </p>
-          )}
-        </div>
-      </SettingRow>
-    </>
+    <ModelSection
+      provider={LOCAL_PROVIDER_NAMES[provider]}
+      saved={model}
+      savedLabel={t("model.selected.label")}
+      savedHelp={t("classifier.model.help")}
+      options={models.map((m) => ({ value: m.id, label: m.name }))}
+      value={model}
+      onSelect={(id) => setClassifier({ model: id })}
+      onLoad={loadModels}
+      loading={loading}
+      error={error}
+    >
+      <SharedServerNotice />
+    </ModelSection>
   );
 }
 
@@ -194,28 +152,41 @@ export function ClassifierSettings() {
   const t = useT("settings-llm");
   const classifier = useConfigStore((s) => s.classifier);
   const setClassifier = useConfigStore((s) => s.setClassifier);
+  const [reach, setReach] = useLocalReach();
   const seconds = (value: number) => t("classifier.seconds", { value });
+  const inUse = t("banner.inUse", { provider: LOCAL_PROVIDER_NAMES[classifier.provider] });
 
   return (
     <div className="space-y-6">
-      <SettingsSection title={t("classifier.server.title")} description={t("classifier.server.description")}>
-        <SettingRow
-          label={t("classifier.provider.label")}
-          help={{ body: t("classifier.provider.help"), defaultValue: "LM Studio" }}
-        >
-          <Segmented
-            label={t("classifier.provider.label")}
-            value={classifier.provider}
-            // Each server has its own models.
-            onChange={(provider) => {
-              if (provider !== classifier.provider) setClassifier({ provider: provider as ClassifierProvider, model: "" });
-            }}
-            options={PROVIDERS}
-          />
-        </SettingRow>
-        <ServerRows key={classifier.provider} />
-        <SharedServerNotice />
+      <InUseBanner
+        title={`${inUse} · ${classifier.model || t("banner.noModel")}`}
+        note={classifier.model ? t("classifier.banner.sorting") : t("classifier.banner.setupHint")}
+      />
+
+      <SettingsSection title={t("classifier.providers.title")} description={t("classifier.providers.description")}>
+        <div className="grid grid-cols-4 gap-2.5">
+          {LOCAL_PROVIDERS.map((provider) => (
+            <ProviderCard
+              key={provider}
+              name={LOCAL_PROVIDER_NAMES[provider]}
+              icon={<Server className="h-3.5 w-3.5 text-muted-foreground" />}
+              detail={t(`providers.${provider}.description`)}
+              help={t(`providers.${provider}.help`)}
+              status={localStatus(t, reach[provider])}
+              // Picking a card here is using it: there is no separate "Use" step.
+              inUse={classifier.provider === provider}
+              viewing={classifier.provider === provider}
+              onClick={() => setClassifier({ provider })}
+            />
+          ))}
+        </div>
+        <ClassifierConnection
+          key={classifier.provider}
+          onReached={(provider, up) => setReach((prev) => ({ ...prev, [provider]: up ? "up" : "down" }))}
+        />
       </SettingsSection>
+
+      <ClassifierModel key={classifier.provider} />
 
       <SettingsSection title={t("classifier.limits.title")}>
         <SliderRow

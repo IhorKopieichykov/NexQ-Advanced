@@ -49,6 +49,7 @@ import type {
   ModelIdleMinutes,
   ModelPickerPrefs,
   ClassifierConfig,
+  ClassifierProvider,
 } from "../lib/types";
 import {
   normalizeExtraJsonMap,
@@ -648,6 +649,8 @@ interface ConfigState {
   meetingDetection: MeetingDetectionConfig;
   /** The question classifier (persisted + pushed to the backend). */
   classifier: ClassifierConfig;
+  /** The model last picked for each of the classifier's servers (persisted). */
+  classifierLastModels: Partial<Record<ClassifierProvider, string>>;
   /**
    * Which audio "Them" listens to: all system audio (the default, also for
    * configs saved before this setting), the call app, or one app by exe name.
@@ -920,6 +923,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
   captureShortcut: DEFAULT_CAPTURE_SHORTCUT,
   meetingDetection: DEFAULT_MEETING_DETECTION,
   classifier: DEFAULT_CLASSIFIER_CONFIG,
+  classifierLastModels: {},
   themAudioSource: ALL_SYSTEM_AUDIO,
   proxy: DEFAULT_PROXY,
   proxyError: null,
@@ -1569,9 +1573,20 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
     persistValue("captureShortcut", shortcut);
   },
   setClassifier: (patch) => {
-    const next = normalizeClassifierConfig({ ...get().classifier, ...patch });
-    set({ classifier: next });
+    const before = get().classifier;
+    const lastModels = { ...get().classifierLastModels };
+    if (before.model) lastModels[before.provider] = before.model;
+    // Each server has its own models: switching brings back the one picked for it.
+    const switched = patch.provider && patch.provider !== before.provider;
+    const next = normalizeClassifierConfig({
+      ...before,
+      ...(switched && { model: lastModels[patch.provider!] ?? "" }),
+      ...patch,
+    });
+    if (next.model) lastModels[next.provider] = next.model;
+    set({ classifier: next, classifierLastModels: lastModels });
     persistValue("classifier", next);
+    persistValue("classifierLastModels", lastModels);
     pushClassifierConfig(next);
   },
 
@@ -1723,6 +1738,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       // A config saved by v3.1.0 has one boolean per app and none of the newer keys.
       const meetingDetection = normalizeMeetingDetection(await store.get<unknown>("meetingDetection"));
       const classifier = normalizeClassifierConfig(await store.get<unknown>("classifier"));
+      const classifierLastModels = (await store.get<Partial<Record<ClassifierProvider, string>>>("classifierLastModels")) ?? {};
       // A config saved before per-app audio has no key: that means all system audio.
       const themAudioSource = normalizeThemAudioSource(await store.get<unknown>("themAudioSource"));
       // A config saved before the proxy setting has no key: that means "system".
@@ -1969,6 +1985,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         ...(typeof keepOnTop === "boolean" && { keepOnTop }),
         meetingDetection,
         classifier,
+        classifierLastModels,
         themAudioSource,
         proxy,
         modelIdleMinutes,
@@ -2145,6 +2162,9 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       });
       store.onKeyChange<unknown>("classifier", (val) => {
         if (val != null) set({ classifier: normalizeClassifierConfig(val) });
+      });
+      store.onKeyChange<Partial<Record<ClassifierProvider, string>>>("classifierLastModels", (val) => {
+        if (val != null) set({ classifierLastModels: val });
       });
       store.onKeyChange<number>("modelIdleMinutes", (val) => {
         if (val != null) set({ modelIdleMinutes: normalizeIdleMinutes(val) });

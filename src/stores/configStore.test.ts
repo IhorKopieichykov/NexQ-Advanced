@@ -1164,6 +1164,23 @@ describe("configStore: classifier settings", () => {
     expect(store.getState().classifier).toEqual({ ...DEFAULT_CLASSIFIER_CONFIG, model: "small", window_seconds: 300 });
   });
 
+  it("keeps the model picked for each server, also across a restart", async () => {
+    saved.set("classifier", { ...DEFAULT_CLASSIFIER_CONFIG, model: "in-lm-studio" });
+    let store = await freshStore();
+    await store.getState().loadConfig();
+    store.getState().setClassifier({ provider: "ollama" });
+    expect(store.getState().classifier.model).toBe("");
+    store.getState().setClassifier({ model: "in-ollama" });
+    store.getState().setClassifier({ provider: "lm_studio" });
+    expect(store.getState().classifier.model).toBe("in-lm-studio");
+
+    await vi.waitFor(() => expect(saved.get("classifierLastModels")).toEqual({ lm_studio: "in-lm-studio", ollama: "in-ollama" }));
+    store = await freshStore();
+    await store.getState().loadConfig();
+    store.getState().setClassifier({ provider: "ollama" });
+    expect(store.getState().classifier.model).toBe("in-ollama");
+  });
+
   it("saves a change and pushes it in the shape the backend reads", async () => {
     const store = await freshStore();
     await store.getState().loadConfig();

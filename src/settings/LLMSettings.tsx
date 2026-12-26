@@ -21,6 +21,10 @@ import { cliTierLabel, isCliAgent } from "../lib/cliAgents";
 import { connectionErrorText, filterChatModels } from "../lib/localModels";
 import { ThinkingSettings } from "./ThinkingSettings";
 import { ProviderCard, type StatusTone } from "./ProviderCard";
+import { ConnectionRow, type Connection } from "./ConnectionRow";
+import { InUseBanner } from "./InUseBanner";
+import { ModelSection } from "./ModelSection";
+import { isLocalProvider, localHint, localStatus, useLocalReach, type LocalReach } from "./localProviders";
 import { SettingsSection } from "./SettingsSection";
 import { requestOptionFields } from "../lib/llmRequestOptions";
 import { useAgentStore } from "../stores/agentStore";
@@ -28,20 +32,12 @@ import i18n, { useT } from "../i18n";
 import { useSecretStore } from "../lib/secretStore";
 import { Button, IconButton, Select, SettingRow, Tooltip } from "../ui";
 import {
-  CheckCircle,
-  XCircle,
-  Loader2,
   Eye,
   EyeOff,
-  RefreshCw,
-  Wifi,
   Server,
   Cloud,
   Settings2,
-  Zap,
 } from "lucide-react";
-
-type ConnectionStatus = "idle" | "testing" | "success" | "error";
 
 /** The translate function of this screen. Status words are built outside components, so they take it as an argument. */
 type T = ReturnType<typeof useT>;
@@ -72,15 +68,10 @@ const ALL_PROVIDERS: LLMProviderType[] = [
 // ── Provider status ──
 // One word per card, always about the provider itself and never about whether
 // it is the one in use. Local servers are probed once when the panel opens.
-type LocalReach = "checking" | "up" | "down";
 interface ProviderStatus {
   label: string;
   tone: StatusTone;
 }
-
-const LOCAL_PROVIDERS: LLMProviderType[] = ["ollama", "lm_studio"];
-/** A local server that doesn't answer this fast is treated as not running. */
-const REACH_TIMEOUT_MS = 3000;
 
 function getProviderStatus(
   t: T,
@@ -92,12 +83,7 @@ function getProviderStatus(
 ): ProviderStatus {
   const info = PROVIDER_DISPLAY[providerType];
 
-  if (info.isLocal) {
-    if (reach === "checking") return { label: t("status.checking"), tone: "checking" };
-    return reach === "up"
-      ? { label: t("status.ready"), tone: "ok" }
-      : { label: t("status.notRunning"), tone: "warn" };
-  }
+  if (info.isLocal) return localStatus(t, reach);
   if (info.requiresKey) {
     return verifiedProviders.includes(providerType) || keyExists
       ? { label: t("status.ready"), tone: "ok" }
@@ -130,20 +116,14 @@ export function LLMSettings() {
   const [selectedModel, setSelectedModel] = useState(llmModel);
   const [apiKey, setApiKeyValue] = useState("");
   const [showApiKey, setShowApiKey] = useState(false);
-  const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>("idle");
-  const [connectionMessage, setConnectionMessage] = useState("");
+  const [connection, setConnection] = useState<Connection>({ status: "idle" });
   const [modelsLoading, setModelsLoading] = useState(false);
   const [modelsError, setModelsError] = useState("");
   const [keyStatusMap, setKeyStatusMap] = useState<Record<string, boolean>>({});
   // The user typed in the key field since it loaded. An empty field only means "remove the key" then:
   // a key the keyring would not give back (locked, prompt cancelled) loads as empty too.
   const [apiKeyEdited, setApiKeyEdited] = useState(false);
-  // Whether the local servers answer: asked once when the panel opens, kept for its lifetime.
-  const [localReach, setLocalReach] = useState<Record<string, LocalReach>>({
-    ollama: "checking",
-    lm_studio: "checking",
-  });
-  const reachChecked = useRef(false);
+  const [localReach, setLocalReach] = useLocalReach();
 
   // The active provider changed elsewhere (the footer, in this or the other
   // window): show that provider, so Settings never offers to "activate" the
@@ -181,31 +161,6 @@ export function LLMSettings() {
     checkAllKeys();
   }, []);
 
-  // Cheap reachability probe of the local servers (the same call as Test
-  // Connection, short timeout), once per panel.
-  useEffect(() => {
-    if (reachChecked.current) return;
-    reachChecked.current = true;
-    let alive = true;
-    for (const p of LOCAL_PROVIDERS) {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const timeout = new Promise<boolean>((resolve) => {
-        timer = setTimeout(() => resolve(false), REACH_TIMEOUT_MS);
-      });
-      Promise.race([testLLMConnection(JSON.stringify({ provider_type: p })).catch(() => false), timeout])
-        // A manual Test Connection that finished first wins: only fill in a still-unknown status.
-        .then((ok) =>
-          alive &&
-          setLocalReach((prev) => (prev[p] === "checking" ? { ...prev, [p]: ok ? "up" : "down" } : prev)),
-        )
-        .finally(() => clearTimeout(timer));
-    }
-    return () => {
-      alive = false;
-      reachChecked.current = false;
-    };
-  }, []);
-
   // Load API key when provider changes
   useEffect(() => {
     const info = PROVIDER_DISPLAY[selectedProvider];
@@ -217,8 +172,7 @@ export function LLMSettings() {
     } else {
       setApiKeyValue("");
     }
-    setConnectionStatus("idle");
-    setConnectionMessage("");
+    setConnection({ status: "idle" });
     setModels([]);
     setOpenRouterModels([]);
     setModelsError("");
@@ -284,8 +238,7 @@ export function LLMSettings() {
     setSelectedModel("");
     setModels([]);
     setOpenRouterModels([]);
-    setConnectionStatus("idle");
-    setConnectionMessage("");
+    setConnection({ status: "idle" });
     setModelsError("");
   };
 
@@ -318,33 +271,29 @@ export function LLMSettings() {
 
   // Test connection — on success, add to verifiedCloudProviders
   const handleTestConnection = async () => {
-    setConnectionStatus("testing");
-    setConnectionMessage("");
+    setConnection({ status: "testing" });
     try {
       if (apiKey) await storeApiKey(selectedProvider, apiKey).catch(() => {});
       const configJson = buildProviderConfig();
       const success = await testLLMConnection(configJson);
-      if (LOCAL_PROVIDERS.includes(selectedProvider)) {
+      if (isLocalProvider(selectedProvider)) {
         setLocalReach((prev) => ({ ...prev, [selectedProvider]: success ? "up" : "down" }));
       }
       if (success) {
-        setConnectionStatus("success");
-        setConnectionMessage(t("connection.success"));
+        setConnection({ status: "success" });
         // Mark as verified
         if (!verifiedCloudProviders.includes(selectedProvider)) {
           setVerifiedCloudProviders([...verifiedCloudProviders, selectedProvider]);
         }
         setKeyStatusMap((prev) => ({ ...prev, [selectedProvider]: true }));
       } else {
-        setConnectionStatus("error");
-        setConnectionMessage(t("connection.failed"));
+        setConnection({ status: "error", message: t("connection.failed") });
       }
     } catch (err) {
-      if (LOCAL_PROVIDERS.includes(selectedProvider)) {
+      if (isLocalProvider(selectedProvider)) {
         setLocalReach((prev) => ({ ...prev, [selectedProvider]: "down" }));
       }
-      setConnectionStatus("error");
-      setConnectionMessage(connectionErrorText(err, t("connection.failed")));
+      setConnection({ status: "error", message: connectionErrorText(err, t("connection.failed")) });
     }
   };
 
@@ -392,8 +341,11 @@ export function LLMSettings() {
 
   const info = PROVIDER_DISPLAY[selectedProvider];
   const requiresApiKey = info?.requiresKey ?? false;
-  const isLocal = info?.isLocal ?? false;
   const isCustom = selectedProvider === "custom";
+  // Another provider's card shows what was last used with it.
+  const inUse = selectedProvider === llmProvider;
+  const lastModel = useConfigStore((s) => s.lastModelByProvider[selectedProvider] ?? "");
+  const savedModel = inUse ? llmModel : lastModel;
   const isCliProvider = isCliAgent(selectedProvider);
   // A CLI agent can be made active once the CLI is found and logged in (or
   // while its login state is unknown); it has no model of its own to pick here.
@@ -441,18 +393,10 @@ export function LLMSettings() {
 
   return (
     <div className="space-y-6">
-      {/* In-use provider + model banner */}
-      <div className="flex items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 px-5 py-3.5">
-        <Zap className="h-4 w-4 text-primary shrink-0" />
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-foreground">
-            {`${t("banner.inUse", { provider: inUseLabel })} · ${bannerDetail}`}
-          </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {!isCliAgent(llmProvider) && !llmModel ? t("banner.setupHint") : t("banner.usingThis")}
-          </p>
-        </div>
-      </div>
+      <InUseBanner
+        title={`${t("banner.inUse", { provider: inUseLabel })} · ${bannerDetail}`}
+        note={!isCliAgent(llmProvider) && !llmModel ? t("banner.setupHint") : t("banner.usingThis")}
+      />
 
       {/* Subscription (local CLI) providers */}
       <CliAgentSettings
@@ -462,7 +406,7 @@ export function LLMSettings() {
         onSelect={handleProviderChange}
       />
 
-      {/* Provider Selection */}
+      {/* The provider and what it takes to reach it */}
       <SettingsSection title={t("providers.title")} description={t("providers.description")}>
         <div className="grid grid-cols-4 gap-2.5">
           {ALL_PROVIDERS.map((pType) => {
@@ -472,7 +416,7 @@ export function LLMSettings() {
               pType,
               verifiedCloudProviders,
               keyStatusMap[pType] ?? false,
-              localReach[pType] ?? "checking",
+              isLocalProvider(pType) ? localReach[pType] : "checking",
               !!storedCustomBaseUrl.trim(),
             );
             return (
@@ -498,25 +442,8 @@ export function LLMSettings() {
             );
           })}
         </div>
-      </SettingsSection>
 
-      {/* Viewing a provider that isn't in use: say so, and offer the switch right here */}
-      {!isCliProvider && selectedProvider !== llmProvider && (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-primary/20 bg-primary/5 px-4 py-3">
-          <p className="text-xs text-muted-foreground">
-            {t("viewing.line", { viewing: selectedLabel, inUse: inUseLabel })}
-          </p>
-          <Tooltip content={useHelp}>
-            <Button type="button" onClick={handleActivate} className="shrink-0 border border-primary/30 text-primary hover:bg-primary/10">
-              {t("viewing.use", { provider: selectedLabel })}
-            </Button>
-          </Tooltip>
-        </div>
-      )}
-
-      {/* API Key Input (for cloud providers) */}
-      {requiresApiKey && (
-        <SettingsSection title={t("apiKey.title")}>
+        {requiresApiKey && (
           <SettingRow
             label={t("apiKey.label")}
             description={t("apiKey.description")}
@@ -550,163 +477,117 @@ export function LLMSettings() {
               </div>
             )}
           </SettingRow>
-        </SettingsSection>
-      )}
+        )}
 
-      {/* Custom Provider Config */}
-      {isCustom && (
-        <SettingsSection title={t("custom.title")}>
-          <SettingRow
-            label={t("custom.baseUrl.label")}
-            help={{ body: t("custom.baseUrl.help"), defaultValue: t("custom.baseUrl.default") }}
-            layout="stacked"
-          >
-            {({ controlId }) => (
-              <input
-                id={controlId}
-                type="text"
-                value={customBaseUrl}
-                onChange={(e) => setCustomBaseUrl(e.target.value)}
-                onBlur={() => applyCustomIfActive()}
-                placeholder="http://localhost:8080/v1"
-                maxLength={512}
-                className="w-full rounded-lg border border-border/50 bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/50 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
-              />
-            )}
-          </SettingRow>
-          <SettingRow
-            label={t("custom.authType.label")}
-            help={{ body: t("custom.authType.help"), defaultValue: t("custom.authType.none") }}
-          >
-            <Select
-              label={t("custom.authType.label")}
-              value={customAuthType}
-              onChange={(v) => {
-                const authType = v as CustomAuthType;
-                setCustomAuthType(authType);
-                applyCustomIfActive({ authType });
-              }}
-              options={[
-                { value: "none", label: t("custom.authType.none") },
-                { value: "bearer", label: t("custom.authType.bearer") },
-                { value: "api_key", label: t("custom.authType.apiKey") },
-              ]}
-            />
-          </SettingRow>
-          {customAuthType !== "none" && (
+        {isCustom && (
+          <>
             <SettingRow
-              label={customAuthType === "bearer" ? t("custom.token.bearerLabel") : t("custom.token.apiKeyLabel")}
-              help={{ body: t("custom.token.help") }}
+              label={t("custom.baseUrl.label")}
+              help={{ body: t("custom.baseUrl.help"), defaultValue: t("custom.baseUrl.default") }}
               layout="stacked"
             >
               {({ controlId }) => (
                 <input
                   id={controlId}
-                  type="password"
-                  value={customAuthValue}
-                  onChange={(e) => setCustomAuthValue(e.target.value)}
-                  onBlur={() => { void saveCustomToken(); }}
-                  placeholder={customAuthType === "bearer" ? t("custom.token.bearerPlaceholder") : t("custom.token.apiKeyPlaceholder")}
-                  maxLength={256}
-                  autoComplete="off"
+                  type="text"
+                  value={customBaseUrl}
+                  onChange={(e) => setCustomBaseUrl(e.target.value)}
+                  onBlur={() => applyCustomIfActive()}
+                  placeholder="http://localhost:8080/v1"
+                  maxLength={512}
                   className="w-full rounded-lg border border-border/50 bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/50 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
                 />
               )}
             </SettingRow>
-          )}
-        </SettingsSection>
-      )}
-
-      {/* Local Provider Status */}
-      {isLocal && (
-        <div className="flex items-center gap-3 rounded-xl border border-border/30 bg-accent/20 px-4 py-3">
-          <Server className="h-4 w-4 text-muted-foreground shrink-0" />
-          <span className="text-xs text-muted-foreground">
-            {selectedProvider === "ollama" ? t("local.ollama") : t("local.lmStudio")}
-          </span>
-        </div>
-      )}
-
-      {/* Connection Test & Model Loading (the CLI agents have their own above) */}
-      {!isCliProvider && (
-        <SettingsSection title={t("connection.title")}>
-          <SettingRow
-            label={t("connection.test.label")}
-            description={t("connection.test.description")}
-            help={{ body: t("connection.test.help", { provider: selectedLabel }) }}
-            layout="stacked"
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                onClick={handleTestConnection}
-                disabled={connectionStatus === "testing" || (requiresApiKey && !apiKey) || (isCustom && !customBaseUrl)}
-              >
-                {connectionStatus === "testing" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wifi className="h-3.5 w-3.5" />}
-                {t("connection.test.button")}
-              </Button>
-              {connectionStatus === "success" && (
-                <div className="flex items-center gap-1 text-success">
-                  <CheckCircle className="h-3.5 w-3.5" />
-                  <span className="text-xs">{connectionMessage}</span>
-                </div>
-              )}
-              {connectionStatus === "error" && (
-                <div className="flex items-center gap-1 text-destructive">
-                  <XCircle className="h-3.5 w-3.5 shrink-0" />
-                  <span className="text-xs max-w-[360px]">{connectionMessage}</span>
-                </div>
-              )}
-            </div>
-          </SettingRow>
-          <SettingRow
-            label={t("connection.load.label")}
-            description={t("connection.load.description")}
-            help={{ body: t("connection.load.help", { provider: selectedLabel }) }}
-            layout="stacked"
-          >
-            <Button
-              onClick={handleLoadModels}
-              disabled={modelsLoading || (requiresApiKey && !apiKey) || (isCustom && !customBaseUrl)}
+            <SettingRow
+              label={t("custom.authType.label")}
+              help={{ body: t("custom.authType.help"), defaultValue: t("custom.authType.none") }}
             >
-              {modelsLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-              {t("connection.load.button")}
+              <Select
+                label={t("custom.authType.label")}
+                value={customAuthType}
+                onChange={(v) => {
+                  const authType = v as CustomAuthType;
+                  setCustomAuthType(authType);
+                  applyCustomIfActive({ authType });
+                }}
+                options={[
+                  { value: "none", label: t("custom.authType.none") },
+                  { value: "bearer", label: t("custom.authType.bearer") },
+                  { value: "api_key", label: t("custom.authType.apiKey") },
+                ]}
+              />
+            </SettingRow>
+            {customAuthType !== "none" && (
+              <SettingRow
+                label={customAuthType === "bearer" ? t("custom.token.bearerLabel") : t("custom.token.apiKeyLabel")}
+                help={{ body: t("custom.token.help") }}
+                layout="stacked"
+              >
+                {({ controlId }) => (
+                  <input
+                    id={controlId}
+                    type="password"
+                    value={customAuthValue}
+                    onChange={(e) => setCustomAuthValue(e.target.value)}
+                    onBlur={() => { void saveCustomToken(); }}
+                    placeholder={customAuthType === "bearer" ? t("custom.token.bearerPlaceholder") : t("custom.token.apiKeyPlaceholder")}
+                    maxLength={256}
+                    autoComplete="off"
+                    className="w-full rounded-lg border border-border/50 bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/50 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
+                  />
+                )}
+              </SettingRow>
+            )}
+          </>
+        )}
+
+        {/* The CLI agents have their own check above. */}
+        {!isCliProvider && (
+          <ConnectionRow
+            provider={selectedLabel}
+            description={isLocalProvider(selectedProvider) ? localHint(t, selectedProvider) : t("connection.test.description")}
+            connection={connection}
+            disabled={(requiresApiKey && !apiKey) || (isCustom && !customBaseUrl)}
+            onTest={handleTestConnection}
+          />
+        )}
+      </SettingsSection>
+
+      {/* Viewing a provider that isn't in use: say so, and offer the switch right here */}
+      {!isCliProvider && selectedProvider !== llmProvider && (
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-primary/20 bg-primary/5 px-4 py-3">
+          <p className="text-xs text-muted-foreground">
+            {t("viewing.line", { viewing: selectedLabel, inUse: inUseLabel })}
+          </p>
+          <Tooltip content={useHelp}>
+            <Button type="button" onClick={handleActivate} className="shrink-0 border border-primary/30 text-primary hover:bg-primary/10">
+              {t("viewing.use", { provider: selectedLabel })}
             </Button>
-          </SettingRow>
-        </SettingsSection>
+          </Tooltip>
+        </div>
       )}
 
       {/* Model Selection (the CLI agents use their Fast / Deep settings instead) */}
       {!isCliProvider && (
-        <SettingsSection title={t("model.title")}>
-          {selectedProvider === "openrouter" && openRouterModels.length > 0 ? (
-            <OpenRouterModelCatalog models={openRouterModels} />
-          ) : (
-            <SettingRow
-              label={t("model.label")}
-              help={{ body: t("model.help"), defaultValue: t("model.default") }}
-              layout="stacked"
-            >
-              {models.length > 0 ? (
-                <Select
-                  label={t("model.label")}
-                  value={selectedModel || null}
-                  onChange={handleModelSelect}
-                  options={modelOptions}
-                  placeholder={t("model.placeholder")}
-                  filterable={models.length > 10}
-                  emptyText={t("model.filterEmpty")}
-                  className="w-full"
-                />
-              ) : (
-                <div className="rounded-lg border border-border/30 bg-accent/20 px-4 py-3">
-                  <p className="text-xs text-muted-foreground">
-                    {modelsError || (modelsLoading ? t("model.loading") : t("model.loadHint"))}
-                  </p>
-                </div>
-              )}
-            </SettingRow>
-          )}
-        </SettingsSection>
+        <ModelSection
+          provider={selectedLabel}
+          saved={savedModel}
+          savedLabel={inUse ? t("model.selected.label") : t("model.lastUsed.label")}
+          savedHelp={inUse ? t("model.help") : t("model.lastUsed.help")}
+          options={modelOptions}
+          value={selectedModel || savedModel}
+          onSelect={handleModelSelect}
+          onLoad={handleLoadModels}
+          loading={modelsLoading}
+          loadDisabled={(requiresApiKey && !apiKey) || (isCustom && !customBaseUrl)}
+          error={modelsError}
+          catalog={
+            selectedProvider === "openrouter" && openRouterModels.length > 0 ? (
+              <OpenRouterModelCatalog models={openRouterModels} />
+            ) : undefined
+          }
+        />
       )}
 
       {/* Thinking (how long the model reasons before answering) + advanced request JSON */}

@@ -64,7 +64,6 @@
     "help": "Convierte a {{provider}} en el proveedor con el que responde NexQ, ahora y en tus próximas reuniones. El indicador del pie de página también cambia."
   },
   "apiKey": {
-    "title": "Clave de API",
     "label": "Clave de API",
     "description": "Se guarda de forma segura en el llavero del sistema",
     "help": "La clave se guarda {{store}}, nunca en un archivo de configuración, y solo se envía a {{provider}}. Se guarda al salir del cuadro. Vacía el cuadro para quitarla.",
@@ -74,7 +73,6 @@
     "hide": "Ocultar clave de API"
   },
   "custom": {
-    "title": "Proveedor personalizado",
     "baseUrl": {
       "label": "URL base",
       "help": "La dirección de tu servidor, normalmente terminada en /v1. NexQ agrega la ruta del chat por su cuenta.",
@@ -100,7 +98,6 @@
     "lmStudio": "Requiere LM Studio en ejecución en localhost:1234"
   },
   "connection": {
-    "title": "Conexión",
     "success": "Conectado correctamente",
     "failed": "Error de conexión",
     "test": {
@@ -118,9 +115,7 @@
   },
   "model": {
     "title": "Modelo",
-    "label": "Modelo",
-    "help": "El modelo que escribe las respuestas. Los modelos más grandes responden mejor, pero son más lentos y cuestan más.",
-    "default": "El último que se usó con este proveedor",
+    "help": "El modelo que escribe las respuestas; queda guardado hasta que elijas otro. Los modelos grandes responden mejor, pero son más lentos y cuestan más.",
     "placeholder": "Selecciona un modelo…",
     "filterEmpty": "Ningún modelo coincide",
     "loading": "Cargando modelos…",
@@ -129,7 +124,15 @@
     "noChatModels": "No se encontraron modelos de chat (se filtraron los modelos solo de embeddings)",
     "noModels": "No se encontraron modelos",
     "loadFailed": "No se pudieron cargar los modelos",
-    "optionWithContext": "{{name}} ({{k}}K ctx)"
+    "optionWithContext": "{{name}} ({{k}}K ctx)",
+    "selected": {
+      "label": "Modelo seleccionado"
+    },
+    "lastUsed": {
+      "label": "Último modelo usado",
+      "help": "El último modelo usado con este proveedor. «Usar» lo toma si no eliges otro."
+    },
+    "none": "Ninguno"
   },
   "toast": {
     "customApplyFailed": "No se pudo aplicar el punto de conexión personalizado: {{error}}",
@@ -226,20 +229,16 @@
     }
   },
   "classifier": {
-    "server": {
-      "title": "Modelo clasificador",
-      "description": "Decide qué frases de la otra parte necesitan respuesta. Se ejecuta en este equipo y los cambios se aplican desde la próxima reunión."
+    "banner": {
+      "sorting": "NexQ ordena las frases con este modelo",
+      "setupHint": "Carga los modelos abajo y elige uno"
     },
-    "provider": {
-      "label": "Proveedor",
-      "help": "El servidor local que ejecuta el clasificador, en su dirección habitual. Inícialo antes de la reunión."
-    },
-    "test": {
-      "description": "Comprueba que el servidor está en marcha"
+    "providers": {
+      "title": "Proveedores locales",
+      "description": "El servidor que ejecuta el clasificador en este equipo. Los cambios se aplican desde la próxima reunión."
     },
     "model": {
-      "help": "El modelo que ordena las frases. Basta con uno pequeño, que responde antes.",
-      "default": "Ninguno"
+      "help": "El modelo que ordena las frases. Basta con uno pequeño, que responde antes."
     },
     "warning": {
       "ollama": "El clasificador y las respuestas comparten un modelo de Ollama y las solicitudes esperan. Define OLLAMA_NUM_PARALLEL=2 y reinicia Ollama.",

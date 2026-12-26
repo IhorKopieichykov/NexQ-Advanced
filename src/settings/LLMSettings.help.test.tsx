@@ -103,7 +103,7 @@ describe("LLM providers: help on every control", () => {
     pick(/^Anthropic\b/);
     await screen.findByPlaceholderText(/API key$/);
     fireEvent.click(screen.getByRole("button", { name: /Load Models/ }));
-    await screen.findByRole("combobox", { name: "Model" });
+    await screen.findByRole("combobox", { name: "Available models" });
     expect(screen.getByRole("button", { name: "Use Anthropic" })).toBeInTheDocument();
     expectHelpOnEveryControl(container, {});
   });

@@ -269,3 +269,18 @@ describe("Custom Test Connection errors", () => {
     expect(screen.queryByText(/Connection test failed/)).not.toBeInTheDocument();
   });
 });
+
+describe("LLM model block: the saved model shows without loading the list", () => {
+  it("names the model in use, and the last used one of a viewed provider", async () => {
+    useConfigStore.setState({ llmProvider: "groq", llmModel: "llama-3.3-70b", lastModelByProvider: { openai: "gpt-4o" } });
+    render(<LLMSettings />);
+    const saved = (label: string) => screen.getByRole("group", { name: label });
+    expect(saved("Selected model")).toHaveTextContent("llama-3.3-70b");
+
+    fireEvent.click(card(/^OpenAI\b/));
+    expect(saved("Last used model")).toHaveTextContent("gpt-4o");
+
+    fireEvent.click(card(/^Anthropic\b/));
+    expect(saved("Last used model")).toHaveTextContent("None");
+  });
+});

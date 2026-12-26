@@ -64,7 +64,6 @@
     "help": "让 {{provider}} 成为 NexQ 用来回答的提供商，现在和之后的会议都适用。页脚的标签也会随之改变。"
   },
   "apiKey": {
-    "title": "API 密钥",
     "label": "API 密钥",
     "description": "安全地保存在你的系统密钥链中",
     "help": "密钥保存在 {{store}}中，而不是设置文件里，并且只会发送给 {{provider}}。你离开输入框时就会保存。清空输入框即可删除。",
@@ -74,7 +73,6 @@
     "hide": "隐藏 API 密钥"
   },
   "custom": {
-    "title": "自定义提供商",
     "baseUrl": {
       "label": "基础 URL",
       "help": "你的服务器地址，通常以 /v1 结尾。聊天路径由 NexQ 自己添加。",
@@ -100,7 +98,6 @@
     "lmStudio": "需要 LM Studio 在 localhost:1234 上运行"
   },
   "connection": {
-    "title": "连接",
     "success": "连接成功",
     "failed": "连接失败",
     "test": {
@@ -118,9 +115,7 @@
   },
   "model": {
     "title": "模型",
-    "label": "模型",
-    "help": "负责撰写回答的模型。模型越大回答越好，但速度更慢、费用更高。",
-    "default": "此提供商上次使用的模型",
+    "help": "撰写回答的模型，会一直保存，直到你选择其他模型。模型越大回答越好，但速度更慢、费用更高。",
     "placeholder": "选择模型…",
     "filterEmpty": "没有匹配的模型",
     "loading": "正在加载模型…",
@@ -129,7 +124,15 @@
     "noChatModels": "未找到聊天模型（已过滤仅用于嵌入的模型）",
     "noModels": "未找到模型",
     "loadFailed": "无法加载模型",
-    "optionWithContext": "{{name}}（{{k}}K 上下文）"
+    "optionWithContext": "{{name}}（{{k}}K 上下文）",
+    "selected": {
+      "label": "已选模型"
+    },
+    "lastUsed": {
+      "label": "上次使用的模型",
+      "help": "上次与此提供商一起使用的模型。如果不另选模型，“使用”将采用它。"
+    },
+    "none": "无"
   },
   "toast": {
     "customApplyFailed": "无法应用自定义端点：{{error}}",
@@ -224,20 +227,16 @@
     }
   },
   "classifier": {
-    "server": {
-      "title": "分类器模型",
-      "description": "判断对方的哪些句子需要回答。它在这台电脑上运行，更改从下一次会议开始生效。"
+    "banner": {
+      "sorting": "NexQ 用此模型筛选句子",
+      "setupHint": "在下方加载模型并选择一个"
     },
-    "provider": {
-      "label": "提供商",
-      "help": "运行分类器的本地服务器，使用其默认地址。请在会议前启动它。"
-    },
-    "test": {
-      "description": "检查服务器是否在运行"
+    "providers": {
+      "title": "本地提供商",
+      "description": "在这台电脑上运行分类器的服务器。更改从下一次会议开始生效。"
     },
     "model": {
-      "help": "用于筛选句子的模型。小模型就够用，而且回复更快。",
-      "default": "无"
+      "help": "用于筛选句子的模型。小模型就够用，而且回复更快。"
     },
     "warning": {
       "ollama": "分类器和回答共用一个 Ollama 模型，请求需要排队。请设置 OLLAMA_NUM_PARALLEL=2 并重启 Ollama。",
