@@ -4,6 +4,7 @@ import { useConfigStore } from "../stores/configStore";
 import { GeneralSettings } from "./GeneralSettings";
 import { AboutSettings } from "./AboutSettings";
 import { LLMSettings } from "./LLMSettings";
+import { ClassifierSettings } from "./ClassifierSettings";
 import { STTSettings } from "./STTSettings";
 import { HotkeySettings } from "./HotkeySettings";
 import { MeetingAudioSettings } from "./MeetingAudioSettings";
@@ -28,6 +29,7 @@ import {
   SpellCheck,
   CalendarDays,
   Users,
+  ListFilter,
 } from "lucide-react";
 import { ContextStrategySettings } from "./ContextStrategySettings";
 import { AIActionsSettings } from "./AIActionsSettings";
@@ -46,7 +48,7 @@ import { PEOPLE_SETTINGS_FALLBACK_TAB, PEOPLE_SETTINGS_TAB } from "./peopleSetti
 import { TruncatedText } from "../ui/TruncatedText";
 import { cn } from "../lib/utils";
 
-type SettingsTab = "meeting_audio" | "vocabulary" | "calendar" | "speakers" | "llm" | "stt" | "translation" | "ai_actions" | "context_strategy" | "scenarios" | "noise_presets" | "confidence" | "personal_sources" | "live_notes" | "other_apps" | "hotkeys" | "general" | "about";
+type SettingsTab = "meeting_audio" | "vocabulary" | "calendar" | "speakers" | "llm" | "classifier" | "stt" | "translation" | "ai_actions" | "context_strategy" | "scenarios" | "noise_presets" | "confidence" | "personal_sources" | "live_notes" | "other_apps" | "hotkeys" | "general" | "about";
 
 // ── Tab groups for sidebar (contextually organized, importance-ordered) ──
 interface TabItem {
@@ -73,6 +75,7 @@ const TAB_GROUPS: TabGroup[] = [
     id: "providers",
     items: [
       { id: "llm", icon: <Brain className="h-4 w-4" /> },
+      { id: "classifier", icon: <ListFilter className="h-4 w-4" /> },
       { id: "stt", icon: <Mic className="h-4 w-4" /> },
       { id: "translation", icon: <Globe className="h-4 w-4" /> },
     ],
@@ -227,6 +230,8 @@ export function SettingsOverlay({ isModal = false }: SettingsOverlayProps) {
         return <SpeakersPeopleSettings />;
       case "llm":
         return <LLMSettings />;
+      case "classifier":
+        return <ClassifierSettings />;
       case "ai_actions":
         return <AIActionsSettings />;
       case "context_strategy":

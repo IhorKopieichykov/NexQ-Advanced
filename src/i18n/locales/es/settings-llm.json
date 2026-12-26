@@ -224,5 +224,53 @@
       "favoriteHelp": "Ancla este modelo a la lista de Favoritos de arriba.",
       "unfavoriteHelp": "Quita este modelo de la lista de Favoritos."
     }
+  },
+  "classifier": {
+    "server": {
+      "title": "Modelo clasificador",
+      "description": "Decide qué frases de la otra parte necesitan respuesta. Se ejecuta en este equipo y los cambios se aplican desde la próxima reunión."
+    },
+    "provider": {
+      "label": "Proveedor",
+      "help": "El servidor local que ejecuta el clasificador, en su dirección habitual. Inícialo antes de la reunión."
+    },
+    "test": {
+      "description": "Comprueba que el servidor está en marcha"
+    },
+    "model": {
+      "help": "El modelo que ordena las frases. Basta con uno pequeño, que responde antes.",
+      "default": "Ninguno"
+    },
+    "warning": {
+      "ollama": "El clasificador y las respuestas comparten un modelo de Ollama y las solicitudes esperan. Define OLLAMA_NUM_PARALLEL=2 y reinicia Ollama.",
+      "ollamaHelp": "De forma predeterminada, Ollama atiende de una en una las solicitudes a un modelo, así que las preguntas pueden detectarse tarde. La variable de entorno permite dos a la vez.",
+      "lmStudio": "LM Studio puede descargar un modelo de la memoria para cargar el otro. Si las respuestas van lentas, desactiva Auto-Evict en los ajustes de LM Studio."
+    },
+    "limits": {
+      "title": "Contexto y tiempos"
+    },
+    "window": {
+      "label": "Ventana de contexto",
+      "help": "Cuánta conversación anterior a una frase lee el clasificador. Más ayuda con las repreguntas, pero tarda más."
+    },
+    "timeout": {
+      "label": "Tiempo de espera",
+      "help": "Cuánto se espera al clasificador antes de responder a la frase de todos modos. Súbelo si tu equipo es lento."
+    },
+    "seconds": "{{value}} s",
+    "prompts": {
+      "title": "Prompts",
+      "editHelp": "Abre este texto para editarlo. El cambio se aplica desde la próxima reunión.",
+      "rules": {
+        "label": "Reglas",
+        "description": "Qué necesita respuesta y qué no",
+        "help": "Indica al clasificador qué frases debe dejar pasar. NexQ añade por su cuenta la descripción de la entrada y de la respuesta."
+      },
+      "examples": {
+        "label": "Ejemplos",
+        "description": "Frases de muestra con la respuesta esperada",
+        "help": "Los modelos pequeños siguen los ejemplos al pie de la letra. Mantén su formato: CONTEXT, QUEUE, TARGET y una respuesta JSON."
+      }
+    }
   }
 }

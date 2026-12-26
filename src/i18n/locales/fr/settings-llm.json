@@ -224,5 +224,53 @@
       "favoriteHelp": "Épingle ce modèle en haut de la liste des favoris.",
       "unfavoriteHelp": "Retire ce modèle de la liste des favoris."
     }
+  },
+  "classifier": {
+    "server": {
+      "title": "Modèle classificateur",
+      "description": "Décide quelles phrases de l'autre côté demandent une réponse. Il s'exécute sur cet ordinateur et les changements s'appliquent dès la prochaine réunion."
+    },
+    "provider": {
+      "label": "Fournisseur",
+      "help": "Le serveur local qui exécute le classificateur, à son adresse habituelle. Démarrez-le avant la réunion."
+    },
+    "test": {
+      "description": "Vérifiez que le serveur est démarré"
+    },
+    "model": {
+      "help": "Le modèle qui trie les phrases. Un petit suffit et répond plus vite.",
+      "default": "Aucun"
+    },
+    "warning": {
+      "ollama": "Le classificateur et les réponses partagent un modèle Ollama : les requêtes attendent. Définissez OLLAMA_NUM_PARALLEL=2 et redémarrez Ollama.",
+      "ollamaHelp": "Par défaut, Ollama traite une à une les requêtes vers un modèle, les questions peuvent donc être repérées tard. La variable d'environnement en autorise deux à la fois.",
+      "lmStudio": "LM Studio peut décharger un modèle pour charger l'autre. Si les réponses sont lentes, désactivez Auto-Evict dans les réglages de LM Studio."
+    },
+    "limits": {
+      "title": "Contexte et délais"
+    },
+    "window": {
+      "label": "Fenêtre de contexte",
+      "help": "La part de la conversation avant une phrase que lit le classificateur. Plus aide pour les relances, mais prend plus de temps."
+    },
+    "timeout": {
+      "label": "Délai d'attente",
+      "help": "Combien de temps attendre le classificateur avant de répondre quand même à la phrase. Augmentez-le si votre ordinateur est lent."
+    },
+    "seconds": "{{value}} s",
+    "prompts": {
+      "title": "Prompts",
+      "editHelp": "Ouvre ce texte pour le modifier. Le changement s'applique dès la prochaine réunion.",
+      "rules": {
+        "label": "Règles",
+        "description": "Ce qui demande une réponse et ce qui n'en demande pas",
+        "help": "Indique au classificateur quelles phrases transmettre. NexQ ajoute lui-même la description de l'entrée et de la réponse."
+      },
+      "examples": {
+        "label": "Exemples",
+        "description": "Des phrases types avec la réponse attendue",
+        "help": "Les petits modèles suivent les exemples de près. Gardez leur format : CONTEXT, QUEUE, TARGET et une réponse JSON."
+      }
+    }
   }
 }

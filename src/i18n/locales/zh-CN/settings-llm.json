@@ -222,5 +222,53 @@
       "favoriteHelp": "把此模型固定到顶部的“收藏”列表。",
       "unfavoriteHelp": "把此模型从“收藏”列表中取出。"
     }
+  },
+  "classifier": {
+    "server": {
+      "title": "分类器模型",
+      "description": "判断对方的哪些句子需要回答。它在这台电脑上运行，更改从下一次会议开始生效。"
+    },
+    "provider": {
+      "label": "提供商",
+      "help": "运行分类器的本地服务器，使用其默认地址。请在会议前启动它。"
+    },
+    "test": {
+      "description": "检查服务器是否在运行"
+    },
+    "model": {
+      "help": "用于筛选句子的模型。小模型就够用，而且回复更快。",
+      "default": "无"
+    },
+    "warning": {
+      "ollama": "分类器和回答共用一个 Ollama 模型，请求需要排队。请设置 OLLAMA_NUM_PARALLEL=2 并重启 Ollama。",
+      "ollamaHelp": "默认情况下，Ollama 对同一模型的请求逐个处理，因此问题可能识别得较晚。该环境变量允许同时处理两个请求。",
+      "lmStudio": "LM Studio 可能会卸载一个模型来加载另一个。如果回答很慢，请在 LM Studio 设置中关闭 Auto-Evict。"
+    },
+    "limits": {
+      "title": "上下文与时间"
+    },
+    "window": {
+      "label": "上下文窗口",
+      "help": "分类器读取句子之前多长时间的对话。越长越有利于理解追问，但耗时更久。"
+    },
+    "timeout": {
+      "label": "超时",
+      "help": "等待分类器的时间，超时后该句子仍会得到回答。如果电脑较慢，请调高。"
+    },
+    "seconds": "{{value}} 秒",
+    "prompts": {
+      "title": "提示词",
+      "editHelp": "打开此文本进行编辑。更改从下一次会议开始生效。",
+      "rules": {
+        "label": "规则",
+        "description": "哪些需要回答，哪些不需要",
+        "help": "告诉分类器应放行哪些句子。输入和回复格式的说明由 NexQ 自动添加。"
+      },
+      "examples": {
+        "label": "示例",
+        "description": "带有预期回复的示例句子",
+        "help": "小模型会紧跟示例。请保持示例格式：CONTEXT、QUEUE、TARGET 和 JSON 回复。"
+      }
+    }
   }
 }

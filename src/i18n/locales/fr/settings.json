@@ -767,7 +767,8 @@
       "confidence": "Confiance",
       "hotkeys": "Raccourcis clavier",
       "general": "Général",
-      "about": "À propos"
+      "about": "À propos",
+      "classifier": "Classificateur"
     },
     "intros": {
       "meeting_audio": "Choisissez ce que NexQ écoute de chaque côté d'un appel.",
@@ -787,7 +788,8 @@
       "confidence": "Marquez les mots dont la transcription n'est pas sûre.",
       "hotkeys": "Tous les raccourcis clavier au même endroit : changez une touche, rendez une touche globale ou recherchez.",
       "general": "Apparence, confidentialité, stockage et comportement au quotidien.",
-      "about": "Version, mises à jour et aide."
+      "about": "Version, mises à jour et aide.",
+      "classifier": "Choisissez le modèle local qui décide de ce qui demande une réponse."
     }
   },
   "confidence": {

@@ -223,5 +223,53 @@
       "favoriteHelp": "Heftet dieses Modell oben an die Favoritenliste an.",
       "unfavoriteHelp": "Entfernt dieses Modell aus der Favoritenliste."
     }
+  },
+  "classifier": {
+    "server": {
+      "title": "Klassifikator-Modell",
+      "description": "Entscheidet, welche Sätze der Gegenseite eine Antwort brauchen. Es läuft auf diesem Computer; Änderungen gelten ab dem nächsten Meeting."
+    },
+    "provider": {
+      "label": "Anbieter",
+      "help": "Der lokale Server, auf dem der Klassifikator läuft, unter seiner üblichen Adresse. Starten Sie ihn vor dem Meeting."
+    },
+    "test": {
+      "description": "Prüfen, ob der Server läuft"
+    },
+    "model": {
+      "help": "Das Modell, das die Sätze sortiert. Ein kleines genügt und antwortet schneller.",
+      "default": "Keines"
+    },
+    "warning": {
+      "ollama": "Klassifikator und Antworten teilen sich ein Ollama-Modell, daher warten Anfragen. Setzen Sie OLLAMA_NUM_PARALLEL=2 und starten Sie Ollama neu.",
+      "ollamaHelp": "Standardmäßig bearbeitet Ollama Anfragen an ein Modell nacheinander, sodass Fragen spät erkannt werden können. Die Umgebungsvariable erlaubt zwei gleichzeitig.",
+      "lmStudio": "LM Studio entlädt möglicherweise ein Modell, um das andere zu laden. Wenn Antworten langsam sind, deaktivieren Sie Auto-Evict in den Einstellungen von LM Studio."
+    },
+    "limits": {
+      "title": "Kontext und Zeit"
+    },
+    "window": {
+      "label": "Kontextfenster",
+      "help": "Wie viel vom Gespräch vor einem Satz der Klassifikator liest. Mehr hilft bei Rückfragen, dauert aber länger."
+    },
+    "timeout": {
+      "label": "Zeitlimit",
+      "help": "Wie lange auf den Klassifikator gewartet wird, bevor der Satz trotzdem beantwortet wird. Erhöhen Sie es, wenn Ihr Computer langsam ist."
+    },
+    "seconds": "{{value}} s",
+    "prompts": {
+      "title": "Prompts",
+      "editHelp": "Öffnet diesen Text zum Bearbeiten. Eine Änderung gilt ab dem nächsten Meeting.",
+      "rules": {
+        "label": "Regeln",
+        "description": "Was eine Antwort braucht und was nicht",
+        "help": "Sagt dem Klassifikator, welche Sätze er weitergeben soll. Die Beschreibung von Eingabe und Antwort fügt NexQ selbst hinzu."
+      },
+      "examples": {
+        "label": "Beispiele",
+        "description": "Beispielsätze mit der erwarteten Antwort",
+        "help": "Kleine Modelle folgen Beispielen genau. Behalten Sie das Format bei: CONTEXT, QUEUE, TARGET und eine JSON-Antwort."
+      }
+    }
   }
 }

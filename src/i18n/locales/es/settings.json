@@ -767,7 +767,8 @@
       "confidence": "Confianza",
       "hotkeys": "Atajos",
       "general": "General",
-      "about": "Acerca de"
+      "about": "Acerca de",
+      "classifier": "Clasificador"
     },
     "intros": {
       "meeting_audio": "Elige qué escucha NexQ en cada lado de una llamada.",
@@ -787,7 +788,8 @@
       "confidence": "Marca las palabras de las que la transcripción no está segura.",
       "hotkeys": "Todos los atajos de teclado en un solo lugar: cambia una tecla, devuelve una tecla global o busca.",
       "general": "Apariencia, privacidad, almacenamiento y comportamiento cotidiano.",
-      "about": "Versión, actualizaciones y ayuda."
+      "about": "Versión, actualizaciones y ayuda.",
+      "classifier": "Elige el modelo local que decide qué necesita respuesta."
     }
   },
   "confidence": {

@@ -767,7 +767,8 @@
       "confidence": "Confidence",
       "hotkeys": "Hotkeys",
       "general": "General",
-      "about": "About"
+      "about": "About",
+      "classifier": "Classifier"
     },
     "intros": {
       "meeting_audio": "Choose what NexQ listens to on each side of a call.",
@@ -787,7 +788,8 @@
       "confidence": "Mark words the transcript is unsure about.",
       "hotkeys": "Every keyboard shortcut in one place: change a key, give a system-wide key back, or search.",
       "general": "Appearance, privacy, storage and everyday behavior.",
-      "about": "Version, updates and help."
+      "about": "Version, updates and help.",
+      "classifier": "Choose the local model that decides what needs an answer."
     }
   },
   "confidence": {

@@ -767,7 +767,8 @@
       "confidence": "置信度",
       "hotkeys": "快捷键",
       "general": "常规",
-      "about": "关于"
+      "about": "关于",
+      "classifier": "分类器"
     },
     "intros": {
       "meeting_audio": "选择 NexQ 在通话两方各听什么。",
@@ -787,7 +788,8 @@
       "confidence": "标出转录文本不确定的词。",
       "hotkeys": "所有键盘快捷键集中在一处：更改按键、归还全局按键，或搜索。",
       "general": "外观、隐私、存储和日常行为。",
-      "about": "版本、更新和帮助。"
+      "about": "版本、更新和帮助。",
+      "classifier": "选择判断哪些内容需要回答的本地模型。"
     }
   },
   "confidence": {

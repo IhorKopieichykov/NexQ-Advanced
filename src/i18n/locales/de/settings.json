@@ -767,7 +767,8 @@
       "confidence": "Sicherheit",
       "hotkeys": "Hotkeys",
       "general": "Allgemein",
-      "about": "Info"
+      "about": "Info",
+      "classifier": "Klassifikator"
     },
     "intros": {
       "meeting_audio": "Legen Sie fest, was NexQ auf jeder Seite eines Anrufs hört.",
@@ -787,7 +788,8 @@
       "confidence": "Markieren Sie Wörter, bei denen sich das Transkript unsicher ist.",
       "hotkeys": "Alle Tastenkombinationen an einem Ort: Taste ändern, eine App-übergreifende Taste zurückgeben oder suchen.",
       "general": "Erscheinungsbild, Datenschutz, Speicher und alltägliches Verhalten.",
-      "about": "Version, Updates und Hilfe."
+      "about": "Version, Updates und Hilfe.",
+      "classifier": "Wählen Sie das lokale Modell, das entscheidet, was eine Antwort braucht."
     }
   },
   "confidence": {

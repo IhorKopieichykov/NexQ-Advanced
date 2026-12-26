@@ -223,5 +223,53 @@
       "favoriteHelp": "Pins this model to the Favorites list at the top.",
       "unfavoriteHelp": "Takes this model off the Favorites list."
     }
+  },
+  "classifier": {
+    "server": {
+      "title": "Classifier model",
+      "description": "Decides which of the other side's sentences need an answer. It runs on this computer, and changes apply from the next meeting."
+    },
+    "provider": {
+      "label": "Provider",
+      "help": "The local server that runs the classifier, at its usual address. Start it before the meeting."
+    },
+    "test": {
+      "description": "Check that the server is running"
+    },
+    "model": {
+      "help": "The model that sorts sentences. A small one is enough and replies faster.",
+      "default": "None"
+    },
+    "warning": {
+      "ollama": "The classifier and answers share one Ollama model, so requests wait. Set OLLAMA_NUM_PARALLEL=2 and restart Ollama.",
+      "ollamaHelp": "By default Ollama runs requests to one model one at a time, so questions may be noticed late. The environment variable lets two run at once.",
+      "lmStudio": "LM Studio may unload one model to load the other. If answers are slow, turn off Auto-Evict in LM Studio's settings."
+    },
+    "limits": {
+      "title": "Context and timing"
+    },
+    "window": {
+      "label": "Context window",
+      "help": "How much of the talk before a sentence the classifier reads. More helps with follow-up questions but takes longer."
+    },
+    "timeout": {
+      "label": "Timeout",
+      "help": "How long to wait for the classifier before the sentence is answered anyway. Raise it if your computer is slow."
+    },
+    "seconds": "{{value}} s",
+    "prompts": {
+      "title": "Prompts",
+      "editHelp": "Opens this text for editing. A change applies from the next meeting.",
+      "rules": {
+        "label": "Rules",
+        "description": "What needs an answer and what does not",
+        "help": "Tells the classifier which sentences to pass on. NexQ adds the description of its input and reply itself."
+      },
+      "examples": {
+        "label": "Examples",
+        "description": "Sample sentences with the expected reply",
+        "help": "Small models follow examples closely. Keep their format: CONTEXT, QUEUE, TARGET and a JSON reply."
+      }
+    }
   }
 }
