@@ -116,7 +116,7 @@ Earlier releases:
 The first launch opens a short setup. You can skip it; everything below is also in Settings.
 
 1. **Set up speech-to-text.** In Settings → STT Providers, download the Parakeet model (local, free) or add a Deepgram or Groq key. Then in Settings → Audio & Devices, choose an engine for each side. A fresh install starts local: Parakeet on your PC for both sides, so nothing is sent online until you choose an online engine. The **Free** preset needs no key, but your mic goes through Web Speech.
-2. **Pick an LLM** in Settings → LLM Providers. [Ollama](https://ollama.com) is found automatically, cloud providers need a key, and Claude or Codex can use your subscription.
+2. **Pick an LLM** in Settings → Main LLM Providers. [Ollama](https://ollama.com) is found automatically, cloud providers need a key, and Claude or Codex can use your subscription.
 3. **Optional:** you start with one workspace, **General**. Add your resume, notes or a folder of notes in its **Library**, or make a workspace for a client or a course with **+** next to **Workspaces**.
 4. **Press** <kbd>Ctrl</kbd>+<kbd>M</kbd>. It starts a meeting in your default workspace, and **Start meeting** in the launcher lets you pick the workspace first. NexQ captures system audio, so it works with Zoom, Teams, Meet, Discord or anything that plays sound.
 5. **Get an answer.** When a question comes up, press <kbd>Space</kbd> in the overlay, or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> from any app.

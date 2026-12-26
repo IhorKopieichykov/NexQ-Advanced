@@ -1,5 +1,5 @@
 ---
-sourceHash: efd568efe33c
+sourceHash: 7c789ebf08a3
 sidebarLabel: 講義アシスタント
 description: 講義をリアルタイムで文字起こしし、ブックマークとアクションアイテムで復習に役立てる、NexQの使い方です。
 ---
@@ -28,7 +28,7 @@ NexQは、講義をリアルタイムで文字起こしし、トピックを自�
 
 ### 2. LLMプロバイダーを選ぶ {#2-choose-your-llm-provider}
 
-設定 → LLMプロバイダーを開きます。
+設定 → メインLLMプロバイダーを開きます。
 
 - **Ollama**（ローカル、無料）：講義の要約や、質問の生成にも十分使えます
 - **任意のクラウドプロバイダー**：OpenAI、Anthropic、Groq、Geminiのどれでも使えます。好みと予算で選んでください。

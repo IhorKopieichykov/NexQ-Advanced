@@ -1,5 +1,5 @@
 ---
-sourceHash: 95fffea782c9
+sourceHash: be366eafc64e
 sidebarLabel: 故障排查
 description: NexQ 的常见问题和解决办法，以及如何为错误报告收集日志。
 ---
@@ -172,12 +172,12 @@ NexQ 的常见问题和解决办法。详细的设置说明，请见[音频设�
 
 **解决办法**：
 
-1. **检查提供商配置**：打开设置 > LLM，确认你的提供商已连接
+1. **检查提供商配置**：打开设置 > 主 LLM 提供商，确认你的提供商已连接
 2. **测试连接**：点击**测试连接**，验证 LLM 提供商是否可以连通
 3. **检查 API 密钥**：对于云端提供商，确保你的 API 密钥有效
 4. **Ollama**：确认 Ollama 正在运行（在终端中运行 `ollama list`），并且至少拉取了一个模型
 5. **检查模型选择**：确保在 LLM 设置的下拉列表中选择了模型
-6. **自定义端点**：错误会写明 NexQ 尝试过的每个路径（`/chat/completions`，然后是 `/api/chat`）以及端点的回应。`401 Unauthorized` 表示令牌或密钥有误：请在设置 > LLM > 自定义下重新粘贴，它会立即生效。`404` 加上“model not found”表示模型名称有误。对于 Ollama Cloud，请使用基础 URL `https://ollama.com/v1`、**Bearer 令牌**，以及 `gemma4:31b` 这样的模型名称
+6. **自定义端点**：错误会写明 NexQ 尝试过的每个路径（`/chat/completions`，然后是 `/api/chat`）以及端点的回应。`401 Unauthorized` 表示令牌或密钥有误：请在设置 > 主 LLM 提供商 > 自定义下重新粘贴，它会立即生效。`404` 加上“model not found”表示模型名称有误。对于 Ollama Cloud，请使用基础 URL `https://ollama.com/v1`、**Bearer 令牌**，以及 `gemma4:31b` 这样的模型名称
 
 ### 没有检测到 Ollama {#ollama-not-detected}
 
@@ -255,7 +255,7 @@ Codex、Antigravity 和 OpenCode 还不能在会更改内容的工具之前询�
 
 ### OpenCode 提示“选择模型” {#opencode-says-pick-a-model}
 
-OpenCode 已登录，但某个档位还没有模型，所以 NexQ 没有使用它。NexQ 从不替你选模型，因为 OpenCode 列表上的第一个，可能是来自你环境的、会向你计费的密钥。请打开**设置 > LLM 提供商 > OpenCode**，为**快速**和**深度**各选一个模型。模型按提供商分组，只因这台电脑上的某个密钥才出现的提供商，会标有**按用量付费**。如果列表是空的，请在终端中运行 `opencode auth login`，然后点击**检查连接**。OpenCode 不再提供的模型也不会被替你换掉：请另选一个。
+OpenCode 已登录，但某个档位还没有模型，所以 NexQ 没有使用它。NexQ 从不替你选模型，因为 OpenCode 列表上的第一个，可能是来自你环境的、会向你计费的密钥。请打开**设置 > 主 LLM 提供商 > OpenCode**，为**快速**和**深度**各选一个模型。模型按提供商分组，只因这台电脑上的某个密钥才出现的提供商，会标有**按用量付费**。如果列表是空的，请在终端中运行 `opencode auth login`，然后点击**检查连接**。OpenCode 不再提供的模型也不会被替你换掉：请另选一个。
 
 ### OpenCode 提示“需要 OpenCode 1.19.x” {#opencode-says-needs-opencode-119x}
 

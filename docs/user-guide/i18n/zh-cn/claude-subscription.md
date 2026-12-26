@@ -14,7 +14,7 @@ NexQ 可以把你自己的 Claude 订阅（Pro 或 Max）用作它的 AI 提供�
 
 1. **安装 Claude Code。** 按照 [code.claude.com/docs/en/setup](https://code.claude.com/docs/en/setup) 上的官方说明操作。安装之后，NexQ 会自动找到 `claude` 命令。
 2. **在你自己的终端里登录。** 打开终端，运行 `claude`，并在提示时用你的 Claude 账户登录（`/login`）。你只需要做一次。
-3. **在 NexQ 中选择 Claude。** 打开设置（`Ctrl+,`）> LLM 提供商 > **订阅（本地 CLI）** > **Claude**，然后点击**检查连接**。一个绿点会显示检测到的路径、版本，以及你登录所用的账户。
+3. **在 NexQ 中选择 Claude。** 打开设置（`Ctrl+,`）> 主 LLM 提供商 > **订阅（本地 CLI）** > **Claude**，然后点击**检查连接**。一个绿点会显示检测到的路径、版本，以及你登录所用的账户。
 
 如果 NexQ 报告你没有登录，请点击**打开终端以登录**。这会打开一个运行 `claude` 的普通终端窗口。你在那里登录，而不是在 NexQ 里。
 

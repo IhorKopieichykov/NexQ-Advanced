@@ -94,11 +94,11 @@ O NexQ usa um LLM para gerar a ajuda de IA durante as reuniões. A opção local
 1. Instale o [Ollama](https://ollama.ai) na sua máquina
 2. Baixe um modelo: `ollama pull llama3.2` (ou qualquer modelo que você preferir)
 3. O NexQ detecta o Ollama automaticamente ao iniciar: nenhuma configuração é necessária
-4. Abra Configurações > Provedores de LLM para verificar a conexão e escolher o seu modelo
+4. Abra Configurações > Provedores do LLM principal para verificar a conexão e escolher o seu modelo
 
 **Opção B: OpenAI, Anthropic ou Groq (nuvem)**
 
-1. Abra Configurações > Provedores de LLM
+1. Abra Configurações > Provedores do LLM principal
 2. Selecione o seu provedor
 3. Digite a sua chave de API
 4. Escolha um modelo na lista

@@ -8,7 +8,7 @@ NexQ can use your own Claude subscription (Pro or Max) as its AI provider, with 
 
 1. **Install Claude Code.** Follow the official instructions at [code.claude.com/docs/en/setup](https://code.claude.com/docs/en/setup). NexQ finds the `claude` command automatically once it is installed.
 2. **Log in, in your own terminal.** Open a terminal, run `claude`, and sign in with your Claude account when prompted (`/login`). You only need to do this once.
-3. **Choose Claude in NexQ.** Open Settings (`Ctrl+,`) > LLM > **Subscription (local CLI)** > **Claude**, then click **Check connection**. A green dot shows the detected path, version, and the account you are signed in with.
+3. **Choose Claude in NexQ.** Open Settings (`Ctrl+,`) > Main LLM Providers > **Subscription (local CLI)** > **Claude**, then click **Check connection**. A green dot shows the detected path, version, and the account you are signed in with.
 
 If NexQ reports that you are not logged in, click **Open terminal to log in**. This opens a normal terminal window running `claude`. You sign in there, not inside NexQ.
 

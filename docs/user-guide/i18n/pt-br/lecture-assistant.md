@@ -1,5 +1,5 @@
 ---
-sourceHash: efd568efe33c
+sourceHash: 7c789ebf08a3
 sidebarLabel: Assistente de aulas
 description: Transcreva aulas em tempo real com o NexQ: marcadores, tópicos, tarefas, perguntas de estudo com IA e exportação de notas, em aulas presenciais ou online.
 ---
@@ -28,7 +28,7 @@ Abra as Configurações (`Ctrl+,`) > Provedores de STT:
 
 ### 2. Escolha o seu provedor de LLM {#2-choose-your-llm-provider}
 
-Abra as Configurações > Provedores de LLM:
+Abra as Configurações > Provedores do LLM principal:
 
 - **Ollama** (local, grátis): funciona bem para resumir aulas e gerar perguntas
 - **Qualquer provedor na nuvem**: OpenAI, Anthropic, Groq ou Gemini funcionam. Escolha conforme a sua preferência e o seu orçamento.

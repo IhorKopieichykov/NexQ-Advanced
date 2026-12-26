@@ -1,5 +1,5 @@
 ---
-sourceHash: d3b1e3973a63
+sourceHash: 1637d0370355
 sidebarLabel: Copilote d’entretien
 description: Préparez un entretien d’embauche avec NexQ : transcription en direct, suggestions d’IA, CV et offre d’emploi chargés, overlay masqué du partage d’écran.
 ---
@@ -31,7 +31,7 @@ Réglez le canal « Vous » (micro) et le canal « Autres » (audio du syst�
 
 ### 2. Choisir votre fournisseur de LLM {#2-choose-your-llm-provider}
 
-Ouvrez Paramètres > Fournisseurs LLM et configurez l’un de ces choix :
+Ouvrez Paramètres > Fournisseurs du LLM principal et configurez l’un de ces choix :
 
 - **Ollama avec llama3.2** : local, privé, gratuit. Les données de votre conversation ne quittent jamais votre machine. Idéal pour les entretiens sensibles du point de vue de la confidentialité.
 - **OpenAI GPT-4o** : cloud, suggestions de la plus haute qualité. Idéal quand vous voulez l’aide d’IA la plus précise et la plus nuancée.

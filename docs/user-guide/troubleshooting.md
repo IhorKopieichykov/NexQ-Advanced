@@ -166,12 +166,12 @@ For a practical check, start a test meeting, speak on each configured side, veri
 
 **Solution**:
 
-1. **Check provider config**: Open Settings > LLM and verify your provider is connected
+1. **Check provider config**: Open Settings > Main LLM Providers and verify your provider is connected
 2. **Test connection**: Click **Test Connection** to verify the LLM provider is reachable
 3. **Check API key**: For cloud providers, ensure your API key is valid
 4. **Ollama**: Verify Ollama is running (`ollama list` in terminal) and has at least one model pulled
 5. **Check model selection**: Ensure a model is selected in the LLM settings dropdown
-6. **Custom endpoint**: the error names each path NexQ tried (`/chat/completions`, then `/api/chat`) and what the endpoint answered. `401 Unauthorized` means the token or key is wrong: paste it again under Settings > LLM > Custom, and it applies at once. `404` with "model not found" means the model name is wrong. For Ollama Cloud, use the base URL `https://ollama.com/v1`, **Bearer Token** and a model name such as `gemma4:31b`
+6. **Custom endpoint**: the error names each path NexQ tried (`/chat/completions`, then `/api/chat`) and what the endpoint answered. `401 Unauthorized` means the token or key is wrong: paste it again under Settings > Main LLM Providers > Custom, and it applies at once. `404` with "model not found" means the model name is wrong. For Ollama Cloud, use the base URL `https://ollama.com/v1`, **Bearer Token** and a model name such as `gemma4:31b`
 
 ### Ollama Not Detected
 
@@ -249,7 +249,7 @@ Codex, Antigravity and OpenCode can't ask before a tool that changes something y
 
 ### OpenCode Says "Pick a model"
 
-OpenCode is signed in but a tier has no model yet, so NexQ is not using it. NexQ never picks a model for you, because the first one on OpenCode's list could be a key from your environment that bills you. Open **Settings > LLM Providers > OpenCode** and pick a model for **Fast** and for **Deep**. The models are grouped by provider, and a provider that is there only because of a key on this PC is marked **pay per use**. If the list is empty, run `opencode auth login` in a terminal, then click **Check connection**. A model that OpenCode no longer offers is not replaced for you either: pick another one.
+OpenCode is signed in but a tier has no model yet, so NexQ is not using it. NexQ never picks a model for you, because the first one on OpenCode's list could be a key from your environment that bills you. Open **Settings > Main LLM Providers > OpenCode** and pick a model for **Fast** and for **Deep**. The models are grouped by provider, and a provider that is there only because of a key on this PC is marked **pay per use**. If the list is empty, run `opencode auth login` in a terminal, then click **Check connection**. A model that OpenCode no longer offers is not replaced for you either: pick another one.
 
 ### OpenCode Says "Needs OpenCode 1.19.x"
 

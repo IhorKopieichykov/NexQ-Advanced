@@ -52,7 +52,7 @@ Things to know:
 
 ### Write a summary after each meeting
 
-When **Write a summary after each meeting** is on (the default), NexQ writes the summary itself a moment after a meeting ends. It uses the AI provider you set up under **LLM Providers**, with the same model and request as the Summary tab. A subscription tool such as Claude counts as a provider. An old saved setting without this switch reads as on.
+When **Write a summary after each meeting** is on (the default), NexQ writes the summary itself a moment after a meeting ends. It uses the AI provider you set up under **Main LLM Providers**, with the same model and request as the Summary tab. A subscription tool such as Claude counts as a provider. An old saved setting without this switch reads as on.
 
 It is skipped, quietly, when:
 
@@ -250,9 +250,9 @@ An added model shows **Yours**. Whisper, zipformer and Nemotron models are **Liv
 - **Runs Locally**: No (dictation uses Microsoft's online speech service)
 - **Best For**: No-key fallback for your mic on Windows
 
-## LLM Providers
+## Main LLM Providers
 
-![LLM Providers settings panel](../../website/public/screenshots/docs/settings-llm-providers.webp)
+![Main LLM Providers settings panel](../../website/public/screenshots/docs/settings-llm-providers.webp)
 
 The LLM provider powers all AI features: Assist, What to Say, Shorten, Follow-Up, Recap, Ask Question, Meeting Summary, and Action Items. See the [AI Providers Guide](ai-providers.md) for a detailed comparison of all LLM providers, including local vs cloud tradeoffs and setup instructions.
 
@@ -372,7 +372,7 @@ Meetings, chats and files are kept in [workspaces](workspaces.md). Most workspac
 - **Settings > Context Strategy**: how documents reach live answers ([Using Context Intelligence](rag-context.md))
 - **Settings > Live Notes and Brief**: the model, detail and limit of the [live notes and brief](live-notes-and-brief.md)
 
-[Workspace chat](workspace-chat.md) has its own model per chat, picked in the chat itself. By default it uses the provider and model you set under **LLM Providers**.
+[Workspace chat](workspace-chat.md) has its own model per chat, picked in the chat itself. By default it uses the provider and model you set under **Main LLM Providers**.
 
 ## AI Actions
 

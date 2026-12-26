@@ -1,5 +1,5 @@
 ---
-sourceHash: 95fffea782c9
+sourceHash: be366eafc64e
 sidebarLabel: Fehlerbehebung
 description: Lösungen für häufige NexQ-Probleme bei Installation, Audio, Spracherkennung, KI, Arbeitsbereichen und Overlay, plus Protokolle für einen Fehlerbericht sammeln.
 ---
@@ -172,12 +172,12 @@ Für eine praktische Prüfung starten Sie ein Testmeeting, sprechen auf jeder ei
 
 **Lösung**:
 
-1. **Anbieterkonfiguration prüfen**: Öffnen Sie Einstellungen > LLM-Anbieter und prüfen Sie, dass Ihr Anbieter verbunden ist
+1. **Anbieterkonfiguration prüfen**: Öffnen Sie Einstellungen > Haupt-LLM-Anbieter und prüfen Sie, dass Ihr Anbieter verbunden ist
 2. **Verbindung testen**: Klicken Sie auf **Verbindung testen**, um zu prüfen, dass der LLM-Anbieter erreichbar ist
 3. **API-Schlüssel prüfen**: Stellen Sie bei Cloud-Anbietern sicher, dass Ihr API-Schlüssel gültig ist
 4. **Ollama**: Prüfen Sie, dass Ollama läuft (`ollama list` im Terminal) und mindestens ein Modell geladen ist
 5. **Modellauswahl prüfen**: Stellen Sie sicher, dass in der Dropdown-Liste der LLM-Einstellungen ein Modell gewählt ist
-6. **Eigener Endpunkt**: Der Fehler nennt jeden Pfad, den NexQ versucht hat (`/chat/completions`, dann `/api/chat`), und was der Endpunkt geantwortet hat. `401 Unauthorized` bedeutet, dass Token oder Schlüssel falsch sind: Fügen Sie ihn unter Einstellungen > LLM-Anbieter > Benutzerdefiniert erneut ein, er gilt sofort. `404` mit „model not found“ bedeutet, dass der Modellname falsch ist. Für Ollama Cloud nutzen Sie die Basis-URL `https://ollama.com/v1`, **Bearer-Token** und einen Modellnamen wie `gemma4:31b`
+6. **Eigener Endpunkt**: Der Fehler nennt jeden Pfad, den NexQ versucht hat (`/chat/completions`, dann `/api/chat`), und was der Endpunkt geantwortet hat. `401 Unauthorized` bedeutet, dass Token oder Schlüssel falsch sind: Fügen Sie ihn unter Einstellungen > Haupt-LLM-Anbieter > Benutzerdefiniert erneut ein, er gilt sofort. `404` mit „model not found“ bedeutet, dass der Modellname falsch ist. Für Ollama Cloud nutzen Sie die Basis-URL `https://ollama.com/v1`, **Bearer-Token** und einen Modellnamen wie `gemma4:31b`
 
 ### Ollama nicht erkannt {#ollama-not-detected}
 
@@ -255,7 +255,7 @@ Codex, Antigravity und OpenCode können noch nicht vor einem Werkzeug nachfragen
 
 ### OpenCode sagt „Modell auswählen“ {#opencode-says-pick-a-model}
 
-OpenCode ist angemeldet, aber eine Stufe hat noch kein Modell, daher nutzt NexQ es nicht. NexQ wählt nie ein Modell für Sie, weil das erste auf der Liste von OpenCode ein Schlüssel aus Ihrer Umgebung sein könnte, der Ihnen Kosten verursacht. Öffnen Sie **Einstellungen > LLM-Anbieter > OpenCode** und wählen Sie ein Modell für **Schnell** und für **Gründlich**. Die Modelle sind nach Anbieter gruppiert, und ein Anbieter, der nur wegen eines Schlüssels auf diesem PC da ist, ist mit **Bezahlung pro Nutzung** markiert. Ist die Liste leer, führen Sie `opencode auth login` in einem Terminal aus und klicken Sie dann auf **Verbindung prüfen**. Ein Modell, das OpenCode nicht mehr anbietet, wird ebenfalls nicht für Sie ersetzt: Wählen Sie ein anderes.
+OpenCode ist angemeldet, aber eine Stufe hat noch kein Modell, daher nutzt NexQ es nicht. NexQ wählt nie ein Modell für Sie, weil das erste auf der Liste von OpenCode ein Schlüssel aus Ihrer Umgebung sein könnte, der Ihnen Kosten verursacht. Öffnen Sie **Einstellungen > Haupt-LLM-Anbieter > OpenCode** und wählen Sie ein Modell für **Schnell** und für **Gründlich**. Die Modelle sind nach Anbieter gruppiert, und ein Anbieter, der nur wegen eines Schlüssels auf diesem PC da ist, ist mit **Bezahlung pro Nutzung** markiert. Ist die Liste leer, führen Sie `opencode auth login` in einem Terminal aus und klicken Sie dann auf **Verbindung prüfen**. Ein Modell, das OpenCode nicht mehr anbietet, wird ebenfalls nicht für Sie ersetzt: Wählen Sie ein anderes.
 
 ### OpenCode sagt „Benötigt OpenCode 1.19.x“ {#opencode-says-needs-opencode-119x}
 

@@ -1,5 +1,5 @@
 ---
-sourceHash: efd568efe33c
+sourceHash: 7c789ebf08a3
 sidebarLabel: 讲座助手
 description: 用 NexQ 实时转录课堂和讲座，自动划分主题、提取行动项，并给重点时刻加书签。
 ---
@@ -28,7 +28,7 @@ NexQ 可以实时转录讲座，自动检测主题并提取行动项，还能让
 
 ### 2. 选择你的 LLM 提供商 {#2-choose-your-llm-provider}
 
-打开设置 > LLM 提供商：
+打开设置 > 主 LLM 提供商：
 
 - **Ollama**（本地，免费）：很适合做讲座摘要和生成问题
 - **任何云端提供商**：OpenAI、Anthropic、Groq 或 Gemini 都可以。根据你的偏好和预算选择。

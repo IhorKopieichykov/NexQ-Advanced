@@ -1,5 +1,5 @@
 ---
-sourceHash: d3b1e3973a63
+sourceHash: 1637d0370355
 sidebarLabel: Interview-Copilot
 description: NexQ im Vorstellungsgespräch nutzen: beide Seiten transkribieren, Live-Antworten der KI erhalten, Lebenslauf einbinden, Overlay verbergen.
 ---
@@ -31,7 +31,7 @@ Stellen Sie den Kanal „Ich“ (Mikrofon) und den Kanal „Andere“ (Systemaud
 
 ### 2. LLM-Anbieter wählen {#2-choose-your-llm-provider}
 
-Öffnen Sie Einstellungen > LLM-Anbieter und richten Sie einen davon ein:
+Öffnen Sie Einstellungen > Haupt-LLM-Anbieter und richten Sie einen davon ein:
 
 - **Ollama mit llama3.2**: lokal, privat, kostenlos. Ihre Gesprächsdaten verlassen Ihren Rechner nie. Am besten für Vorstellungsgespräche, bei denen Datenschutz zählt.
 - **OpenAI GPT-4o**: Cloud, Vorschläge von höchster Qualität. Am besten, wenn Sie die genaueste und differenzierteste KI-Unterstützung wollen.

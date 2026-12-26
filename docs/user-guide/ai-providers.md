@@ -100,7 +100,7 @@ Changing a side's language during a meeting briefly restarts transcription, the 
 
 ## LLM Provider Comparison
 
-![LLM Providers settings panel](../../website/public/screenshots/docs/settings-llm-providers.webp)
+![Main LLM Providers settings panel](../../website/public/screenshots/docs/settings-llm-providers.webp)
 
 NexQ supports 12 LLM providers. The LLM powers all AI features: Assist, What to Say, Shorten, Follow-Up, Recap, Ask Question, Meeting Summary, and Action Items.
 
@@ -129,13 +129,13 @@ NexQ supports 12 LLM providers. The LLM powers all AI features: Assist, What to 
 
 **Use Claude (subscription, Beta)** if you already pay for Claude Pro or Max and want to use it without an API key. See the [Claude subscription guide](claude-subscription.md).
 
-**Use Antigravity or Codex (subscription, Beta)** the same way if you pay for Google AI or ChatGPT. Install the CLI (Antigravity from antigravity.google, Codex with `npm i -g @openai/codex`), sign in once with the Log in button in Settings > LLM Providers, then pick Fast and Deep models there. NexQ fetches each CLI's current model list every time it starts. Notes folders and MCP servers from Personal Sources work with all three. Antigravity and Codex read your notes only through NexQ's own read-only notes tool, and they can't run commands, write files or search the web. Image attachments need Claude or OpenCode.
+**Use Antigravity or Codex (subscription, Beta)** the same way if you pay for Google AI or ChatGPT. Install the CLI (Antigravity from antigravity.google, Codex with `npm i -g @openai/codex`), sign in once with the Log in button in Settings > Main LLM Providers, then pick Fast and Deep models there. NexQ fetches each CLI's current model list every time it starts. Notes folders and MCP servers from Personal Sources work with all three. Antigravity and Codex read your notes only through NexQ's own read-only notes tool, and they can't run commands, write files or search the web. Image attachments need Claude or OpenCode.
 
 On macOS, NexQ looks for Codex on your PATH first and then in `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`, so it also finds a standard install when you open NexQ from Finder or the Dock. An npm install is started through the native Codex program inside its package, so Node does not have to be on the PATH either.
 
 **Use OpenCode (Beta, Windows only)** if you already use [OpenCode](https://opencode.ai) with your own provider accounts or API keys.
 
-- **Install and sign in.** NexQ is tested with OpenCode 1.19.x and tells you if another release is installed, so install that one: `npm i -g opencode-ai@1.19`. Then run `opencode auth login` in a terminal and pick a provider. A provider key already set on this PC, such as `GEMINI_API_KEY`, also works, and that provider then bills you per use (NexQ says so next to its models). Your credentials stay with OpenCode: NexQ only looks at which providers are signed in, never at the keys. Then open Settings > LLM Providers, choose OpenCode and click Check connection. If it says "Needs OpenCode 1.19.x" or "Pick a model", see [Troubleshooting](troubleshooting.md#opencode-says-pick-a-model).
+- **Install and sign in.** NexQ is tested with OpenCode 1.19.x and tells you if another release is installed, so install that one: `npm i -g opencode-ai@1.19`. Then run `opencode auth login` in a terminal and pick a provider. A provider key already set on this PC, such as `GEMINI_API_KEY`, also works, and that provider then bills you per use (NexQ says so next to its models). Your credentials stay with OpenCode: NexQ only looks at which providers are signed in, never at the keys. Then open Settings > Main LLM Providers, choose OpenCode and click Check connection. If it says "Needs OpenCode 1.19.x" or "Pick a model", see [Troubleshooting](troubleshooting.md#opencode-says-pick-a-model).
 - **Pick the models yourself.** NexQ lists the models of the providers you are connected to, grouped by provider, each time it starts. Nothing is chosen for you: pick a Fast and a Deep model. OpenCode runs every model at its own effort level, so there is no effort setting.
 - **No free cloud models.** OpenCode also offers some free models without signing in. NexQ does not offer them: [OpenCode's own page on its models](https://opencode.ai/docs/console/models) puts its free models there for OpenCode itself, and says some of them keep what you send to improve the model, which is not right for meeting transcripts. Models served by OpenCode itself (OpenCode Zen) are left out too, because their free tier can't be told from the paid one. They don't appear in NexQ even when OpenCode lists them.
 - **Your OpenCode setup stays out of it.** NexQ runs OpenCode with its own empty settings, so your OpenCode config, plugins, MCP servers, skills and past sessions are not loaded and are not changed. OpenCode keeps nothing of your meeting: its sessions live in memory only, so no history of them is written anywhere. NexQ turns every OpenCode tool off except its own read-only notes tool and the MCP servers you allowed under Personal Sources, so OpenCode can't run commands, write files or open web pages for NexQ. NexQ assumes a 128k window for its models.
@@ -147,7 +147,7 @@ On macOS, NexQ looks for Codex on your PATH first and then in `~/.local/bin`, `/
 
 Live answers use the provider you set above. Three newer features can use a different one, so a slow, careful model for questions doesn't have to answer live:
 
-- **[Workspace chat](workspace-chat.md)** has a **Model** picker in each chat. A new chat starts on your active provider and model (on your **Deep** model if the provider is a subscription). The list has every provider you have set up, including a custom server once its base URL is saved under **Settings > LLM Providers > Custom**, whichever provider is active. If the server doesn't list its models, the one you last used with it is offered.
+- **[Workspace chat](workspace-chat.md)** has a **Model** picker in each chat. A new chat starts on your active provider and model (on your **Deep** model if the provider is a subscription). The list has every provider you have set up, including a custom server once its base URL is saved under **Settings > Main LLM Providers > Custom**, whichever provider is active. If the server doesn't list its models, the one you last used with it is offered.
 - **[Live notes and the brief](live-notes-and-brief.md)** have their own **Model** in **Settings > Live Notes and Brief**. The default, **Automatic**, names the model it will use and is worked out again before every run, so switching your provider applies to the next run. With a subscription it is the CLI's fast tier. With OpenAI, Anthropic, Gemini or Groq it is a small model from your provider's own list once that list is known (fetched in the background), otherwise your active model. With OpenRouter it is chosen by listed price. With Ollama, LM Studio or a custom server it is your active model, so choose a smaller one yourself to spend less.
 - **[Memory suggestions](talking-points.md#memory)** have their own model too, **Automatic** by default, while the summary written after each meeting (**Write a summary after each meeting** in **Settings > General**) uses the same model as the Summary tab and sends that meeting's transcript to it.
 
@@ -183,7 +183,7 @@ Ollama is the easiest way to run a local LLM. NexQ auto-detects it on startup.
    ollama list
    ```
 4. Launch NexQ. It auto-detects Ollama at `http://localhost:11434`
-5. Open Settings > LLM to verify the connection and select your model
+5. Open Settings > Main LLM Providers to verify the connection and select your model
 
 The first reply can take longer while Ollama loads the model or thinks. The chat can keep running while the server sends data. If Ollama stops a reply before any text arrives, NexQ asks once more. If it stops after text has appeared, NexQ shows an error. Connection and read errors stay visible.
 
@@ -303,7 +303,7 @@ All cloud providers require an API key. Here is where to get them:
 
 The Custom provider talks to any service that follows the OpenAI API, not only local servers. DeepSeek is one example:
 
-1. Open Settings > LLM Providers and choose **Custom**.
+1. Open Settings > Main LLM Providers and choose **Custom**.
 2. Set **Base URL** to `https://api.deepseek.com`. NexQ adds `/chat/completions` and `/models` itself, so don't include them.
 3. Set **Auth Type** to **Bearer Token** and paste your API key into the **Token** field. Cloud APIs refuse requests without it (a 401 or 403 from **Test Connection** usually means this is wrong).
 4. Click **Test Connection**, then **Load Models** and pick a model from the list.

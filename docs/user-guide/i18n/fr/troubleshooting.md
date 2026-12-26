@@ -1,5 +1,5 @@
 ---
-sourceHash: 95fffea782c9
+sourceHash: be366eafc64e
 sidebarLabel: Dépannage
 description: Solutions aux problèmes courants de NexQ : installation, audio, STT, LLM, overlay, performances, données, et journaux pour un rapport de bug.
 ---
@@ -172,12 +172,12 @@ Pour une vérification pratique, démarrez une réunion de test, parlez de chaqu
 
 **Solution** :
 
-1. **Vérifiez la configuration du fournisseur** : ouvrez Paramètres > Fournisseurs LLM et vérifiez que votre fournisseur est connecté
+1. **Vérifiez la configuration du fournisseur** : ouvrez Paramètres > Fournisseurs du LLM principal et vérifiez que votre fournisseur est connecté
 2. **Testez la connexion** : cliquez sur **Tester la connexion** pour vérifier que le fournisseur LLM est joignable
 3. **Vérifiez la clé d’API** : pour les fournisseurs cloud, assurez-vous que votre clé d’API est valide
 4. **Ollama** : vérifiez qu’Ollama est lancé (`ollama list` dans le terminal) et qu’au moins un modèle est téléchargé
 5. **Vérifiez le choix du modèle** : assurez-vous qu’un modèle est sélectionné dans la liste déroulante des paramètres LLM
-6. **Point de terminaison personnalisé** : l’erreur nomme chaque chemin que NexQ a essayé (`/chat/completions`, puis `/api/chat`) et ce que le point de terminaison a répondu. `401 Unauthorized` signifie que le jeton ou la clé est incorrect : collez-le à nouveau sous Paramètres > Fournisseurs LLM > Personnalisé, et il s’applique aussitôt. `404` avec « model not found » signifie que le nom du modèle est incorrect. Pour Ollama Cloud, utilisez l’URL de base `https://ollama.com/v1`, **Jeton Bearer** et un nom de modèle tel que `gemma4:31b`
+6. **Point de terminaison personnalisé** : l’erreur nomme chaque chemin que NexQ a essayé (`/chat/completions`, puis `/api/chat`) et ce que le point de terminaison a répondu. `401 Unauthorized` signifie que le jeton ou la clé est incorrect : collez-le à nouveau sous Paramètres > Fournisseurs du LLM principal > Personnalisé, et il s’applique aussitôt. `404` avec « model not found » signifie que le nom du modèle est incorrect. Pour Ollama Cloud, utilisez l’URL de base `https://ollama.com/v1`, **Jeton Bearer** et un nom de modèle tel que `gemma4:31b`
 
 ### Ollama n’est pas détecté {#ollama-not-detected}
 
@@ -255,7 +255,7 @@ Codex, Antigravity et OpenCode ne peuvent pas encore demander avant un outil qui
 
 ### OpenCode indique « Choisir un modèle » {#opencode-says-pick-a-model}
 
-OpenCode est connecté mais un niveau n’a pas encore de modèle : NexQ ne l’utilise donc pas. NexQ ne choisit jamais de modèle à votre place, car le premier de la liste d’OpenCode pourrait être une clé de votre environnement qui vous facture. Ouvrez **Paramètres > Fournisseurs LLM > OpenCode** et choisissez un modèle pour **Rapide** et pour **Approfondi**. Les modèles sont regroupés par fournisseur, et un fournisseur qui n’est là qu’à cause d’une clé présente sur ce PC est marqué **paiement à l’usage**. Si la liste est vide, exécutez `opencode auth login` dans un terminal, puis cliquez sur **Vérifier la connexion**. Un modèle qu’OpenCode ne propose plus n’est pas non plus remplacé à votre place : choisissez-en un autre.
+OpenCode est connecté mais un niveau n’a pas encore de modèle : NexQ ne l’utilise donc pas. NexQ ne choisit jamais de modèle à votre place, car le premier de la liste d’OpenCode pourrait être une clé de votre environnement qui vous facture. Ouvrez **Paramètres > Fournisseurs du LLM principal > OpenCode** et choisissez un modèle pour **Rapide** et pour **Approfondi**. Les modèles sont regroupés par fournisseur, et un fournisseur qui n’est là qu’à cause d’une clé présente sur ce PC est marqué **paiement à l’usage**. Si la liste est vide, exécutez `opencode auth login` dans un terminal, puis cliquez sur **Vérifier la connexion**. Un modèle qu’OpenCode ne propose plus n’est pas non plus remplacé à votre place : choisissez-en un autre.
 
 ### OpenCode indique « OpenCode 1.19.x requis » {#opencode-says-needs-opencode-119x}
 

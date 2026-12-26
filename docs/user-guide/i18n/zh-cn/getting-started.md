@@ -94,11 +94,11 @@ NexQ 用 LLM 在会议中生成 AI 协助。最简单的本地选项：
 1. 在你的机器上安装 [Ollama](https://ollama.ai)
 2. 拉取一个模型：`ollama pull llama3.2`（或任何你喜欢的模型）
 3. NexQ 启动时会自动检测 Ollama：无需配置
-4. 打开设置 > LLM，确认连接并选择你的模型
+4. 打开设置 > 主 LLM 提供商，确认连接并选择你的模型
 
 **选项 B：OpenAI、Anthropic 或 Groq（云端）**
 
-1. 打开设置 > LLM
+1. 打开设置 > 主 LLM 提供商
 2. 选择你的提供商
 3. 输入你的 API 密钥
 4. 从下拉列表中选择一个模型

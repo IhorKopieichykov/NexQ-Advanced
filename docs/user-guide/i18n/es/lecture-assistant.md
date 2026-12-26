@@ -1,5 +1,5 @@
 ---
-sourceHash: efd568efe33c
+sourceHash: 7c789ebf08a3
 sidebarLabel: Asistente de clases
 description: Usa NexQ para transcribir clases en tiempo real, marcar momentos clave, extraer tareas y estudiar con IA. Sirve en clases presenciales y virtuales.
 ---
@@ -28,7 +28,7 @@ Abre Configuración (`Ctrl+,`) > Proveedores de STT:
 
 ### 2. Elige tu proveedor de LLM {#2-choose-your-llm-provider}
 
-Abre Configuración > Proveedores de LLM:
+Abre Configuración > Proveedores del LLM principal:
 
 - **Ollama** (local, gratis): funciona bien para resumir clases y generar preguntas
 - **Cualquier proveedor en la nube**: OpenAI, Anthropic, Groq o Gemini funcionan. Elige según tus preferencias y tu presupuesto.

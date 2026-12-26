@@ -14,7 +14,7 @@ NexQ peut utiliser votre propre abonnement Claude (Pro ou Max) comme fournisseur
 
 1. **Installez Claude Code.** Suivez les instructions officielles sur [code.claude.com/docs/en/setup](https://code.claude.com/docs/en/setup). NexQ trouve automatiquement la commande `claude` une fois qu’elle est installée.
 2. **Connectez-vous, dans votre propre terminal.** Ouvrez un terminal, exécutez `claude` et connectez-vous avec votre compte Claude quand on vous le demande (`/login`). Vous n’avez à le faire qu’une seule fois.
-3. **Choisissez Claude dans NexQ.** Ouvrez les Paramètres (`Ctrl+,`) > Fournisseurs LLM > **Abonnement (CLI local)** > **Claude**, puis cliquez sur **Vérifier la connexion**. Un point vert indique le chemin détecté, la version et le compte avec lequel vous êtes connecté.
+3. **Choisissez Claude dans NexQ.** Ouvrez les Paramètres (`Ctrl+,`) > Fournisseurs du LLM principal > **Abonnement (CLI local)** > **Claude**, puis cliquez sur **Vérifier la connexion**. Un point vert indique le chemin détecté, la version et le compte avec lequel vous êtes connecté.
 
 Si NexQ indique que vous n’êtes pas connecté, cliquez sur **Ouvrir un terminal pour se connecter**. Cela ouvre une fenêtre de terminal ordinaire qui exécute `claude`. Vous vous connectez là, pas dans NexQ.
 

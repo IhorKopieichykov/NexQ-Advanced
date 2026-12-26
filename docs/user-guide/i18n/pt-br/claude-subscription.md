@@ -14,7 +14,7 @@ O NexQ pode usar a sua própria assinatura do Claude (Pro ou Max) como provedor 
 
 1. **Instale o Claude Code.** Siga as instruções oficiais em [code.claude.com/docs/en/setup](https://code.claude.com/docs/en/setup). O NexQ encontra o comando `claude` automaticamente depois de instalado.
 2. **Faça login no seu próprio terminal.** Abra um terminal, execute `claude` e entre com a sua conta do Claude quando solicitado (`/login`). Você só precisa fazer isso uma vez.
-3. **Escolha o Claude no NexQ.** Abra as Configurações (`Ctrl+,`) > Provedores de LLM > **Assinatura (CLI local)** > **Claude** e clique em **Verificar conexão**. Um ponto verde mostra o caminho detectado, a versão e a conta com a qual você entrou.
+3. **Escolha o Claude no NexQ.** Abra as Configurações (`Ctrl+,`) > Provedores do LLM principal > **Assinatura (CLI local)** > **Claude** e clique em **Verificar conexão**. Um ponto verde mostra o caminho detectado, a versão e a conta com a qual você entrou.
 
 Se o NexQ avisar que você não fez login, clique em **Abrir terminal para entrar**. Isso abre uma janela de terminal comum executando `claude`. Você entra ali, não dentro do NexQ.
 

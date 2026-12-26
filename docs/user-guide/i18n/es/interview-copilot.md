@@ -1,5 +1,5 @@
 ---
-sourceHash: d3b1e3973a63
+sourceHash: 1637d0370355
 sidebarLabel: Copiloto de entrevistas
 description: Usa NexQ como copiloto en entrevistas de trabajo: transcripción en vivo, sugerencias de IA, tu currículum como contexto y superposición oculta al compartir.
 ---
@@ -31,7 +31,7 @@ Configura el canal «Tú» (micrófono) y el canal «Otros» (audio del sistema)
 
 ### 2. Elige tu proveedor de LLM {#2-choose-your-llm-provider}
 
-Abre Configuración > Proveedores de LLM y configura uno de estos:
+Abre Configuración > Proveedores del LLM principal y configura uno de estos:
 
 - **Ollama con llama3.2**: local, privado, gratis. Los datos de tu conversación nunca salen de tu equipo. Lo mejor para entrevistas en las que la privacidad importa.
 - **OpenAI GPT-4o**: en la nube, las sugerencias de mayor calidad. Lo mejor cuando quieres la ayuda de IA más precisa y matizada.

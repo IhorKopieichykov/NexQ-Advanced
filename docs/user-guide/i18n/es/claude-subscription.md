@@ -14,7 +14,7 @@ NexQ puede usar tu propia suscripción a Claude (Pro o Max) como proveedor de IA
 
 1. **Instala Claude Code.** Sigue las instrucciones oficiales en [code.claude.com/docs/en/setup](https://code.claude.com/docs/en/setup). NexQ encuentra el comando `claude` automáticamente una vez instalado.
 2. **Inicia sesión, en tu propia terminal.** Abre una terminal, ejecuta `claude` e inicia sesión con tu cuenta de Claude cuando te lo pida (`/login`). Solo tienes que hacerlo una vez.
-3. **Elige Claude en NexQ.** Abre Configuración (`Ctrl+,`) > Proveedores de LLM > **Suscripción (CLI local)** > **Claude**, y haz clic en **Comprobar conexión**. Un punto verde muestra la ruta detectada, la versión y la cuenta con la que has iniciado sesión.
+3. **Elige Claude en NexQ.** Abre Configuración (`Ctrl+,`) > Proveedores del LLM principal > **Suscripción (CLI local)** > **Claude**, y haz clic en **Comprobar conexión**. Un punto verde muestra la ruta detectada, la versión y la cuenta con la que has iniciado sesión.
 
 Si NexQ indica que no has iniciado sesión, haz clic en **Abrir terminal para iniciar sesión**. Se abre una ventana de terminal normal con `claude` en ejecución. Inicias sesión allí, no dentro de NexQ.
 

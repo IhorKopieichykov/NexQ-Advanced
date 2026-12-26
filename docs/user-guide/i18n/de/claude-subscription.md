@@ -14,7 +14,7 @@ NexQ kann Ihr eigenes Claude-Abonnement (Pro oder Max) als KI-Anbieter verwenden
 
 1. **Claude Code installieren.** Folgen Sie der offiziellen Anleitung unter [code.claude.com/docs/en/setup](https://code.claude.com/docs/en/setup). Sobald es installiert ist, findet NexQ den Befehl `claude` automatisch.
 2. **In Ihrem eigenen Terminal anmelden.** Öffnen Sie ein Terminal, führen Sie `claude` aus und melden Sie sich bei der Aufforderung mit Ihrem Claude-Konto an (`/login`). Das ist nur einmal nötig.
-3. **Claude in NexQ wählen.** Öffnen Sie die Einstellungen (`Ctrl+,`) > LLM-Anbieter > **Abonnement (lokale CLI)** > **Claude** und klicken Sie dann auf **Verbindung prüfen**. Ein grüner Punkt zeigt den gefundenen Pfad, die Version und das Konto, mit dem Sie angemeldet sind.
+3. **Claude in NexQ wählen.** Öffnen Sie die Einstellungen (`Ctrl+,`) > Haupt-LLM-Anbieter > **Abonnement (lokale CLI)** > **Claude** und klicken Sie dann auf **Verbindung prüfen**. Ein grüner Punkt zeigt den gefundenen Pfad, die Version und das Konto, mit dem Sie angemeldet sind.
 
 Meldet NexQ, dass Sie nicht angemeldet sind, klicken Sie auf **Terminal zum Anmelden öffnen**. Das öffnet ein normales Terminalfenster, in dem `claude` läuft. Sie melden sich dort an, nicht in NexQ.
 

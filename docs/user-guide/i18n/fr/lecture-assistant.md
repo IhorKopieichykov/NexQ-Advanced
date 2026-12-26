@@ -1,5 +1,5 @@
 ---
-sourceHash: efd568efe33c
+sourceHash: 7c789ebf08a3
 sidebarLabel: Assistant de cours
 description: Transcrivez un cours en direct avec NexQ : signets, sujets, tâches extraites, révision avec l’IA et export de vos notes, en présentiel ou en visio.
 ---
@@ -28,7 +28,7 @@ Ouvrez Paramètres (`Ctrl+,`) > Fournisseurs STT :
 
 ### 2. Choisir votre fournisseur de LLM {#2-choose-your-llm-provider}
 
-Ouvrez Paramètres > Fournisseurs LLM :
+Ouvrez Paramètres > Fournisseurs du LLM principal :
 
 - **Ollama** (local, gratuit) : fonctionne bien pour résumer un cours et générer des questions
 - **N’importe quel fournisseur cloud** : OpenAI, Anthropic, Groq ou Gemini conviennent tous. Choisissez selon vos préférences et votre budget.

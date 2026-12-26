@@ -1,5 +1,5 @@
 ---
-sourceHash: efd568efe33c
+sourceHash: 7c789ebf08a3
 sidebarLabel: Vorlesungsassistent
 description: NexQ als Vorlesungsassistent: Vorlesungen live transkribieren, Themen und Aufgaben erkennen, Lesezeichen setzen und mit KI-Hilfe lernen.
 ---
@@ -28,7 +28,7 @@ NexQ transkribiert Vorlesungen in Echtzeit, erkennt Themen automatisch, extrahie
 
 ### 2. LLM-Anbieter wählen {#2-choose-your-llm-provider}
 
-Öffnen Sie Einstellungen > LLM-Anbieter:
+Öffnen Sie Einstellungen > Haupt-LLM-Anbieter:
 
 - **Ollama** (lokal, kostenlos): eignet sich gut zum Zusammenfassen von Vorlesungen und zum Erzeugen von Fragen
 - **Jeder Cloud-Anbieter**: OpenAI, Anthropic, Groq oder Gemini funktionieren alle. Wählen Sie nach Vorliebe und Budget.

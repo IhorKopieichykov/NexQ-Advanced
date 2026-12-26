@@ -22,7 +22,7 @@ Open Settings (`Ctrl+,`) > Speech-to-Text:
 
 ### 2. Choose Your LLM Provider
 
-Open Settings > LLM:
+Open Settings > Main LLM Providers:
 
 - **Ollama** (local, free): works well for lecture summarization and question generation
 - **Any cloud provider**: OpenAI, Anthropic, Groq, or Gemini all work. Choose based on your preference and budget.

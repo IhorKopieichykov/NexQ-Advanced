@@ -25,7 +25,7 @@ Set the "You" channel (mic) and the "Them" channel (system audio) independently.
 
 ### 2. Choose Your LLM Provider
 
-Open Settings > LLM and configure one of these:
+Open Settings > Main LLM Providers and configure one of these:
 
 - **Ollama with llama3.2**: local, private, free. Your conversation data never leaves your machine. Best for privacy-sensitive interviews.
 - **OpenAI GPT-4o**: cloud, highest quality suggestions. Best when you want the most accurate and nuanced AI assistance.

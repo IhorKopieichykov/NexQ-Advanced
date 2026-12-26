@@ -106,7 +106,7 @@ Mudar o idioma de um lado durante uma reunião reinicia a transcrição por um i
 
 ## Comparação dos provedores de LLM {#llm-provider-comparison}
 
-![Painel de configurações dos Provedores de LLM](../../website/public/screenshots/docs/settings-llm-providers.webp)
+![Painel de configurações dos Provedores do LLM principal](../../website/public/screenshots/docs/settings-llm-providers.webp)
 
 O NexQ tem suporte a 12 provedores de LLM. O LLM move todos os recursos de IA: Ajudar, Dizer, Encurtar, Acompanhamento, Recapitulação, Perguntar, Resumo da reunião e Tarefas.
 
@@ -135,13 +135,13 @@ O NexQ tem suporte a 12 provedores de LLM. O LLM move todos os recursos de IA: A
 
 **Use o Claude (assinatura, Beta)** se você já paga pelo Claude Pro ou Max e quer usá-lo sem uma chave de API. Veja o [guia da assinatura do Claude](claude-subscription.md).
 
-**Use o Antigravity ou o Codex (assinatura, Beta)** do mesmo jeito se você paga pelo Google AI ou pelo ChatGPT. Instale a CLI (o Antigravity em antigravity.google, o Codex com `npm i -g @openai/codex`), entre uma vez com o botão Abrir terminal para entrar em Configurações > Provedores de LLM e depois escolha os modelos Rápido e Profundo ali. O NexQ busca a lista atual de modelos de cada CLI toda vez que inicia. As pastas de notas e os servidores MCP das Fontes pessoais funcionam com os três. O Antigravity e o Codex leem as suas notas só pela ferramenta de notas somente leitura do próprio NexQ, e não podem executar comandos, gravar arquivos nem pesquisar na web. Anexos de imagem precisam do Claude ou do OpenCode.
+**Use o Antigravity ou o Codex (assinatura, Beta)** do mesmo jeito se você paga pelo Google AI ou pelo ChatGPT. Instale a CLI (o Antigravity em antigravity.google, o Codex com `npm i -g @openai/codex`), entre uma vez com o botão Abrir terminal para entrar em Configurações > Provedores do LLM principal e depois escolha os modelos Rápido e Profundo ali. O NexQ busca a lista atual de modelos de cada CLI toda vez que inicia. As pastas de notas e os servidores MCP das Fontes pessoais funcionam com os três. O Antigravity e o Codex leem as suas notas só pela ferramenta de notas somente leitura do próprio NexQ, e não podem executar comandos, gravar arquivos nem pesquisar na web. Anexos de imagem precisam do Claude ou do OpenCode.
 
 No macOS, o NexQ procura o Codex primeiro no seu PATH e depois em `~/.local/bin`, `/opt/homebrew/bin` e `/usr/local/bin`, então também encontra uma instalação padrão quando você abre o NexQ pelo Finder ou pelo Dock. Uma instalação por npm é iniciada pelo programa nativo do Codex dentro do pacote, então o Node também não precisa estar no PATH.
 
 **Use o OpenCode (Beta, só no Windows)** se você já usa o [OpenCode](https://opencode.ai) com as suas próprias contas ou chaves de API de provedores.
 
-- **Instale e entre.** O NexQ é testado com o OpenCode 1.19.x e avisa se outra versão estiver instalada, então instale esta: `npm i -g opencode-ai@1.19`. Depois execute `opencode auth login` em um terminal e escolha um provedor. Uma chave de provedor já definida neste PC, como `GEMINI_API_KEY`, também funciona, e esse provedor passa a cobrar você por uso (o NexQ diz isso ao lado dos modelos dele). As suas credenciais ficam com o OpenCode: o NexQ só olha quais provedores estão conectados, nunca as chaves. Depois abra Configurações > Provedores de LLM, escolha o OpenCode e clique em Verificar conexão. Se aparecer "Requer o OpenCode 1.19.x" ou "Escolha um modelo", veja [Solução de problemas](troubleshooting.md#opencode-says-pick-a-model).
+- **Instale e entre.** O NexQ é testado com o OpenCode 1.19.x e avisa se outra versão estiver instalada, então instale esta: `npm i -g opencode-ai@1.19`. Depois execute `opencode auth login` em um terminal e escolha um provedor. Uma chave de provedor já definida neste PC, como `GEMINI_API_KEY`, também funciona, e esse provedor passa a cobrar você por uso (o NexQ diz isso ao lado dos modelos dele). As suas credenciais ficam com o OpenCode: o NexQ só olha quais provedores estão conectados, nunca as chaves. Depois abra Configurações > Provedores do LLM principal, escolha o OpenCode e clique em Verificar conexão. Se aparecer "Requer o OpenCode 1.19.x" ou "Escolha um modelo", veja [Solução de problemas](troubleshooting.md#opencode-says-pick-a-model).
 - **Escolha os modelos você mesmo.** O NexQ lista os modelos dos provedores a que você está conectado, agrupados por provedor, toda vez que inicia. Nada é escolhido por você: escolha um modelo Rápido e um Profundo. O OpenCode roda cada modelo no seu próprio nível de esforço, então não há configuração de esforço.
 - **Nenhum modelo gratuito na nuvem.** O OpenCode também oferece alguns modelos gratuitos sem login. O NexQ não os oferece: [a própria página do OpenCode sobre os seus modelos](https://opencode.ai/docs/console/models) coloca os modelos gratuitos ali para o próprio OpenCode, e diz que alguns deles guardam o que você envia para melhorar o modelo, o que não serve para transcrições de reuniões. Os modelos servidos pelo próprio OpenCode (OpenCode Zen) também ficam de fora, porque o plano gratuito deles não se distingue do pago. Eles não aparecem no NexQ mesmo quando o OpenCode os lista.
 - **A sua configuração do OpenCode fica de fora.** O NexQ executa o OpenCode com configurações vazias próprias, então a sua configuração, plugins, servidores MCP, skills e sessões passadas do OpenCode não são carregados nem alterados. O OpenCode não guarda nada da sua reunião: as sessões dele vivem só na memória, então nenhum histórico delas é gravado em lugar nenhum. O NexQ desativa todas as ferramentas do OpenCode, exceto a sua própria ferramenta de notas somente leitura e os servidores MCP que você permitiu em Fontes pessoais, então o OpenCode não pode executar comandos, gravar arquivos nem abrir páginas da web para o NexQ. O NexQ presume uma janela de 128 mil para os seus modelos.
@@ -189,7 +189,7 @@ O Ollama é o jeito mais fácil de rodar um LLM local. O NexQ o detecta automati
    ollama list
    ```
 4. Abra o NexQ. Ele detecta o Ollama automaticamente em `http://localhost:11434`
-5. Abra Configurações > Provedores de LLM para verificar a conexão e escolher o seu modelo
+5. Abra Configurações > Provedores do LLM principal para verificar a conexão e escolher o seu modelo
 
 A primeira resposta pode demorar mais enquanto o Ollama carrega o modelo ou pensa. O chat pode continuar em andamento enquanto o servidor envia dados. Se o Ollama interrompe uma resposta antes de chegar qualquer texto, o NexQ pergunta mais uma vez. Se ele interrompe depois que o texto apareceu, o NexQ mostra um erro. Os erros de conexão e de leitura continuam visíveis.
 
@@ -309,7 +309,7 @@ Todos os provedores na nuvem exigem uma chave de API. Veja onde obtê-las:
 
 O provedor Personalizado conversa com qualquer serviço que siga a API da OpenAI, não só com servidores locais. A DeepSeek é um exemplo:
 
-1. Abra Configurações > Provedores de LLM e escolha **Personalizado**.
+1. Abra Configurações > Provedores do LLM principal e escolha **Personalizado**.
 2. Defina a **URL base** como `https://api.deepseek.com`. O NexQ acrescenta `/chat/completions` e `/models` sozinho, então não os inclua.
 3. Defina o **Tipo de autenticação** como **Token Bearer** e cole a sua chave de API no campo **Token**. As APIs na nuvem recusam solicitações sem ele (um 401 ou 403 em **Testar conexão** geralmente significa que isso está errado).
 4. Clique em **Testar conexão**, depois em **Carregar modelos** e escolha um modelo na lista.

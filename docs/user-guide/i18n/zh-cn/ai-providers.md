@@ -106,7 +106,7 @@ NexQ 使用的是 [Azure Speech SDK 集成](https://learn.microsoft.com/en-us/az
 
 ## LLM 提供商对比 {#llm-provider-comparison}
 
-![LLM 提供商设置面板](../../website/public/screenshots/docs/settings-llm-providers.webp)
+![主 LLM 提供商设置面板](../../website/public/screenshots/docs/settings-llm-providers.webp)
 
 NexQ 支持 12 个 LLM 提供商。LLM 驱动所有 AI 功能：协助、说什么、精简、追问、回顾、提问、会议摘要和行动项。
 
@@ -135,13 +135,13 @@ NexQ 支持 12 个 LLM 提供商。LLM 驱动所有 AI 功能：协助、说什�
 
 **如果你已经为 Claude Pro 或 Max 付费，并想不用 API 密钥使用它，请使用 Claude（订阅，测试版）。** 见 [Claude 订阅指南](claude-subscription.md)。
 
-**如果你为 Google AI 或 ChatGPT 付费，请以同样的方式使用 Antigravity 或 Codex（订阅，测试版）。** 安装 CLI（Antigravity 来自 antigravity.google，Codex 用 `npm i -g @openai/codex`），用“设置 > LLM 提供商”里的“登录”按钮登录一次，然后在那里选择“快速”和“深度”模型。NexQ 每次启动都会获取各个 CLI 当前的模型列表。“个人来源”里的笔记文件夹和 MCP 服务器，对这三者都适用。Antigravity 和 Codex 只通过 NexQ 自己的只读笔记工具读取你的笔记，它们不能运行命令、写文件或搜索网页。图片附件需要 Claude 或 OpenCode。
+**如果你为 Google AI 或 ChatGPT 付费，请以同样的方式使用 Antigravity 或 Codex（订阅，测试版）。** 安装 CLI（Antigravity 来自 antigravity.google，Codex 用 `npm i -g @openai/codex`），用“设置 > 主 LLM 提供商”里的“登录”按钮登录一次，然后在那里选择“快速”和“深度”模型。NexQ 每次启动都会获取各个 CLI 当前的模型列表。“个人来源”里的笔记文件夹和 MCP 服务器，对这三者都适用。Antigravity 和 Codex 只通过 NexQ 自己的只读笔记工具读取你的笔记，它们不能运行命令、写文件或搜索网页。图片附件需要 Claude 或 OpenCode。
 
 在 macOS 上，NexQ 会先在你的 PATH 中查找 Codex，然后在 `~/.local/bin`、`/opt/homebrew/bin` 和 `/usr/local/bin` 中查找，所以即使你从访达或程序坞打开 NexQ，也能找到标准安装。通过 npm 的安装是经由其包内的原生 Codex 程序启动的，所以 Node 也不必在 PATH 中。
 
 **如果你已经在使用 [OpenCode](https://opencode.ai) 和你自己的提供商账号或 API 密钥，请使用 OpenCode（测试版，仅限 Windows）。**
 
-- **安装并登录。** NexQ 用 OpenCode 1.19.x 测试过，如果安装了其他版本，它会告诉你，所以请安装这个版本：`npm i -g opencode-ai@1.19`。然后在终端中运行 `opencode auth login` 并选择一个提供商。这台电脑上已设置的提供商密钥，例如 `GEMINI_API_KEY`，同样可用，该提供商随后按用量向你计费（NexQ 会在它的模型旁边说明）。你的凭据留在 OpenCode 手里：NexQ 只查看哪些提供商已登录，从不看密钥。然后打开设置 > LLM 提供商，选择 OpenCode 并点击“检查连接”。如果它说“需要 OpenCode 1.19.x”或“选择模型”，请见[故障排查](troubleshooting.md#opencode-says-pick-a-model)。
+- **安装并登录。** NexQ 用 OpenCode 1.19.x 测试过，如果安装了其他版本，它会告诉你，所以请安装这个版本：`npm i -g opencode-ai@1.19`。然后在终端中运行 `opencode auth login` 并选择一个提供商。这台电脑上已设置的提供商密钥，例如 `GEMINI_API_KEY`，同样可用，该提供商随后按用量向你计费（NexQ 会在它的模型旁边说明）。你的凭据留在 OpenCode 手里：NexQ 只查看哪些提供商已登录，从不看密钥。然后打开设置 > 主 LLM 提供商，选择 OpenCode 并点击“检查连接”。如果它说“需要 OpenCode 1.19.x”或“选择模型”，请见[故障排查](troubleshooting.md#opencode-says-pick-a-model)。
 - **自己选模型。** NexQ 每次启动时，会按提供商分组，列出你已连接的提供商的模型。不会替你选任何东西：请选一个“快速”和一个“深度”模型。OpenCode 以每个模型自己的强度运行，所以没有强度设置。
 - **没有免费的云端模型。** OpenCode 还提供一些无需登录的免费模型。NexQ 不提供它们：[OpenCode 自己关于其模型的页面](https://opencode.ai/docs/console/models)把它的免费模型放在那里供 OpenCode 自己使用，并说明其中一些会保留你发送的内容来改进模型，这不适合会议转录文本。由 OpenCode 自己提供的模型（OpenCode Zen）也被排除在外，因为无法把它的免费档和付费档区分开。即使 OpenCode 列出了它们，它们也不会出现在 NexQ 中。
 - **你的 OpenCode 设置不受影响。** NexQ 用它自己的空设置运行 OpenCode，所以你的 OpenCode 配置、插件、MCP 服务器、技能和过往会话都不会被加载，也不会被改动。OpenCode 不保留你会议的任何内容：它的会话只存在于内存中，所以不会在任何地方写下它们的历史。NexQ 会关闭每一个 OpenCode 工具，只保留它自己的只读笔记工具和你在“个人来源”下允许的 MCP 服务器，所以 OpenCode 不能为 NexQ 运行命令、写文件或打开网页。NexQ 假定它的模型有 128k 的窗口。
@@ -189,7 +189,7 @@ Ollama 是运行本地 LLM 最简单的方式。NexQ 启动时会自动检测它
    ollama list
    ```
 4. 启动 NexQ。它会在 `http://localhost:11434` 自动检测 Ollama
-5. 打开设置 > LLM，确认连接并选择你的模型
+5. 打开设置 > 主 LLM 提供商，确认连接并选择你的模型
 
 在 Ollama 加载模型或思考时，第一次回复可能需要更长时间。服务器还在发送数据时，聊天可以继续运行。如果 Ollama 在任何文字出现之前就中止了回复，NexQ 会再问一次。如果它在文字出现之后才中止，NexQ 会显示错误。连接错误和读取错误会一直显示。
 
@@ -309,7 +309,7 @@ GigaAM Streaming 是一个本地引擎，在人们说话时就写出俄语和英
 
 “自定义”提供商可以与任何遵循 OpenAI API 的服务通信，而不只是本地服务器。DeepSeek 就是一个例子：
 
-1. 打开设置 > LLM 提供商，选择**自定义**。
+1. 打开设置 > 主 LLM 提供商，选择**自定义**。
 2. 把**基础 URL** 设为 `https://api.deepseek.com`。NexQ 会自己加上 `/chat/completions` 和 `/models`，所以不要包含它们。
 3. 把**认证类型**设为 **Bearer 令牌**，并把你的 API 密钥粘贴到**令牌**栏。云端 API 会拒绝没有它的请求（**测试连接**返回 401 或 403，通常说明这一项有误）。
 4. 点击**测试连接**，然后点击**加载模型**，从列表中选一个模型。
