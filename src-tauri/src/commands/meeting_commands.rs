@@ -739,13 +739,13 @@ pub async fn save_meeting_ai_interactions(
 
 /// Makes `meeting` the running one, with everything that lives as long as it
 /// does. One still open is replaced.
-fn open_live_meeting(state: &AppState, app: &AppHandle, meeting: LiveMeeting, setup: ClassifierSetup) {
+fn open_live_meeting(state: &AppState, app: &AppHandle, meeting: LiveMeeting, setup: ClassifierSetup, detection: bool) {
     let Ok(mut live) = state.live_meeting.lock() else { return };
     if let Some(previous) = live.as_ref() {
         state.live_questions.end_meeting(&previous.id, state, app);
     }
     state.live_questions.start_meeting(&meeting.id);
-    state.live_pipeline.start(&meeting.id, setup);
+    state.live_pipeline.start(&meeting.id, setup, detection);
     *live = Some(meeting);
 }
 
@@ -830,7 +830,13 @@ pub async fn start_meeting(
         .lock()
         .map(|settings| ClassifierSetup::from_settings(&settings))
         .unwrap_or_default();
-    open_live_meeting(&state, &app, LiveMeeting { id: meeting.id.clone(), start_ms }, setup);
+    let detection = state
+        .intelligence
+        .as_ref()
+        .and_then(|intel| intel.lock().ok())
+        .map(|engine| engine.get_action_configs().global_defaults.question_detection)
+        .unwrap_or(true);
+    open_live_meeting(&state, &app, LiveMeeting { id: meeting.id.clone(), start_ms }, setup, detection);
     // Notes and brief start by themselves where the user turned them on for every meeting.
     if let Some(rt) = crate::live_runtime::global() {
         rt.on_meeting_start(&meeting.id);

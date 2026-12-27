@@ -1867,7 +1867,10 @@ pub async fn update_action_configs(
     engine.set_auto_trigger(configs.global_defaults.auto_trigger);
     engine.set_context_window(configs.global_defaults.transcript_window_seconds);
 
+    let detection = configs.global_defaults.question_detection;
     engine.set_action_configs(configs);
+    drop(engine);
+    state.live_pipeline.set_detection(detection);
 
     log::info!("Action configs updated from frontend");
     Ok(())

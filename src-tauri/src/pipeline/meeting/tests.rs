@@ -1,4 +1,8 @@
+use async_trait::async_trait;
+use tokio::sync::{mpsc, oneshot};
+
 use super::*;
+use crate::pipeline::questions::queue::{ClassifyError, Judgement};
 use crate::pipeline::side::events::SideOutput;
 use crate::pipeline::side::subscribers::Pipeline;
 use crate::pipeline::side::web_speech::WebSpeechSide;
@@ -11,7 +15,7 @@ fn side(live: &LivePipeline, party: Party) -> SideOutput {
 }
 
 fn start(live: &LivePipeline, meeting_id: &str) {
-    live.start(meeting_id, ClassifierSetup::default());
+    live.start(meeting_id, ClassifierSetup::default(), true);
 }
 
 fn running(live: &LivePipeline) -> Arc<MeetingPipeline> {
@@ -232,4 +236,149 @@ fn a_classifier_is_built_only_once_a_model_is_picked() {
     let set = ClassifierSetup::from_settings(&settings);
     assert!(set.classifier.is_some());
     assert_eq!(set.timeout, Duration::from_secs(7));
+}
+
+type Reply = Result<Option<Judgement>, ClassifyError>;
+
+/// Says when it was warmed up and asked; the test decides how a call ends.
+struct Fake {
+    warm_ups: mpsc::UnboundedSender<()>,
+    calls: mpsc::UnboundedSender<Call>,
+}
+
+struct Call {
+    sentence: String,
+    context: String,
+    reply: oneshot::Sender<Reply>,
+}
+
+#[async_trait]
+impl Classifier for Fake {
+    async fn warm_up(&self) -> Result<(), ClassifyError> {
+        let _ = self.warm_ups.send(());
+        Ok(())
+    }
+
+    async fn classify(&self, sentence: &str, context: &str, _: &[Question]) -> Reply {
+        let (reply, answer) = oneshot::channel();
+        let call = Call {
+            sentence: sentence.into(),
+            context: context.into(),
+            reply,
+        };
+        let _ = self.calls.send(call);
+        answer.await.unwrap_or(Ok(None))
+    }
+}
+
+struct Model {
+    warm_ups: mpsc::UnboundedReceiver<()>,
+    calls: mpsc::UnboundedReceiver<Call>,
+}
+
+impl Model {
+    /// Let the queue's task run, then check it asked nothing more.
+    async fn assert_idle(&mut self) {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        assert!(self.warm_ups.try_recv().is_err(), "an unexpected warm-up");
+        assert!(self.calls.try_recv().is_err(), "an unexpected call");
+    }
+
+    async fn warmed_up(&mut self) {
+        self.warm_ups.recv().await.expect("a warm-up");
+    }
+
+    async fn call(&mut self, expected: &str) -> Call {
+        let call = self.calls.recv().await.expect("a call");
+        assert_eq!(call.sentence, expected);
+        call
+    }
+}
+
+/// A meeting with a classifier the test answers for, and its other side.
+fn classified(detection: bool) -> (LivePipeline, SideOutput, Model) {
+    let (warm_ups_tx, warm_ups) = mpsc::unbounded_channel();
+    let (calls_tx, calls) = mpsc::unbounded_channel();
+    let setup = ClassifierSetup {
+        classifier: Some(Arc::new(Fake {
+            warm_ups: warm_ups_tx,
+            calls: calls_tx,
+        })),
+        ..Default::default()
+    };
+    let live = LivePipeline::default();
+    live.start("m1", setup, detection);
+    let them = side(&live, Party::Them);
+    (live, them, Model { warm_ups, calls })
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_other_sides_sentences_are_classified_with_both_sides_as_context() {
+    let (live, mut them, mut model) = classified(true);
+    model.warmed_up().await;
+    side(&live, Party::You).report(ended("I use Go."));
+    model.assert_idle().await;
+
+    them.report(ended("Why?"));
+    let call = model.call("Why?").await;
+    assert_eq!(call.context, "You: I use Go.");
+}
+
+#[tokio::test(start_paused = true)]
+async fn with_detection_off_the_model_is_left_alone_until_it_is_turned_on() {
+    let (live, mut them, mut model) = classified(false);
+    them.report(ended("Said while off."));
+    model.assert_idle().await;
+
+    live.set_detection(true);
+    model.warmed_up().await;
+    model.assert_idle().await;
+    them.report(ended("Said while on."));
+    let call = model.call("Said while on.").await;
+    assert_eq!(call.context, "Them: Said while off.");
+
+    // The settings arrive on every change of any of them.
+    live.set_detection(true);
+    model.assert_idle().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn turning_detection_off_cancels_the_call_and_forgets_what_waits() {
+    let (live, mut them, mut model) = classified(true);
+    model.warmed_up().await;
+    them.report(ended("One."));
+    them.report(ended("Two."));
+    let mut call = model.call("One.").await;
+
+    live.set_detection(false);
+    call.reply.closed().await;
+    live.set_detection(true);
+    model.warmed_up().await;
+    model.assert_idle().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_end_of_the_meeting_cancels_the_call_and_forgets_what_waits() {
+    let (live, mut them, mut model) = classified(true);
+    model.warmed_up().await;
+    them.report(ended("One."));
+    them.report(ended("Two."));
+    let mut call = model.call("One.").await;
+    // A side's task may still hold the pipeline for a moment.
+    let held = running(&live);
+
+    live.end("m1");
+    call.reply.closed().await;
+    model.assert_idle().await;
+    drop(held);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_meeting_without_a_classifier_takes_detection_in_its_stride() {
+    let live = LivePipeline::default();
+    start(&live, "m1");
+    live.set_detection(false);
+    live.set_detection(true);
+    side(&live, Party::Them).report(ended("Anyone?"));
+    assert!(running(&live).state().queue.is_none());
 }
