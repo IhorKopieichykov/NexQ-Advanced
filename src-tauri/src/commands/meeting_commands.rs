@@ -736,6 +736,26 @@ pub async fn save_meeting_ai_interactions(
         .map_err(UserError::db_write)
 }
 
+/// Makes `meeting` the running one, with everything that lives as long as it
+/// does. One still open is replaced.
+fn open_live_meeting(state: &AppState, app: &AppHandle, meeting: LiveMeeting) {
+    let Ok(mut live) = state.live_meeting.lock() else { return };
+    if let Some(previous) = live.as_ref() {
+        state.live_questions.end_meeting(&previous.id, state, app);
+    }
+    state.live_questions.start_meeting(&meeting.id);
+    *live = Some(meeting);
+}
+
+/// Ends the running meeting and what lives with it; another id changes nothing.
+fn close_live_meeting(state: &AppState, app: &AppHandle, meeting_id: &str) {
+    let Ok(mut live) = state.live_meeting.lock() else { return };
+    if live.as_ref().is_some_and(|m| m.id == meeting_id) {
+        state.live_questions.end_meeting(meeting_id, state, app);
+        *live = None;
+    }
+}
+
 #[command]
 pub async fn start_meeting(
     title: Option<String>,
@@ -801,16 +821,7 @@ pub async fn start_meeting(
     let start_ms = chrono::DateTime::parse_from_rfc3339(&meeting.start_time)
         .map(|t| t.timestamp_millis())
         .unwrap_or_else(|_| chrono::Utc::now().timestamp_millis());
-    if let Ok(mut live) = state.live_meeting.lock() {
-        if let Some(previous) = live.as_ref() {
-            state.live_questions.end_meeting(&previous.id, &state, &app);
-        }
-        state.live_questions.start_meeting(&meeting.id);
-        *live = Some(LiveMeeting {
-            id: meeting.id.clone(),
-            start_ms,
-        });
-    }
+    open_live_meeting(&state, &app, LiveMeeting { id: meeting.id.clone(), start_ms });
     // Notes and brief start by themselves where the user turned them on for every meeting.
     if let Some(rt) = crate::live_runtime::global() {
         rt.on_meeting_start(&meeting.id);
@@ -904,12 +915,7 @@ pub async fn end_meeting(
     tauri::async_runtime::spawn_blocking(move || crate::voice_note::show_kept(&note_app));
     // An open screen area picker belongs to the meeting that just ended.
     state.screen_picker.cancel();
-    if let Ok(mut live) = state.live_meeting.lock() {
-        if live.as_ref().is_some_and(|m| m.id == meeting_id) {
-            state.live_questions.end_meeting(&meeting_id, &state, &app);
-            *live = None;
-        }
-    }
+    close_live_meeting(&state, &app, &meeting_id);
     close_scope_in_background(&state, SessionScope::Live(meeting_id.clone()));
     // The live transcript chunks belong to the meeting that just ended: no later
     // request may search them, and they are not kept.
