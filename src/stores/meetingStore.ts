@@ -50,8 +50,6 @@ interface MeetingState {
   // Meeting history
   recentMeetings: MeetingSummary[];
 
-  // Persistence tracking
-
   // Timer interval ID
   _timerInterval: ReturnType<typeof setInterval> | null;
 

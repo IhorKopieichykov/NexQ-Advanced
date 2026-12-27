@@ -16,7 +16,8 @@ import i18n from "../i18n";
 import { useMeetingStore } from "../stores/meetingStore";
 import { useConfigStore } from "../stores/configStore";
 import { AUTO_STT_LANGUAGE, sideLanguage } from "../lib/sttLanguages";
-import { pushTranscript, ensureIpolicyOverride } from "../lib/ipc";
+import { ensureIpolicyOverride } from "../lib/ipc";
+import { sendWebSpeechLine } from "../lib/webSpeechLines";
 import { overrideKey } from "../lib/audioConfigKeys";
 import { useCaptureSyncStore } from "../stores/captureSyncStore";
 import { getLiveAudioConfig, useLiveAudioConfig } from "../stores/liveAudioConfig";
@@ -224,14 +225,14 @@ export function useSpeechRecognition() {
         const segId = `web_${sessionPrefixRef.current}_${segmentCounterRef.current + 1}`;
 
         if (result.isFinal) segmentCounterRef.current += 1;
-        pushTranscript({
+        sendWebSpeechLine({
           id: segId,
           text: transcript,
           speaker: speakerLabel,
           timestampMs: Date.now(),
           isFinal: result.isFinal,
           confidence: result.isFinal ? confidence : 0,
-        }).catch(() => {});
+        });
       }
     };
 
