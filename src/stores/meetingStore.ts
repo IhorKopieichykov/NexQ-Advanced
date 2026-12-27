@@ -522,8 +522,8 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
         await ipcEndMeeting(meeting.id);
       } catch (err) {
         console.error("[meetingStore] Failed to end meeting:", err);
-        // Lines are not saved yet: the meeting and its transcript stay, End can be pressed again.
-        if (isBackendCode(err, "meeting.linesUnsaved")) throw new Error(backendTextNow(err));
+        // Lines or names are not saved yet: the meeting and its transcript stay, End can be pressed again.
+        if (isBackendCode(err, "meeting.linesUnsaved") || isBackendCode(err, "meeting.speakersUnsaved")) throw new Error(backendTextNow(err));
         const { default: i18n } = await import("../i18n");
         throw new Error(i18n.t("app:meeting.closeFailed"));
       }

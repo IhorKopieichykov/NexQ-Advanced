@@ -448,7 +448,8 @@
     "cannotStartFileProblem": "NexQ can't start a meeting because it can't open its meetings file. {{reason}}",
     "gone": "This meeting is not there any more.",
     "linesUnsaved_one": "{{count}} transcript line could not be saved. The meeting is still open. Press End again.",
-    "linesUnsaved_other": "{{count}} transcript lines could not be saved. The meeting is still open. Press End again."
+    "linesUnsaved_other": "{{count}} transcript lines could not be saved. The meeting is still open. Press End again.",
+    "speakersUnsaved": "The speakers' names could not be saved. The meeting is still open. Press End again."
   },
   "model": {
     "archiveOpenFailed": "Couldn't open the downloaded file: {{reason}}",

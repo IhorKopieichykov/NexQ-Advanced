@@ -56,11 +56,14 @@ beforeEach(() => {
   useConfigStore.setState({ llmProvider: "ollama", llmModel: "" });
 });
 
-it("keeps the meeting open if its last lines could not be saved, and says how many", async () => {
+it.each([
+  [{ code: "meeting.linesUnsaved", params: { count: 2 } }, "2 transcript lines could not be saved. The meeting is still open. Press End again."],
+  [{ code: "meeting.speakersUnsaved", params: {} }, "The speakers' names could not be saved. The meeting is still open. Press End again."],
+])("keeps the meeting open if something of it could not be saved, and says what: $code", async (error, message) => {
   const meetings = useMeetingStore.getState();
   await meetings.startMeetingFlow("Standup", "online", "team_meeting");
-  endError = { code: "meeting.linesUnsaved", params: { count: 2 }, message: "" };
-  await expect(meetings.endMeetingFlow()).rejects.toThrow("2 transcript lines could not be saved. The meeting is still open. Press End again.");
+  endError = { ...error, message: "" };
+  await expect(meetings.endMeetingFlow()).rejects.toThrow(message);
   expect(useMeetingStore.getState().activeMeeting?.id).toBe("meeting-1");
   endError = undefined;
   await meetings.endMeetingFlow();

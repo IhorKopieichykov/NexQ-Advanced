@@ -449,7 +449,8 @@
     "gone": "Cette réunion n'existe plus.",
     "linesUnsaved_one": "{{count}} ligne de la transcription n'a pas pu être enregistrée. La réunion est toujours ouverte. Cliquez de nouveau sur Terminer.",
     "linesUnsaved_many": "{{count}} de lignes de la transcription n'ont pas pu être enregistrées. La réunion est toujours ouverte. Cliquez de nouveau sur Terminer.",
-    "linesUnsaved_other": "{{count}} lignes de la transcription n'ont pas pu être enregistrées. La réunion est toujours ouverte. Cliquez de nouveau sur Terminer."
+    "linesUnsaved_other": "{{count}} lignes de la transcription n'ont pas pu être enregistrées. La réunion est toujours ouverte. Cliquez de nouveau sur Terminer.",
+    "speakersUnsaved": "Les noms des intervenants n'ont pas pu être enregistrés. La réunion est toujours ouverte. Cliquez de nouveau sur Terminer."
   },
   "model": {
     "archiveOpenFailed": "Impossible d'ouvrir le fichier téléchargé : {{reason}}",

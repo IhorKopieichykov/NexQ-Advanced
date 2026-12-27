@@ -7,7 +7,7 @@ use std::time::Duration;
 use tauri::{command, AppHandle, Emitter, State};
 
 use crate::db::meetings::{self, MeetingSpeaker, TranscriptSegment};
-use crate::db::DatabaseManager;
+use crate::db::{immediate_tx, DatabaseError, DatabaseManager};
 use crate::state::AppState;
 use crate::transcript::live::{Edit, Learned, LineView, MeetingTranscript, Sink, SpeakerView, Update};
 use crate::user_error::UserError;
@@ -103,24 +103,30 @@ fn save_line(database: &Database, meeting_id: &str, line: &LineView) -> Result<(
     meetings::append_transcript_segment(database.connection(), meeting_id, &segment).map_err(|e| e.to_string())
 }
 
-/// Save the people of a meeting that ended. With speaker memory on, the names
-/// the user typed become people it knows.
-pub(crate) fn save_people(app: &AppHandle, state: &AppState, meeting_id: &str, people: Vec<SpeakerView>) -> Result<(), UserError> {
-    let database = state.database.as_ref().ok_or_else(UserError::db_not_ready)?;
+/// The people of the meeting, before it ends. An error keeps the meeting open,
+/// as for the lines. With speaker memory on (`memory_on`), the names the user
+/// typed become people it knows; true when that changed a saved speaker.
+pub(crate) fn save_people(transcript: &MeetingTranscript, database: &Database, memory_on: bool) -> Result<bool, UserError> {
+    let meeting_id = transcript.meeting_id();
+    let rows: Vec<MeetingSpeaker> = transcript.people_to_save().into_iter().map(|person| speaker_row(meeting_id, person)).collect();
     let database = database.lock().map_err(|_| UserError::busy())?;
-    let rows: Vec<MeetingSpeaker> = people.into_iter().map(|person| speaker_row(meeting_id, person)).collect();
-    let memory_on = state.speaker_memory.load(std::sync::atomic::Ordering::Relaxed);
-    meetings::save_meeting_speakers_learning(database.connection(), meeting_id, &rows, memory_on).map_err(UserError::db_write)?;
-    if memory_on {
-        match crate::diarize::memory::after_speakers_saved(database.connection(), meeting_id) {
-            Ok(true) => {
-                let _ = app.emit("meeting_speakers_updated", serde_json::json!({ "meeting_id": meeting_id }));
-            }
-            Ok(false) => {}
-            Err(e) => log::warn!("Speaker memory: could not link the saved speakers of {meeting_id}: {e}"),
-        }
+    // All of them or nobody: a save replaces the rows of the one before.
+    let save = || -> Result<(), DatabaseError> {
+        let tx = immediate_tx(database.connection())?;
+        meetings::save_meeting_speakers_learning(&tx, meeting_id, &rows, memory_on)?;
+        Ok(tx.commit()?)
+    };
+    save().map_err(|e| {
+        log::error!("The speakers of {meeting_id} could not be saved: {e}");
+        UserError::new("meeting.speakersUnsaved")
+    })?;
+    if !memory_on {
+        return Ok(false);
     }
-    Ok(())
+    Ok(crate::diarize::memory::after_speakers_saved(database.connection(), meeting_id).unwrap_or_else(|e| {
+        log::warn!("Speaker memory: could not link the saved speakers of {meeting_id}: {e}");
+        false
+    }))
 }
 
 fn speaker_row(meeting_id: &str, person: SpeakerView) -> MeetingSpeaker {
@@ -219,6 +225,33 @@ mod tests {
         sql("ALTER TABLE away RENAME TO transcript_segments");
         save_last_lines(transcript.clone(), database.clone()).await.unwrap();
         assert_eq!(stored(&database, &transcript).len(), 1);
+        remove(database);
+    }
+
+    #[test]
+    fn names_that_cannot_be_saved_are_there_for_the_next_try() {
+        let database = database();
+        let transcript = meeting(&database);
+        say(&transcript, "We ship", true);
+        transcript.edit(Edit::Rename { key: "them:S2".into(), name: "Alice".into() });
+        let sql = |sql: &str| database.lock().unwrap().connection().execute_batch(sql).unwrap();
+        let saved = || {
+            let database = database.lock().unwrap();
+            let people = meetings::list_meeting_speakers(database.connection(), transcript.meeting_id()).unwrap();
+            people.into_iter().map(|person| person.display_name).collect::<Vec<_>>()
+        };
+        // You and Them could be saved, Alice can't.
+        sql("CREATE TRIGGER broken BEFORE INSERT ON meeting_speakers WHEN NEW.speaker_id = 'them:S2' BEGIN SELECT RAISE(ABORT, 'no'); END");
+        let error = save_people(&transcript, &database, false).unwrap_err();
+        assert_eq!(error.code, "meeting.speakersUnsaved");
+        assert!(error.message.contains("still open"), "{}", error.message);
+        assert!(saved().is_empty(), "{:?}", saved());
+        sql("DROP TRIGGER broken");
+        // Twice: End can fail after this too, and is pressed again.
+        for _ in 0..2 {
+            save_people(&transcript, &database, false).unwrap();
+        }
+        assert_eq!(saved(), ["You", "Them", "Alice"]);
         remove(database);
     }
 }

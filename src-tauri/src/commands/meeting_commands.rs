@@ -3,7 +3,7 @@ use crate::user_error::UserError;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use tauri::{command, AppHandle, Manager, State};
+use tauri::{command, AppHandle, Emitter, Manager, State};
 
 use crate::commands::live_transcript_commands::{save_last_lines, save_people, tend, to_windows};
 use crate::commands::meeting_chat_commands::chat_history_preload;
@@ -934,10 +934,13 @@ pub async fn end_meeting(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<(), UserError> {
-    // First of all: a line that can't be saved keeps the meeting and its transcript.
+    // First of all: what can't be saved keeps the meeting and its transcript.
     let transcript = state.live_transcript.of(&meeting_id);
     if let (Some(transcript), Some(database)) = (&transcript, &state.database) {
         save_last_lines(transcript.clone(), database.clone()).await?;
+        if save_people(transcript, database, state.speaker_memory.load(Ordering::Relaxed))? {
+            let _ = app.emit("meeting_speakers_updated", serde_json::json!({ "meeting_id": meeting_id }));
+        }
     }
     state.meeting_active.store(false, Ordering::SeqCst);
     // A voice note kept after a failure can be retried again: its card comes back.
@@ -946,7 +949,6 @@ pub async fn end_meeting(
     // An open screen area picker belongs to the meeting that just ended.
     state.screen_picker.cancel();
     let chosen = transcript.as_ref().map(|transcript| transcript.read(Chosen::of)).unwrap_or_default();
-    let people = transcript.map(|transcript| transcript.people_to_save()).unwrap_or_default();
     close_live_meeting(&state, &app, &meeting_id);
     close_scope_in_background(&state, SessionScope::Live(meeting_id.clone()));
     // The live transcript chunks belong to the meeting that just ended: no later
@@ -1024,14 +1026,6 @@ pub async fn end_meeting(
 
         (meeting.start_time, end_time, duration_seconds)
     };
-
-    if !people.is_empty() {
-        if let Err(e) = save_people(&app, &state, &meeting_id, people) {
-            log::error!("The speakers of {meeting_id} could not be saved: {}", e.message);
-        }
-        // The search index writes the meeting's passages with these names: read the meeting again.
-        crate::workspace_chat::runtime::meeting_ended(&state.workspace_chat, &meeting_id);
-    }
 
     // Local speaker detection: a second look at who is who, once the windows have saved the meeting.
     crate::diarize::session::meeting_ended(&app, &meeting_id, chosen);

@@ -447,7 +447,8 @@
     "cannotStartFileClosed": "NexQ 无法开始会议：会议数据文件尚未打开。",
     "cannotStartFileProblem": "NexQ 无法开始会议，因为打不开它的会议数据文件。{{reason}}",
     "gone": "这场会议已不存在。",
-    "linesUnsaved_other": "有 {{count}} 行转录文本未能保存。会议仍处于打开状态。请再次点击“结束”。"
+    "linesUnsaved_other": "有 {{count}} 行转录文本未能保存。会议仍处于打开状态。请再次点击“结束”。",
+    "speakersUnsaved": "未能保存发言人姓名。会议仍处于打开状态。请再次点击“结束”。"
   },
   "model": {
     "archiveOpenFailed": "无法打开下载的文件：{{reason}}",

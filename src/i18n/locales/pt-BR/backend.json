@@ -449,7 +449,8 @@
     "gone": "Esta reunião não existe mais.",
     "linesUnsaved_one": "{{count}} linha da transcrição não pôde ser salva. A reunião continua aberta. Clique em Encerrar novamente.",
     "linesUnsaved_many": "{{count}} de linhas da transcrição não puderam ser salvas. A reunião continua aberta. Clique em Encerrar novamente.",
-    "linesUnsaved_other": "{{count}} linhas da transcrição não puderam ser salvas. A reunião continua aberta. Clique em Encerrar novamente."
+    "linesUnsaved_other": "{{count}} linhas da transcrição não puderam ser salvas. A reunião continua aberta. Clique em Encerrar novamente.",
+    "speakersUnsaved": "Não foi possível salvar os nomes dos falantes. A reunião continua aberta. Clique em Encerrar novamente."
   },
   "model": {
     "archiveOpenFailed": "Não foi possível abrir o arquivo baixado: {{reason}}",

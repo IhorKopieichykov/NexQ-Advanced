@@ -449,7 +449,8 @@
     "gone": "Esta reunión ya no está.",
     "linesUnsaved_one": "No se pudo guardar {{count}} línea de la transcripción. La reunión sigue abierta. Vuelve a pulsar Finalizar.",
     "linesUnsaved_many": "No se pudieron guardar {{count}} de líneas de la transcripción. La reunión sigue abierta. Vuelve a pulsar Finalizar.",
-    "linesUnsaved_other": "No se pudieron guardar {{count}} líneas de la transcripción. La reunión sigue abierta. Vuelve a pulsar Finalizar."
+    "linesUnsaved_other": "No se pudieron guardar {{count}} líneas de la transcripción. La reunión sigue abierta. Vuelve a pulsar Finalizar.",
+    "speakersUnsaved": "No se pudieron guardar los nombres de los hablantes. La reunión sigue abierta. Vuelve a pulsar Finalizar."
   },
   "model": {
     "archiveOpenFailed": "No se pudo abrir el archivo descargado: {{reason}}",
