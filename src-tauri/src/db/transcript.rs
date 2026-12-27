@@ -13,6 +13,7 @@
 //! transcript version counts (`db::transcript_versions`).
 //! Mirrors `src/lib/transcriptText.ts` and `src/lib/speakerLabels.ts`.
 
+use crate::transcript::people::key_parts;
 use rusqlite::{params, Connection};
 
 use super::transcript_versions;
@@ -57,21 +58,6 @@ fn speaker_expr(alias: &str, edits: bool) -> String {
 /// [`speaker_sql`] decided by the database of `conn` itself.
 pub fn speaker_sql_for(conn: &Connection, alias: &str) -> String {
     speaker_expr(alias, transcript_versions::present(conn))
-}
-
-/// What a person's key ("them:S8", "speaker_1", "manual_X1") means on a line: the speaker id and the tag the
-/// line carries when it reads as that person's. An online remote voice is `them` with its tag; a diarized
-/// person is its own id (its tag follows from the number: `speaker_1` is "S2"). Mirrors `lineIdentity` in
-/// `src/lib/speakerLabels.ts` and [`key_id_sql`] / [`key_tag_sql`].
-pub fn key_parts(key: &str) -> (String, Option<String>) {
-    if let Some(tag) = key.strip_prefix("them:") {
-        return ("them".to_string(), Some(tag.to_string()));
-    }
-    if let Some(tag) = key.strip_prefix("manual_") {
-        return (key.to_string(), Some(tag.to_string()));
-    }
-    let tag = key.strip_prefix("speaker_").filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())).and_then(|n| n.parse::<u64>().ok()).map(|n| format!("S{}", n + 1));
-    (key.to_string(), tag)
 }
 
 fn col(alias: &str, name: &str) -> String {

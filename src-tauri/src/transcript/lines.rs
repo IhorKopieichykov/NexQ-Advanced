@@ -9,6 +9,8 @@ use std::collections::HashMap;
 
 use crate::pipeline::side::Party;
 
+use super::people::Voice;
+
 /// How long interim words stay without an update.
 pub const INTERIM_LIFETIME_MS: u64 = 10_000;
 
@@ -17,11 +19,15 @@ pub struct Line {
     pub id: String,
     pub text: String,
     pub party: Party,
+    /// Who the recognizer says it is; [`super::Transcript`] knows who it is shown as.
+    pub voice: Voice,
     pub timestamp_ms: u64,
     pub is_final: bool,
     pub confidence: f32,
     /// The whole line with the interim words that extend its final `text`.
     pub pending_text: Option<String>,
+    /// When its final words last changed; 0 before the first final.
+    pub spoke_ms: u64,
 }
 
 /// Which lines an action touched, by id. New lines go to the end.
@@ -58,8 +64,15 @@ impl Lines {
         }
         match self.lines.iter_mut().rfind(|known| known.id == id) {
             Some(known) if known.is_final && !line.is_final => known.pending_text = Some(line.text),
-            Some(known) => *known = line,
-            None => self.lines.push(line),
+            Some(known) => {
+                let unchanged = known.is_final && known.text == line.text;
+                let spoke_ms = if unchanged || !line.is_final { known.spoke_ms } else { now_ms };
+                *known = Line { spoke_ms, ..line };
+            }
+            None => {
+                let spoke_ms = if line.is_final { now_ms } else { 0 };
+                self.lines.push(Line { spoke_ms, ..line });
+            }
         }
         Touched { changed: vec![id], removed: Vec::new() }
     }
@@ -134,6 +147,8 @@ mod tests {
             is_final,
             confidence: 0.9,
             pending_text: None,
+            voice: Voice::new("them", None),
+            spoke_ms: 0,
         }
     }
 
