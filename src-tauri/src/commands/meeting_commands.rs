@@ -15,6 +15,7 @@ use crate::llm::cli_agent::context::{build_preload_messages, Seg, SentLine};
 use crate::llm::cli_agent::manager::{tier_for, SessionInit, SessionKey, SessionScope, Tier};
 use crate::llm::cli_agent::protocol::AgentErrorKind;
 use crate::llm::cli_agent::routing::{self, SessionRecord, PRELOAD_MESSAGE_CHARS};
+use crate::pipeline::meeting::ClassifierSetup;
 use crate::sources::launch::build_sources_launch;
 use crate::state::{AppState, LiveMeeting};
 use crate::workspace::runtime;
@@ -738,13 +739,13 @@ pub async fn save_meeting_ai_interactions(
 
 /// Makes `meeting` the running one, with everything that lives as long as it
 /// does. One still open is replaced.
-fn open_live_meeting(state: &AppState, app: &AppHandle, meeting: LiveMeeting) {
+fn open_live_meeting(state: &AppState, app: &AppHandle, meeting: LiveMeeting, setup: ClassifierSetup) {
     let Ok(mut live) = state.live_meeting.lock() else { return };
     if let Some(previous) = live.as_ref() {
         state.live_questions.end_meeting(&previous.id, state, app);
     }
     state.live_questions.start_meeting(&meeting.id);
-    state.live_pipeline.start(&meeting.id);
+    state.live_pipeline.start(&meeting.id, setup);
     *live = Some(meeting);
 }
 
@@ -823,7 +824,13 @@ pub async fn start_meeting(
     let start_ms = chrono::DateTime::parse_from_rfc3339(&meeting.start_time)
         .map(|t| t.timestamp_millis())
         .unwrap_or_else(|_| chrono::Utc::now().timestamp_millis());
-    open_live_meeting(&state, &app, LiveMeeting { id: meeting.id.clone(), start_ms });
+    // The classifier settings are read once: a change applies from the next meeting.
+    let setup = state
+        .classifier_settings
+        .lock()
+        .map(|settings| ClassifierSetup::from_settings(&settings))
+        .unwrap_or_default();
+    open_live_meeting(&state, &app, LiveMeeting { id: meeting.id.clone(), start_ms }, setup);
     // Notes and brief start by themselves where the user turned them on for every meeting.
     if let Some(rt) = crate::live_runtime::global() {
         rt.on_meeting_start(&meeting.id);

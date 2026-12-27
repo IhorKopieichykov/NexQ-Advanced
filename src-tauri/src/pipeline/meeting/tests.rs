@@ -10,6 +10,10 @@ fn side(live: &LivePipeline, party: Party) -> SideOutput {
     SideOutput::new(party, vec![Box::new(Pipeline(live.current()))])
 }
 
+fn start(live: &LivePipeline, meeting_id: &str) {
+    live.start(meeting_id, ClassifierSetup::default());
+}
+
 fn running(live: &LivePipeline) -> Arc<MeetingPipeline> {
     live.current().upgrade().expect("a meeting is running")
 }
@@ -58,7 +62,7 @@ fn texts(heard: &[Heard]) -> Vec<(&str, &str)> {
 
 #[test]
 fn a_sentence_is_handed_on_while_the_turn_goes_on_and_only_once() {
-    let pipeline = MeetingPipeline::new("m");
+    let pipeline = MeetingPipeline::new("m", ClassifierSetup::default());
     let first = pipeline.apply(
         &turn(
             Party::Them,
@@ -87,7 +91,7 @@ fn a_sentence_is_handed_on_while_the_turn_goes_on_and_only_once() {
 
 #[test]
 fn the_context_has_both_sides_in_the_order_they_spoke() {
-    let pipeline = MeetingPipeline::new("m");
+    let pipeline = MeetingPipeline::new("m", ClassifierSetup::default());
     pipeline.apply(
         &turn(Party::Them, 1, TurnKind::Ended, "Do you know Go?", 1_000),
         2_000,
@@ -109,7 +113,7 @@ fn the_context_has_both_sides_in_the_order_they_spoke() {
 #[test]
 fn both_sides_reach_the_running_meeting() {
     let live = LivePipeline::default();
-    live.start("m1");
+    start(&live, "m1");
     let (mut you, mut them) = (side(&live, Party::You), side(&live, Party::Them));
     them.report(updated("How are you"));
     you.report(ended("Fine."));
@@ -122,7 +126,7 @@ fn both_sides_reach_the_running_meeting() {
 #[test]
 fn a_restarted_capture_feeds_the_same_meeting() {
     let live = LivePipeline::default();
-    live.start("m1");
+    start(&live, "m1");
     let mut before = side(&live, Party::Them);
     before.report(updated("We use two services"));
     // Stopping a capture cuts the open turn, which closes its sentence.
@@ -144,13 +148,13 @@ fn a_restarted_capture_feeds_the_same_meeting() {
 #[test]
 fn a_capture_of_an_ended_meeting_reaches_nothing() {
     let live = LivePipeline::default();
-    live.start("m1");
+    start(&live, "m1");
     let mut old = side(&live, Party::Them);
     live.end("m1");
     assert!(live.current().upgrade().is_none());
     old.report(ended("A late word."));
 
-    live.start("m2");
+    start(&live, "m2");
     old.report(ended("Another late word."));
     assert_eq!(tally(&live, Party::Them), (0, 0));
 }
@@ -158,9 +162,9 @@ fn a_capture_of_an_ended_meeting_reaches_nothing() {
 #[test]
 fn a_new_meeting_replaces_the_one_still_open() {
     let live = LivePipeline::default();
-    live.start("m1");
+    start(&live, "m1");
     let mut old = side(&live, Party::Them);
-    live.start("m2");
+    start(&live, "m2");
     old.report(ended("For the first one."));
     assert_eq!(running(&live).meeting_id, "m2");
     assert_eq!(tally(&live, Party::Them), (0, 0));
@@ -169,7 +173,7 @@ fn a_new_meeting_replaces_the_one_still_open() {
 #[test]
 fn ending_another_meeting_changes_nothing() {
     let live = LivePipeline::default();
-    live.start("m1");
+    start(&live, "m1");
     live.end("m0");
     assert_eq!(running(&live).meeting_id, "m1");
 }
@@ -179,7 +183,7 @@ fn without_a_meeting_a_capture_feeds_nothing() {
     let live = LivePipeline::default();
     let mut lone = side(&live, Party::Them);
     lone.report(ended("Nobody listens."));
-    live.start("m1");
+    start(&live, "m1");
     lone.report(ended("Still nobody."));
     assert_eq!(tally(&live, Party::Them), (0, 0));
 }
@@ -187,8 +191,45 @@ fn without_a_meeting_a_capture_feeds_nothing() {
 #[test]
 fn a_web_speech_final_reaches_the_meeting() {
     let live = LivePipeline::default();
-    live.start("m1");
+    start(&live, "m1");
     let mut web = WebSpeechSide::new(Party::Them, vec![Box::new(Pipeline(live.current()))]);
     web.push_final("What is a trait?", 1_700_000_000_000);
     assert_eq!(tally(&live, Party::Them), (1, 1));
+}
+
+#[test]
+fn the_context_window_comes_from_the_settings() {
+    let settings = ClassifierSettings {
+        window_seconds: 15,
+        ..Default::default()
+    };
+    let pipeline = MeetingPipeline::new("m", ClassifierSetup::from_settings(&settings));
+    pipeline.apply(
+        &turn(Party::Them, 1, TurnKind::Ended, "Old talk.", 1_000),
+        2_000,
+    );
+    pipeline.apply(
+        &turn(Party::Them, 2, TurnKind::Ended, "Fresh talk.", 3_000),
+        20_000,
+    );
+    let heard = pipeline.apply(
+        &turn(Party::Them, 3, TurnKind::Ended, "Why?", 4_000),
+        30_000,
+    );
+    assert_eq!(heard[0].context, "Them: Fresh talk.");
+}
+
+#[test]
+fn a_classifier_is_built_only_once_a_model_is_picked() {
+    let unset = ClassifierSetup::from_settings(&ClassifierSettings::default());
+    assert!(unset.classifier.is_none());
+
+    let settings = ClassifierSettings {
+        model: "small".into(),
+        timeout_seconds: 7,
+        ..Default::default()
+    };
+    let set = ClassifierSetup::from_settings(&settings);
+    assert!(set.classifier.is_some());
+    assert_eq!(set.timeout, Duration::from_secs(7));
 }

@@ -4,9 +4,13 @@
 //! they only show in the log, their text in the verbose log alone.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::time::Duration;
 
-use super::questions::classifier::{Dialogue, WINDOW};
+use super::questions::classifier::{Dialogue, LocalClassifier, TIMEOUT, WINDOW};
+use super::questions::model::ModelConfig;
+use super::questions::queue::Classifier;
 use super::questions::sentences::{Sentence, SentenceEvent, SentenceTracker};
+use super::questions::settings::ClassifierSettings;
 use super::side::turns::{TurnEvent, TurnKind};
 
 /// A new or grown sentence and the talk before it.
@@ -14,6 +18,54 @@ use super::side::turns::{TurnEvent, TurnKind};
 pub struct Heard {
     pub event: SentenceEvent,
     pub context: String,
+}
+
+/// What a meeting classifies with, as the settings were when it started.
+pub struct ClassifierSetup {
+    /// Talk shown before the judged sentence.
+    pub window: Duration,
+    /// Time one call gets.
+    pub timeout: Duration,
+    /// `None` until the user sets the classifier up.
+    pub classifier: Option<Arc<dyn Classifier>>,
+}
+
+impl Default for ClassifierSetup {
+    fn default() -> Self {
+        Self {
+            window: WINDOW,
+            timeout: TIMEOUT,
+            classifier: None,
+        }
+    }
+}
+
+impl ClassifierSetup {
+    pub fn from_settings(settings: &ClassifierSettings) -> Self {
+        let classifier = if settings.model.trim().is_empty() {
+            log::info!("The classifier is not set up: no model picked");
+            None
+        } else {
+            let config = ModelConfig {
+                provider: settings.provider.clone(),
+                base_url: None,
+                model: settings.model.clone(),
+            };
+            let (prompt, examples) = (settings.prompt.as_deref(), settings.examples.as_deref());
+            match LocalClassifier::new(config, prompt, examples) {
+                Ok(classifier) => Some(Arc::new(classifier) as Arc<dyn Classifier>),
+                Err(error) => {
+                    log::warn!("The classifier can't be used: {error:?}");
+                    None
+                }
+            }
+        };
+        Self {
+            window: Duration::from_secs(settings.window_seconds),
+            timeout: Duration::from_secs(settings.timeout_seconds),
+            classifier,
+        }
+    }
 }
 
 /// What one side has said, for the log.
@@ -37,12 +89,12 @@ pub struct MeetingPipeline {
 }
 
 impl MeetingPipeline {
-    fn new(meeting_id: &str) -> Self {
+    fn new(meeting_id: &str, setup: ClassifierSetup) -> Self {
         Self {
             meeting_id: meeting_id.to_string(),
             state: Mutex::new(State {
                 sentences: SentenceTracker::default(),
-                dialogue: Dialogue::new(WINDOW),
+                dialogue: Dialogue::new(setup.window),
                 said: Default::default(),
             }),
         }
@@ -105,9 +157,9 @@ pub struct LivePipeline(Mutex<Option<Arc<MeetingPipeline>>>);
 
 impl LivePipeline {
     /// Start the pipeline of `meeting_id`, dropping one still there.
-    pub fn start(&self, meeting_id: &str) {
+    pub fn start(&self, meeting_id: &str, setup: ClassifierSetup) {
         let mut slot = self.slot();
-        if let Some(previous) = slot.replace(Arc::new(MeetingPipeline::new(meeting_id))) {
+        if let Some(previous) = slot.replace(Arc::new(MeetingPipeline::new(meeting_id, setup))) {
             previous.log_removed();
         }
         log::info!("Meeting {meeting_id}: pipeline created");
