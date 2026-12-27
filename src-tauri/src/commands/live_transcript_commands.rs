@@ -74,9 +74,25 @@ pub(crate) async fn tend(transcript: Weak<MeetingTranscript>, database: Option<D
     }
 }
 
+/// Saves all of the meeting that ends and closes its transcript: from then on
+/// nobody changes it. What changed while it was being saved is saved too. An
+/// error leaves it open, for End to be pressed again. True when speaker memory
+/// changed a saved speaker.
+pub(crate) async fn save_and_close(transcript: &Arc<MeetingTranscript>, database: &Database, memory_on: bool) -> Result<bool, UserError> {
+    let mut linked = false;
+    loop {
+        let seq = transcript.seq();
+        save_last_lines(transcript.clone(), database.clone()).await?;
+        linked |= save_people(transcript, database, memory_on)?;
+        if transcript.close_at(seq) {
+            return Ok(linked);
+        }
+    }
+}
+
 /// Everything not saved yet, before the meeting ends. An error keeps the
 /// meeting open, so End can be pressed again.
-pub(crate) async fn save_last_lines(transcript: Arc<MeetingTranscript>, database: Database) -> Result<(), UserError> {
+async fn save_last_lines(transcript: Arc<MeetingTranscript>, database: Database) -> Result<(), UserError> {
     let saving = tokio::task::spawn_blocking(move || {
         transcript.save_last_lines(|line| save_line(&database, transcript.meeting_id(), line))
     });
@@ -107,7 +123,7 @@ fn save_line(database: &Database, meeting_id: &str, line: &LineView) -> Result<(
 /// The people of the meeting, before it ends. An error keeps the meeting open,
 /// as for the lines. With speaker memory on (`memory_on`), the names the user
 /// typed become people it knows; true when that changed a saved speaker.
-pub(crate) fn save_people(transcript: &MeetingTranscript, database: &Database, memory_on: bool) -> Result<bool, UserError> {
+fn save_people(transcript: &MeetingTranscript, database: &Database, memory_on: bool) -> Result<bool, UserError> {
     let meeting_id = transcript.meeting_id();
     let rows: Vec<MeetingSpeaker> = transcript.people_to_save().into_iter().map(|person| speaker_row(meeting_id, person)).collect();
     let database = database.lock().map_err(|_| UserError::busy())?;
@@ -253,6 +269,54 @@ mod tests {
             save_people(&transcript, &database, false).unwrap();
         }
         assert_eq!(saved(), ["You", "Them", "Alice"]);
+        remove(database);
+    }
+
+    #[tokio::test]
+    async fn the_end_saves_what_changes_meanwhile_and_closes_only_what_is_saved() {
+        let database = database();
+        let transcript = meeting(&database);
+        let rename = |name: &str| transcript.edit(Edit::Rename { key: "them:S2".into(), name: name.into() });
+        let sql = |sql: &str| database.lock().unwrap().connection().execute_batch(sql).unwrap();
+        let names = || {
+            let database = database.lock().unwrap();
+            let people = meetings::list_meeting_speakers(database.connection(), transcript.meeting_id()).unwrap();
+            people.into_iter().map(|person| person.display_name).collect::<Vec<_>>()
+        };
+        say(&transcript, "We ship", true);
+        rename("Alice");
+        sql("CREATE TRIGGER broken BEFORE INSERT ON meeting_speakers BEGIN SELECT RAISE(ABORT, 'no'); END");
+        save_and_close(&transcript, &database, false).await.unwrap_err();
+        // Still open: the user can go on, and End works once the database does.
+        rename("Bob");
+        sql("DROP TRIGGER broken");
+        say(&transcript, "We ship on Friday", true);
+
+        // The end waits for the database; the user renames once more meanwhile.
+        let (locked, is_locked) = tokio::sync::oneshot::channel();
+        let saving = tokio::task::spawn_blocking({
+            let (transcript, database) = (transcript.clone(), database.clone());
+            move || {
+                let _held = database.lock().unwrap();
+                locked.send(()).unwrap();
+                std::thread::sleep(Duration::from_millis(100));
+                transcript.edit(Edit::Rename { key: "them:S2".into(), name: "Carol".into() });
+            }
+        });
+        is_locked.await.unwrap();
+        let ending = tokio::spawn({
+            let (transcript, database) = (transcript.clone(), database.clone());
+            async move { save_and_close(&transcript, &database, false).await }
+        });
+        saving.await.unwrap();
+        ending.await.unwrap().unwrap();
+        assert_eq!(names(), ["You", "Them", "Carol"]);
+        assert_eq!(stored(&database, &transcript).len(), 1);
+
+        let seq = transcript.seq();
+        assert_eq!(rename("Late"), None);
+        say(&transcript, "Late words", true);
+        assert_eq!((transcript.seq(), names()[2].as_str()), (seq, "Carol"));
         remove(database);
     }
 }

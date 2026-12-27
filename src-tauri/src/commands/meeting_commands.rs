@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use tauri::{command, AppHandle, Emitter, Manager, State};
 
-use crate::commands::live_transcript_commands::{save_last_lines, save_people, tend, to_windows};
+use crate::commands::live_transcript_commands::{save_and_close, tend, to_windows};
 use crate::commands::meeting_chat_commands::chat_history_preload;
 use crate::db::meeting_chat::{self, MeetingChatMessage};
 use crate::db::meetings::{
@@ -936,8 +936,7 @@ pub async fn end_meeting(
     // First of all: what can't be saved keeps the meeting and its transcript.
     let transcript = state.live_transcript.of(&meeting_id);
     if let (Some(transcript), Some(database)) = (&transcript, &state.database) {
-        save_last_lines(transcript.clone(), database.clone()).await?;
-        if save_people(transcript, database, state.speaker_memory.load(Ordering::Relaxed))? {
+        if save_and_close(transcript, database, state.speaker_memory.load(Ordering::Relaxed)).await? {
             let _ = app.emit("meeting_speakers_updated", serde_json::json!({ "meeting_id": meeting_id }));
         }
     }

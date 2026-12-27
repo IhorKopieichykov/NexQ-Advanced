@@ -125,6 +125,8 @@ struct State {
     seq: u64,
     /// The speakers as last sent.
     speakers: SpeakersView,
+    /// The meeting ended: nothing changes any more.
+    closed: bool,
 }
 
 pub struct MeetingTranscript {
@@ -147,7 +149,7 @@ impl MeetingTranscript {
     pub fn new(meeting_id: &str, place: Place, sink: Sink) -> Self {
         let transcript = Transcript::new(place);
         let speakers = speakers_view(&transcript);
-        Self { meeting_id: meeting_id.to_string(), state: Mutex::new(State { transcript, seq: 0, speakers }), sink, saved: Mutex::default(), to_save: Arc::default() }
+        Self { meeting_id: meeting_id.to_string(), state: Mutex::new(State { transcript, seq: 0, speakers, closed: false }), sink, saved: Mutex::default(), to_save: Arc::default() }
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -171,6 +173,9 @@ impl MeetingTranscript {
     /// the lock, so they leave in order.
     pub fn change(&self, change: impl FnOnce(&mut Transcript) -> Touched) {
         let mut state = self.state();
+        if state.closed {
+            return;
+        }
         let touched = change(&mut state.transcript);
         let speakers = speakers_view(&state.transcript);
         let speakers = (speakers != state.speakers).then_some(speakers);
@@ -234,6 +239,18 @@ impl MeetingTranscript {
     /// Look at the transcript as it is now.
     pub fn read<T>(&self, read: impl FnOnce(&Transcript) -> T) -> T {
         read(&self.state().transcript)
+    }
+
+    /// How many changes there were.
+    pub fn seq(&self) -> u64 {
+        self.state().seq
+    }
+
+    /// No more changes, unless there was one after `seq`; whether it is closed.
+    pub fn close_at(&self, seq: u64) -> bool {
+        let mut state = self.state();
+        state.closed |= state.seq == seq;
+        state.closed
     }
 
     /// All of it, for a window that opens or missed something.
@@ -442,6 +459,21 @@ mod tests {
         assert_eq!(sent.len(), 2);
         assert_eq!(sent[1].lines.iter().map(|line| line.id.as_str()).collect::<Vec<_>>(), ["b"]);
         assert_eq!(sent[1].speakers, None);
+    }
+
+    #[test]
+    fn a_change_after_the_last_save_keeps_the_transcript_open() {
+        let (transcript, sent) = started();
+        say(&transcript, "a", "one", Some("S1"), true);
+        let saved = transcript.seq();
+        let rename = |name: &str| transcript.edit(Edit::Rename { key: "them:S1".into(), name: name.into() });
+        assert!(rename("Alice").is_some());
+        assert!(!transcript.close_at(saved));
+        assert!(rename("Bob").is_some());
+        assert!(transcript.close_at(transcript.seq()));
+        let before = sent.lock().unwrap().len();
+        assert!(rename("Late").is_none());
+        assert_eq!(sent.lock().unwrap().len(), before);
     }
 
     #[test]
