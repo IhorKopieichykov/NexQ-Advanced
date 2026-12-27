@@ -118,18 +118,18 @@ impl LocalClassifier {
             system: format!("{prompt}{FORMAT}\n\nExamples\n{examples}"),
         })
     }
+}
 
+#[async_trait]
+impl Classifier for LocalClassifier {
     /// Load the model and have it read the instructions before the first sentence.
-    pub async fn warm_up(&self) -> Result<(), ClassifyError> {
+    async fn warm_up(&self) -> Result<(), ClassifyError> {
         self.model
             .complete(&self.system, &message("Hello.", "", &[]))
             .await
             .map(drop)
     }
-}
 
-#[async_trait]
-impl Classifier for LocalClassifier {
     async fn classify(
         &self,
         sentence: &str,

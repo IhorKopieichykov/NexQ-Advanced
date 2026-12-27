@@ -5,6 +5,9 @@
 //! - skipped or failed: is judged again, at the end of the queue;
 //! - already a "yes": nothing happens.
 //!
+//! Nothing is judged before the classifier is warm, so the first sentences don't
+//! spend their timeout on a model still loading.
+//!
 //! Dropping the queue ends the session: the running call is cancelled, what
 //! waits is discarded.
 
@@ -15,6 +18,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
+use tokio::time::Instant;
 
 use crate::pipeline::side::Party;
 
@@ -23,12 +27,26 @@ use super::sentences::{Sentence, SentenceEvent};
 /// How many sentences are remembered; only judged ones are forgotten.
 const KEPT: usize = 256;
 
+/// How long the sentences wait for the classifier to warm up.
+const WARM_UP_LIMIT: Duration = Duration::from_secs(60);
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClassifyError {
     /// The model answered something else than a verdict. Tried once more.
     InvalidReply,
     Timeout,
     Failed(String),
+}
+
+impl ClassifyError {
+    /// Without the server's words, which may quote the transcript.
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::InvalidReply => "invalid reply",
+            Self::Timeout => "timeout",
+            Self::Failed(_) => "request failed",
+        }
+    }
 }
 
 /// A question in the answer queue, waiting or being answered.
@@ -49,6 +67,11 @@ pub struct Judgement {
 
 #[async_trait]
 pub trait Classifier: Send + Sync {
+    /// Get ready for the first sentence, e.g. load the model.
+    async fn warm_up(&self) -> Result<(), ClassifyError> {
+        Ok(())
+    }
+
     /// Whether `sentence` needs an answer, given the talk before it and the
     /// questions already queued (oldest first). `None` is a "no".
     async fn classify(
@@ -227,7 +250,8 @@ pub struct ClassificationQueue {
 }
 
 impl ClassificationQueue {
-    /// Each attempt of `classifier` gets `timeout`. Needs a tokio runtime.
+    /// Warms `classifier` up at once; each attempt then gets `timeout`. Needs a
+    /// tokio runtime.
     pub fn start(
         classifier: Arc<dyn Classifier>,
         timeout: Duration,
@@ -258,6 +282,7 @@ async fn work(
     timeout: Duration,
     outbox: Arc<dyn Outbox>,
 ) {
+    warm_up(classifier.as_ref()).await;
     loop {
         let next = shared.state().start();
         let Some((id, text, context)) = next else {
@@ -265,6 +290,7 @@ async fn work(
             continue;
         };
         let queued = outbox.questions();
+        let started = Instant::now();
         let attempt = || async {
             tokio::time::timeout(timeout, classifier.classify(&text, &context, &queued))
                 .await
@@ -274,13 +300,40 @@ async fn work(
         if result == Err(ClassifyError::InvalidReply) {
             result = attempt().await;
         }
-        if result.is_err() {
-            // The error may quote the transcript, so only the id is logged.
-            log::warn!("Classification of sentence {id} failed");
+        let took = started.elapsed().as_millis();
+        match &result {
+            Ok(_) => log::info!("Sentence {id}: the classifier took {took} ms"),
+            Err(error) => {
+                log::warn!(
+                    "Classification of sentence {id} failed after {took} ms: {}",
+                    error.kind()
+                );
+                log::debug!("Sentence {id} error: {error:?}");
+            }
         }
         let classified = shared.state().finish(id, &text, result);
         if let Some(classified) = classified {
             outbox.deliver(classified);
+        }
+    }
+}
+
+/// A classifier that fails or takes too long gets the sentences anyway, each to
+/// its own verdict.
+async fn warm_up(classifier: &dyn Classifier) {
+    let started = Instant::now();
+    let result = tokio::time::timeout(WARM_UP_LIMIT, classifier.warm_up())
+        .await
+        .unwrap_or(Err(ClassifyError::Timeout));
+    let took = started.elapsed().as_millis();
+    match result {
+        Ok(()) => log::info!("Classifier warm-up took {took} ms"),
+        Err(error) => {
+            log::warn!(
+                "Classifier warm-up failed after {took} ms: {}",
+                error.kind()
+            );
+            log::debug!("Classifier warm-up error: {error:?}");
         }
     }
 }
@@ -353,6 +406,81 @@ mod tests {
         queue: ClassificationQueue,
         results: mpsc::UnboundedReceiver<Classified>,
         calls: mpsc::UnboundedReceiver<Call>,
+    }
+
+    /// Warms up as long as it is told to, then as it is told to.
+    struct Cold {
+        warm_up: Duration,
+        outcome: Result<(), ClassifyError>,
+        inner: Fake,
+    }
+
+    #[async_trait]
+    impl Classifier for Cold {
+        async fn warm_up(&self) -> Result<(), ClassifyError> {
+            tokio::time::sleep(self.warm_up).await;
+            self.outcome.clone()
+        }
+
+        async fn classify(&self, sentence: &str, context: &str, queued: &[Question]) -> Reply {
+            self.inner.classify(sentence, context, queued).await
+        }
+    }
+
+    fn cold_rig(warm_up: Duration, outcome: Result<(), ClassifyError>) -> Rig {
+        let (calls_tx, calls) = mpsc::unbounded_channel();
+        let (results_tx, results) = mpsc::unbounded_channel();
+        let classifier = Cold {
+            warm_up,
+            outcome,
+            inner: Fake(calls_tx),
+        };
+        let queue = ClassificationQueue::start(
+            Arc::new(classifier),
+            Duration::from_secs(5),
+            Arc::new(Results(results_tx)),
+        );
+        Rig {
+            queue,
+            results,
+            calls,
+        }
+    }
+
+    /// The first call for `sentence`, and how long after `since` it was made.
+    async fn called_after(rig: &mut Rig, sentence: &str, since: Instant) -> (Call, Duration) {
+        let call = rig.call(sentence).await;
+        (call, since.elapsed())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn sentences_wait_for_the_warm_up_and_get_their_whole_timeout_after_it() {
+        let mut rig = cold_rig(Duration::from_secs(30), Ok(()));
+        let started = Instant::now();
+        rig.ready(1, "one");
+        let (_call, waited) = called_after(&mut rig, "one", started).await;
+        assert_eq!(waited, Duration::from_secs(30));
+        assert_eq!(rig.result().await.2, Verdict::Failed(ClassifyError::Timeout));
+        assert_eq!(started.elapsed(), Duration::from_secs(35));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_warm_up_holds_nothing_back() {
+        let offline = ClassifyError::Failed("offline".into());
+        let mut rig = cold_rig(Duration::ZERO, Err(offline));
+        let started = Instant::now();
+        rig.ready(1, "one");
+        let (_call, waited) = called_after(&mut rig, "one", started).await;
+        assert_eq!(waited, Duration::ZERO);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_warm_up_that_hangs_is_given_up_on() {
+        let mut rig = cold_rig(Duration::from_secs(3_600), Ok(()));
+        let started = Instant::now();
+        rig.ready(1, "one");
+        let (_call, waited) = called_after(&mut rig, "one", started).await;
+        assert_eq!(waited, WARM_UP_LIMIT);
     }
 
     fn rig() -> Rig {
