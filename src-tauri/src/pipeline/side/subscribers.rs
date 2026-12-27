@@ -1,11 +1,12 @@
 //! The parts of the app that read what a side hears.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use tauri::{AppHandle, Emitter};
 
 use crate::diarize::live::LiveDiarizer;
 use crate::intelligence::IntelligenceEngine;
+use crate::pipeline::meeting::MeetingPipeline;
 
 use super::events::{Line, SideEvent, SideSubscriber};
 use super::Party;
@@ -41,6 +42,18 @@ fn segment_json(line: &Line, speaker: &str) -> serde_json::Value {
         }
     }
     seg
+}
+
+/// Hands a side's turns to the pipeline of the meeting it was captured for.
+pub struct Pipeline(pub Weak<MeetingPipeline>);
+
+impl SideSubscriber for Pipeline {
+    fn receive(&mut self, _: Party, event: &SideEvent<'_>) {
+        let SideEvent::Turn(turn) = event else { return };
+        if let Some(pipeline) = self.0.upgrade() {
+            pipeline.apply(turn, chrono::Utc::now().timestamp_millis() as u64);
+        }
+    }
 }
 
 /// Question detection and the answer context. For the remote side only.

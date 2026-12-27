@@ -744,6 +744,7 @@ fn open_live_meeting(state: &AppState, app: &AppHandle, meeting: LiveMeeting) {
         state.live_questions.end_meeting(&previous.id, state, app);
     }
     state.live_questions.start_meeting(&meeting.id);
+    state.live_pipeline.start(&meeting.id);
     *live = Some(meeting);
 }
 
@@ -752,6 +753,7 @@ fn close_live_meeting(state: &AppState, app: &AppHandle, meeting_id: &str) {
     let Ok(mut live) = state.live_meeting.lock() else { return };
     if live.as_ref().is_some_and(|m| m.id == meeting_id) {
         state.live_questions.end_meeting(meeting_id, state, app);
+        state.live_pipeline.end(meeting_id);
         *live = None;
     }
 }

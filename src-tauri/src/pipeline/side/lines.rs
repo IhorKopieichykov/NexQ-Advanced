@@ -14,7 +14,7 @@ use crate::stt::provider::{ProviderTurn, SttEvent, TranscriptResult};
 use crate::stt::segment_accumulator::{AccumulatorOutput, SegmentAccumulator};
 
 use super::events::{Line, SideOutput, SideSubscriber};
-use super::subscribers::{LiveFeatures, Questions, Screen, TagLearner, Tally};
+use super::subscribers::{LiveFeatures, Pipeline, Questions, Screen, TagLearner, Tally};
 use super::swap::{SwapSignal, Tagged};
 use super::Party;
 
@@ -39,6 +39,7 @@ fn subscribers(app: &AppHandle, party: Party, options: &LinesOptions) -> Vec<Box
     }
     list.push(Box::new(Tally::new(party, &options.provider_id)));
     list.push(Box::new(Screen(app.clone())));
+    list.push(Box::new(Pipeline(app.state::<AppState>().live_pipeline.current())));
     // Question detection and the live features read the remote side only.
     if party == Party::Them {
         if let Some(engine) = app.state::<AppState>().intelligence.clone() {

@@ -1,7 +1,7 @@
 //! The side Web Speech transcribes. It runs in the frontend, which shows the
 //! lines and passes each final on by itself, so here the side has only turns.
 
-use super::events::SideOutput;
+use super::events::{SideOutput, SideSubscriber};
 use super::turn_rule::FinalResultRule;
 use super::Party;
 use crate::stt::provider::TranscriptResult;
@@ -12,9 +12,9 @@ pub struct WebSpeechSide {
 }
 
 impl WebSpeechSide {
-    pub fn new(party: Party) -> Self {
+    pub fn new(party: Party, subscribers: Vec<Box<dyn SideSubscriber>>) -> Self {
         // Its times are epoch already, so the rule needs no origin.
-        Self { rule: FinalResultRule::new(0), output: SideOutput::new(party, Vec::new()) }
+        Self { rule: FinalResultRule::new(0), output: SideOutput::new(party, subscribers) }
     }
 
     /// A final the frontend recognized at `timestamp_ms` (epoch): a whole turn.
