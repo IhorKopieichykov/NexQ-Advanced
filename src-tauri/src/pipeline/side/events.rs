@@ -58,8 +58,6 @@ pub enum SideEvent<'a> {
     /// A transcript line was made or changed.
     Line(Line),
     Turn(TurnEvent),
-    /// The speaker tags that follow are counted anew.
-    SpeakersRenumbered,
 }
 
 pub trait SideSubscriber: Send {
@@ -93,10 +91,6 @@ impl SideOutput {
             log::debug!("{} turn {}: {:?}", self.party.label(), turn.turn_id, turn.kind);
             self.send(&SideEvent::Turn(turn));
         }
-    }
-
-    pub fn speakers_renumbered(&mut self) {
-        self.send(&SideEvent::SpeakersRenumbered);
     }
 
     fn send(&mut self, event: &SideEvent<'_>) {

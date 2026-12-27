@@ -418,7 +418,6 @@ mod tests {
         ] {
             assert_ne!(transcript.edit(edit.clone()).is_some(), !matches!(edit, Edit::Rename { .. }));
         }
-        transcript.change(|t| t.restart_numbering());
         for update in sent.lock().unwrap().iter() {
             first.apply(update);
             second.apply(update);

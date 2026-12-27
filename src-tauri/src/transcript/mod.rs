@@ -120,7 +120,7 @@ impl Transcript {
         if voice.id != PENDING && !withdrawn {
             self.people.meet(&voice.key());
         }
-        let touched = self.lines.hear(
+        self.lines.hear(
             Line {
                 id: heard.id,
                 text: heard.text,
@@ -133,9 +133,7 @@ impl Transcript {
                 spoke_ms: 0,
             },
             now_ms,
-        );
-        self.mark_joined();
-        touched
+        )
     }
 
     pub fn drop_stale(&mut self, now_ms: u64) -> Touched {
@@ -223,23 +221,6 @@ impl Transcript {
         })
     }
 
-    /// The recognizer numbers the speakers anew: a later "Speaker 2" is someone
-    /// else. The lines stay with whom they are shown as, no join catches new ones.
-    pub fn restart_numbering(&mut self) -> Touched {
-        let mut given: HashMap<String, String> =
-            self.given.iter().map(|(id, key)| (id.clone(), self.joined(key).to_string())).collect();
-        for line in self.lines.all() {
-            let shown = self.voice_of(line);
-            if shown != line.voice {
-                given.insert(line.id.clone(), shown.key());
-            }
-        }
-        self.reassign(|this| {
-            this.given = given;
-            this.joins.clear();
-        })
-    }
-
     /// Make a change to who has which line; the lines it moved.
     fn reassign(&mut self, change: impl FnOnce(&mut Self)) -> Touched {
         let shown = |this: &Self| -> Vec<(Voice, bool)> {
@@ -253,29 +234,10 @@ impl Transcript {
         Touched { changed, removed: Vec::new() }
     }
 
-    /// Hide the people whose lines all go to another. Someone joined before a
-    /// [new numbering](Self::restart_numbering) stays hidden until a line is theirs again.
+    /// Hide the people whose lines all go to another.
     fn mark_joined(&mut self) {
-        let hidden = self.people.all().iter().any(|person| person.joined_into.is_some());
-        if self.joins.is_empty() && !hidden {
-            return;
-        }
-        let shown: HashSet<String> = self.lines.all().iter().map(|line| self.voice_of(line).key()).collect();
-        let marks: Vec<(String, Option<String>)> = self
-            .people
-            .all()
-            .iter()
-            .filter_map(|person| {
-                let into = match self.joins.get(&person.key) {
-                    Some(into) => Some(into.clone()),
-                    None if shown.contains(&person.key) => None,
-                    None => person.joined_into.clone(),
-                };
-                (into != person.joined_into).then(|| (person.key.clone(), into))
-            })
-            .collect();
-        for (key, into) in marks {
-            self.people.set_joined(&key, into);
+        for (from, into) in &self.joins {
+            self.people.set_joined(from, Some(into.clone()));
         }
     }
 

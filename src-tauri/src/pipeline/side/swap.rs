@@ -579,6 +579,7 @@ mod tests {
             &mut accumulator,
             &threshold,
             None,
+            &mut Default::default(),
             |pumped| {
                 if let Pumped::Line(output) = pumped {
                     outputs.push(output);

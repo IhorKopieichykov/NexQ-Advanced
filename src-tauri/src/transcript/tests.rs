@@ -269,23 +269,14 @@ fn a_joined_voice_is_not_asked_about() {
 }
 
 #[test]
-fn new_numbering_keeps_the_lines_and_lets_no_join_catch_a_new_one() {
-    let mut transcript = call(&[("a", "S2"), ("b", "S3"), ("c", "S1")]);
-    transcript.give(&ids(&["b"]), S2);
-    transcript.join(S2, S1);
-    // "b" was given before, "a" is from now on.
-    assert_eq!(transcript.restart_numbering().changed, ["a"]);
-    assert_eq!(shown(&transcript), [S1, S1, S1]);
-    assert_eq!(transcript.joins().count(), 0);
-    assert_eq!((transcript.given_to("a"), transcript.given_to("b")), (Some(S1), Some(S1)));
-    // Still hidden: nobody says anything under that number.
-    assert_eq!(joined_into(&transcript, S2), Some(S1));
-    say(&mut transcript, "n", "S2");
-    assert_eq!(shown(&transcript), [S1, S1, S1, S2]);
-    assert_eq!(joined_into(&transcript, S2), None);
-    // The joined line can still be taken back.
-    transcript.take_back(&ids(&["a"]));
-    assert_eq!(shown(&transcript)[0], S2);
+fn the_highest_number_counts_whoever_was_met_but_nobody_the_user_made() {
+    let mut transcript = call(&[("a", "S2"), ("b", "S11")]);
+    transcript.give_to_new(&ids(&["a"]), "Dana");
+    assert_eq!(transcript.people().voices(), 11);
+    let mut transcript = room();
+    transcript.new_voice("speaker_4");
+    assert_eq!(transcript.people().voices(), 5);
+    assert_eq!(Transcript::new(Place::Online).people().voices(), 0);
 }
 
 #[test]

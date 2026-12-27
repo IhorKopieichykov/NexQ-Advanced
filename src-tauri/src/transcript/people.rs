@@ -153,6 +153,11 @@ impl People {
         self.people.iter_mut().find(|person| person.key == key)
     }
 
+    /// The highest number a voice of the meeting has: "S3" is 3.
+    pub fn voices(&self) -> usize {
+        self.people.iter().filter_map(|person| key_parts(&person.key).1?.strip_prefix('S')?.parse().ok()).max().unwrap_or(0)
+    }
+
     pub fn asking(&self) -> Option<&str> {
         self.asking.as_deref()
     }

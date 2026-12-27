@@ -17,15 +17,10 @@ pub struct Transcribe(pub Weak<MeetingTranscript>);
 impl SideSubscriber for Transcribe {
     fn receive(&mut self, party: Party, event: &SideEvent<'_>) {
         let Some(transcript) = self.0.upgrade() else { return };
-        match event {
-            SideEvent::Line(line) => {
-                let heard = heard(line, party);
-                let now_ms = chrono::Utc::now().timestamp_millis() as u64;
-                transcript.change(|transcript| transcript.hear(heard, now_ms));
-            }
-            SideEvent::SpeakersRenumbered => transcript.change(|transcript| transcript.restart_numbering()),
-            _ => {}
-        }
+        let SideEvent::Line(line) = event else { return };
+        let heard = heard(line, party);
+        let now_ms = chrono::Utc::now().timestamp_millis() as u64;
+        transcript.change(|transcript| transcript.hear(heard, now_ms));
     }
 }
 
@@ -184,18 +179,5 @@ mod tests {
         you.push(line("web_x_1", "Hi there", None, true));
         let expected = [("them_a_1", "Hello", "them", true), ("web_x_1", "Hi there", "you", true)];
         assert_eq!(written(&transcript), expected.map(|(id, text, who, last)| (id.into(), text.into(), who.into(), last)));
-    }
-
-    #[test]
-    fn a_new_count_of_the_speakers_ends_the_joins() {
-        let transcript = Arc::new(MeetingTranscript::new("m", Place::Room { voices: true }, Box::new(|_| {})));
-        let mut them = SideOutput::new(Party::Them, vec![Box::new(Transcribe(Arc::downgrade(&transcript)))]);
-        them.line(line("a", "one", Some("S1"), true));
-        them.line(line("b", "two", Some("S2"), true));
-        transcript.change(|t| t.join("speaker_1", "speaker_0"));
-        them.speakers_renumbered();
-        them.line(line("c", "three", Some("S2"), true));
-        let who: Vec<_> = written(&transcript).into_iter().map(|line| line.2).collect();
-        assert_eq!(who, ["speaker_0", "speaker_0", "speaker_1"]);
     }
 }

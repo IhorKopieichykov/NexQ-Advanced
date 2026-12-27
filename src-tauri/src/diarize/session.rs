@@ -37,7 +37,7 @@ struct Steps {
 }
 
 impl Steps {
-    /// `after_switch`: the engine changed during the meeting. "S2" before and after it are not the same person then, so
+    /// `after_switch`: the engine changed during the meeting. The voices from before it are not in the history then, so
     /// nothing is merged, moved or learned.
     fn of(embed_only: bool, after_switch: bool, heard: bool, memory_on: bool) -> Self {
         let usable = heard && !after_switch;
@@ -132,10 +132,11 @@ pub fn start_for_meeting(app: &AppHandle, in_person: bool, engine_names: bool) -
         }
         *slot = None;
     }
-    let transcript = state.live_transcript.current();
-    let announce = transcript.clone();
+    let announce = state.live_transcript.current();
+    // The voices an earlier worker or the engine told apart keep their numbers. (Collecting voiceprints gives none.)
+    let first = if embed_only { 0 } else { announce.upgrade().map_or(0, |transcript| transcript.read(|t| t.people().voices())) };
     // With "Recognize people I've named" on, people are also named while the meeting runs. Not after a change of engine:
-    // the numbers start again, and one may carry the name of who had it before.
+    // the same person has another number then, and would be named twice.
     let names = (state.speaker_memory.load(Ordering::Relaxed) && !after_switch).then(|| names_hook(app, &meeting_id, in_person, embed_only));
     let diarizer = Arc::new(
         LiveDiarizer::start_with(
@@ -154,14 +155,11 @@ pub fn start_for_meeting(app: &AppHandle, in_person: bool, engine_names: bool) -
                 log::info!("Speaker detection: a new voice (speaker {})", cluster + 1);
             }),
             names,
+            first,
         )
         .embed_only(embed_only)
         .after_switch(after_switch),
     );
-    // A new worker counts the voices anew. (Where the engine names them, it says so itself.)
-    if let (false, Some(transcript)) = (embed_only, transcript.upgrade()) {
-        transcript.change(|transcript| transcript.restart_numbering());
-    }
     if let Ok(mut slot) = state.live_diarizer.lock() {
         *slot = Some((meeting_id, diarizer.clone()));
     }

@@ -145,18 +145,21 @@ pub struct LiveDiarizer {
     /// speech detector heard it (kept on the microphone's worker, to tell the user's voice from the echo of the call).
     other_speech: Arc<Mutex<Vec<(u64, u64)>>>,
     /// The engine changed during the meeting from or to one that names speakers itself: this worker heard only a part,
-    /// and the numbers before and after do not mean the same people.
+    /// and the voices of the other part are not in its history.
     after_switch: bool,
+    /// The number of its first voice.
+    first: usize,
 }
 
 impl LiveDiarizer {
     /// Starts the worker; the model loads on its thread, audio queues up meanwhile.
     pub fn start(model: PathBuf, config: OnlineConfig, on_new_speaker: NewSpeaker) -> Self {
-        Self::start_with(model, config, on_new_speaker, None)
+        Self::start_with(model, config, on_new_speaker, None, 0)
     }
 
-    /// [`start`](Self::start), also naming people during the meeting with `names`.
-    pub fn start_with(model: PathBuf, config: OnlineConfig, on_new_speaker: NewSpeaker, names: Option<Arc<NamesHook>>) -> Self {
+    /// [`start`](Self::start), also naming people during the meeting with `names`. The voices are counted on from
+    /// `first`: how many the meeting has already, so no new voice gets the number of an earlier one.
+    pub fn start_with(model: PathBuf, config: OnlineConfig, on_new_speaker: NewSpeaker, names: Option<Arc<NamesHook>>, first: usize) -> Self {
         let (tx, rx) = sync_channel(QUEUE_CHUNKS);
         let timeline = Arc::new(Mutex::new(Timeline::default()));
         let state = Arc::new(AtomicU8::new(LOADING));
@@ -168,7 +171,7 @@ impl LiveDiarizer {
             match SpeakerEmbedder::load(&model) {
                 Ok(embedder) => {
                     s.store(RUNNING, Ordering::SeqCst);
-                    run(rx, Diarizer::new(crate::stt::vad::create(), Box::new(embedder), config), &t, &h, &s, &*on_new_speaker, hook.as_deref());
+                    run(rx, Diarizer::new(crate::stt::vad::create(), Box::new(embedder), config), &t, &h, &s, &*on_new_speaker, hook.as_deref(), first);
                 }
                 Err(error) => {
                     log::warn!("Speaker detection is off for this meeting: {error}");
@@ -180,7 +183,7 @@ impl LiveDiarizer {
             log::warn!("Speaker detection could not start its thread: {error}");
             state.store(FAILED, Ordering::SeqCst);
         }
-        Self { tx, timeline, state, dropped, history, embed_only: false, names, other_speech: Arc::new(Mutex::new(Vec::new())), after_switch: false }
+        Self { tx, timeline, state, dropped, history, embed_only: false, names, other_speech: Arc::new(Mutex::new(Vec::new())), after_switch: false, first }
     }
 
     /// The matcher that names people during the meeting, when speaker memory is on.
@@ -314,8 +317,12 @@ fn run(
     state: &AtomicU8,
     on_new_speaker: &dyn Fn(usize),
     names: Option<&NamesHook>,
+    first: usize,
 ) {
-    let publish = |utterances: Vec<LabelledUtterance>, diarizer: &Diarizer| {
+    let publish = |mut utterances: Vec<LabelledUtterance>, diarizer: &Diarizer| {
+        for speaker in utterances.iter_mut().filter_map(|u| u.speaker.as_mut()) {
+            *speaker += first;
+        }
         history.lock().unwrap_or_else(|e| e.into_inner()).extend(utterances.iter().cloned());
         if let Some(hook) = names {
             hook.utterances(&utterances);
@@ -454,7 +461,7 @@ impl LineLabeler {
         let named = self.fusion.lock().unwrap_or_else(|e| e.into_inner()).name_line(deepgram, &local);
         match named {
             Some(cluster) => result.speaker_tag = Some(tag_for_cluster(cluster)),
-            None if self.in_person => result.speaker_tag = Some(tag_for_cluster(0)),
+            None if self.in_person => result.speaker_tag = Some(tag_for_cluster(self.diarizer.first)),
             // Cloud numbers must not leak into local names: without a local
             // answer the line is left untagged rather than collide with them.
             None if deepgram.is_some() => result.speaker_tag = None,
@@ -468,9 +475,23 @@ impl LineLabeler {
 /// [`MAX_WAIT`] for it. For tests of the transcript task.
 #[cfg(test)]
 pub(crate) fn lagging_labeler_for_test(settled_ms: u64, local_engine: bool) -> LineLabeler {
-    let (tx, _rx) = sync_channel(1);
     let mut timeline = Timeline::default();
     timeline.set_settled(settled_ms);
+    labeler_over(timeline).for_local_engine(local_engine)
+}
+
+/// A labeler whose worker is done and heard voice `speaker` over `[start_ms, end_ms]`.
+#[cfg(test)]
+pub(crate) fn labeler_that_heard_for_test(start_ms: u64, end_ms: u64, speaker: usize) -> LineLabeler {
+    let mut timeline = Timeline::default();
+    timeline.push(Entry { start_ms, end_ms, speaker: Some(speaker) });
+    timeline.set_settled(u64::MAX);
+    labeler_over(timeline)
+}
+
+#[cfg(test)]
+fn labeler_over(timeline: Timeline) -> LineLabeler {
+    let (tx, _rx) = sync_channel(1);
     let diarizer = LiveDiarizer {
         tx,
         timeline: Arc::new(Mutex::new(timeline)),
@@ -481,8 +502,9 @@ pub(crate) fn lagging_labeler_for_test(settled_ms: u64, local_engine: bool) -> L
         names: None,
         other_speech: Arc::new(Mutex::new(Vec::new())),
         after_switch: false,
+        first: 0,
     };
-    LineLabeler::new(Arc::new(diarizer), false).for_local_engine(local_engine)
+    LineLabeler::new(Arc::new(diarizer), false)
 }
 
 #[cfg(test)]
@@ -564,7 +586,7 @@ mod tests {
             timeline.push(Entry { start_ms, end_ms, speaker });
         }
         timeline.set_settled(u64::MAX);
-        let diarizer = LiveDiarizer { tx, timeline: Arc::new(Mutex::new(timeline)), state: Arc::new(AtomicU8::new(RUNNING)), dropped: Arc::new(AtomicU64::new(0)), history: Arc::new(Mutex::new(Vec::new())), embed_only, names: None, other_speech: Arc::new(Mutex::new(Vec::new())), after_switch: false };
+        let diarizer = LiveDiarizer { tx, timeline: Arc::new(Mutex::new(timeline)), state: Arc::new(AtomicU8::new(RUNNING)), dropped: Arc::new(AtomicU64::new(0)), history: Arc::new(Mutex::new(Vec::new())), embed_only, names: None, other_speech: Arc::new(Mutex::new(Vec::new())), after_switch: false, first: 0 };
         LineLabeler::new(Arc::new(diarizer), false)
     }
 
@@ -653,6 +675,22 @@ mod tests {
         assert!(!worker.is_embed_only());
         let marked = LiveDiarizer::start(PathBuf::from("does-not-exist.onnx"), OnlineConfig::default(), Box::new(|_| {})).embed_only(true);
         assert!(marked.is_embed_only());
+    }
+
+    #[test]
+    fn a_later_worker_counts_its_voices_on() {
+        use super::super::pipeline::test_support::{silence, tone, LevelVad, ToneEmbedder};
+        let (tx, rx) = sync_channel(8);
+        let audio = [tone(200.0, 2.5), silence(1.0), tone(500.0, 2.5), silence(1.0)].concat();
+        tx.send(Message::Audio { pcm: audio, end_ms: 10_000 }).unwrap();
+        tx.send(Message::Finish).unwrap();
+        let (timeline, history, announced) = (Mutex::default(), Mutex::default(), Mutex::new(Vec::new()));
+        let diarizer = Diarizer::new(Box::new(LevelVad), Box::new(ToneEmbedder), OnlineConfig::default());
+        run(rx, diarizer, &timeline, &history, &AtomicU8::new(RUNNING), &|voice| announced.lock().unwrap().push(voice), None, 3);
+        assert_eq!(*announced.lock().unwrap(), [3, 4]);
+        let heard: Vec<_> = history.lock().unwrap().iter().filter_map(|u: &LabelledUtterance| u.speaker).collect();
+        assert_eq!(heard, [3, 4]);
+        assert_eq!(timeline.lock().unwrap().entries().iter().filter_map(|e| e.speaker).collect::<Vec<_>>(), heard);
     }
 
     fn clip(cluster: usize, start_ms: u64) -> LabelledUtterance {
