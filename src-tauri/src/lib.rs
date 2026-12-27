@@ -51,6 +51,7 @@ pub mod state;
 pub mod stats;
 pub mod text_kit;
 pub mod stt;
+pub mod transcript;
 pub mod translation;
 pub mod user_error;
 pub mod vocabulary;
