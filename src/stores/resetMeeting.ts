@@ -8,10 +8,8 @@
 // Anything that is per-meeting (not user config) belongs here. The mock for
 // `meetingStore` itself is handled by the callers (they set activeMeeting etc.).
 
-import type { AudioMode } from "../lib/types";
 import { chooseSpeakerMethod, methodNamesSpeakers } from "../lib/speakerMethod";
 import { useConfigStore } from "./configStore";
-import { useSpeakerStore } from "./speakerStore";
 
 export async function resetMeetingScopedStores(): Promise<void> {
   const [
@@ -68,16 +66,11 @@ export async function resetMeetingScopedStores(): Promise<void> {
 }
 
 /**
- * Set up the speaker store for a new meeting: You/Them online; in person, named speakers when the Room's
- * engine (or this PC) tells voices apart, else a single Room. In person only the room microphone is
- * transcribed, and it is the Them side's engine, so that engine decides (never the You engine).
- * Returns false when in-person speech can't be told apart.
+ * Whether the people in a room will be told apart: when the Room's engine (or this PC) can, else it is a single
+ * Room. Only the room microphone is transcribed, and it is the Them side's engine, so that engine decides
+ * (never the You engine).
  */
-export function initMeetingSpeakers(mode: AudioMode): boolean {
-  if (mode === "online") {
-    useSpeakerStore.getState().initForOnline();
-    return true;
-  }
+export function roomVoicesToldApart(): boolean {
   const config = useConfigStore.getState();
   const roomProvider = config.meetingAudioConfig?.them?.stt_provider ?? config.sttProvider;
   const method = chooseSpeakerMethod({
@@ -87,7 +80,5 @@ export function initMeetingSpeakers(mode: AudioMode): boolean {
     deepgramModel: config.deepgramConfig.model,
     modelReady: config.speakerModelReady,
   });
-  const hasDiarization = methodNamesSpeakers(method);
-  useSpeakerStore.getState().initForInPerson(hasDiarization);
-  return hasDiarization;
+  return methodNamesSpeakers(method);
 }

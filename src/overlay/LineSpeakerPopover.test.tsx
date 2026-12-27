@@ -1,37 +1,23 @@
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TranscriptSegment } from "../lib/types";
 
-const tauri = vi.hoisted(() => ({ emitted: [] as { event: string; payload: unknown }[] }));
-vi.mock("@tauri-apps/api/event", () => ({
-  listen: async () => () => {},
-  emit: async (event: string, payload: unknown) => {
-    tauri.emitted.push({ event, payload });
-  },
-}));
+vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {}, emit: async () => {} }));
 vi.mock("@tauri-apps/plugin-store", () => ({
   load: async () => ({ set: async () => {}, get: async () => undefined, onKeyChange: async () => () => {} }),
 }));
-const ipc = vi.hoisted(() => ({
-  liveSpeakerNamed: vi.fn(async (..._a: unknown[]) => {}),
-  setLinesByHand: vi.fn(async (..._a: unknown[]) => {}),
-  setSpeakerJoined: vi.fn(async (..._a: unknown[]) => {}),
-}));
-vi.mock("../lib/ipc", () => ({
-  liveSpeakerNamed: (...a: unknown[]) => ipc.liveSpeakerNamed(...a),
-  setLinesByHand: (...a: unknown[]) => ipc.setLinesByHand(...a),
-  setSpeakerJoined: (...a: unknown[]) => ipc.setSpeakerJoined(...a),
-}));
+const ipc = vi.hoisted(() => ({ editLiveTranscript: vi.fn(async (_edit: unknown) => {}) }));
+vi.mock("../lib/ipc", () => ipc);
 
 import { TranscriptLine } from "./TranscriptLine";
+import { addPeople, changePerson, showPeople } from "../test/speakers";
 import { useSpeakerStore } from "../stores/speakerStore";
 import { useTranscriptStore } from "../stores/transcriptStore";
 
 const online = (id: string, text: string, tag: string | undefined): TranscriptSegment => ({
   id, text, speaker: "Them", speaker_id: "them", ...(tag ? { speaker_tag: tag } : {}), timestamp_ms: 1000, is_final: true, confidence: 1,
 });
-const speakers = () => useSpeakerStore.getState();
 const transcript = () => useTranscriptStore.getState();
 
 /** The transcript as the panel shows it: a line per stored segment. */
@@ -48,23 +34,33 @@ function Lines() {
 
 const labelOf = (name: string) => screen.getAllByRole("button", { name: new RegExp(`^${name}$`) })[0];
 
+/** What was sent to the backend, once it was. */
+const sent = async (...edits: unknown[]) => {
+  await waitFor(() => expect(ipc.editLiveTranscript).toHaveBeenCalledTimes(edits.length));
+  expect(ipc.editLiveTranscript.mock.calls.map(([edit]) => edit)).toEqual(edits);
+};
+const lineA = online("a", "We ship on Friday", "S1");
+const lineB = online("b", "Sounds good", "S1");
+/** The line as it is shown once the user gave it to someone, or its person was joined into another. */
+const moved = (line: TranscriptSegment, tag: string, given: boolean): TranscriptSegment => ({
+  ...line, speaker_tag: tag, detected_key: `them:${line.speaker_tag}`, ...(given ? { given } : {}),
+});
+/** All lines of `from` are `into`'s. */
+const joined = (from: string, into: string) => {
+  changePerson(from, { joined_into: into });
+  useSpeakerStore.setState({ joins: { [from]: into } });
+};
+
 beforeEach(() => {
   transcript().clearSegments();
-  speakers().reset();
-  speakers().initForOnline();
-  speakers().ensureRemoteSpeaker("S1");
-  speakers().ensureRemoteSpeaker("S2");
-  transcript().appendSegment(online("a", "We ship on Friday", "S1"));
-  transcript().appendSegment(online("b", "Sounds good", "S1"));
-  tauri.emitted.length = 0;
-  ipc.liveSpeakerNamed.mockClear();
-  ipc.setLinesByHand.mockClear();
-  ipc.setSpeakerJoined.mockClear();
+  showPeople("you", "them", "them:S1", "them:S2");
+  transcript().putSegments([lineA, lineB]);
+  ipc.editLiveTranscript.mockClear();
 });
 afterEach(cleanup);
 
 describe("while it is open", () => {
-  it("the live transcript is told to stop scrolling, and to go on when it closes; the backend hears the line is by hand", async () => {
+  it("the live transcript is told to stop scrolling, and to go on when it closes", async () => {
     render(<Lines />);
     expect(transcript().speakerPopoverOpen).toBe(false);
     await userEvent.click(screen.getAllByRole("button", { name: "Speaker 1" })[0]);
@@ -74,7 +70,7 @@ describe("while it is open", () => {
     expect(transcript().speakerPopoverOpen).toBe(true);
     await userEvent.click(screen.getByRole("button", { name: "Only this line" }));
     expect(transcript().speakerPopoverOpen).toBe(false);
-    expect(ipc.setLinesByHand).toHaveBeenCalledWith(["a"], true);
+    await sent({ kind: "give", ids: ["a"], key: "them:S2" });
   });
 });
 
@@ -100,21 +96,10 @@ describe("the speaker label opens a popover", () => {
     await userEvent.click(first);
     await userEvent.click(screen.getByRole("button", { name: "Speaker 2" }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(transcript().segments.map((s) => s.speaker_tag)).toEqual(["S1", "S1"]);
+    await sent();
     await userEvent.click(screen.getByRole("button", { name: "Only this line" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(transcript().segments.map((s) => s.speaker_tag)).toEqual(["S2", "S1"]);
-    expect(speakers().speakers["them:S1"].display_name).toBe("Speaker 1");
-  });
-
-  it("tells the other window", async () => {
-    render(<Lines />);
-    await userEvent.click(screen.getAllByRole("button", { name: "Speaker 1" })[0]);
-    await userEvent.click(screen.getByRole("button", { name: "Speaker 2" }));
-    await userEvent.click(screen.getByRole("button", { name: "Only this line" }));
-    expect(tauri.emitted).toMatchObject([
-      { event: "nexq:line_speaker_changed", payload: { ids: ["a"], to: { speaker_id: "them", speaker_tag: "S2" } } },
-    ]);
+    await sent({ kind: "give", ids: ["a"], key: "them:S2" });
   });
 
   it("Enter in the name box renames the person everywhere, as before", async () => {
@@ -122,9 +107,7 @@ describe("the speaker label opens a popover", () => {
     await userEvent.click(screen.getAllByRole("button", { name: "Speaker 1" })[0]);
     await userEvent.keyboard("Erin{Enter}");
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(speakers().speakers["them:S1"].display_name).toBe("Erin");
-    expect(screen.getAllByRole("button", { name: "Erin" })).toHaveLength(2);
-    expect(transcript().segments.map((s) => s.speaker_tag)).toEqual(["S1", "S1"]);
+    await sent({ kind: "rename", key: "them:S1", name: "Erin" });
   });
 
   it("Rename everywhere says it changes all lines, and does the same", async () => {
@@ -133,18 +116,16 @@ describe("the speaker label opens a popover", () => {
     expect(screen.getByText("Rename everywhere changes all lines of Speaker 1.")).toBeInTheDocument();
     await userEvent.keyboard("Erin");
     await userEvent.click(screen.getByRole("button", { name: "Rename everywhere" }));
-    expect(speakers().speakers["them:S1"].display_name).toBe("Erin");
+    await sent({ kind: "rename", key: "them:S1", name: "Erin" });
   });
 
   it("Only this line gives the typed name to this line, matching a person's name without case", async () => {
-    speakers().renameSpeaker("them:S2", "Erin Kay");
+    changePerson("them:S2", { display_name: "Erin Kay" });
     render(<Lines />);
     await userEvent.click(screen.getAllByRole("button", { name: "Speaker 1" })[0]);
     await userEvent.keyboard("  erin KAY ");
     await userEvent.click(screen.getByRole("button", { name: "Only this line" }));
-    expect(transcript().segments.map((s) => s.speaker_tag)).toEqual(["S2", "S1"]);
-    expect(Object.keys(speakers().speakers).filter((k) => k.startsWith("them:"))).toEqual(["them:S1", "them:S2"]);
-    expect(speakers().speakers["them:S1"].display_name).toBe("Speaker 1");
+    await sent({ kind: "give", ids: ["a"], key: "them:S2" });
   });
 
   it("Only this line with a new name makes a new person for it", async () => {
@@ -152,26 +133,19 @@ describe("the speaker label opens a popover", () => {
     await userEvent.click(screen.getAllByRole("button", { name: "Speaker 1" })[0]);
     await userEvent.keyboard("Dana");
     await userEvent.click(screen.getByRole("button", { name: "Only this line" }));
-    expect(transcript().segments.map((s) => s.speaker_tag)).toEqual(["X1", "S1"]);
-    expect(speakers().speakers["them:X1"]).toMatchObject({ display_name: "Dana", source: "remote_tag" });
-    expect(screen.getByRole("button", { name: "Dana" })).toBeInTheDocument();
-    // The backend is not told a voice was named: it has none for this person.
-    expect(ipc.liveSpeakerNamed).not.toHaveBeenCalled();
+    await sent({ kind: "give_to_new", ids: ["a"], name: "Dana" });
   });
 
-  it("Undo shows only for a line moved by hand, names the person it goes back to, and puts them back", async () => {
+  it("Undo shows only for a line moved by hand, names the person it goes back to, and takes it back", async () => {
+    transcript().putSegments([moved(lineA, "S2", true)]);
     render(<Lines />);
-    await userEvent.click(screen.getAllByRole("button", { name: "Speaker 1" })[0]);
-    await userEvent.click(screen.getByRole("button", { name: "Speaker 2" }));
-    await userEvent.click(screen.getByRole("button", { name: "Only this line" }));
-    // The moved line now says Speaker 2.
-    await userEvent.click(screen.getAllByRole("button", { name: "Speaker 2" })[0]);
-    await userEvent.click(screen.getByRole("button", { name: "Undo (back to Speaker 1)" }));
-    expect(transcript().segments.map((s) => s.speaker_tag)).toEqual(["S1", "S1"]);
-    expect(screen.queryByRole("dialog")).toBeNull();
-    // Not moved by hand: no Undo.
-    await userEvent.click(screen.getAllByRole("button", { name: "Speaker 1" })[1]);
+    await userEvent.click(screen.getByRole("button", { name: "Speaker 1" }));
     expect(screen.queryByRole("button", { name: /^Undo/ })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByRole("button", { name: "Speaker 2" }));
+    await userEvent.click(screen.getByRole("button", { name: "Undo (back to Speaker 1)" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await sent({ kind: "take_back", ids: ["a"] });
   });
 
   it("Escape and a click outside close it, Escape gives focus back to the label", async () => {
@@ -190,7 +164,7 @@ describe("the speaker label opens a popover", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     await userEvent.click(screen.getByText("elsewhere"));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(transcript().segments.map((s) => s.speaker_tag)).toEqual(["S1", "S1"]);
+    await sent();
   });
 
   it("the right-click menu has Change speaker, which opens the same popover", async () => {
@@ -208,13 +182,6 @@ describe("moving all lines of a person", () => {
     await userEvent.click(screen.getAllByRole("button", { name: "Speaker 1" })[0]);
     await userEvent.click(screen.getByRole("button", { name: "Speaker 2" }));
   };
-  /** The same when the person picked also has lines of their own: the popover's button, not a line's label. */
-  const open2 = async (from: string, to: string) => {
-    render(<Lines />);
-    await userEvent.click(screen.getAllByRole("button", { name: from })[0]);
-    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: to }));
-  };
-
   it("picking a person turns the popover into the question, with the focus on it", async () => {
     await open();
     const box = screen.getByRole("dialog", { name: "Change speaker" });
@@ -235,100 +202,70 @@ describe("moving all lines of a person", () => {
     await userEvent.click(screen.getByRole("button", { name: "Speaker 2" }));
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(transcript().segments.map((s) => s.speaker_tag)).toEqual(["S1", "S1"]);
+    await sent();
   });
 
   it("the keyboard answers it: Tab to Only this line, Tab to All lines, Enter", async () => {
     await open();
     await userEvent.keyboard("{Tab}{Tab}{Enter}");
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(transcript().segments.map((s) => s.speaker_tag)).toEqual(["S2", "S2"]);
+    await sent({ kind: "join", from: "them:S1", into: "them:S2" });
   });
 
-  it("All lines moves every line of the person, tells the backend, and hides the person", async () => {
-    await open();
-    await userEvent.click(screen.getByRole("button", { name: "All lines of Speaker 1" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(transcript().segments.map((s) => s.speaker_tag)).toEqual(["S2", "S2"]);
-    expect(ipc.setLinesByHand).toHaveBeenCalledWith(["a", "b"], true);
-    expect(ipc.setSpeakerJoined).toHaveBeenCalledWith("S1", "S2");
-    expect(speakers().speakers["them:S1"].joined_into).toBe("them:S2");
-    expect(speakers().getRemoteSpeakers().map((s) => s.id)).toEqual(["them:S2"]);
-    expect(tauri.emitted).toMatchObject([{ event: "nexq:line_speaker_changed", payload: { join: { from: { speaker_tag: "S1" }, to: { speaker_tag: "S2" } } } }]);
-  });
-
-  it("a line shown through the move offers Undo for all lines, which brings every line and the person back", async () => {
-    await open();
-    await userEvent.click(screen.getByRole("button", { name: "All lines of Speaker 1" }));
-    // A later line of Speaker 1 goes to Speaker 2 too.
-    act(() => transcript().updateInterimSegment(online("c", "Later", "S1")));
-    expect(transcript().segments.map((s) => s.speaker_tag)).toEqual(["S2", "S2", "S2"]);
+  it("a line shown through the move offers Undo for all lines, not for itself", async () => {
+    joined("them:S1", "them:S2");
+    transcript().putSegments([moved(lineA, "S2", false), moved(lineB, "S2", false)]);
+    render(<Lines />);
     await userEvent.click(screen.getAllByRole("button", { name: "Speaker 2" })[0]);
+    // The person joined away is no choice.
+    expect(within(screen.getByRole("dialog")).queryByRole("button", { name: "Speaker 1" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Undo \(/ })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Undo for all lines (back to Speaker 1)" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(transcript().segments.map((s) => s.speaker_tag)).toEqual(["S1", "S1", "S1"]);
-    expect(speakers().speakers["them:S1"].joined_into).toBeUndefined();
-    expect(ipc.setSpeakerJoined).toHaveBeenLastCalledWith("S1", null);
-    expect(ipc.setLinesByHand).toHaveBeenLastCalledWith(["a", "b", "c"], false);
+    await sent({ kind: "undo_join", from: "them:S1" });
   });
 
-  it("a line with its own correction keeps the one-line Undo", async () => {
-    await open();
-    await userEvent.click(screen.getByRole("button", { name: "All lines of Speaker 1" }));
-    speakers().ensureRemoteSpeaker("S3");
-    await userEvent.click(screen.getAllByRole("button", { name: "Speaker 2" })[0]);
-    await userEvent.click(screen.getByRole("button", { name: "Speaker 3" }));
-    await userEvent.click(screen.getByRole("button", { name: "Only this line" }));
-    expect(transcript().segments.map((s) => s.speaker_tag)).toEqual(["S3", "S2"]);
+  it("a line with its own correction keeps the one-line Undo, back to whom the move shows", async () => {
+    addPeople("them:S3");
+    joined("them:S1", "them:S2");
+    transcript().putSegments([moved(lineA, "S3", true), moved(lineB, "S2", false)]);
+    render(<Lines />);
     await userEvent.click(screen.getByRole("button", { name: "Speaker 3" }));
     expect(screen.queryByRole("button", { name: /^Undo for all/ })).toBeNull();
-    // Undo puts the line back where the join sends it, not on the person hidden by it.
     await userEvent.click(screen.getByRole("button", { name: "Undo (back to Speaker 2)" }));
-    expect(transcript().segments.map((s) => s.speaker_tag)).toEqual(["S2", "S2"]);
+    await sent({ kind: "take_back", ids: ["a"] });
   });
 
   it("Undo for all lines is also on the own lines of the person the others went to", async () => {
-    act(() => transcript().updateInterimSegment(online("own", "My own line", "S2")));
-    await open2("Speaker 1", "Speaker 2");
-    await userEvent.click(screen.getByRole("button", { name: "All lines of Speaker 1" }));
-    const labels = screen.getAllByRole("button", { name: "Speaker 2" });
-    await userEvent.click(labels[labels.length - 1]);
+    joined("them:S1", "them:S2");
+    transcript().putSegments([moved(lineA, "S2", false), moved(lineB, "S2", false), online("own", "My own line", "S2")]);
+    render(<Lines />);
+    await userEvent.click(screen.getAllByRole("button", { name: "Speaker 2" })[2]);
     await userEvent.click(screen.getByRole("button", { name: "Undo for all lines (back to Speaker 1)" }));
-    expect(transcript().segments.map((s) => s.speaker_tag)).toEqual(["S1", "S1", "S2"]);
+    await sent({ kind: "undo_join", from: "them:S1" });
   });
 
-  it("all lines of a person made by hand can be moved and brought back to that person", async () => {
-    speakers().ensureRemoteSpeaker("S2");
+  it("a line given to someone whose lines were all moved offers both Undos", async () => {
+    addPeople("them:X1");
+    changePerson("them:X1", { display_name: "Dana" });
+    joined("them:X1", "them:S2");
+    transcript().putSegments([moved(lineA, "S2", true)]);
     render(<Lines />);
-    await userEvent.click(screen.getAllByRole("button", { name: "Speaker 1" })[0]);
-    await userEvent.keyboard("Dana");
-    await userEvent.click(screen.getByRole("button", { name: "Only this line" }));
-    expect(transcript().segments.map((s) => s.speaker_tag)).toEqual(["X1", "S1"]);
-    await userEvent.click(screen.getByRole("button", { name: "Dana" }));
     await userEvent.click(screen.getByRole("button", { name: "Speaker 2" }));
-    await userEvent.click(screen.getByRole("button", { name: "All lines of Dana" }));
-    expect(transcript().segments.map((s) => s.speaker_tag)).toEqual(["S2", "S1"]);
-    await userEvent.click(screen.getByRole("button", { name: "Speaker 2" }));
-    // Both are true for this line: it was given to Dana by hand, and all of Dana's lines were moved.
     expect(screen.getByRole("button", { name: "Undo (back to Speaker 1)" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Undo for all lines (back to Dana)" }));
-    expect(transcript().segments.map((s) => s.speaker_tag)).toEqual(["X1", "S1"]);
-    expect(speakers().speakers["them:X1"].joined_into).toBeUndefined();
+    await sent({ kind: "undo_join", from: "them:X1" });
   });
 
   it("a name that is already in the meeting: Rename everywhere moves all lines there, and the note says so as you type", async () => {
-    speakers().renameSpeaker("them:S2", "Erin Kay");
+    changePerson("them:S2", { display_name: "Erin Kay" });
     render(<Lines />);
     await userEvent.click(screen.getAllByRole("button", { name: "Speaker 1" })[0]);
     expect(screen.getByText("Rename everywhere changes all lines of Speaker 1.")).toBeInTheDocument();
     await userEvent.keyboard("erin kay");
     expect(screen.getByText("Erin Kay is already in this meeting. All lines of Speaker 1 move to Erin Kay.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Rename everywhere" }));
-    expect(transcript().segments.map((s) => s.speaker_tag)).toEqual(["S2", "S2"]);
-    expect(speakers().speakers["them:S1"]).toMatchObject({ display_name: "Speaker 1", joined_into: "them:S2" });
-    expect(ipc.setSpeakerJoined).toHaveBeenCalledWith("S1", "S2");
-    expect(Object.values(speakers().speakers).filter((s) => !s.joined_into && s.display_name === "Erin Kay")).toHaveLength(1);
+    await sent({ kind: "join", from: "them:S1", into: "them:S2" });
   });
 
   it("a name nobody has still just renames the person", async () => {
@@ -337,21 +274,20 @@ describe("moving all lines of a person", () => {
     await userEvent.keyboard("Dana");
     expect(screen.queryByText(/is already in this meeting/)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Rename everywhere" }));
-    expect(speakers().speakers["them:S1"].display_name).toBe("Dana");
-    expect(speakers().speakers["them:S1"].joined_into).toBeUndefined();
+    await sent({ kind: "rename", key: "them:S1", name: "Dana" });
   });
 });
 
 describe("lines that are not about another person", () => {
   it("an untagged line of the other side can be given to a person, but not renamed everywhere", async () => {
     transcript().clearSegments();
-    transcript().appendSegment(online("u", "Hello there", undefined));
+    transcript().putSegments([online("u", "Hello there", undefined)]);
     render(<Lines />);
     await userEvent.click(screen.getByRole("button", { name: "Them" }));
     const box = screen.getByRole("dialog");
     expect(within(box).queryByRole("button", { name: "Rename everywhere" })).toBeNull();
     await userEvent.click(within(box).getByRole("button", { name: "Speaker 2" }));
-    expect(transcript().segments[0].speaker_tag).toBe("S2");
+    await sent({ kind: "give", ids: ["u"], key: "them:S2" });
   });
 
   it.each([
@@ -359,25 +295,21 @@ describe("lines that are not about another person", () => {
     ["room", "Them" as const, "Room"],
   ])("a %s line has no popover", async (id, speaker, shown) => {
     transcript().clearSegments();
-    // The speakers a meeting starts with: online "you" and "them", and a room's "room".
-    speakers().initForOnline();
-    useSpeakerStore.setState((s) => ({ speakers: { ...s.speakers, room: { id: "room", display_name: "Room", source: "room", stats: { segment_count: 0, word_count: 0, talk_time_ms: 0, last_spoke_ms: 0 } } } }));
-    transcript().appendSegment({ id: "x", text: "hi", speaker, speaker_id: id, timestamp_ms: 1, is_final: true, confidence: 1 });
+    showPeople("you", "them", "room");
+    transcript().putSegments([{ id: "x", text: "hi", speaker, speaker_id: id, timestamp_ms: 1, is_final: true, confidence: 1 }]);
     render(<Lines />);
     expect(screen.queryByRole("button", { name: shown })).toBeNull();
     expect(screen.getByText(shown)).toBeInTheDocument();
   });
 
-  it("an in-person speaker is changed with the person's id and tag", async () => {
+  it("an in-person speaker is changed by the person's id", async () => {
     transcript().clearSegments();
-    speakers().reset();
-    speakers().addSpeaker("speaker_0");
-    speakers().addSpeaker("speaker_1");
-    transcript().appendSegment({ id: "r", text: "Budget", speaker: "Them", speaker_id: "speaker_0", speaker_tag: "S1", timestamp_ms: 1, is_final: true, confidence: 1 });
+    showPeople("speaker_0", "speaker_1");
+    transcript().putSegments([{ id: "r", text: "Budget", speaker: "Them", speaker_id: "speaker_0", speaker_tag: "S1", timestamp_ms: 1, is_final: true, confidence: 1 }]);
     render(<Lines />);
     await userEvent.click(screen.getByRole("button", { name: "Speaker 1" }));
     await userEvent.click(screen.getByRole("button", { name: "Speaker 2" }));
     await userEvent.click(screen.getByRole("button", { name: "Only this line" }));
-    expect(transcript().segments[0]).toMatchObject({ speaker_id: "speaker_1", speaker_tag: "S2" });
+    await sent({ kind: "give", ids: ["r"], key: "speaker_1" });
   });
 });

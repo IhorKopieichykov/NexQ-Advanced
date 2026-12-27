@@ -67,7 +67,7 @@ function fakeFollower() {
 
 function speak() {
   const seg: TranscriptSegment = { id: `s${++seq}`, text: `word ${seq}`, speaker: "User", timestamp_ms: 0, is_final: false, confidence: 0.9 };
-  act(() => useTranscriptStore.getState().updateInterimSegment(seg));
+  act(() => useTranscriptStore.getState().putSegments([seg]));
 }
 
 const index = buildNoteIndex(docBlocks(doc).map((b) => ({ id: b.id, text: b.text })));

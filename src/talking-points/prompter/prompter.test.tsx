@@ -161,7 +161,7 @@ afterEach(() => {
 });
 
 function say(id: string, text: string, o: Partial<TranscriptSegment> = {}) {
-  act(() => store().updateInterimSegment(seg(id, text, o)));
+  act(() => store().putSegments([seg(id, text, o)]));
 }
 
 describe("usePrompter with scripted speech", () => {
@@ -274,7 +274,7 @@ describe("usePrompter with scripted speech", () => {
   it("only the newest lines are walked, so a long meeting stays cheap", () => {
     setup();
     const t0 = performance.now();
-    for (let i = 0; i < 400; i++) act(() => store().updateInterimSegment(seg(`x${i}`, `filler words number ${i}`)));
+    for (let i = 0; i < 400; i++) act(() => store().putSegments([seg(`x${i}`, `filler words number ${i}`)]));
     expect(performance.now() - t0).toBeLessThan(3000);
   });
 });

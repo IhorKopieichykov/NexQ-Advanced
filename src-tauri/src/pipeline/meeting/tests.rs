@@ -1,3 +1,4 @@
+use crate::pipeline::side::events::Line;
 use async_trait::async_trait;
 use tokio::sync::{mpsc, oneshot};
 
@@ -197,7 +198,17 @@ fn a_web_speech_final_reaches_the_meeting() {
     let live = LivePipeline::default();
     start(&live, "m1");
     let mut web = WebSpeechSide::new(Party::Them, vec![Box::new(Pipeline(live.current()))]);
-    web.push_final("What is a trait?", 1_700_000_000_000);
+    let line = |text: &str, is_final| Line {
+        id: "web_1".into(),
+        text: text.into(),
+        speaker_tag: None,
+        timestamp_ms: 1_700_000_000_000,
+        is_final,
+        confidence: 0.9,
+    };
+    web.push(line("What is", false));
+    assert_eq!(tally(&live, Party::Them), (0, 0));
+    web.push(line("What is a trait?", true));
     assert_eq!(tally(&live, Party::Them), (1, 1));
 }
 

@@ -47,7 +47,7 @@ describe("auto-scroll while the speaker popover is open", () => {
     act(() => useTranscriptStore.getState().setSpeakerPopoverOpen(true));
     scroller.scrollTop = 300;
     height = 1400;
-    act(() => useTranscriptStore.getState().appendSegment(segment("b")));
+    act(() => useTranscriptStore.getState().putSegments([segment("b")]));
     expect(scroller.scrollTop).toBe(300);
     // A scroll event the stopped animation left behind does not turn auto-scroll off.
     act(() => {

@@ -1,7 +1,7 @@
 import type { DemoScenario } from './types';
 import type { TranscriptSegment, Speaker, LogEntry } from '../../lib/types';
 import { useMeetingStore } from '../../stores/meetingStore';
-import { useSpeakerStore } from '../../stores/speakerStore';
+import { countDemoLine, showDemoSpeakers } from '../demoSpeakers';
 import { useTranscriptStore } from '../../stores/transcriptStore';
 import { useStreamStore } from '../../stores/streamStore';
 import { useCallLogStore } from '../../stores/callLogStore';
@@ -176,18 +176,17 @@ function populate(): void {
   });
 
   // 2. Speaker: Prof. Chen (use "them" speaker, rename)
-  useSpeakerStore.getState().initForOnline();
-  useSpeakerStore.getState().renameSpeaker('them', 'Prof. Chen');
+  showDemoSpeakers('Prof. Chen');
   // Update stats: 7 segments from Prof. Chen
   for (const seg of SEGMENTS) {
     const wordCount = seg.text.split(/\s+/).length;
-    useSpeakerStore.getState().updateStats('them', wordCount, 5000);
+    countDemoLine('them', wordCount, 5000);
   }
 
   // 3. Transcript \u2014 7 segments
-  const { appendSegment } = useTranscriptStore.getState();
+  const { putSegments } = useTranscriptStore.getState();
   for (const seg of SEGMENTS) {
-    appendSegment(makeSegment(seg));
+    putSegments([makeSegment(seg)]);
   }
 
   // 4. Topic sections
@@ -265,8 +264,7 @@ function play(): () => void {
     elapsedMs: 30000,
     meetingStartTime: now - 30000,
   });
-  useSpeakerStore.getState().initForOnline();
-  useSpeakerStore.getState().renameSpeaker('them', 'Prof. Chen');
+  showDemoSpeakers('Prof. Chen');
 
   // Add initial topic section
   useTopicSectionStore.getState().addSection({
@@ -275,26 +273,26 @@ function play(): () => void {
     start_ms: 0,
   });
 
-  const { appendSegment } = useTranscriptStore.getState();
+  const { putSegments } = useTranscriptStore.getState();
 
   // 0.5s \u2014 First segment
   schedule(() => {
-    appendSegment(makeSegment(SEGMENTS[0]));
-    useSpeakerStore.getState().updateStats('them', 10, 5000);
+    putSegments([makeSegment(SEGMENTS[0])]);
+    countDemoLine('them', 10, 5000);
     useMeetingStore.setState({ elapsedMs: 60000 });
   }, 500);
 
   // 2s \u2014 Second segment
   schedule(() => {
-    appendSegment(makeSegment(SEGMENTS[1]));
-    useSpeakerStore.getState().updateStats('them', 18, 5000);
+    putSegments([makeSegment(SEGMENTS[1])]);
+    countDemoLine('them', 18, 5000);
     useMeetingStore.setState({ elapsedMs: 90000 });
   }, 2000);
 
   // 3.5s \u2014 Third segment (leader election)
   schedule(() => {
-    appendSegment(makeSegment(SEGMENTS[2]));
-    useSpeakerStore.getState().updateStats('them', 12, 5000);
+    putSegments([makeSegment(SEGMENTS[2])]);
+    countDemoLine('them', 12, 5000);
     useMeetingStore.setState({ elapsedMs: 90000 });
   }, 3500);
 
@@ -305,8 +303,8 @@ function play(): () => void {
 
   // 5.5s \u2014 Fourth segment (homework mention)
   schedule(() => {
-    appendSegment(makeSegment(SEGMENTS[3]));
-    useSpeakerStore.getState().updateStats('them', 16, 5000);
+    putSegments([makeSegment(SEGMENTS[3])]);
+    countDemoLine('them', 16, 5000);
     useMeetingStore.setState({ elapsedMs: 120000 });
   }, 5500);
 
@@ -322,8 +320,8 @@ function play(): () => void {
 
   // 7.5s \u2014 Fifth segment (Paxos introduction)
   schedule(() => {
-    appendSegment(makeSegment(SEGMENTS[4]));
-    useSpeakerStore.getState().updateStats('them', 11, 5000);
+    putSegments([makeSegment(SEGMENTS[4])]);
+    countDemoLine('them', 11, 5000);
     useMeetingStore.setState({ elapsedMs: 150000 });
   }, 7500);
 
@@ -338,15 +336,15 @@ function play(): () => void {
 
   // 9.5s \u2014 Sixth segment
   schedule(() => {
-    appendSegment(makeSegment(SEGMENTS[5]));
-    useSpeakerStore.getState().updateStats('them', 10, 5000);
+    putSegments([makeSegment(SEGMENTS[5])]);
+    countDemoLine('them', 10, 5000);
     useMeetingStore.setState({ elapsedMs: 180000 });
   }, 9500);
 
   // 11s \u2014 Seventh segment (final)
   schedule(() => {
-    appendSegment(makeSegment(SEGMENTS[6]));
-    useSpeakerStore.getState().updateStats('them', 11, 5000);
+    putSegments([makeSegment(SEGMENTS[6])]);
+    countDemoLine('them', 11, 5000);
     useMeetingStore.setState({ elapsedMs: 210000 });
   }, 11000);
 

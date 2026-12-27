@@ -694,7 +694,7 @@ impl DeepgramSTT {
     }
 
     /// Spawn the combined reader + keepalive + reconnect task.
-    /// Tracks seen speaker IDs and emits `speaker_detected` events for new ones.
+    /// With diarization the speakers are numbered anew on every connection.
     // Every argument is a separate input; a parameter struct would only restate them.
     #[allow(clippy::too_many_arguments)]
     fn spawn_reader_task(
@@ -706,14 +706,14 @@ impl DeepgramSTT {
         stop_flag: Arc<AtomicBool>,
         timeline: Arc<Mutex<AudioTimeline>>,
         connection_state: Arc<AtomicU8>,
-        app_handle: Option<tauri::AppHandle>,
         diarize_enabled: bool,
         flux: bool,
     ) -> tokio::task::JoinHandle<()> {
         tokio::spawn(async move {
             connection_state.store(2, Ordering::SeqCst); // connected
-            let mut seen_speakers: std::collections::HashSet<String> =
-                std::collections::HashSet::new();
+            if diarize_enabled && result_tx.send(SttEvent::SpeakersRenumbered).await.is_err() {
+                return;
+            }
             let mut flux_turns = FluxTurns::new(&speaker);
 
             'read: while let Some(msg_result) = read_half.next().await {
@@ -732,25 +732,6 @@ impl DeepgramSTT {
                         };
                         // More than one only for a final of several speakers.
                         for event in events {
-                            // Emit speaker_detected for new diarization speaker IDs
-                            // (in-person mode adds them as speakers; online mode
-                            // ignores the event and labels lines by tag instead).
-                            if let (true, SttEvent::Transcript(result)) = (diarize_enabled, &event) {
-                                if let Some(ref spk) = result.speaker_tag.as_deref().and_then(diarized_speaker_id) {
-                                    if !seen_speakers.contains(spk) {
-                                        seen_speakers.insert(spk.clone());
-                                        if let Some(ref handle) = app_handle {
-                                            let payload = serde_json::json!({
-                                                "speaker_id": spk,
-                                                "meeting_id": "",
-                                            });
-                                            let _ = tauri::Emitter::emit(handle, "speaker_detected", &payload);
-                                            log::info!("DeepgramSTT: New speaker detected via diarization: {}", spk);
-                                        }
-                                    }
-                                }
-                            }
-
                             if result_tx.send(event).await.is_err() {
                                 log::warn!("DeepgramSTT: Result channel closed");
                                 break 'read;
@@ -1197,7 +1178,6 @@ impl DeepgramSTT {
             Arc::clone(&self.stop_flag),
             Arc::clone(&self.timeline),
             Arc::clone(&self.connection_state),
-            self.app_handle.clone(),
             self.diarize_active() && !self.is_flux(),
             self.is_flux(),
         ));
@@ -2109,6 +2089,36 @@ mod tests {
         server.abort();
     }
 
+    /// Deepgram counts the speakers from the start on every connection.
+    #[tokio::test]
+    async fn every_connection_that_tells_speakers_apart_says_the_count_starts_again() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let mut open = Vec::new();
+            while let Ok((socket, _)) = listener.accept().await {
+                open.push(tokio_tungstenite::accept_async(socket).await.unwrap());
+            }
+        });
+        for (diarize, expected) in [(true, 2), (false, 0)] {
+            let mut provider = DeepgramSTT::with_api_key("test");
+            provider.config.diarize = diarize;
+            provider.party = "Them".into();
+            provider.url_override = Some(format!("ws://{address}/v1/listen"));
+            let (result_tx, mut result_rx) = mpsc::channel(8);
+            provider.start_stream(result_tx.clone()).await.unwrap();
+            let again = DeepgramSTT::connect("test", &provider.build_ws_url()).await.unwrap();
+            provider.install_session(again, result_tx);
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            let mut counts = 0;
+            while let Ok(event) = result_rx.try_recv() {
+                counts += usize::from(matches!(event, SttEvent::SpeakersRenumbered));
+            }
+            assert_eq!(counts, expected);
+        }
+        server.abort();
+    }
+
     /// A writer that stops taking audio while "connected" leads to a reconnect.
     #[tokio::test]
     async fn a_stalled_writer_triggers_a_reconnect() {
@@ -2381,6 +2391,7 @@ mod tests {
                 SttEvent::Turn(ProviderTurn::Updated { .. }) => "updated".into(),
                 SttEvent::Turn(ProviderTurn::Cut) => "cut".into(),
                 SttEvent::Turn(other) => format!("{other:?}"),
+                SttEvent::SpeakersRenumbered => "renumbered".into(),
             })
             .collect();
         // Each report goes out before the result of the same message.

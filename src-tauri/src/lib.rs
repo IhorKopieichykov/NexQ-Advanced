@@ -84,6 +84,7 @@ use commands::log_commands;
 use commands::mcp_commands;
 // == MODULE COMMANDS: intelligence ==
 use commands::intelligence_commands;
+use commands::live_transcript_commands;
 use commands::question_queue_commands;
 // == MODULE COMMANDS: context ==
 use commands::context_commands;
@@ -850,12 +851,7 @@ pub fn run() {
             diarization_commands::set_local_diarization,
             diarization_commands::get_speaker_model_status,
             speaker_memory_commands::set_speaker_memory,
-            speaker_memory_commands::live_speaker_named,
-            speaker_memory_commands::set_lines_by_hand,
-            speaker_memory_commands::set_speaker_joined,
             speaker_memory_commands::finish_meeting_speakers,
-            speaker_memory_commands::live_speaker_confirm,
-            speaker_memory_commands::live_speaker_reject,
             speakers_job_commands::get_recognize_info,
             speakers_job_commands::start_recognize_people,
             speaker_memory_commands::list_people,
@@ -934,6 +930,8 @@ pub fn run() {
             intelligence_commands::set_auto_trigger,
             intelligence_commands::set_context_window_seconds,
             intelligence_commands::push_transcript,
+            live_transcript_commands::get_live_transcript,
+            live_transcript_commands::edit_live_transcript,
             intelligence_commands::update_action_configs,
             intelligence_commands::get_action_configs,
             intelligence_commands::set_active_scenario,

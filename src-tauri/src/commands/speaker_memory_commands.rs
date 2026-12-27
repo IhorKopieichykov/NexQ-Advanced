@@ -52,70 +52,11 @@ fn cancel_speakers_jobs() {
     }
 }
 
-/// The names matcher of the meeting that is running (none when speaker memory was off at its start).
-fn live_names(state: &State<'_, AppState>) -> Option<std::sync::Arc<crate::diarize::live::NamesHook>> {
-    let slot = state.live_diarizer.lock().ok()?;
-    slot.as_ref().and_then(|(_, d)| d.names().cloned())
-}
-
-/// The user typed a name for a live speaker (`them:S2`, `speaker_1`): it is theirs from now on, and the
-/// person with that name is not offered for another speaker.
-#[command]
-pub async fn live_speaker_named(speaker_id: String, name: String, state: State<'_, AppState>) -> Result<(), UserError> {
-    if let Some(names) = live_names(&state) {
-        names.named(&speaker_id, &name);
-    }
-    Ok(())
-}
-
-/// The user gave these transcript lines to someone during the meeting (`by_hand`), or took that back: the pass after
-/// the meeting leaves them alone.
-#[command]
-pub async fn set_lines_by_hand(ids: Vec<String>, by_hand: bool, state: State<'_, AppState>) -> Result<(), UserError> {
-    if let Ok(slot) = state.live_diarizer.lock() {
-        if let Some((_, diarizer)) = slot.as_ref() {
-            diarizer.set_lines_by_hand(ids, by_hand);
-        }
-    }
-    Ok(())
-}
-
-/// The user said all lines of speaker `from_tag` (`S2`) are `into_tag` (`S1`, or `X1`, a person made by hand), or took
-/// that back (`None`): the pass after the meeting must not undo any of it. Anything that is not such a tag is ignored.
-#[command]
-pub async fn set_speaker_joined(from_tag: String, into_tag: Option<String>, state: State<'_, AppState>) -> Result<(), UserError> {
-    if let Ok(slot) = state.live_diarizer.lock() {
-        if let Some((_, diarizer)) = slot.as_ref() {
-            diarizer.set_speaker_joined(&from_tag, into_tag.as_deref());
-        }
-    }
-    Ok(())
-}
-
 /// Every window has saved the meeting that ended: look at its speakers once more. Returns when that is done, with
 /// whether a saved line or speaker changed.
 #[command]
 pub async fn finish_meeting_speakers(meeting_id: String, app: tauri::AppHandle) -> Result<bool, UserError> {
     Ok(crate::diarize::session::finish_meeting(&app, &meeting_id).await)
-}
-
-/// The user accepted "John?" on a live speaker. It is kept for the pass after the meeting, which links the person.
-#[command]
-pub async fn live_speaker_confirm(speaker_id: String, person_id: String, state: State<'_, AppState>) -> Result<(), UserError> {
-    if let Some(names) = live_names(&state) {
-        names.confirm(&speaker_id, &person_id);
-    }
-    Ok(())
-}
-
-/// The user rejected "John?" on a live speaker: it is not offered again for this voice during the meeting,
-/// and the pass after the meeting teaches John that this voice is not his.
-#[command]
-pub async fn live_speaker_reject(speaker_id: String, person_id: String, state: State<'_, AppState>) -> Result<(), UserError> {
-    if let Some(names) = live_names(&state) {
-        names.reject(&speaker_id, &person_id);
-    }
-    Ok(())
 }
 
 #[command]

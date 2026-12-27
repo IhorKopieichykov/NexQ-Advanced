@@ -13,8 +13,7 @@ import type {
   DbIntegrityFinding,
   RetentionTotals,
   RenderingSettings,
-  SpeakerPersonMatchedEvent,
-  LineSpeakerChangedEvent,
+  LiveTranscriptUpdate,
   VoiceNoteStatus,
 } from "./types";
 import type {
@@ -64,20 +63,20 @@ export function onPortalShortcutsChanged(handler: (status: PortalShortcuts) => v
   return listen<PortalShortcuts>("portal_shortcuts_changed", (e) => handler(e.payload));
 }
 
-export function onTranscriptUpdate(
-  handler: (event: TranscriptUpdateEvent) => void
-): Promise<UnlistenFn> {
-  return listen<TranscriptUpdateEvent>("transcript_update", (e) =>
-    handler(e.payload)
-  );
+export function onLiveTranscriptChanged(handler: (update: LiveTranscriptUpdate) => void): Promise<UnlistenFn> {
+  return listen<LiveTranscriptUpdate>("transcript_changed", (e) => handler(e.payload));
 }
 
-export function onTranscriptFinal(
-  handler: (event: TranscriptUpdateEvent) => void
-): Promise<UnlistenFn> {
-  return listen<TranscriptUpdateEvent>("transcript_final", (e) =>
-    handler(e.payload)
-  );
+/** A line got its final words, or more of them. A change of its speaker alone is not told. */
+export function onTranscriptFinal(handler: (event: TranscriptUpdateEvent) => void): Promise<UnlistenFn> {
+  const told = new Map<string, string>();
+  return onLiveTranscriptChanged(({ lines }) => {
+    for (const segment of lines) {
+      if (!segment.is_final || told.get(segment.id) === segment.text) continue;
+      told.set(segment.id, segment.text);
+      handler({ segment });
+    }
+  });
 }
 
 export function onLiveQuestionQueue(handler: (queue: LiveQuestionQueue) => void): Promise<UnlistenFn> {
@@ -309,33 +308,6 @@ export function onTopicRemoved(
   );
 }
 
-// == SPEAKER DETECTION EVENTS ==
-
-export interface SpeakerDetectedEvent {
-  speaker_id: string;
-  meeting_id: string;
-}
-
-export function onSpeakerDetected(
-  handler: (payload: SpeakerDetectedEvent) => void
-): Promise<UnlistenFn> {
-  return listen<SpeakerDetectedEvent>("speaker_detected", (event) =>
-    handler(event.payload)
-  );
-}
-
-/**
- * Speaker memory matched a live speaker with a person (`high`: name it, `mid`: "John?") or ended the match
- * (`none`). Only a meeting that is running sends it, and only with "Recognize people I've named" on.
- */
-export function onSpeakerPersonMatched(
-  handler: (payload: SpeakerPersonMatchedEvent) => void
-): Promise<UnlistenFn> {
-  return listen<SpeakerPersonMatchedEvent>("speaker_person_matched", (event) =>
-    handler(event.payload)
-  );
-}
-
 // == RECORDING EVENTS ==
 
 export interface RecordingReadyEvent {
@@ -436,17 +408,6 @@ export function onWindowMeetingEnded(
   handler: (event: WindowMeetingEndedEvent) => void
 ): Promise<UnlistenFn> {
   return listen<WindowMeetingEndedEvent>("nexq:meeting_ended", (e) => handler(e.payload));
-}
-
-/** A window gave transcript lines to another person (or took it back): the other window keeps its own transcript and saves it. */
-export function emitLineSpeakerChanged(event: LineSpeakerChangedEvent): Promise<void> {
-  return emit("nexq:line_speaker_changed", event);
-}
-
-export function onLineSpeakerChanged(
-  handler: (event: LineSpeakerChangedEvent) => void
-): Promise<UnlistenFn> {
-  return listen<LineSpeakerChangedEvent>("nexq:line_speaker_changed", (e) => handler(e.payload));
 }
 
 /** Overlay -> launcher: the overlay has the meeting and will persist its data. */

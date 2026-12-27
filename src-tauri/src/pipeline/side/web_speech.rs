@@ -1,7 +1,7 @@
-//! The side Web Speech transcribes. It runs in the frontend, which shows the
-//! lines and passes each final on by itself, so here the side has only turns.
+//! The side Web Speech transcribes. It listens in the frontend, which passes
+//! each line on, interim ones too; every final is a whole turn.
 
-use super::events::{SideOutput, SideSubscriber};
+use super::events::{Line, SideOutput, SideSubscriber};
 use super::turn_rule::FinalResultRule;
 use super::Party;
 use crate::stt::provider::TranscriptResult;
@@ -17,21 +17,24 @@ impl WebSpeechSide {
         Self { rule: FinalResultRule::new(0), output: SideOutput::new(party, subscribers) }
     }
 
-    /// A final the frontend recognized at `timestamp_ms` (epoch): a whole turn.
-    pub fn push_final(&mut self, text: &str, timestamp_ms: u64) {
-        let result = TranscriptResult {
-            text: text.to_string(),
-            is_final: true,
-            confidence: 1.0,
-            timestamp_ms,
-            speaker: None,
-            language: None,
-            segment_id: None,
-            duration_ms: None,
-            speaker_tag: None,
-        };
-        if let Some(report) = self.rule.report(&result) {
-            self.output.report(report);
+    /// A line the frontend recognized; its time is epoch.
+    pub fn push(&mut self, line: Line) {
+        if line.is_final {
+            let result = TranscriptResult {
+                text: line.text.clone(),
+                is_final: true,
+                confidence: line.confidence,
+                timestamp_ms: line.timestamp_ms,
+                speaker: None,
+                language: None,
+                segment_id: None,
+                duration_ms: None,
+                speaker_tag: None,
+            };
+            if let Some(report) = self.rule.report(&result) {
+                self.output.report(report);
+            }
         }
+        self.output.line(line);
     }
 }

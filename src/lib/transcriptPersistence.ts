@@ -43,9 +43,9 @@ export function markSegmentSaved(segment: TranscriptSegment): void {
   savedSignatures.set(segment.id, signature(segment));
 }
 
-/** The IPC form of a segment to save (frontend-only fields left out). */
+/** The IPC form of a segment to save (live-only fields left out). */
 export function segmentForSave(segment: TranscriptSegment): string {
-  const { pending_text: _pending, ...saved } = segment;
+  const { pending_text: _pending, detected_key: _detected, given: _given, ...saved } = segment;
   return JSON.stringify(saved);
 }
 

@@ -8,6 +8,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 import { generateAssist, startCapturePerParty, testAzureMaiConnection } from "./ipc";
 import type { PartyAudioConfig } from "./types";
 import { useTranscriptStore } from "../stores/transcriptStore";
+import { showPeople, addPeople, changePerson } from "../test/speakers";
 
 describe("generateAssist", () => {
   beforeEach(() => {
@@ -77,9 +78,9 @@ describe("generateAssist", () => {
   it("sends who asked a tracked question, by the name the speaker has now", async () => {
     const { useSpeakerStore } = await import("../stores/speakerStore");
     const { useQuestionStore } = await import("../stores/questionStore");
-    useSpeakerStore.getState().initForOnline();
-    useSpeakerStore.getState().ensureRemoteSpeaker("S1");
-    useSpeakerStore.getState().ensureRemoteSpeaker("S2");
+    showPeople("you", "them");
+    addPeople("them:S1");
+    addPeople("them:S2");
     useTranscriptStore.setState({ segments: [] } as never);
     useQuestionStore.getState().clear();
     useQuestionStore.getState().addQuestion(
@@ -88,7 +89,7 @@ describe("generateAssist", () => {
     await generateAssist("Assist", "What about the budget?");
     expect(invoke.mock.calls[0][1].askedBy).toBe("Speaker 1");
     // named after the question was heard: the next request carries the name
-    useSpeakerStore.getState().renameSpeaker("them:S1", "Alice");
+    changePerson("them:S1", { display_name: "Alice" });
     await generateAssist("Assist", "What about the budget?");
     expect(invoke.mock.calls[1][1].askedBy).toBe("Alice");
     // not for a typed question, another action, a past meeting, an Assist with no question
@@ -106,8 +107,8 @@ describe("generateAssist", () => {
   it("sends nothing for the one unnamed voice of a 1:1 call", async () => {
     const { useSpeakerStore } = await import("../stores/speakerStore");
     const { useQuestionStore } = await import("../stores/questionStore");
-    useSpeakerStore.getState().initForOnline();
-    useSpeakerStore.getState().ensureRemoteSpeaker("S1");
+    showPeople("you", "them");
+    addPeople("them:S1");
     useTranscriptStore.setState({ segments: [] } as never);
     useQuestionStore.getState().clear();
     useQuestionStore.getState().addQuestion(
@@ -119,10 +120,10 @@ describe("generateAssist", () => {
 
   it("labels diarized remote lines with their person's name for the AI", async () => {
     const { useSpeakerStore } = await import("../stores/speakerStore");
-    useSpeakerStore.getState().initForOnline();
-    useSpeakerStore.getState().ensureRemoteSpeaker("S1");
-    useSpeakerStore.getState().ensureRemoteSpeaker("S2");
-    useSpeakerStore.getState().renameSpeaker("them:S1", "Erin");
+    showPeople("you", "them");
+    addPeople("them:S1");
+    addPeople("them:S2");
+    changePerson("them:S1", { display_name: "Erin" });
     useTranscriptStore.setState({
       segments: [
         { id: "a", text: "We ship", speaker: "Them", speaker_id: "them", speaker_tag: "S1", timestamp_ms: 1, is_final: true },

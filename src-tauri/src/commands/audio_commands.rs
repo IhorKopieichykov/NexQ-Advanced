@@ -13,10 +13,11 @@ use crate::audio::vad::{calculate_peak, calculate_rms, VoiceActivityDetector};
 use crate::audio::{AudioCaptureManager, AudioLevel, AudioSource};
 use crate::stt::provider::STTProvider;
 use crate::pipeline::side::lines::{self, LinesOptions};
+use crate::transcript::lines::Touched;
 use crate::pipeline::side::swap::{self, SideSwapMsg};
 use crate::pipeline::side::{Party, Side};
 use crate::pipeline::side::drain::{self, TranscriptDrain};
-use crate::pipeline::side::subscribers::Pipeline;
+use crate::pipeline::side::subscribers::{Pipeline, Transcribe};
 use crate::pipeline::side::web_speech::WebSpeechSide;
 use crate::state::AppState;
 
@@ -675,9 +676,13 @@ pub async fn start_capture_per_party(
         // The old capture is already stopped. If its transcripts don't
         // drain in time, drop the barrier and start the new capture anyway:
         // a late transcript is better than a meeting left with no audio.
-        if let Err(e) = drain::wait(&state.transcript_drain).await {
-            log::warn!("start_capture_per_party: {e}; restarting capture anyway");
-            state.transcript_drain.lock().await.take();
+        match drain::wait(&state.transcript_drain).await {
+            // The sides have sent all they had: nothing finishes the open lines.
+            Ok(()) => commit_open_lines(&state),
+            Err(e) => {
+                log::warn!("start_capture_per_party: {e}; restarting capture anyway");
+                state.transcript_drain.lock().await.take();
+            }
         }
     }
     if stopped_existing_capture {
@@ -853,9 +858,12 @@ pub async fn start_capture_per_party(
 
     // "Tell speakers apart on this PC": a worker beside the meeting that names
     // who is talking on the remote side (or the room, in person).
+    let dg = get_deepgram_config(&app.state::<AppState>());
+    let engine_names = them_side.has_provider()
+        && them.stt_provider == "deepgram"
+        && dg.diarize
+        && !crate::stt::deepgram_flux::is_flux_model(&dg.model);
     let local_diarizer = if them_side.has_provider() {
-        let dg = get_deepgram_config(&app.state::<AppState>());
-        let engine_names = them.stt_provider == "deepgram" && dg.diarize && !crate::stt::deepgram_flux::is_flux_model(&dg.model);
         crate::diarize::session::start_for_meeting(&app, skip_you_stt, engine_names)
     } else {
         None
@@ -868,6 +876,15 @@ pub async fn start_capture_per_party(
     let line_labeler = local_diarizer.clone().filter(|d| !d.is_embed_only()).map(|d| {
         Arc::new(crate::diarize::live::LineLabeler::new(d, skip_you_stt).for_local_engine(them_engine_is_local))
     });
+
+    // Who names the voices: a collecting worker is there only when the engine does.
+    let names_voices = line_labeler.is_some() || engine_names;
+    if let Some(transcript) = state.live_transcript.get() {
+        transcript.change(|transcript| {
+            transcript.set_voices(names_voices);
+            Touched::default()
+        });
+    }
 
     if them_side.has_provider() {
         let task = lines::spawn(app.clone(), Party::Them, them_results, them_side.signal(), LinesOptions {
@@ -912,7 +929,10 @@ pub async fn start_capture_per_party(
         let [you_web, them_web] = frontend_stt;
         let party = them_web.then_some(Party::Them).or(you_web.then_some(Party::You));
         *slot = party.map(|party| {
-            WebSpeechSide::new(party, vec![Box::new(Pipeline(state.live_pipeline.current()))])
+            WebSpeechSide::new(party, vec![
+                Box::new(Transcribe(state.live_transcript.current())),
+                Box::new(Pipeline(state.live_pipeline.current())),
+            ])
         });
     }
     // Audio processing task: levels + recording + STT feed per party
@@ -2180,6 +2200,15 @@ pub async fn set_party_language(
         Ok(false) => {}
     }
     answer.map_err(UserError::from)
+}
+
+/// What the sides of a capture that stopped left open stays in the transcript.
+fn commit_open_lines(state: &AppState) {
+    if let Some(transcript) = state.live_transcript.get() {
+        for party in [Party::You, Party::Them] {
+            transcript.change(|transcript| transcript.commit_open(party));
+        }
+    }
 }
 
 /// The `stt_connection_status` event for a side whose provider was just swapped:

@@ -7,6 +7,7 @@
 //! back needs nothing but forgetting it.
 
 pub mod lines;
+pub mod live;
 pub mod people;
 
 use std::collections::{HashMap, HashSet};
@@ -87,6 +88,17 @@ impl Transcript {
     pub fn set_voices(&mut self, told_apart: bool) {
         if let Place::Room { voices } = &mut self.place {
             *voices = told_apart;
+            if !told_apart {
+                self.people.meet("room");
+            }
+        }
+    }
+
+    /// Speaker detection found a new voice in the room. On a call the lines'
+    /// tags tell who is there.
+    pub fn new_voice(&mut self, key: &str) {
+        if self.place != Place::Online {
+            self.people.meet(key);
         }
     }
 
@@ -211,7 +223,7 @@ impl Transcript {
 
     /// The recognizer numbers the speakers anew: a later "Speaker 2" is someone
     /// else. The lines stay with whom they are shown as, no join catches new ones.
-    pub fn restart_numbering(&mut self) {
+    pub fn restart_numbering(&mut self) -> Touched {
         let mut given: HashMap<String, String> =
             self.given.iter().map(|(id, key)| (id.clone(), self.joined(key).to_string())).collect();
         for line in self.lines.all() {
@@ -220,13 +232,17 @@ impl Transcript {
                 given.insert(line.id.clone(), shown.key());
             }
         }
-        self.given = given;
-        self.joins.clear();
+        self.reassign(|this| {
+            this.given = given;
+            this.joins.clear();
+        })
     }
 
     /// Make a change to who has which line; the lines it moved.
     fn reassign(&mut self, change: impl FnOnce(&mut Self)) -> Touched {
-        let shown = |this: &Self| -> Vec<Voice> { this.lines.all().iter().map(|line| this.voice_of(line)).collect() };
+        let shown = |this: &Self| -> Vec<(Voice, bool)> {
+            this.lines.all().iter().map(|line| (this.voice_of(line), this.given.contains_key(&line.id))).collect()
+        };
         let before = shown(self);
         change(self);
         self.mark_joined();

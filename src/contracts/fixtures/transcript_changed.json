@@ -1,0 +1,100 @@
+{
+  "full": true,
+  "lines": [
+    {
+      "confidence": 1.0,
+      "detected_key": "them:S1",
+      "given": true,
+      "id": "a",
+      "is_final": true,
+      "pending_text": "We ship to",
+      "speaker": "Them",
+      "speaker_id": "them",
+      "speaker_tag": "S2",
+      "text": "We ship",
+      "timestamp_ms": 1
+    },
+    {
+      "confidence": 1.0,
+      "id": "b",
+      "is_final": true,
+      "speaker": "Them",
+      "speaker_id": "them",
+      "speaker_tag": "S2",
+      "text": "Fine",
+      "timestamp_ms": 1
+    }
+  ],
+  "meeting_id": "m",
+  "removed": [],
+  "seq": 6,
+  "speakers": {
+    "asking": null,
+    "joins": {},
+    "list": [
+      {
+        "color": "#22c55e",
+        "display_name": "You",
+        "id": "you",
+        "source": "fixed",
+        "stats": {
+          "last_spoke_ms": 0,
+          "segment_count": 0,
+          "talk_time_ms": 0,
+          "word_count": 0
+        }
+      },
+      {
+        "color": "#f97316",
+        "display_name": "Them",
+        "id": "them",
+        "source": "fixed",
+        "stats": {
+          "last_spoke_ms": 5,
+          "segment_count": 2,
+          "talk_time_ms": 0,
+          "word_count": 3
+        }
+      },
+      {
+        "color": "#112233",
+        "display_name": "Alice",
+        "id": "them:S1",
+        "live_match": {
+          "band": "high",
+          "color": "#112233",
+          "id": "p",
+          "is_self": false,
+          "name": "Alice",
+          "placeholder": "Speaker 1",
+          "placeholder_color": "#f2a46b"
+        },
+        "source": "remote_tag",
+        "stats": {
+          "last_spoke_ms": 0,
+          "segment_count": 0,
+          "talk_time_ms": 0,
+          "word_count": 0
+        }
+      },
+      {
+        "color": "#86b7dc",
+        "display_name": "Speaker 2",
+        "id": "them:S2",
+        "live_suggestion": {
+          "color": "#112233",
+          "id": "p",
+          "is_self": false,
+          "name": "Alice"
+        },
+        "source": "remote_tag",
+        "stats": {
+          "last_spoke_ms": 0,
+          "segment_count": 0,
+          "talk_time_ms": 0,
+          "word_count": 0
+        }
+      }
+    ]
+  }
+}

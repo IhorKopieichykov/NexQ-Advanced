@@ -107,7 +107,7 @@ fn move_to_meeting_time(event: &mut SttEvent, stream_offset_ms: u64) {
             shift(start_ms);
             end_ms.iter_mut().for_each(shift);
         }
-        SttEvent::Turn(ProviderTurn::Resumed | ProviderTurn::Cut) => {}
+        SttEvent::Turn(ProviderTurn::Resumed | ProviderTurn::Cut) | SttEvent::SpeakersRenumbered => {}
     }
 }
 

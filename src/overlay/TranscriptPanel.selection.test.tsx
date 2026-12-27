@@ -178,7 +178,7 @@ describe("merged bubbles and arriving speech", () => {
     render(<TranscriptPanel />);
     click("First Second", { ctrlKey: true });
     expect(ids()).toEqual(["a", "b"]);
-    act(() => useTranscriptStore.getState().appendSegment(segment("c", "Later", 2500)));
+    act(() => useTranscriptStore.getState().putSegments([segment("c", "Later", 2500)]));
     expect(ids()).toEqual(["a", "b"]);
     expect(bubble("Later").getAttribute("data-selected")).toBe("false");
     expect(bubble("First Second").getAttribute("data-selected")).toBe("true");
@@ -188,7 +188,7 @@ describe("merged bubbles and arriving speech", () => {
     render(<TranscriptPanel />);
     fireEvent.click(circle(0));
     fireEvent.click(circle(1));
-    act(() => useTranscriptStore.getState().appendSegment(segment("d", "Fourth question?", 40000)));
+    act(() => useTranscriptStore.getState().putSegments([segment("d", "Fourth question?", 40000)]));
     expect(ids()).toEqual(["a", "b"]);
     act(() => useTranscriptStore.setState((s) => ({ segments: s.segments.filter((x) => x.id !== "a") })));
     expect(ids()).toEqual(["b"]);

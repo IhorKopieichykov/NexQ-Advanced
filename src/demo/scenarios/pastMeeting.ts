@@ -11,7 +11,7 @@ import { useTranscriptStore } from '../../stores/transcriptStore';
 import { useCallLogStore } from '../../stores/callLogStore';
 import { useBookmarkStore } from '../../stores/bookmarkStore';
 import { useActionItemStore } from '../../stores/actionItemStore';
-import { useSpeakerStore } from '../../stores/speakerStore';
+import { countDemoLine, showDemoSpeakers } from '../demoSpeakers';
 import { useStreamStore } from '../../stores/streamStore';
 
 // ---------------------------------------------------------------------------
@@ -338,9 +338,9 @@ function populate(): void {
 
   // 2. Transcript — 10 segments from the first meeting (absolute timestamps)
   const segments = makeSegments(meetingStartMs);
-  const { appendSegment } = useTranscriptStore.getState();
+  const { putSegments } = useTranscriptStore.getState();
   for (const seg of segments) {
-    appendSegment(seg);
+    putSegments([seg]);
   }
 
   // 3. Call log — 3 entries
@@ -360,17 +360,16 @@ function populate(): void {
   }
 
   // 6. Speaker stats — 2 speakers
-  useSpeakerStore.getState().initForOnline();
-  useSpeakerStore.getState().renameSpeaker('them', 'Interviewer');
+  showDemoSpeakers('Interviewer');
   // "You" — 42% talk time: 5 segments, ~180 words, ~1134000ms * 0.42
   // "Interviewer" — 58% talk time: 5 segments, ~130 words, ~1134000ms * 0.58
   const totalTalkMs = 2700000; // 45min in ms
   // Update stats segment-by-segment (updateStats increments segment_count each call)
   for (let i = 0; i < 5; i++) {
-    useSpeakerStore.getState().updateStats('you', 36, Math.round((totalTalkMs * 0.42) / 5));
+    countDemoLine('you', 36, Math.round((totalTalkMs * 0.42) / 5));
   }
   for (let i = 0; i < 5; i++) {
-    useSpeakerStore.getState().updateStats('them', 26, Math.round((totalTalkMs * 0.58) / 5));
+    countDemoLine('them', 26, Math.round((totalTalkMs * 0.58) / 5));
   }
 }
 
@@ -420,20 +419,19 @@ function play(): () => void {
   schedule(() => {
     // Populate transcript with 10 segments (absolute timestamps)
     const segments = makeSegments(meetingStartMs);
-    const { appendSegment } = useTranscriptStore.getState();
+    const { putSegments } = useTranscriptStore.getState();
     for (const seg of segments) {
-      appendSegment(seg);
+      putSegments([seg]);
     }
 
     // Initialize speakers
-    useSpeakerStore.getState().initForOnline();
-    useSpeakerStore.getState().renameSpeaker('them', 'Interviewer');
+    showDemoSpeakers('Interviewer');
     const totalTalkMs = 2700000;
     for (let i = 0; i < 5; i++) {
-      useSpeakerStore.getState().updateStats('you', 36, Math.round((totalTalkMs * 0.42) / 5));
+      countDemoLine('you', 36, Math.round((totalTalkMs * 0.42) / 5));
     }
     for (let i = 0; i < 5; i++) {
-      useSpeakerStore.getState().updateStats('them', 26, Math.round((totalTalkMs * 0.58) / 5));
+      countDemoLine('them', 26, Math.round((totalTalkMs * 0.58) / 5));
     }
 
     // Bookmarks — show immediately with the meeting (absolute timestamps)

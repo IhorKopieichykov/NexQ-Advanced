@@ -43,7 +43,7 @@ import { useTranslationStore } from "./stores/translationStore";
 import { useWindowPlacement } from "./hooks/useWindowPlacement";
 import { ActiveMeetingProvider } from "./components/ActiveMeetingProvider";
 import { TitleBar } from "./components/TitleBar";
-import { initMeetingSpeakers, resetMeetingScopedStores } from "./stores/resetMeeting";
+import { resetMeetingScopedStores } from "./stores/resetMeeting";
 import { listen } from "@tauri-apps/api/event";
 import type { AppView, Meeting, AudioMode, AIScenario, WindowMeetingEndedEvent } from "./lib/types";
 import { useDemoShortcut } from "./demo/useDemoShortcut";
@@ -348,7 +348,6 @@ function App() {
         // questions again).
         try {
           await resetMeetingScopedStores();
-          initMeetingSpeakers(audioMode);
         } catch (err) {
           console.warn("[App] Failed to reset meeting stores in overlay:", err);
         }

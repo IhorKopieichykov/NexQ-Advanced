@@ -65,7 +65,7 @@ let n = 0;
 /** A You-side line the way the app feeds them: an id, and an epoch timestamp. */
 function you(text: string, final = true, id = `seg-${++n}`) {
   const seg: TranscriptSegment = { id, text, speaker: "User", timestamp_ms: Date.now(), is_final: final, confidence: 0.9 };
-  act(() => useTranscriptStore.getState().updateInterimSegment(seg));
+  act(() => useTranscriptStore.getState().putSegments([seg]));
   return id;
 }
 /** What a streaming engine does: the line grows word by word as interims, then a final under the same id. */

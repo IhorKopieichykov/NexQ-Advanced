@@ -21,6 +21,7 @@ use crate::llm::provider::{
     RagChunkInfo, StreamEndPayload, StreamStartPayload,
 };
 use crate::llm::{create_provider, ProviderConfig, ProviderType};
+use crate::pipeline::side::events::Line;
 use crate::rag;
 use crate::state::AppState;
 
@@ -1784,24 +1785,27 @@ pub async fn set_context_window_seconds(
     Ok(())
 }
 
-/// Push a transcript segment to the intelligence engine's buffer.
-/// Called from the frontend when Web Speech API produces results.
+/// A line Web Speech recognized in the frontend, interim or final.
 #[command]
+// Every argument is a separate input; a parameter struct would only restate them.
+#[allow(clippy::too_many_arguments)]
 pub async fn push_transcript(
+    id: String,
     text: String,
     speaker: String,
     timestamp_ms: u64,
     is_final: bool,
-    speaker_tag: Option<String>,
+    confidence: f32,
     app_handle: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), UserError> {
-    if is_final {
-        if let Ok(mut side) = state.web_speech_side.lock() {
-            if let Some(side) = side.as_mut() {
-                side.push_final(&text, timestamp_ms);
-            }
+    if let Ok(mut side) = state.web_speech_side.lock() {
+        if let Some(side) = side.as_mut() {
+            side.push(Line { id, text: text.clone(), speaker_tag: None, timestamp_ms, is_final, confidence });
         }
+    }
+    if !is_final {
+        return Ok(());
     }
 
     let intel = state
@@ -1817,9 +1821,9 @@ pub async fn push_transcript(
     let text_clone = text.clone();
     let speaker_clone = speaker.clone();
 
-    let questions = engine.push_tagged_transcript(text, speaker, timestamp_ms, is_final, speaker_tag.as_deref());
+    let questions = engine.push_transcript(text, speaker, timestamp_ms, is_final);
 
-    // Emit question detected events (with `speaker_tag` when the line had one)
+    // Emit question detected events
     for q in questions {
         let _ = app_handle.emit("question_detected", &q);
     }

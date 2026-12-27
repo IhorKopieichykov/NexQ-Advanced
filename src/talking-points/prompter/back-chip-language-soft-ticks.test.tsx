@@ -144,7 +144,7 @@ describe("auto ticks are softer than manual ones", () => {
       }),
     );
     act(() =>
-      store.updateInterimSegment({ id: "u1", text: "welcome everyone to the quarterly review", speaker: "User", timestamp_ms: 0, is_final: true, confidence: 1 }),
+      store.putSegments([{ id: "u1", text: "welcome everyone to the quarterly review", speaker: "User", timestamp_ms: 0, is_final: true, confidence: 1 }]),
     );
     expect(hook.result.current.states.get(bid[0])).toBe("autosaid");
     act(() => hook.result.current.toggleSaid(bid[1]));

@@ -1,95 +1,34 @@
 import { renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+import type { LiveTranscriptUpdate, Meeting } from "../lib/types";
+import { loadFixture } from "../contracts/loadFixture";
 
-const lineHandlers = vi.hoisted(() => ({ current: null as null | ((e: LineSpeakerChangedEvent) => void) }));
-vi.mock("../lib/events", () => ({
-  onTranscriptUpdate: () => Promise.resolve(() => {}),
-  onTranscriptFinal: () => Promise.resolve(() => {}),
-  onLineSpeakerChanged: (handler: (e: LineSpeakerChangedEvent) => void) => {
-    lineHandlers.current = handler;
-    return Promise.resolve(() => {});
+const backend = vi.hoisted(() => ({ all: null as unknown, send: (_: unknown) => {} }));
+vi.mock("../lib/ipc", async (original) => ({ ...(await original<object>()), getLiveTranscript: async () => backend.all }));
+vi.mock("../lib/events", async (original) => ({
+  ...(await original<object>()),
+  onLiveTranscriptChanged: async (handler: (u: unknown) => void) => {
+    backend.send = handler;
+    return () => {};
   },
-  emitLineSpeakerChanged: () => Promise.resolve(),
 }));
 
-import { processSpeaker, useTranscript } from "./useTranscript";
+import { useTranscript } from "./useTranscript";
+import { useMeetingStore } from "../stores/meetingStore";
 import { useSpeakerStore } from "../stores/speakerStore";
-import { INTERIM_LIFETIME_MS, useTranscriptStore } from "../stores/transcriptStore";
-import type { LineSpeakerChangedEvent, TranscriptSegment } from "../lib/types";
+import { useTranscriptStore } from "../stores/transcriptStore";
 
-function them(id: string, text: string, extra: Partial<TranscriptSegment> = {}): TranscriptSegment {
-  return { id, text, speaker: "Them", timestamp_ms: 1, is_final: true, confidence: 1, ...extra };
-}
+afterEach(() => useMeetingStore.setState({ activeMeeting: null }));
 
-describe("useTranscript", () => {
-  it("clears an interim no final followed, without any new transcript event", () => {
-    vi.useFakeTimers();
-    useTranscriptStore.getState().clearSegments();
-    const { unmount } = renderHook(() => useTranscript());
-    useTranscriptStore.getState().updateInterimSegment(them("you_1_acc_1", "Good", { is_final: false }));
-    vi.advanceTimersByTime(INTERIM_LIFETIME_MS + 2_000);
-    expect(useTranscriptStore.getState().segments).toEqual([]);
-    unmount();
-    vi.useRealTimers();
-  });
-});
-
-describe("useTranscript: a line given to another person in the other window", () => {
-  it("is held here, with its new person, so a save from this window writes the corrected speaker", async () => {
-    useTranscriptStore.getState().clearSegments();
-    useSpeakerStore.getState().initForOnline();
-    useTranscriptStore.getState().appendSegment(them("a", "We ship", { speaker_id: "them", speaker_tag: "S1" }));
-    const { unmount } = renderHook(() => useTranscript());
-    await vi.waitFor(() => expect(lineHandlers.current).not.toBeNull());
-    lineHandlers.current!({
-      origin: "overlay-window",
-      ids: ["a"],
-      to: { speaker_id: "them", speaker_tag: "X1" },
-      person: { id: "them:X1", name: "Dana", color: "#86b7dc", source: "remote_tag" },
-    });
-    expect(useTranscriptStore.getState().segments[0].speaker_tag).toBe("X1");
-    expect(useSpeakerStore.getState().speakers["them:X1"].display_name).toBe("Dana");
-    // The line grows after that: it stays with Dana.
-    useTranscriptStore.getState().updateInterimSegment(them("a", "We ship on Friday", { speaker_id: "them", speaker_tag: "S1" }));
-    expect(useTranscriptStore.getState().segments[0]).toMatchObject({ text: "We ship on Friday", speaker_tag: "X1" });
-    lineHandlers.current!({ origin: "overlay-window", ids: ["a"], to: null });
-    expect(useTranscriptStore.getState().segments[0].speaker_tag).toBe("S1");
-    unmount();
-  });
-});
-
-describe("processSpeaker", () => {
-  beforeEach(() => useSpeakerStore.getState().initForOnline());
-
-  it("online: a tagged remote line stays 'them' and tracks its person", () => {
-    const out = processSpeaker(them("a", "Hello there", { speaker_tag: "S2", speaker_id: "speaker_1" }), false);
-    expect(out).toMatchObject({ speaker: "Them", speaker_id: "them", speaker_tag: "S2" });
-    const store = useSpeakerStore.getState();
-    expect(store.speakers["them:S2"]).toMatchObject({ display_name: "Speaker 2", source: "remote_tag" });
-    // Not a stats/filter speaker, and no naming prompt.
-    expect(store.getAllSpeakers().map((s) => s.id)).toEqual(["you", "them"]);
-    expect(store.pendingNaming).toBeNull();
-    expect(store.getRemoteSpeakers().map((s) => s.id)).toEqual(["them:S2"]);
-  });
-
-  it("renaming a remote person keeps the name for later lines", () => {
-    processSpeaker(them("a", "Hi", { speaker_tag: "S1" }), false);
-    useSpeakerStore.getState().renameSpeaker("them:S1", "Erin");
-    processSpeaker(them("b", "Again", { speaker_tag: "S1" }), false);
-    expect(useSpeakerStore.getState().speakers["them:S1"].display_name).toBe("Erin");
-  });
-
-  it("counts the words of a growing line once", () => {
-    processSpeaker(them("p", "one two"), false);
-    processSpeaker(them("p", "one two three four"), false);
-    processSpeaker(them("p", "one two three four"), false);
-    expect(useSpeakerStore.getState().speakers.them.stats).toMatchObject({ segment_count: 1, word_count: 4 });
-  });
-
-  it("in person: keeps the diarized speaker id", () => {
-    useSpeakerStore.getState().initForInPerson(true);
-    const out = processSpeaker(them("a", "Hi", { speaker_tag: "S1", speaker_id: "speaker_0" }), true);
-    expect(out?.speaker_id).toBe("speaker_0");
-    expect(useSpeakerStore.getState().getAllSpeakers().map((s) => s.id)).toEqual(["speaker_0"]);
-  });
+it("shows the backend's lines and speakers, whatever the window had before", async () => {
+  const all = loadFixture<LiveTranscriptUpdate>("transcript_changed");
+  backend.all = all;
+  useTranscriptStore.getState().putSegments([{ ...all.lines[0], id: "old" }]);
+  useMeetingStore.setState({ activeMeeting: { id: "m" } as Meeting });
+  renderHook(() => useTranscript());
+  const ids = () => useTranscriptStore.getState().segments.map((s) => s.id);
+  await vi.waitFor(() => expect(ids()).toEqual(["a", "b"]));
+  expect(useSpeakerStore.getState().speakers["them:S1"].display_name).toBe("Alice");
+  backend.send({ meeting_id: "m", seq: all.seq + 1, full: false, lines: [{ ...all.lines[0], id: "c" }], removed: ["b"] });
+  expect(ids()).toEqual(["a", "c"]);
 });

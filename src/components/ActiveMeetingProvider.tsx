@@ -39,7 +39,7 @@ export function ActiveMeetingProvider({ isLauncherWindow = true }: { isLauncherW
 // Overlay window: display-only hooks — populate local Zustand stores from Tauri events
 function OverlayMeetingHooks({ meetingId }: { meetingId: string | null }) {
   useMeetingTimer();
-  useTranscript();    // transcript_final/update → local store
+  useTranscript();    // the backend's transcript → local store
   useStreamBuffer();  // AI streaming events → local store
   useQuestionDetection(meetingId);
   useSTTStatus();     // STT connection status
@@ -56,7 +56,7 @@ function DemoQuestions() {
 function LauncherMeetingHooks() {
   useMeetingTimer();
   useTranscript();         // also subscribe here so persistence hook sees segments
-  useSpeechRecognition();  // web speech API (emits cross-window events for overlay)
+  useSpeechRecognition();  // web speech API (its lines go to the backend)
   useAudioConfigSync();    // hot-swap STT/audio config
   useTranscriptPersistence(); // transcript store → SQLite DB
   useStreamBuffer();

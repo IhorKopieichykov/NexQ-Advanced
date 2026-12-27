@@ -52,7 +52,7 @@ let n = 0;
 const tick = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 function emit(text: string, final: boolean, id: string) {
   const seg: TranscriptSegment = { id, text, speaker: "User", timestamp_ms: Date.now(), is_final: final, confidence: 0.9 };
-  act(() => useTranscriptStore.getState().updateInterimSegment(seg));
+  act(() => useTranscriptStore.getState().putSegments([seg]));
 }
 /** QA's say(): interims every 3 words 110 ms apart, the final, then 900 ms. */
 async function say(text: string, interim = true) {

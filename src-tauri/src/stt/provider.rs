@@ -11,6 +11,9 @@ use crate::audio::AudioChunk;
 pub enum SttEvent {
     Transcript(TranscriptResult),
     Turn(ProviderTurn),
+    /// The speaker tags that follow are counted anew (a new connection): "S2"
+    /// may be someone else than before.
+    SpeakersRenumbered,
 }
 
 impl From<TranscriptResult> for SttEvent {
@@ -30,7 +33,7 @@ impl SttEvent {
     pub fn transcript(self) -> Option<TranscriptResult> {
         match self {
             SttEvent::Transcript(result) => Some(result),
-            SttEvent::Turn(_) => None,
+            SttEvent::Turn(_) | SttEvent::SpeakersRenumbered => None,
         }
     }
 }

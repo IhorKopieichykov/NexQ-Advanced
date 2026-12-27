@@ -20,7 +20,6 @@ import { BookmarkPanel } from "./BookmarkPanel";
 import { useBookmarkHotkey } from "../hooks/useBookmarkHotkey";
 import { useMeetingShortcuts } from "../hooks/useMeetingShortcuts";
 import { useConfigStore } from "../stores/configStore";
-import { useSpeakerDetection } from "../hooks/useSpeakerDetection";
 import { useTopicDetection } from "../hooks/useTopicDetection";
 import { useTranslation } from "../hooks/useTranslation";
 import { MODE_COLORS } from "../lib/speakerColors";
@@ -287,9 +286,6 @@ export function OverlayView() {
     [addBookmarkAtNow, togglePanel, closeLastPanel],
   );
   useMeetingShortcuts(shortcutActions);
-
-  // Speaker detection from Deepgram diarization events
-  useSpeakerDetection();
 
   // Live topic detection from backend events
   useTopicDetection();

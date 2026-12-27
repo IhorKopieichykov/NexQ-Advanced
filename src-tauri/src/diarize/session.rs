@@ -1,6 +1,7 @@
 //! Tying local diarization to a meeting: starting the worker with the capture,
 //! and the pass after the meeting.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -9,12 +10,16 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::cluster::{OnlineConfig, RefineConfig};
+use super::joins::Joins;
 use super::live::{LiveDiarizer, NamesHook};
 use super::live_names::{LiveEvent, LiveNames, LiveOutcome};
 use super::memory;
 use super::post;
 use super::voice_check;
 use crate::state::AppState;
+use crate::transcript::lines::Touched;
+use crate::transcript::people::{Hint, Voice};
+use crate::transcript::Transcript;
 use crate::stt::local_engines::model_registry::{SPEAKER_ENGINE, SPEAKER_MODEL_ID};
 
 /// A meeting's id and its speaker worker.
@@ -73,16 +78,13 @@ pub fn mode_for(labelling: bool, speaker_memory: bool, engine_names: bool) -> Op
     }
 }
 
-/// The event that tells the overlay a live speaker was matched with a person (or that the match ended).
-pub const MATCH_EVENT: &str = "speaker_person_matched";
-
 /// What names people during a meeting that is starting (speaker memory on): the matcher, the way it loads
 /// the people at its first check, and the event it uses to tell the overlay. `by_tags`: Deepgram names the
 /// lines, so the speakers are its tags.
 fn names_hook(app: &AppHandle, meeting_id: &str, in_person: bool, by_tags: bool) -> Arc<NamesHook> {
     let state = app.state::<AppState>();
     let (load_app, id) = (app.clone(), meeting_id.to_string());
-    let emit_app = app.clone();
+    let transcript = state.live_transcript.current();
     Arc::new(NamesHook::new(
         LiveNames::new(in_person, by_tags),
         state.speaker_memory.clone(),
@@ -93,7 +95,9 @@ fn names_hook(app: &AppHandle, meeting_id: &str, in_person: bool, by_tags: bool)
             memory::live_gallery(db.connection(), &id, in_person).unwrap_or_default()
         }),
         Box::new(move |event: &LiveEvent| {
-            let _ = emit_app.emit(MATCH_EVENT, event);
+            if let Some(transcript) = transcript.upgrade() {
+                transcript.hint(&event.speaker_id, hint(event));
+            }
         }),
     ))
 }
@@ -114,20 +118,13 @@ pub fn start_for_meeting(app: &AppHandle, in_person: bool, engine_names: bool) -
     let meeting_id = state.live_meeting.lock().ok().and_then(|m| m.as_ref().map(|m| m.id.clone())).unwrap_or_default();
     // Unless the engine changed from or to one that names speakers itself: that takes another kind of worker.
     let embed_only = mode == Mode::EmbedOnly;
-    let mut by_hand = std::collections::HashSet::new();
-    let mut joins = super::joins::Joins::new();
     let mut after_switch = false;
     if let Ok(mut slot) = state.live_diarizer.lock() {
         match slot.as_ref() {
             Some((id, running)) if *id == meeting_id && running.is_alive() && running.is_embed_only() == embed_only => return Some(running.clone()),
             Some((id, stale)) => {
                 if *id == meeting_id {
-                    by_hand = stale.lines_by_hand();
                     after_switch = stale.is_after_switch() || stale.is_embed_only() != embed_only;
-                    // After a change of engine the numbers mean other people: a join does not carry over.
-                    if !after_switch {
-                        joins = stale.joins();
-                    }
                 }
                 stale.finish();
             }
@@ -135,7 +132,8 @@ pub fn start_for_meeting(app: &AppHandle, in_person: bool, engine_names: bool) -
         }
         *slot = None;
     }
-    let announce = app.clone();
+    let transcript = state.live_transcript.current();
+    let announce = transcript.clone();
     // With "Recognize people I've named" on, people are also named while the meeting runs. Not after a change of engine:
     // the numbers start again, and one may carry the name of who had it before.
     let names = (state.speaker_memory.load(Ordering::Relaxed) && !after_switch).then(|| names_hook(app, &meeting_id, in_person, embed_only));
@@ -147,10 +145,12 @@ pub fn start_for_meeting(app: &AppHandle, in_person: bool, engine_names: bool) -
                 if embed_only {
                     return; // Deepgram's labels stand: no speaker is announced from a local cluster
                 }
-                // In-person meetings add each new voice as a speaker; online
-                // meetings ignore the event and tell people apart by line tag.
-                let payload = serde_json::json!({ "speaker_id": format!("speaker_{cluster}"), "meeting_id": "" });
-                let _ = announce.emit("speaker_detected", &payload);
+                if let Some(transcript) = announce.upgrade() {
+                    transcript.change(|transcript| {
+                        transcript.new_voice(&format!("speaker_{cluster}"));
+                        Touched::default()
+                    });
+                }
                 log::info!("Speaker detection: a new voice (speaker {})", cluster + 1);
             }),
             names,
@@ -158,9 +158,9 @@ pub fn start_for_meeting(app: &AppHandle, in_person: bool, engine_names: bool) -
         .embed_only(embed_only)
         .after_switch(after_switch),
     );
-    diarizer.set_lines_by_hand(by_hand, true);
-    for (from, into) in &joins {
-        diarizer.set_speaker_joined(from, Some(into));
+    // A new worker counts the voices anew. (Where the engine names them, it says so itself.)
+    if let (false, Some(transcript)) = (embed_only, transcript.upgrade()) {
+        transcript.change(|transcript| transcript.restart_numbering());
     }
     if let Ok(mut slot) = state.live_diarizer.lock() {
         *slot = Some((meeting_id, diarizer.clone()));
@@ -193,6 +193,14 @@ pub fn start_you_for_meeting(app: &AppHandle) -> Option<Arc<LiveDiarizer>> {
     Some(diarizer)
 }
 
+fn hint(event: &LiveEvent) -> Hint {
+    match (event.band, event.person.clone()) {
+        ("high", Some(person)) => Hint::High(person),
+        ("mid", Some(person)) => Hint::Mid(person),
+        _ => Hint::None,
+    }
+}
+
 /// Waits for a worker to label its last utterance (until `deadline`).
 async fn wait_finished(diarizer: &LiveDiarizer, deadline: std::time::Instant) {
     while !diarizer.is_finished() && diarizer.is_alive() && std::time::Instant::now() < deadline {
@@ -205,7 +213,28 @@ pub struct EndedMeeting {
     meeting_id: String,
     them: Option<Arc<LiveDiarizer>>,
     you: Option<Arc<LiveDiarizer>>,
+    chosen: Chosen,
     _unsaved: Unsaved,
+}
+
+/// What the user said about the speakers during the meeting: the pass after it undoes none of that.
+#[derive(Default)]
+pub struct Chosen {
+    /// The lines whose speaker is the user's choice.
+    by_hand: HashSet<String>,
+    joins: Joins,
+}
+
+impl Chosen {
+    pub fn of(transcript: &Transcript) -> Self {
+        let mut joins = Joins::new();
+        for (from, into) in transcript.joins() {
+            if let (Some(from), Some(into)) = (Voice::of(from).tag, Voice::of(into).tag) {
+                super::joins::set(&mut joins, &from, &into);
+            }
+        }
+        Self { by_hand: transcript.by_hand(), joins }
+    }
 }
 
 /// Counts as a recording still being saved while it lives, so an update waits for the pass instead of cutting it off.
@@ -227,7 +256,7 @@ impl Drop for Unsaved {
 /// The meeting ended: its workers label their last utterance and stop. What they heard is looked at by
 /// [`finish_meeting`], which the launcher asks for once every window has saved its lines and speaker names (a save
 /// that came after it would undo its work). Without that call it runs by itself after [`SAVE_WAIT`].
-pub fn meeting_ended(app: &AppHandle, meeting_id: &str) {
+pub fn meeting_ended(app: &AppHandle, meeting_id: &str, chosen: Chosen) {
     let state = app.state::<AppState>();
     let taken = state.live_diarizer.lock().ok().and_then(|mut slot| slot.take());
     let you_taken = state.live_you_diarizer.lock().ok().and_then(|mut slot| slot.take());
@@ -241,7 +270,7 @@ pub fn meeting_ended(app: &AppHandle, meeting_id: &str) {
         return;
     }
     if let Ok(mut slot) = state.ended_meeting.lock() {
-        *slot = Some(EndedMeeting { meeting_id: meeting_id.to_string(), them, you, _unsaved: Unsaved::new(state.recording_jobs.clone()) });
+        *slot = Some(EndedMeeting { meeting_id: meeting_id.to_string(), them, you, chosen, _unsaved: Unsaved::new(state.recording_jobs.clone()) });
     }
     let (app, meeting_id) = (app.clone(), meeting_id.to_string());
     tauri::async_runtime::spawn(async move {
@@ -256,7 +285,7 @@ pub fn meeting_ended(app: &AppHandle, meeting_id: &str) {
 /// voice from the microphone of an online meeting. True when a saved line or speaker changed.
 pub async fn finish_meeting(app: &AppHandle, meeting_id: &str) -> bool {
     let ended = app.state::<AppState>().ended_meeting.lock().ok().and_then(|mut slot| slot.take_if(|e| e.meeting_id == meeting_id));
-    let Some(EndedMeeting { meeting_id, them, you, _unsaved }) = ended else { return false };
+    let Some(EndedMeeting { meeting_id, them, you, chosen: Chosen { by_hand, joins }, _unsaved }) = ended else { return false };
     let embed_only = them.as_ref().is_some_and(|d| d.is_embed_only());
     {
         let deadline = std::time::Instant::now() + FINISH_WAIT;
@@ -264,8 +293,6 @@ pub async fn finish_meeting(app: &AppHandle, meeting_id: &str) -> bool {
             wait_finished(worker, deadline).await;
         }
         let history = them.as_ref().map(|d| d.take_history()).unwrap_or_default();
-        let by_hand = them.as_ref().map(|d| d.lines_by_hand()).unwrap_or_default();
-        let joins = them.as_ref().map(|d| d.joins()).unwrap_or_default();
         // What a speaker the user joined into another was given on screen is not kept: it has no row any more.
         let live = them.as_ref().and_then(|d| d.names().map(|n| n.outcome())).unwrap_or_default();
         let live = super::joins::drop_joined(&live, &joins);

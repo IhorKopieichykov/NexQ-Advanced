@@ -77,7 +77,43 @@ export interface TranscriptSegment {
    * `text` keeps the finalized words for persistence.
    */
   pending_text?: string;
+  /** Live only: the person the recognizer says it is (`them:S2`), when the user chose another. */
+  detected_key?: string;
+  /** Live only: the user gave this one line to someone. */
+  given?: boolean;
 }
+
+/** `transcript_changed`: what changed in the running meeting's transcript, or (`full`) all of it. */
+export interface LiveTranscriptUpdate {
+  meeting_id: string;
+  /** Counts every change by one. */
+  seq: number;
+  full: boolean;
+  lines: TranscriptSegment[];
+  removed: string[];
+  /** Everyone, when anything about anyone changed. */
+  speakers?: LiveSpeakers;
+}
+
+export interface LiveSpeakers {
+  list: SpeakerIdentity[];
+  asking: string | null;
+  joins: Record<string, string>;
+}
+
+/** What the user does with the speakers. People go by their speaker id (`them:S2`). */
+export type LiveTranscriptEdit =
+  | { kind: "rename"; key: string; name: string }
+  /** These lines, and only these, are this person's. */
+  | { kind: "give"; ids: string[]; key: string }
+  | { kind: "give_to_new"; ids: string[]; name: string }
+  | { kind: "take_back"; ids: string[] }
+  /** All lines of `from`, also later ones, are `into`'s. */
+  | { kind: "join"; from: string; into: string }
+  | { kind: "undo_join"; from: string }
+  | { kind: "confirm"; key: string }
+  | { kind: "reject"; key: string }
+  | { kind: "stop_asking" };
 
 export type Speaker = "User" | "Interviewer" | "Them" | "Unknown";
 
@@ -209,16 +245,16 @@ export interface SpeakerIdentity {
   person_id?: string;
   suggested_person_id?: string;
   /**
-   * Overlay only, never saved: speaker memory matched this speaker with a person while the meeting runs.
+   * Live only, never saved: speaker memory matched this speaker with a person while the meeting runs.
    * The name and color shown are the person's; `placeholder` is what the speaker was called before.
    */
   live_match?: LiveMatch;
-  /** Overlay only: "John?", a fair match that waits for a yes or a no. */
+  /** Live only: "John?", a fair match that waits for a yes or a no. */
   live_suggestion?: LivePersonRef;
-  /** Overlay only: the user named this speaker, so no match touches it. */
+  /** Live only: the user named this speaker, so no match touches it. */
   typed?: boolean;
   /**
-   * Frontend only, never saved: all lines of this speaker were moved to the person with this speaker-store
+   * Live only, never saved: all lines of this speaker were moved to the person with this speaker-store
    * id ("Actually this is Alice"). A speaker joined away is hidden from every list but kept, so Undo brings it back.
    */
   joined_into?: string;
@@ -238,14 +274,6 @@ export interface LiveMatch extends LivePersonRef {
   band: "high" | "confirmed";
   placeholder: string;
   placeholder_color?: string;
-}
-
-/** `speaker_person_matched`: a live speaker was matched with a person, offered one, or the offer ended. */
-export interface SpeakerPersonMatchedEvent {
-  speaker_id: string;
-  band: "high" | "mid" | "none";
-  person: LivePersonRef | null;
-  score: number | null;
 }
 
 export interface SpeakerStats {
@@ -1830,33 +1858,6 @@ export interface UpdaterPrefsChangedEvent {
 /** Frontend-only event: the overlay window took over the active meeting. */
 export interface OverlayMeetingReadyEvent {
   meetingId: string;
-}
-
-/**
- * Frontend-only event (`nexq:line_speaker_changed`, never sent to Rust): one window gave transcript lines to
- * another person by hand, or took that back. The other window keeps its own transcript and saves it too,
- * so it must hold the same speakers before it writes anything.
- */
-export interface LineSpeakerChangedEvent {
-  /** The window that made the change (it ignores its own echo). */
-  origin: string;
-  /** The segment ids of the lines (a bubble can hold several). */
-  ids: string[];
-  /** The speaker the lines were given, or null: the detected speaker is put back. */
-  to: { speaker_id: string; speaker_tag?: string } | null;
-  /** A person made for these lines, for a window that does not know it yet. */
-  person?: { id: string; name: string; color: string; source: "remote_tag" | "diarization" };
-  /**
-   * All lines of one person were moved to another ("All lines of Speaker 2"), or that was taken back
-   * (`undone`). The other window holds the same join. `ids` is empty and `to` null for it.
-   */
-  join?: {
-    from: { speaker_id: string; speaker_tag?: string };
-    to: { speaker_id: string; speaker_tag?: string };
-    undone?: boolean;
-  };
-  /** The engine on the Them side changed how voices are told apart: joins stop catching new lines. */
-  freeze?: boolean;
 }
 
 /** Frontend-only event: a window finished `endMeetingFlow`. */

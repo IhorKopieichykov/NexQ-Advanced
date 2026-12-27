@@ -6,6 +6,8 @@
 import { invoke } from "./invoke";
 import { codedText } from "./sourcesText";
 import type {
+  LiveTranscriptEdit,
+  LiveTranscriptUpdate,
   AutomaticModel, BriefHistoryOnly, BriefSettings, BriefSheet, BriefState, NotetakerState, ChatCapabilities, DbIntegrityFinding, DbProblem, RetryOpenResult, ItemPref, ChatItemPrefValue, ChatMeetingPref, DeleteWorkspaceMode, ContextReport, ContextBudget, ContextDepth, IndexStatus, LibraryItem, MeetingScope, NoteText,
   MemoryAutoRun, MemoryItem, MemorySettings, NoteDoc, NoteEdit, NotetakerSettings, PointProgress, PointSaid,
   TalkingPoint, TalkingPointPatch, WorkspaceChat, WorkspaceChatPatch, WorkspaceDetail, WorkspaceInput, WorkspaceItemKind, CloneWorkspaceInput, CloneSelection, WorkspaceContents,
@@ -310,22 +312,6 @@ export async function renameSpeakerAs(meetingId: string, speakerId: string, newN
 }
 
 /**
- * Tells the backend which live lines the user gave to a person by hand (`byHand` true), or took back
- * (false), so the after-meeting voice pass leaves them as the user set them. Segment ids.
- */
-export async function setLinesByHand(ids: string[], byHand: boolean): Promise<void> {
-  return invoke("set_lines_by_hand", { ids, byHand });
-}
-
-/**
- * Tells the backend all lines of the person tagged `fromTag` now belong to the person tagged `intoTag`
- * ("S2", "X1"), including what they say later; `null` takes that back. Only the window where the user acted calls it.
- */
-export async function setSpeakerJoined(fromTag: string, intoTag: string | null): Promise<void> {
-  return invoke("set_speaker_joined", { fromTag, intoTag });
-}
-
-/**
  * Waits for the after-meeting speaker pass of a meeting (a few seconds at most, at once when there is
  * nothing to do). `true` when saved speakers or lines changed, so a screen showing the meeting reloads it.
  */
@@ -333,19 +319,13 @@ export async function finishMeetingSpeakers(meetingId: string): Promise<boolean>
   return invoke<boolean>("finish_meeting_speakers", { meetingId });
 }
 
-/** The user typed a name for a live speaker (`them:S2`, `speaker_1`): no match touches it from now on. */
-export async function liveSpeakerNamed(speakerId: string, name: string): Promise<void> {
-  return invoke("live_speaker_named", { speakerId, name });
+/** All of the running meeting's transcript; null without a meeting. Use lib/liveTranscript.ts to follow it. */
+export async function getLiveTranscript(): Promise<LiveTranscriptUpdate | null> {
+  return invoke<LiveTranscriptUpdate | null>("get_live_transcript");
 }
 
-/** "John?" accepted on a live speaker. The person is linked, and the voice taught, when the meeting is saved. */
-export async function liveSpeakerConfirm(speakerId: string, personId: string): Promise<void> {
-  return invoke("live_speaker_confirm", { speakerId, personId });
-}
-
-/** "John?" rejected on a live speaker: it is not offered again for this voice. */
-export async function liveSpeakerReject(speakerId: string, personId: string): Promise<void> {
-  return invoke("live_speaker_reject", { speakerId, personId });
+export async function editLiveTranscript(edit: LiveTranscriptEdit): Promise<void> {
+  return invoke("edit_live_transcript", { edit });
 }
 
 /** The speaker model "Tell speakers apart on this PC" uses, and whether it is on this PC. */
@@ -529,14 +509,11 @@ export async function setContextWindowSeconds(seconds: number): Promise<void> {
   return invoke("set_context_window_seconds", { seconds });
 }
 
-export async function pushTranscript(
-  text: string,
-  speaker: string,
-  timestampMs: number,
-  isFinal: boolean,
-  speakerTag?: string
-): Promise<void> {
-  return invoke("push_transcript", { text, speaker, timestampMs, isFinal, ...(speakerTag ? { speakerTag } : {}) });
+/** A line Web Speech recognized in this window, interim or final. */
+export async function pushTranscript(line: {
+  id: string; text: string; speaker: string; timestampMs: number; isFinal: boolean; confidence: number;
+}): Promise<void> {
+  return invoke("push_transcript", line);
 }
 
 // == IPC: Action Configs ==
@@ -607,8 +584,9 @@ export async function hasApiKey(provider: string): Promise<boolean> {
 export async function startMeeting(
   title?: string,
   workspaceId?: string,
+  inPerson = false,
 ): Promise<Meeting> {
-  const result = await invoke<string>("start_meeting", { title, ...(workspaceId ? { workspaceId } : {}) });
+  const result = await invoke<string>("start_meeting", { title, ...(workspaceId ? { workspaceId } : {}), inPerson });
   return JSON.parse(result);
 }
 

@@ -11,19 +11,15 @@ import { Button, Popover, Tooltip, TruncatedText, useFocusTrap } from "../ui";
 import { speakerDisplayName } from "../lib/displayNames";
 import {
   findPersonByName,
-  giveLinesToPerson,
-  joinPerson,
+  joinedOnTheWay,
   lineKindOf,
-  newManualPerson,
   peopleForKind,
   personKeyOfLine,
-  speakerKeyOfLine,
-  undoJoinPerson,
-  undoLinesSpeaker,
   type LinePerson,
 } from "../lib/lineSpeaker";
+import { editLiveTranscript } from "../lib/liveTranscript";
 import { useSpeakerStore } from "../stores/speakerStore";
-import { joinChain, resolveJoined, useTranscriptStore } from "../stores/transcriptStore";
+import { useTranscriptStore } from "../stores/transcriptStore";
 import type { TranscriptSegment } from "../lib/types";
 
 /** A button whose label holds a person's name: it wraps instead of growing past the popover. */
@@ -65,9 +61,7 @@ function Content({ onClose, segment, ids, currentName, onRenameEverywhere }: Omi
   const inputRef = useRef<HTMLInputElement | null>(null);
   const speakers = useSpeakerStore((s) => s.speakers);
   const segments = useTranscriptStore((s) => s.segments);
-  const overrides = useTranscriptStore((s) => s.speakerOverrides);
-  const joinedDetected = useTranscriptStore((s) => s.joinedDetected);
-  const joins = useTranscriptStore((s) => s.speakerJoins);
+  const joins = useSpeakerStore((s) => s.joins);
   const [name, setName] = useState(currentName);
   // The person picked in the list, while the question "only this line, or all lines?" is open.
   const [picked, setPicked] = useState<LinePerson | null>(null);
@@ -87,7 +81,7 @@ function Content({ onClose, segment, ids, currentName, onRenameEverywhere }: Omi
   const kind = lineKindOf(segment);
   const currentKey = personKeyOfLine(segment);
   const shown = (p: Pick<LinePerson, "name" | "key">) => speakerDisplayName(p.name, t, p.key);
-  const everyone = useMemo(() => (kind ? peopleForKind(kind, speakers, segments) : []), [kind, speakers, segments]);
+  const everyone = useMemo(() => (kind ? peopleForKind(kind, speakers) : []), [kind, speakers]);
   const others = everyone.filter((p) => p.key !== currentKey);
 
   const nameOf = (key: string | null, fallback: string) => {
@@ -98,15 +92,18 @@ function Content({ onClose, segment, ids, currentName, onRenameEverywhere }: Omi
   // A line with a correction of its own: Undo takes back this line, to whoever its person is shown as now.
   // A line shown through a join: Undo takes back that join, the last one when several follow each other. Any other
   // line of a person that others were joined into offers Undo for each of those, so the move can be found again.
-  const moved = ids.map((id) => overrides[id]).find(Boolean);
-  const joinedLine = moved ? undefined : ids.map((id) => joinedDetected[id]).find(Boolean);
-  const chain = joinedLine ? joinChain(joinedLine, joins) : [];
-  const lastJoin = chain[chain.length - 1];
-  const undoableJoins = (lastJoin ? [lastJoin] : Object.values(joins).filter((j) => speakerKeyOfLine(j.to) === currentKey)).map((j) =>
-    speakerKeyOfLine(j.from),
-  );
+  const lines = segments.filter((s) => ids.includes(s.id));
+  const moved = lines.find((s) => s.given);
+  const joinedKey = moved ? undefined : lines.find((s) => s.detected_key)?.detected_key;
+  const lastJoin = joinedKey ? joinedOnTheWay(joinedKey, joins).pop() : undefined;
+  const undoableJoins = lastJoin ? [lastJoin] : Object.keys(joins).filter((from) => joins[from] === currentKey);
+  /** Who `key` is shown as. */
+  const shownKey = (key: string) => {
+    const last = joinedOnTheWay(key, joins).pop();
+    return last ? joins[last] : key;
+  };
   const backTo = moved
-    ? nameOf(speakerKeyOfLine(resolveJoined(moved.detected, joins)), kind === "remote" ? speakerDisplayName("Them", t, "them") : "")
+    ? nameOf(shownKey(moved.detected_key ?? "them"), kind === "remote" ? speakerDisplayName("Them", t, "them") : "")
     : "";
 
   // The question replaces the list: the question gets the focus, and the person's button gets it back from Back.
@@ -121,6 +118,8 @@ function Content({ onClose, segment, ids, currentName, onRenameEverywhere }: Omi
   const typed = name.trim();
 
   const done = () => onClose();
+  const give = (person: LinePerson) => editLiveTranscript({ kind: "give", ids, key: person.key });
+  const join = (from: string, into: LinePerson) => editLiveTranscript({ kind: "join", from, into: into.key });
   const pick = (person: LinePerson) => {
     // A line with a person asks what to move; one without has nothing to ask about.
     if (currentKey) {
@@ -128,7 +127,7 @@ function Content({ onClose, segment, ids, currentName, onRenameEverywhere }: Omi
       setPicked(person);
       return;
     }
-    giveLinesToPerson(ids, person.to);
+    give(person);
     done();
   };
   // The name typed is another person already in the meeting: Rename everywhere moves all lines to them (no double).
@@ -138,7 +137,7 @@ function Content({ onClose, segment, ids, currentName, onRenameEverywhere }: Omi
   })();
   const renameAll = () => {
     if (!typed || !currentKey) return done();
-    if (sameAsOther) joinPerson(currentKey, sameAsOther);
+    if (sameAsOther) join(currentKey, sameAsOther);
     else if (onRenameEverywhere) onRenameEverywhere(typed);
     done();
   };
@@ -146,11 +145,8 @@ function Content({ onClose, segment, ids, currentName, onRenameEverywhere }: Omi
     if (!typed) return done();
     const existing = findPersonByName(typed, everyone, shown);
     if (existing?.key === currentKey) return done();
-    if (existing) giveLinesToPerson(ids, existing.to);
-    else {
-      const made = newManualPerson(kind, typed, speakers, segments);
-      giveLinesToPerson(ids, made.to, made.person);
-    }
+    if (existing) give(existing);
+    else editLiveTranscript({ kind: "give_to_new", ids, name: typed });
     done();
   };
   const canRenameAll = !!currentKey && !!onRenameEverywhere;
@@ -183,7 +179,7 @@ function Content({ onClose, segment, ids, currentName, onRenameEverywhere }: Omi
               size="sm"
               variant="primary"
               onClick={() => {
-                giveLinesToPerson(ids, picked.to);
+                give(picked);
                 done();
               }}
             >
@@ -196,7 +192,7 @@ function Content({ onClose, segment, ids, currentName, onRenameEverywhere }: Omi
               variant="quiet"
               className={WRAPS}
               onClick={() => {
-                joinPerson(currentKey, picked);
+                join(currentKey, picked);
                 done();
               }}
             >
@@ -301,7 +297,7 @@ function Content({ onClose, segment, ids, currentName, onRenameEverywhere }: Omi
             variant="ghost"
             className={`self-start ${WRAPS}`}
             onClick={() => {
-              undoLinesSpeaker(ids);
+              editLiveTranscript({ kind: "take_back", ids });
               done();
             }}
           >
@@ -317,7 +313,7 @@ function Content({ onClose, segment, ids, currentName, onRenameEverywhere }: Omi
             variant="ghost"
             className={`self-start ${WRAPS}`}
             onClick={() => {
-              undoJoinPerson(key);
+              editLiveTranscript({ kind: "undo_join", from: key });
               done();
             }}
           >

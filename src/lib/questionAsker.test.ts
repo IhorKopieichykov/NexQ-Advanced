@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { askedByForRequest, askerKeyOf, resolveAsker } from "./questionAsker";
 import { useSpeakerStore } from "../stores/speakerStore";
+import { showPeople, addPeople, changePerson } from "../test/speakers";
 
 const speakers = () => useSpeakerStore.getState().speakers;
 
@@ -24,53 +25,53 @@ describe("askerKeyOf", () => {
 
 describe("resolveAsker", () => {
   it("says nothing for one unnamed voice on the other side (no 'Them asked' on every card)", () => {
-    useSpeakerStore.getState().initForOnline();
+    showPeople("you", "them");
     expect(resolveAsker("them", speakers())).toBeNull();
-    useSpeakerStore.getState().ensureRemoteSpeaker("S1");
+    addPeople("them:S1");
     expect(resolveAsker("them:S1", speakers())).toBeNull();
-    useSpeakerStore.getState().initForInPerson(false);
+    showPeople("room");
     expect(resolveAsker("room", speakers())).toBeNull();
   });
 
   it("names an unnamed person only when two or more people speak on that side", () => {
-    useSpeakerStore.getState().initForOnline();
-    useSpeakerStore.getState().ensureRemoteSpeaker("S1");
-    useSpeakerStore.getState().ensureRemoteSpeaker("S2");
+    showPeople("you", "them");
+    addPeople("them:S1");
+    addPeople("them:S2");
     expect(resolveAsker("them:S2", speakers())).toMatchObject({ name: "Speaker 2", named: false });
-    useSpeakerStore.getState().initForInPerson(true);
-    useSpeakerStore.getState().addSpeaker("speaker_0");
+    showPeople();
+    addPeople("speaker_0");
     expect(resolveAsker("speaker_0", speakers())).toBeNull();
-    useSpeakerStore.getState().addSpeaker("speaker_1");
+    addPeople("speaker_1");
     expect(resolveAsker("speaker_1", speakers())).toMatchObject({ name: "Speaker 2", named: false });
   });
 
   it("always names a person who has a name, with their color", () => {
-    useSpeakerStore.getState().initForOnline();
-    useSpeakerStore.getState().ensureRemoteSpeaker("S1");
-    useSpeakerStore.getState().renameSpeaker("them:S1", "Alice");
+    showPeople("you", "them");
+    addPeople("them:S1");
+    changePerson("them:S1", { display_name: "Alice" });
     const asker = resolveAsker("them:S1", speakers());
     expect(asker).toMatchObject({ key: "them:S1", name: "Alice", named: true });
     expect(asker?.color).toBeTruthy();
   });
 
   it("a renamed 'Them' counts as a name (the one interviewer)", () => {
-    useSpeakerStore.getState().initForOnline();
-    useSpeakerStore.getState().renameSpeaker("them", "Dana");
+    showPeople("you", "them");
+    changePerson("them", { display_name: "Dana" });
     expect(resolveAsker("them", speakers())).toMatchObject({ name: "Dana", named: true });
   });
 
   it("follows a name given after the question was asked", () => {
-    useSpeakerStore.getState().initForOnline();
-    useSpeakerStore.getState().ensureRemoteSpeaker("S1");
-    useSpeakerStore.getState().ensureRemoteSpeaker("S2");
+    showPeople("you", "them");
+    addPeople("them:S1");
+    addPeople("them:S2");
     const key = "them:S2";
     expect(resolveAsker(key, speakers())?.name).toBe("Speaker 2");
-    useSpeakerStore.getState().renameSpeaker(key, "Bob");
+    changePerson(key, { display_name: "Bob" });
     expect(resolveAsker(key, speakers())?.name).toBe("Bob");
   });
 
   it("is nothing for a speaker the store no longer has, or no key", () => {
-    useSpeakerStore.getState().initForOnline();
+    showPeople("you", "them");
     expect(resolveAsker("them:S9", speakers())).toBeNull();
     expect(resolveAsker(null, speakers())).toBeNull();
     expect(resolveAsker(undefined, speakers())).toBeNull();
@@ -81,10 +82,10 @@ describe("askedByForRequest", () => {
   const q = (text: string, speakerKey: string | null, extra: object = {}) => ({ text, speakerKey, assisted: false, ...extra });
 
   function twoPeople() {
-    useSpeakerStore.getState().initForOnline();
-    useSpeakerStore.getState().ensureRemoteSpeaker("S1");
-    useSpeakerStore.getState().ensureRemoteSpeaker("S2");
-    useSpeakerStore.getState().renameSpeaker("them:S1", "Alice");
+    showPeople("you", "them");
+    addPeople("them:S1");
+    addPeople("them:S2");
+    changePerson("them:S1", { display_name: "Alice" });
   }
 
   it("is the name of whoever asked the question being answered, matched by its words", () => {
@@ -105,7 +106,7 @@ describe("askedByForRequest", () => {
     expect(askedByForRequest("Assist", "Something I typed", questions, speakers())).toBeUndefined();
     expect(askedByForRequest("AskQuestion", "What about the budget?", questions, speakers())).toBeUndefined();
     expect(askedByForRequest("Assist", "What about the budget?", [q("What about the budget?", null)], speakers())).toBeUndefined();
-    useSpeakerStore.getState().initForOnline();
+    showPeople("you", "them");
     expect(askedByForRequest("Assist", "What about the budget?", [q("What about the budget?", "them")], speakers())).toBeUndefined();
   });
 });

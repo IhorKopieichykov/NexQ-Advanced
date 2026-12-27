@@ -26,7 +26,7 @@ const doc = docFromText(lines.join("\n"));
 let n = 0;
 function you(text: string, final = true, id = `seg-${++n}`) {
   const seg: TranscriptSegment = { id, text, speaker: "User", timestamp_ms: Date.now(), is_final: final, confidence: 0.9 };
-  act(() => useTranscriptStore.getState().updateInterimSegment(seg));
+  act(() => useTranscriptStore.getState().putSegments([seg]));
 }
 const tick = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 function speak(text: string) {

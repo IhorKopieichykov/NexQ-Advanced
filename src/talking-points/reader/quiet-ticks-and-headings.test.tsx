@@ -59,7 +59,7 @@ describe("headings are structure", () => {
     expect(hook.result.current.leftToSay).toBe(2);
     expect(hook.result.current.totalBlocks).toBe(2);
     act(() =>
-      store.updateInterimSegment({ id: "u1", text: "quarterly review welcome everyone to the meeting today", speaker: "User", timestamp_ms: 0, is_final: true, confidence: 1 }),
+      store.putSegments([{ id: "u1", text: "quarterly review welcome everyone to the meeting today", speaker: "User", timestamp_ms: 0, is_final: true, confidence: 1 }]),
     );
     expect(hook.result.current.leftToSay).toBe(1);
     expect(hook.result.current.states.get(ids[0].id)).not.toMatch(/said/);

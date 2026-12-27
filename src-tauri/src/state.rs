@@ -187,6 +187,8 @@ pub struct AppState {
     /// The running meeting (set by `start_meeting`, cleared by `end_meeting`).
     pub live_meeting: Arc<Mutex<Option<LiveMeeting>>>,
     pub(crate) live_questions: crate::commands::question_queue_commands::LiveQuestionQueue,
+    /// The running meeting's transcript and speakers.
+    pub(crate) live_transcript: crate::transcript::live::LiveTranscript,
     /// What the pipeline keeps for the running meeting.
     pub(crate) live_pipeline: crate::pipeline::meeting::LivePipeline,
     /// The fallback provider client last built (reused while unchanged).
@@ -297,6 +299,7 @@ impl AppState {
             meeting_sessions: Arc::new(MeetingSessions::default()),
             live_meeting: Arc::new(Mutex::new(None)),
             live_questions: Default::default(),
+            live_transcript: Default::default(),
             live_pipeline: Default::default(),
             claude_fallback: Arc::new(Mutex::new(None)),
             personal_sources: Arc::new(RwLock::new(PersonalSourcesConfig::default())),

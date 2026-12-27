@@ -20,16 +20,10 @@ pub fn valid_tag(tag: &str) -> bool {
     number.parse::<u32>().is_ok_and(|n| n > 0 || tag.starts_with('X')) && number.chars().all(|c| c.is_ascii_digit())
 }
 
-/// Notes (`into` is a tag) or removes (`None`) the join of `from`. What is not a tag, and a join into itself, is ignored.
-pub fn set(joins: &mut Joins, from: &str, into: Option<&str>) {
-    match into {
-        Some(into) if valid_tag(from) && valid_tag(into) && from != into => {
-            joins.insert(from.to_string(), into.to_string());
-        }
-        Some(_) => {}
-        None => {
-            joins.remove(from);
-        }
+/// Notes the join of `from`. What is not a tag, and a join into itself, is ignored.
+pub fn set(joins: &mut Joins, from: &str, into: &str) {
+    if valid_tag(from) && valid_tag(into) && from != into {
+        joins.insert(from.to_string(), into.to_string());
     }
 }
 
@@ -118,11 +112,9 @@ mod tests {
     fn only_speaker_and_made_tags_are_joined_and_never_into_themselves() {
         let mut j = Joins::new();
         for (from, into) in [("S2", "S1"), ("S3", "X1"), ("X2", "S1"), ("S4", "S4"), ("Z1", "S1"), ("S5", "Y1"), ("S", "S1"), ("S0", "S1"), ("S6", "S-1"), ("S7", "S1x")] {
-            set(&mut j, from, Some(into));
+            set(&mut j, from, into);
         }
         assert_eq!(j, joins(&[("S2", "S1"), ("S3", "X1"), ("X2", "S1")]));
-        set(&mut j, "S2", None);
-        assert_eq!(j, joins(&[("S3", "X1"), ("X2", "S1")]));
     }
 
     #[test]

@@ -1,9 +1,11 @@
 use std::collections::HashMap;
 use crate::user_error::UserError;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Weak};
 
 use tauri::{command, AppHandle, Manager, State};
 
+use crate::commands::live_transcript_commands::to_windows;
 use crate::commands::meeting_chat_commands::chat_history_preload;
 use crate::db::meeting_chat::{self, MeetingChatMessage};
 use crate::db::meetings::{
@@ -15,7 +17,10 @@ use crate::llm::cli_agent::context::{build_preload_messages, Seg, SentLine};
 use crate::llm::cli_agent::manager::{tier_for, SessionInit, SessionKey, SessionScope, Tier};
 use crate::llm::cli_agent::protocol::AgentErrorKind;
 use crate::llm::cli_agent::routing::{self, SessionRecord, PRELOAD_MESSAGE_CHARS};
+use crate::diarize::session::Chosen;
 use crate::pipeline::meeting::ClassifierSetup;
+use crate::transcript::live::MeetingTranscript;
+use crate::transcript::Place;
 use crate::sources::launch::build_sources_launch;
 use crate::state::{AppState, LiveMeeting};
 use crate::workspace::runtime;
@@ -739,14 +744,26 @@ pub async fn save_meeting_ai_interactions(
 
 /// Makes `meeting` the running one, with everything that lives as long as it
 /// does. One still open is replaced.
-fn open_live_meeting(state: &AppState, app: &AppHandle, meeting: LiveMeeting, setup: ClassifierSetup, detection: bool) {
+fn open_live_meeting(state: &AppState, app: &AppHandle, meeting: LiveMeeting, place: Place, setup: ClassifierSetup, detection: bool) {
     let Ok(mut live) = state.live_meeting.lock() else { return };
     if let Some(previous) = live.as_ref() {
         state.live_questions.end_meeting(&previous.id, state, app);
     }
     state.live_questions.start_meeting(&meeting.id);
     state.live_pipeline.start(&meeting.id, setup, detection);
+    let transcript = state.live_transcript.start(&meeting.id, place, to_windows(app));
+    tauri::async_runtime::spawn(drop_stale_words(Arc::downgrade(&transcript)));
     *live = Some(meeting);
+}
+
+/// Clears interim words nothing followed, as long as the meeting's transcript is there.
+async fn drop_stale_words(transcript: Weak<MeetingTranscript>) {
+    loop {
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        let Some(transcript) = transcript.upgrade() else { return };
+        let now_ms = chrono::Utc::now().timestamp_millis() as u64;
+        transcript.change(|transcript| transcript.drop_stale(now_ms));
+    }
 }
 
 /// Ends the running meeting and what lives with it; another id changes nothing.
@@ -755,6 +772,7 @@ fn close_live_meeting(state: &AppState, app: &AppHandle, meeting_id: &str) {
     if live.as_ref().is_some_and(|m| m.id == meeting_id) {
         state.live_questions.end_meeting(meeting_id, state, app);
         state.live_pipeline.end(meeting_id);
+        state.live_transcript.end(meeting_id);
         *live = None;
     }
 }
@@ -763,6 +781,7 @@ fn close_live_meeting(state: &AppState, app: &AppHandle, meeting_id: &str) {
 pub async fn start_meeting(
     title: Option<String>,
     workspace_id: Option<String>,
+    in_person: Option<bool>,
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<String, UserError> {
@@ -836,7 +855,9 @@ pub async fn start_meeting(
         .and_then(|intel| intel.lock().ok())
         .map(|engine| engine.get_action_configs().global_defaults.question_detection)
         .unwrap_or(true);
-    open_live_meeting(&state, &app, LiveMeeting { id: meeting.id.clone(), start_ms }, setup, detection);
+    // Whether a room's voices are told apart is known once its capture starts.
+    let place = if in_person.unwrap_or(false) { Place::Room { voices: true } } else { Place::Online };
+    open_live_meeting(&state, &app, LiveMeeting { id: meeting.id.clone(), start_ms }, place, setup, detection);
     // Notes and brief start by themselves where the user turned them on for every meeting.
     if let Some(rt) = crate::live_runtime::global() {
         rt.on_meeting_start(&meeting.id);
@@ -930,6 +951,7 @@ pub async fn end_meeting(
     tauri::async_runtime::spawn_blocking(move || crate::voice_note::show_kept(&note_app));
     // An open screen area picker belongs to the meeting that just ended.
     state.screen_picker.cancel();
+    let chosen = state.live_transcript.get().map(|transcript| transcript.read(Chosen::of)).unwrap_or_default();
     close_live_meeting(&state, &app, &meeting_id);
     close_scope_in_background(&state, SessionScope::Live(meeting_id.clone()));
     // The live transcript chunks belong to the meeting that just ended: no later
@@ -1009,7 +1031,7 @@ pub async fn end_meeting(
     };
 
     // Local speaker detection: a second look at who is who, once the windows have saved the meeting.
-    crate::diarize::session::meeting_ended(&app, &meeting_id);
+    crate::diarize::session::meeting_ended(&app, &meeting_id, chosen);
 
     // ── Post-meeting recording pipeline ───────────────────────────────────────
     // Take the pending recording info stored by stop_capture (if any).

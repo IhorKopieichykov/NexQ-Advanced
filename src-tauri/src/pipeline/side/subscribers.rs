@@ -2,46 +2,44 @@
 
 use std::sync::{Arc, Mutex, Weak};
 
-use tauri::{AppHandle, Emitter};
-
 use crate::diarize::live::LiveDiarizer;
 use crate::intelligence::IntelligenceEngine;
 use crate::pipeline::meeting::MeetingPipeline;
+use crate::transcript::live::MeetingTranscript;
+use crate::transcript::Heard;
 
 use super::events::{Line, SideEvent, SideSubscriber};
 use super::Party;
 
-/// Shows the lines in the windows.
-pub struct Screen(pub AppHandle);
+/// Writes the lines into the transcript of the meeting the side was captured for.
+pub struct Transcribe(pub Weak<MeetingTranscript>);
 
-impl SideSubscriber for Screen {
+impl SideSubscriber for Transcribe {
     fn receive(&mut self, party: Party, event: &SideEvent<'_>) {
-        let SideEvent::Line(line) = event else { return };
-        let event_name = if line.is_final { "transcript_final" } else { "transcript_update" };
-        let payload = serde_json::json!({ "segment": segment_json(line, party.speaker()) });
-        let _ = self.0.emit(event_name, &payload);
+        let Some(transcript) = self.0.upgrade() else { return };
+        match event {
+            SideEvent::Line(line) => {
+                let heard = heard(line, party);
+                let now_ms = chrono::Utc::now().timestamp_millis() as u64;
+                transcript.change(|transcript| transcript.hear(heard, now_ms));
+            }
+            SideEvent::SpeakersRenumbered => transcript.change(|transcript| transcript.restart_numbering()),
+            _ => {}
+        }
     }
 }
 
-/// The `segment` of a `transcript_update` / `transcript_final` payload. A
-/// diarized line also carries `speaker_tag` ("S1") and, for in-person mode,
-/// the matching `speaker_id` ("speaker_0").
-fn segment_json(line: &Line, speaker: &str) -> serde_json::Value {
-    let mut seg = serde_json::json!({
-        "id": line.id,
-        "text": line.text,
-        "speaker": speaker,
-        "timestamp_ms": line.timestamp_ms,
-        "is_final": line.is_final,
-        "confidence": line.confidence
-    });
-    if let Some(ref tag) = line.speaker_tag {
-        seg["speaker_tag"] = serde_json::json!(tag);
-        if let Some(speaker_id) = crate::stt::provider::diarized_speaker_id(tag) {
-            seg["speaker_id"] = serde_json::json!(speaker_id);
-        }
+fn heard(line: &Line, party: Party) -> Heard {
+    Heard {
+        id: line.id.clone(),
+        text: line.text.clone(),
+        party,
+        speaker_id: line.speaker_tag.as_deref().and_then(crate::stt::provider::diarized_speaker_id),
+        speaker_tag: line.speaker_tag.clone(),
+        timestamp_ms: line.timestamp_ms,
+        is_final: line.is_final,
+        confidence: line.confidence,
     }
-    seg
 }
 
 /// Hands a side's turns to the pipeline of the meeting it was captured for.
@@ -157,18 +155,47 @@ impl Drop for Tally {
 mod tests {
     use super::*;
 
+    use crate::pipeline::side::events::SideOutput;
+    use crate::pipeline::side::web_speech::WebSpeechSide;
+    use crate::transcript::live::MeetingTranscript;
+    use crate::transcript::Place;
+
+    fn line(id: &str, text: &str, tag: Option<&str>, is_final: bool) -> Line {
+        Line { id: id.into(), text: text.into(), speaker_tag: tag.map(Into::into), timestamp_ms: 7, is_final, confidence: 0.5 }
+    }
+
+    /// (id, text, speaker id, final) of every line.
+    fn written(transcript: &MeetingTranscript) -> Vec<(String, String, String, bool)> {
+        let lines = transcript.everything().lines.into_iter();
+        lines.map(|line| (line.id, line.text, line.speaker_id, line.is_final)).collect()
+    }
+
     #[test]
-    fn a_withdrawn_hypothesis_is_an_empty_interim_on_screen() {
-        let line = Line {
-            id: "them_a_1".into(),
-            text: String::new(),
-            speaker_tag: Some("S2".into()),
-            timestamp_ms: 7,
-            is_final: false,
-            confidence: 0.0,
-        };
-        let seg = segment_json(&line, "Them");
-        assert_eq!((seg["text"].as_str(), seg["speaker_id"].as_str()), (Some(""), Some("speaker_1")));
-        assert!(line.is_interim_clear());
+    fn both_sides_and_web_speech_write_into_one_transcript_under_their_own_ids() {
+        let transcript = Arc::new(MeetingTranscript::new("m", Place::Online, Box::new(|_| {})));
+        let reader = || vec![Box::new(Transcribe(Arc::downgrade(&transcript))) as Box<dyn SideSubscriber>];
+        let mut them = SideOutput::new(Party::Them, reader());
+        them.line(line("them_a_1", "Hel", Some("S2"), false));
+        them.line(line("them_a_2", "guess", None, false));
+        them.line(line("them_a_1", "Hello", Some("S2"), true));
+        them.line(line("them_a_2", "", None, false));
+        let mut you = WebSpeechSide::new(Party::You, reader());
+        you.push(line("web_x_1", "Hi", None, false));
+        you.push(line("web_x_1", "Hi there", None, true));
+        let expected = [("them_a_1", "Hello", "them", true), ("web_x_1", "Hi there", "you", true)];
+        assert_eq!(written(&transcript), expected.map(|(id, text, who, last)| (id.into(), text.into(), who.into(), last)));
+    }
+
+    #[test]
+    fn a_new_count_of_the_speakers_ends_the_joins() {
+        let transcript = Arc::new(MeetingTranscript::new("m", Place::Room { voices: true }, Box::new(|_| {})));
+        let mut them = SideOutput::new(Party::Them, vec![Box::new(Transcribe(Arc::downgrade(&transcript)))]);
+        them.line(line("a", "one", Some("S1"), true));
+        them.line(line("b", "two", Some("S2"), true));
+        transcript.change(|t| t.join("speaker_1", "speaker_0"));
+        them.speakers_renumbered();
+        them.line(line("c", "three", Some("S2"), true));
+        let who: Vec<_> = written(&transcript).into_iter().map(|line| line.2).collect();
+        assert_eq!(who, ["speaker_0", "speaker_0", "speaker_1"]);
     }
 }

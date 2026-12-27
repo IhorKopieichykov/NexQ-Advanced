@@ -74,6 +74,7 @@ const S3: &str = "them:S3";
 #[test]
 fn on_a_call_the_tag_tells_the_people_behind_them_apart() {
     let mut transcript = Transcript::new(Place::Online);
+    transcript.new_voice("speaker_1");
     // The raw id of the recognizer means nothing on a call.
     transcript.hear(heard("a", "Hello there", Some("speaker_1"), Some("S2")), 0);
     let mut own = heard("b", "Hi", None, None);
@@ -102,7 +103,10 @@ fn in_a_room_the_user_has_no_side_and_a_voice_waits_for_its_speaker() {
     speak(&mut transcript, "a", "Hi all", 0);
     assert_eq!(shown(&transcript), ["speaker_0"]);
 
+    transcript.new_voice("speaker_1");
+    assert_eq!(transcript.people().asking(), Some("speaker_1"));
     transcript.set_voices(false);
+    assert!(transcript.people().get("room").is_some());
     transcript.hear(heard("b", "Hi", None, None), 0);
     assert_eq!(shown(&transcript), ["speaker_0", "room"]);
 }
@@ -255,7 +259,8 @@ fn new_numbering_keeps_the_lines_and_lets_no_join_catch_a_new_one() {
     let mut transcript = call(&[("a", "S2"), ("b", "S3"), ("c", "S1")]);
     transcript.give(&ids(&["b"]), S2);
     transcript.join(S2, S1);
-    transcript.restart_numbering();
+    // "b" was given before, "a" is from now on.
+    assert_eq!(transcript.restart_numbering().changed, ["a"]);
     assert_eq!(shown(&transcript), [S1, S1, S1]);
     assert_eq!(transcript.joins().count(), 0);
     assert_eq!((transcript.given_to("a"), transcript.given_to("b")), (Some(S1), Some(S1)));

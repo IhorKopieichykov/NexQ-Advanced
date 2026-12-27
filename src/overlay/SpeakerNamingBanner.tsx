@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useSpeakerStore } from "../stores/speakerStore";
-import { useTranscriptStore } from "../stores/transcriptStore";
-import { joinPerson, peopleForKind, type LinePerson } from "../lib/lineSpeaker";
+import { peopleForKind, type LinePerson } from "../lib/lineSpeaker";
+import { editLiveTranscript } from "../lib/liveTranscript";
 import { UserPlus, X } from "lucide-react";
 import { useT } from "../i18n";
 import { Tooltip } from "../ui";
@@ -71,7 +71,6 @@ function NamingCard() {
   const dismissNaming = useSpeakerStore((s) => s.dismissNaming);
   const speakers = useSpeakerStore((s) => s.speakers);
   const speakerOrder = useSpeakerStore((s) => s.speakerOrder);
-  const segments = useTranscriptStore((s) => s.segments);
 
   const [name, setName] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -116,7 +115,7 @@ function NamingCard() {
 
   // The people this speaker's lines can go to ("Actually this is..."): not itself, not anyone already joined away, and
   // only people told apart by voice or added by hand (the lines of "Room" or "You" have no popover to undo it from).
-  const people = peopleForKind("person", speakers, segments);
+  const people = peopleForKind("person", speakers);
   const mergeTargets = speakerOrder.flatMap((id) => people.filter((p) => p.key === id && id !== pendingNaming));
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -136,7 +135,7 @@ function NamingCard() {
   const handleMerge = (target: LinePerson) => {
     const current = pendingRef.current;
     if (!current) return;
-    joinPerson(current, target);
+    editLiveTranscript({ kind: "join", from: current, into: target.key });
   };
 
   return (

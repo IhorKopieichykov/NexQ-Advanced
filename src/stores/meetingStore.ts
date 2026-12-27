@@ -12,7 +12,7 @@ import {
 } from "../lib/ipc";
 import { useConfigStore } from "./configStore";
 import { useTranscriptStore } from "./transcriptStore";
-import { initMeetingSpeakers, resetMeetingScopedStores } from "./resetMeeting";
+import { resetMeetingScopedStores, roomVoicesToldApart } from "./resetMeeting";
 import { showToast, useToastStore } from "./toastStore";
 import { useSttSetupStore } from "./sttSetupStore";
 import { SttSetupBlockedError, sttSetupIssues } from "../lib/sttSetup";
@@ -310,8 +310,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
           await setActiveScenario(template.system_prompt, standard);
         } catch { /* non-critical */ }
 
-        // 0b. Flush ALL meeting-scoped state up-front, before the speaker store is
-        // initialized below, so nothing from the previous meeting leaks in.
+        // 0b. Flush ALL meeting-scoped state up-front, so nothing from the previous meeting leaks in.
         // The overlay window does the same when it receives nexq:meeting_started.
         try {
           await resetMeetingScopedStores();
@@ -320,7 +319,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
         }
 
         // 1. Create meeting record in SQLite
-        const meeting = await ipcStartMeeting(title, options?.workspaceId);
+        const meeting = await ipcStartMeeting(title, options?.workspaceId, resolvedMode === "in_person");
 
         // 1-. A request the backend could not honour: the meeting runs filed nowhere, and the person is told how to file it.
         if (options?.workspaceId && meeting.workspace_notice) {
@@ -353,12 +352,11 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
           await updateMeetingMode(meeting.id, resolvedMode, resolvedScenario);
         } catch { /* non-critical */ }
 
-        // 1c. Initialize speaker store for the resolved mode
+        // 1c. Tell when the people in the room won't be told apart
         try {
-          const hasSpeakers = initMeetingSpeakers(resolvedMode);
           // Speakers are on but this engine can't tell voices apart: say why the room is one speaker.
           // With speakers off a single Room is what the person chose, so there is nothing to explain.
-          if (resolvedMode !== "online" && !hasSpeakers && useConfigStore.getState().speakers.enabled) {
+          if (resolvedMode !== "online" && !roomVoicesToldApart() && useConfigStore.getState().speakers.enabled) {
             const { showToast } = await import("../stores/toastStore");
             const { default: i18n } = await import("../i18n");
             showToast(i18n.t("speakers.inPersonNone", { ns: "audio" }), "info");

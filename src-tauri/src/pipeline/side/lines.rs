@@ -14,7 +14,7 @@ use crate::stt::provider::{ProviderTurn, SttEvent, TranscriptResult};
 use crate::stt::segment_accumulator::{AccumulatorOutput, SegmentAccumulator};
 
 use super::events::{Line, SideOutput, SideSubscriber};
-use super::subscribers::{LiveFeatures, Pipeline, Questions, Screen, TagLearner, Tally};
+use super::subscribers::{LiveFeatures, Pipeline, Questions, TagLearner, Tally, Transcribe};
 use super::swap::{SwapSignal, Tagged};
 use super::Party;
 
@@ -38,11 +38,12 @@ fn subscribers(app: &AppHandle, party: Party, options: &LinesOptions) -> Vec<Box
         list.push(Box::new(TagLearner(diarizer)));
     }
     list.push(Box::new(Tally::new(party, &options.provider_id)));
-    list.push(Box::new(Screen(app.clone())));
-    list.push(Box::new(Pipeline(app.state::<AppState>().live_pipeline.current())));
+    let state = app.state::<AppState>();
+    list.push(Box::new(Transcribe(state.live_transcript.current())));
+    list.push(Box::new(Pipeline(state.live_pipeline.current())));
     // Question detection and the live features read the remote side only.
     if party == Party::Them {
-        if let Some(engine) = app.state::<AppState>().intelligence.clone() {
+        if let Some(engine) = state.intelligence.clone() {
             list.push(Box::new(Questions(engine)));
         }
         list.push(Box::new(LiveFeatures));
@@ -54,6 +55,7 @@ fn subscribers(app: &AppHandle, party: Party, options: &LinesOptions) -> Vec<Box
 pub(super) enum Pumped<'a, L> {
     Heard(&'a TranscriptResult),
     Report(ProviderTurn),
+    SpeakersRenumbered,
     Line(L),
 }
 
@@ -71,6 +73,7 @@ pub fn spawn(app: AppHandle, party: Party, mut rx: mpsc::Receiver<Tagged>, signa
             pump_accumulated(&mut rx, &signal, &mut accumulator, &pause_threshold, options.labeler.as_deref(), |pumped| match pumped {
                 Pumped::Heard(result) => output.heard(result),
                 Pumped::Report(report) => output.report(report),
+                Pumped::SpeakersRenumbered => output.speakers_renumbered(),
                 Pumped::Line(line) => output.line(merged(line)),
             })
             .await;
@@ -83,6 +86,7 @@ pub fn spawn(app: AppHandle, party: Party, mut rx: mpsc::Receiver<Tagged>, signa
             pump_direct(&mut rx, &signal, |pumped| match pumped {
                 Pumped::Heard(result) => output.heard(result),
                 Pumped::Report(report) => output.report(report),
+                Pumped::SpeakersRenumbered => output.speakers_renumbered(),
                 Pumped::Line((generation, result)) => {
                     // A swapped provider's ids carry its generation, so they can't reuse the old one's.
                     let prefix = generation_prefix(&prefix, generation);
@@ -180,6 +184,10 @@ pub(super) async fn pump_accumulated(
                         on(Pumped::Report(report));
                         continue;
                     }
+                    SttEvent::SpeakersRenumbered => {
+                        on(Pumped::SpeakersRenumbered);
+                        continue;
+                    }
                 };
                 if let Some(labeler) = labeler {
                     if result.is_final {
@@ -265,6 +273,10 @@ async fn pump_direct(
                     SttEvent::Transcript(result) => result,
                     SttEvent::Turn(report) => {
                         on(Pumped::Report(report));
+                        continue;
+                    }
+                    SttEvent::SpeakersRenumbered => {
+                        on(Pumped::SpeakersRenumbered);
                         continue;
                     }
                 };
@@ -661,7 +673,7 @@ mod tests {
                 let what = match pumped {
                     Pumped::Heard(_) => "heard",
                     Pumped::Report(_) => "turn",
-                    Pumped::Line(_) => return,
+                    Pumped::SpeakersRenumbered | Pumped::Line(_) => return,
                 };
                 sink.lock().unwrap().push(what);
             })

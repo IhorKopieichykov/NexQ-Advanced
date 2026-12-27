@@ -55,7 +55,7 @@ function startMeeting(over: Partial<Meeting> = {}) {
 
 const sayLine = (id: string, text: string, o: Partial<TranscriptSegment> = {}) =>
   act(() =>
-    useTranscriptStore.getState().updateInterimSegment({ id, text, speaker: "User", timestamp_ms: 0, is_final: true, confidence: 0.9, ...o }),
+    useTranscriptStore.getState().putSegments([{ id, text, speaker: "User", timestamp_ms: 0, is_final: true, confidence: 0.9, ...o }]),
   );
 
 // a small fake backend: patches merge into the latest copy of the note

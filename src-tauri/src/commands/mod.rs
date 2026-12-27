@@ -17,6 +17,7 @@ pub mod llm_commands;
 pub mod log_commands;
 pub mod mcp_commands;
 pub mod meeting_chat_commands;
+pub mod live_transcript_commands;
 pub mod meeting_commands;
 pub mod calendar_commands;
 pub mod network_commands;

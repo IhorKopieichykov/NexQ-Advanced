@@ -6,6 +6,9 @@ vi.mock("@tauri-apps/plugin-store", () => ({
   load: async () => ({ get: async () => undefined, set: async () => {}, onKeyChange: async () => () => {} }),
 }));
 
+const edits = vi.hoisted(() => vi.fn());
+vi.mock("./liveTranscript", () => ({ editLiveTranscript: edits }));
+
 import i18n, { setLanguage } from "../i18n";
 import { remoteSpeakerDisplayName, speakerDisplayName, speakerSideDisplayLabel, workspaceDisplayName } from "./displayNames";
 import { getSpeakerLabel } from "./utils";
@@ -26,11 +29,13 @@ import { useWorkspaceStore } from "../stores/workspaceStore";
 import { detailOf, mockBackend, seedWorkspaces, ws } from "../workspace/testUtils";
 import type { Meeting, SpeakerIdentity, TranscriptSegment } from "./types";
 import type { TranscriptSearchState } from "../hooks/useTranscriptSearch";
+import { showPeople, addPeople, changePerson } from "../test/speakers";
 
 const t = i18n.t.bind(i18n);
 
 afterEach(async () => {
   cleanup();
+  edits.mockClear();
   await setLanguage("en");
 });
 
@@ -88,8 +93,8 @@ describe("the helpers", () => {
 describe("the live transcript line", () => {
   beforeEach(() => {
     useSpeakerStore.getState().reset();
-    useSpeakerStore.getState().initForOnline();
-    useSpeakerStore.getState().addSpeaker("0");
+    showPeople("you", "them");
+    addPeople("0");
   });
 
   it.each([
@@ -116,7 +121,7 @@ describe("the live transcript line", () => {
 
   it("shows a name the person typed as typed", async () => {
     await setLanguage("de");
-    act(() => useSpeakerStore.getState().renameSpeaker("0", "Erin"));
+    act(() => changePerson("0", { display_name: "Erin" }));
     render(<TranscriptLine segment={seg({ speaker_id: "0" })} />);
     expect(screen.getByText("Erin")).toBeInTheDocument();
   });
@@ -127,20 +132,20 @@ describe("the live transcript line", () => {
     await userEvent.click(screen.getByText("Sprecher 1"));
     const input = screen.getByDisplayValue("Sprecher 1");
     await userEvent.type(input, "{Enter}");
-    expect(useSpeakerStore.getState().speakers["0"].display_name).toBe("Speaker 1");
+    expect(edits).not.toHaveBeenCalled();
     await userEvent.click(screen.getByText("Sprecher 1"));
     const again = screen.getByDisplayValue("Sprecher 1");
     await userEvent.clear(again);
     await userEvent.type(again, "Erin{Enter}");
-    expect(useSpeakerStore.getState().speakers["0"].display_name).toBe("Erin");
+    expect(edits.mock.calls).toEqual([[{ kind: "rename", key: "0", name: "Erin" }]]);
   });
 });
 
 describe("the speaker stats and the naming banner", () => {
   beforeEach(() => {
     useSpeakerStore.getState().reset();
-    useSpeakerStore.getState().initForOnline();
-    useSpeakerStore.getState().addSpeaker("0");
+    showPeople("you", "them");
+    addPeople("0");
   });
 
   it("show the names in the UI language and rename against what is shown", async () => {
@@ -151,17 +156,17 @@ describe("the speaker stats and the naming banner", () => {
     const speaker = screen.getByText("話者1");
     await userEvent.click(speaker);
     await userEvent.type(screen.getByDisplayValue("話者1"), "{Enter}");
-    expect(useSpeakerStore.getState().speakers["0"].display_name).toBe("Speaker 1");
+    expect(edits).not.toHaveBeenCalled();
     await userEvent.click(screen.getByText("話者1"));
     const input = screen.getByDisplayValue("話者1");
     await userEvent.clear(input);
     await userEvent.type(input, "山田{Enter}");
-    expect(useSpeakerStore.getState().speakers["0"].display_name).toBe("山田");
+    expect(edits.mock.calls).toEqual([[{ kind: "rename", key: "0", name: "山田" }]]);
   });
 
   it("names the detected speaker and the merge targets in the UI language", async () => {
     await setLanguage("de");
-    useSpeakerStore.getState().addSpeaker("1");
+    addPeople("1");
     useSpeakerStore.setState({ pendingNaming: "0" });
     render(<SpeakerNamingBanner />);
     expect(screen.getByText("Sprecher 1")).toBeInTheDocument();

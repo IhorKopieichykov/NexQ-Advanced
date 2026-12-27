@@ -28,6 +28,7 @@ import { useMeetingStore } from "../stores/meetingStore";
 import { useTranscriptStore } from "../stores/transcriptStore";
 import { useSpeakerStore } from "../stores/speakerStore";
 import type { GlobalDefaults, TranscriptSegment } from "../lib/types";
+import { showPeople, addPeople, changePerson } from "../test/speakers";
 
 const seg = (text: string, is_final = true): TranscriptSegment =>
   ({ id: "them_1", text, speaker: "Them", timestamp_ms: 1, is_final, confidence: 1 }) as TranscriptSegment;
@@ -299,10 +300,9 @@ describe("who asked", () => {
     ({ id, text, speaker: "Them", speaker_id: "them", speaker_tag: tag, timestamp_ms: 1, is_final: true, confidence: 1 }) as TranscriptSegment;
 
   function twoRemotePeople() {
-    const speakers = useSpeakerStore.getState();
-    speakers.initForOnline();
-    speakers.ensureRemoteSpeaker("S1");
-    speakers.ensureRemoteSpeaker("S2");
+    showPeople("you", "them");
+    addPeople("them:S1");
+    addPeople("them:S2");
   }
 
   afterEach(() => {
@@ -312,7 +312,7 @@ describe("who asked", () => {
 
   it("shows 'Alice asked' with the full question, and follows a rename made after the question", () => {
     twoRemotePeople();
-    useSpeakerStore.getState().renameSpeaker("them:S1", "Alice");
+    changePerson("them:S1", { display_name: "Alice" });
     const long = "Could you walk us through how you would design the retry policy for the payment service when the upstream provider is slow?";
     render(<Detector />);
     act(() => { useTranscriptStore.setState({ segments: [onlineLine("l1", long, "S1")] }); });
@@ -321,7 +321,7 @@ describe("who asked", () => {
     // the whole question is on the card, not cut
     expect(screen.getByText(new RegExp(long.slice(0, 40)))).toBeTruthy();
     expect(screen.getByText(/retry policy for the payment service when the upstream provider is slow\?/)).toBeTruthy();
-    act(() => { useSpeakerStore.getState().renameSpeaker("them:S1", "Alice Chen"); });
+    act(() => { changePerson("them:S1", { display_name: "Alice Chen" }); });
     expect(screen.getByTestId("question-asker").textContent).toBe("Alice Chen asked");
   });
 
@@ -331,13 +331,13 @@ describe("who asked", () => {
     act(() => { useTranscriptStore.setState({ segments: [onlineLine("l1", "What is your notice period?", "S2")] }); });
     fireEvent.click(screen.getByText("What is your notice period?"));
     expect(screen.getByTestId("question-asker").textContent).toBe("Speaker 2 asked");
-    act(() => { useSpeakerStore.getState().renameSpeaker("them:S2", "Bob"); });
+    act(() => { changePerson("them:S2", { display_name: "Bob" }); });
     expect(screen.getByTestId("question-asker").textContent).toBe("Bob asked");
   });
 
   it("says nothing extra when the other side is one unnamed voice", () => {
-    useSpeakerStore.getState().initForOnline();
-    useSpeakerStore.getState().ensureRemoteSpeaker("S1");
+    showPeople("you", "them");
+    addPeople("them:S1");
     render(<Detector />);
     act(() => { useTranscriptStore.setState({ segments: [onlineLine("l1", "What is your notice period?", "S1")] }); });
     expect(screen.getByText(/What is your notice period\?/)).toBeTruthy();
@@ -345,10 +345,10 @@ describe("who asked", () => {
   });
 
   it("an in-person question belongs to the diarized person who asked", () => {
-    useSpeakerStore.getState().initForInPerson(true);
-    useSpeakerStore.getState().addSpeaker("speaker_0");
-    useSpeakerStore.getState().addSpeaker("speaker_1");
-    useSpeakerStore.getState().renameSpeaker("speaker_1", "Carol");
+    showPeople();
+    addPeople("speaker_0");
+    addPeople("speaker_1");
+    changePerson("speaker_1", { display_name: "Carol" });
     render(<Detector />);
     act(() => {
       useTranscriptStore.setState({
@@ -361,7 +361,7 @@ describe("who asked", () => {
 
   it("the question remembers the speaker, not the name", () => {
     twoRemotePeople();
-    useSpeakerStore.getState().renameSpeaker("them:S2", "Bob");
+    changePerson("them:S2", { display_name: "Bob" });
     render(<Detector />);
     act(() => { useTranscriptStore.setState({ segments: [onlineLine("l1", "What is your notice period?", "S2")] }); });
     expect(useQuestionStore.getState().questions[0]).toMatchObject({ speakerKey: "them:S2" });

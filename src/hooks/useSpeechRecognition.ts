@@ -14,7 +14,6 @@ import { useEffect, useMemo, useRef } from "react";
 import { emit } from "@tauri-apps/api/event";
 import i18n from "../i18n";
 import { useMeetingStore } from "../stores/meetingStore";
-import { useTranscriptStore } from "../stores/transcriptStore";
 import { useConfigStore } from "../stores/configStore";
 import { AUTO_STT_LANGUAGE, sideLanguage } from "../lib/sttLanguages";
 import { pushTranscript, ensureIpolicyOverride } from "../lib/ipc";
@@ -118,14 +117,6 @@ export function useSpeechRecognition() {
   const wantedOverride = overrideKey(liveConfig, sharedLanguage, audioMode === "in_person");
   const settledOverride = useCaptureSyncStore((s) => s.settledOverrideKey);
   const captureReady = settledOverride === null || settledOverride === wantedOverride;
-
-  // Ref for store action — always fresh without being a dep.
-  const updateInterimRef = useRef(useTranscriptStore.getState().updateInterimSegment);
-  useEffect(() => {
-    return useTranscriptStore.subscribe((s) => {
-      updateInterimRef.current = s.updateInterimSegment;
-    });
-  }, []);
 
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const segmentCounterRef = useRef(0);
@@ -232,38 +223,15 @@ export function useSpeechRecognition() {
 
         const segId = `web_${sessionPrefixRef.current}_${segmentCounterRef.current + 1}`;
 
-        if (result.isFinal) {
-          segmentCounterRef.current += 1;
-          const now = Date.now();
-          const speakerId = speakerLabel === "User" ? "you" : "them";
-          const finalSeg = {
-            id: segId,
-            text: transcript,
-            speaker: speakerLabel,
-            speaker_id: speakerId,
-            timestamp_ms: now,
-            is_final: true,
-            confidence,
-          };
-          updateInterimRef.current(finalSeg);
-          // Broadcast to overlay window — it has its own Zustand store and needs events
-          emit("transcript_final", { segment: finalSeg }).catch(() => {});
-          pushTranscript(transcript, speakerLabel, now, true).catch(() => {});
-        } else {
-          const speakerId = speakerLabel === "User" ? "you" : "them";
-          const interimSeg = {
-            id: segId,
-            text: transcript,
-            speaker: speakerLabel,
-            speaker_id: speakerId,
-            timestamp_ms: Date.now(),
-            is_final: false,
-            confidence: 0,
-          };
-          updateInterimRef.current(interimSeg);
-          // Broadcast to overlay window
-          emit("transcript_update", { segment: interimSeg }).catch(() => {});
-        }
+        if (result.isFinal) segmentCounterRef.current += 1;
+        pushTranscript({
+          id: segId,
+          text: transcript,
+          speaker: speakerLabel,
+          timestampMs: Date.now(),
+          isFinal: result.isFinal,
+          confidence: result.isFinal ? confidence : 0,
+        }).catch(() => {});
       }
     };
 

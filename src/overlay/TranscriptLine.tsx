@@ -107,7 +107,6 @@ export function TranscriptLine({ segment, searchQuery, selection }: TranscriptLi
   const renameSpeaker = useSpeakerStore((s) => s.renameSpeaker);
   const confirmSuggestion = useSpeakerStore((s) => s.confirmSuggestion);
   const rejectSuggestion = useSpeakerStore((s) => s.rejectSuggestion);
-  const ensureRemoteSpeaker = useSpeakerStore((s) => s.ensureRemoteSpeaker);
   const isLight = useIsLight();
 
   // Speaker memory: a speaker it matched shows the person's name (marked as a match), a fair match shows "John?".
@@ -160,10 +159,7 @@ export function TranscriptLine({ segment, searchQuery, selection }: TranscriptLi
 
   const renameEverywhere = (name: string) => {
     const trimmed = name.trim();
-    if (trimmed && trimmed !== currentName) {
-      if (remoteKey && segment.speaker_tag) ensureRemoteSpeaker(segment.speaker_tag);
-      renameSpeaker(speakerId, trimmed);
-    }
+    if (trimmed && trimmed !== currentName) renameSpeaker(speakerId, trimmed);
   };
 
   const closeSpeaker = () => {

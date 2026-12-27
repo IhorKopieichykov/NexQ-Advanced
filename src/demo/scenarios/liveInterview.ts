@@ -1,7 +1,7 @@
 import type { DemoScenario } from './types';
 import type { TranscriptSegment, Speaker, TranslationResult, LogEntry } from '../../lib/types';
 import { useMeetingStore } from '../../stores/meetingStore';
-import { useSpeakerStore } from '../../stores/speakerStore';
+import { countDemoLine, showDemoSpeakers } from '../demoSpeakers';
 import { useTranscriptStore } from '../../stores/transcriptStore';
 import { useTranslationStore } from '../../stores/translationStore';
 import { useStreamStore } from '../../stores/streamStore';
@@ -228,21 +228,20 @@ function populate(): void {
   });
 
   // 2. Speakers
-  useSpeakerStore.getState().initForOnline();
-  useSpeakerStore.getState().renameSpeaker('them', 'Interviewer');
+  showDemoSpeakers('Interviewer');
   // Update stats for both speakers
-  useSpeakerStore.getState().updateStats('them', 48, 22000); // 4 segments worth
-  useSpeakerStore.getState().updateStats('them', 0, 0);
-  useSpeakerStore.getState().updateStats('them', 0, 0);
-  useSpeakerStore.getState().updateStats('them', 0, 0);
-  useSpeakerStore.getState().updateStats('you', 36, 18000); // 3 segments worth
-  useSpeakerStore.getState().updateStats('you', 0, 0);
-  useSpeakerStore.getState().updateStats('you', 0, 0);
+  countDemoLine('them', 48, 22000); // 4 segments worth
+  countDemoLine('them', 0, 0);
+  countDemoLine('them', 0, 0);
+  countDemoLine('them', 0, 0);
+  countDemoLine('you', 36, 18000); // 3 segments worth
+  countDemoLine('you', 0, 0);
+  countDemoLine('you', 0, 0);
 
   // 3. Transcript — 7 segments
-  const { appendSegment } = useTranscriptStore.getState();
+  const { putSegments } = useTranscriptStore.getState();
   for (const seg of SEGMENTS) {
-    appendSegment(makeSegment(seg));
+    putSegments([makeSegment(seg)]);
   }
 
   // 4. Translation
@@ -310,36 +309,35 @@ function play(): () => void {
     elapsedMs: 134000,
     meetingStartTime: now - 134000,
   });
-  useSpeakerStore.getState().initForOnline();
-  useSpeakerStore.getState().renameSpeaker('them', 'Interviewer');
+  showDemoSpeakers('Interviewer');
 
-  const { appendSegment } = useTranscriptStore.getState();
+  const { putSegments } = useTranscriptStore.getState();
 
   // 0.5s — First Them line
   schedule(() => {
-    appendSegment(makeSegment(SEGMENTS[0]));
-    useSpeakerStore.getState().updateStats('them', 18, 8000);
+    putSegments([makeSegment(SEGMENTS[0])]);
+    countDemoLine('them', 18, 8000);
     useMeetingStore.setState({ elapsedMs: 142000 });
   }, 500);
 
   // 2s — First You line
   schedule(() => {
-    appendSegment(makeSegment(SEGMENTS[1]));
-    useSpeakerStore.getState().updateStats('you', 14, 6000);
+    putSegments([makeSegment(SEGMENTS[1])]);
+    countDemoLine('you', 14, 6000);
     useMeetingStore.setState({ elapsedMs: 151000 });
   }, 2000);
 
   // 3.5s — Second Them line
   schedule(() => {
-    appendSegment(makeSegment(SEGMENTS[2]));
-    useSpeakerStore.getState().updateStats('them', 12, 5000);
+    putSegments([makeSegment(SEGMENTS[2])]);
+    countDemoLine('them', 12, 5000);
     useMeetingStore.setState({ elapsedMs: 158000 });
   }, 3500);
 
   // 5s — Second You line
   schedule(() => {
-    appendSegment(makeSegment(SEGMENTS[3]));
-    useSpeakerStore.getState().updateStats('you', 14, 5000);
+    putSegments([makeSegment(SEGMENTS[3])]);
+    countDemoLine('you', 14, 5000);
     useMeetingStore.setState({ elapsedMs: 167000 });
   }, 5000);
 
@@ -355,24 +353,24 @@ function play(): () => void {
 
   // 8s — Third Them line (with translation)
   schedule(() => {
-    appendSegment(makeSegment(SEGMENTS[4]));
-    useSpeakerStore.getState().updateStats('them', 12, 5000);
+    putSegments([makeSegment(SEGMENTS[4])]);
+    countDemoLine('them', 12, 5000);
     useMeetingStore.setState({ elapsedMs: 175000 });
     useTranslationStore.getState().addTranslation(TRANSLATIONS[4]);
   }, 8000);
 
   // 9.5s — Third You line (with translation)
   schedule(() => {
-    appendSegment(makeSegment(SEGMENTS[5]));
-    useSpeakerStore.getState().updateStats('you', 22, 7000);
+    putSegments([makeSegment(SEGMENTS[5])]);
+    countDemoLine('you', 22, 7000);
     useMeetingStore.setState({ elapsedMs: 184000 });
     useTranslationStore.getState().addTranslation(TRANSLATIONS[5]);
   }, 9500);
 
   // 11s — Final Them question (with translation)
   schedule(() => {
-    appendSegment(makeSegment(SEGMENTS[6]));
-    useSpeakerStore.getState().updateStats('them', 12, 5000);
+    putSegments([makeSegment(SEGMENTS[6])]);
+    countDemoLine('them', 12, 5000);
     useMeetingStore.setState({ elapsedMs: 186000 });
     useTranslationStore.getState().addTranslation(TRANSLATIONS[6]);
   }, 11000);
