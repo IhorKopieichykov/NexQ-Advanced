@@ -247,6 +247,20 @@ fn joins_follow_one_another_but_never_in_a_circle() {
 }
 
 #[test]
+fn a_join_into_the_middle_of_a_chain_is_no_way_into_a_circle() {
+    let mut transcript = call(&[("a", "S1"), ("b", "S2"), ("c", "S3")]);
+    transcript.join(S3, S1);
+    transcript.join(S1, S2);
+    // S3 leads through S1 already, though it ends at S2.
+    assert_eq!(transcript.join(S1, S3), Touched::default());
+    assert_eq!(shown(&transcript), [S2, S2, S2]);
+    // Someone joined already can go to another person instead.
+    transcript.join(S3, S2);
+    transcript.undo_join(S1);
+    assert_eq!(shown(&transcript), [S1, S2, S2]);
+}
+
+#[test]
 fn a_joined_voice_is_not_asked_about() {
     let mut transcript = room();
     assert_eq!(transcript.people().asking(), Some("speaker_1"));

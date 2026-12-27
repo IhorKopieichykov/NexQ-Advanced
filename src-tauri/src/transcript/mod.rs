@@ -157,14 +157,15 @@ impl Transcript {
         }
     }
 
-    /// Who `key` is after the joins, followed one after the other.
+    /// `key` and everyone the joins lead it to, one after the other. They never
+    /// go round in a circle: [`join`](Self::join) refuses that.
+    fn way<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a str> {
+        std::iter::successors(Some(key), |key| self.joins.get(*key).map(String::as_str))
+    }
+
+    /// Who `key` is after the joins.
     fn joined<'a>(&'a self, key: &'a str) -> &'a str {
-        let mut key = key;
-        // They never go round in a circle: `join` refuses that.
-        while let Some(into) = self.joins.get(key) {
-            key = into;
-        }
-        key
+        self.way(key).last().unwrap_or(key)
     }
 
     /// Give these lines, and only these, to a person.
@@ -204,7 +205,7 @@ impl Transcript {
     /// goes round in a circle.
     pub fn join(&mut self, from: &str, into: &str) -> Touched {
         let known = [from, into].iter().all(|key| self.people.get(key).is_some());
-        if !known || self.joined(into) == from {
+        if !known || self.way(into).any(|key| key == from) {
             return Touched::default();
         }
         self.reassign(|this| {
