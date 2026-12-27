@@ -26,14 +26,15 @@ pub(crate) fn get_live_transcript(state: State<'_, AppState>) -> Option<Update> 
     state.live_transcript.get().map(|transcript| transcript.everything())
 }
 
-/// The windows see the result like any other change of the transcript.
+/// The windows see the result like any other change of the transcript. What was
+/// meant for a meeting that runs no more changes nothing: every meeting has a "them:S2".
 #[command]
-pub(crate) fn edit_live_transcript(edit: Edit, state: State<'_, AppState>) {
-    let learned = state.live_transcript.get().and_then(|transcript| transcript.edit(edit));
+pub(crate) fn edit_live_transcript(meeting_id: String, edit: Edit, state: State<'_, AppState>) {
+    let learned = state.live_transcript.of(&meeting_id).and_then(|transcript| transcript.edit(edit));
     let Some(learned) = learned else { return };
     // Nobody is matched when speaker memory was off at the meeting's start.
     let slot = state.live_diarizer.lock();
-    let Some(names) = slot.ok().and_then(|slot| slot.as_ref().and_then(|(_, diarizer)| diarizer.names().cloned())) else {
+    let Some(names) = slot.ok().and_then(|slot| slot.as_ref().filter(|(id, _)| *id == meeting_id).and_then(|(_, diarizer)| diarizer.names().cloned())) else {
         return;
     };
     match learned {

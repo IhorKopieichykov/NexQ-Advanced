@@ -7,7 +7,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {}, emit: as
 vi.mock("@tauri-apps/plugin-store", () => ({
   load: async () => ({ set: async () => {}, get: async () => undefined, onKeyChange: async () => () => {} }),
 }));
-const ipc = vi.hoisted(() => ({ editLiveTranscript: vi.fn(async (_edit: unknown) => {}) }));
+const ipc = vi.hoisted(() => ({ editLiveTranscript: vi.fn(async (_meetingId: string, _edit: unknown) => {}) }));
 vi.mock("../lib/ipc", () => ipc);
 
 import { TranscriptLine } from "./TranscriptLine";
@@ -37,7 +37,7 @@ const labelOf = (name: string) => screen.getAllByRole("button", { name: new RegE
 /** What was sent to the backend, once it was. */
 const sent = async (...edits: unknown[]) => {
   await waitFor(() => expect(ipc.editLiveTranscript).toHaveBeenCalledTimes(edits.length));
-  expect(ipc.editLiveTranscript.mock.calls.map(([edit]) => edit)).toEqual(edits);
+  expect(ipc.editLiveTranscript.mock.calls).toEqual(edits.map((edit) => ["m", edit]));
 };
 const lineA = online("a", "We ship on Friday", "S1");
 const lineB = online("b", "Sounds good", "S1");

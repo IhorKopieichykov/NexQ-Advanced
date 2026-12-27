@@ -804,20 +804,11 @@ pub async fn start_meeting(
     }
     state.meeting_active.store(true, Ordering::SeqCst);
 
-    // Clear per-meeting state so the new meeting starts fresh.
-    // The intelligence buffer and last detected question persist across
-    // meetings otherwise, leaking the previous meeting's transcript into
-    // the first AI call of the new meeting.
     drop(db); // release DB lock before acquiring other locks
     // A voice note still being recorded is saved now. Off this thread: saving it takes the
     // database, and a start holding the note's lock may be opening the microphone.
     let note_app = app.clone();
     tauri::async_runtime::spawn_blocking(move || crate::voice_note::meeting_started(&note_app));
-    if let Some(intel_arc) = state.intelligence.as_ref() {
-        if let Ok(mut engine) = intel_arc.lock() {
-            engine.clear_session();
-        }
-    }
     if let Some(rag_arc) = state.rag.as_ref() {
         if let Ok(mut rag_mgr) = rag_arc.lock() {
             if let Some(indexer) = rag_mgr.transcript_indexer_mut() {
@@ -847,6 +838,14 @@ pub async fn start_meeting(
     // Whether a room's voices are told apart is known once its capture starts.
     let place = if in_person.unwrap_or(false) { Place::Room { voices: true } } else { Place::Online };
     open_live_meeting(&state, &app, LiveMeeting { id: meeting.id.clone(), start_ms }, place, setup, detection);
+    // The intelligence buffer and last detected question persist across meetings
+    // otherwise, leaking the previous meeting's transcript into the first AI call
+    // of the new one. Only now: a late line of the previous meeting is refused from here on.
+    if let Some(intel_arc) = state.intelligence.as_ref() {
+        if let Ok(mut engine) = intel_arc.lock() {
+            engine.clear_session();
+        }
+    }
     // Notes and brief start by themselves where the user turned them on for every meeting.
     if let Some(rt) = crate::live_runtime::global() {
         rt.on_meeting_start(&meeting.id);

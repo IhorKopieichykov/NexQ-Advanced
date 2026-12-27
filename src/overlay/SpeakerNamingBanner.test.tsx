@@ -6,14 +6,14 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {}, emit: as
 vi.mock("@tauri-apps/plugin-store", () => ({
   load: async () => ({ set: async () => {}, get: async () => undefined, onKeyChange: async () => () => {} }),
 }));
-const ipc = vi.hoisted(() => ({ editLiveTranscript: vi.fn(async (_edit: unknown) => {}) }));
+const ipc = vi.hoisted(() => ({ editLiveTranscript: vi.fn(async (_meetingId: string, _edit: unknown) => {}) }));
 vi.mock("../lib/ipc", () => ipc);
 
 import { SpeakerNamingBanner } from "./SpeakerNamingBanner";
 import { useSpeakerStore } from "../stores/speakerStore";
 import { showPeople } from "../test/speakers";
 
-const sent = (edit: unknown) => waitFor(() => expect(ipc.editLiveTranscript.mock.calls).toEqual([[edit]]));
+const sent = (edit: unknown) => waitFor(() => expect(ipc.editLiveTranscript.mock.calls).toEqual([["m", edit]]));
 
 beforeEach(() => {
   ipc.editLiveTranscript.mockClear();

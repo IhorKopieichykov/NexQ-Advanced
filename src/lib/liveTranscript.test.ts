@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { loadFixture } from "../contracts/loadFixture";
-import { followLiveTranscript } from "./liveTranscript";
+import { editLiveTranscript, followLiveTranscript } from "./liveTranscript";
 import type { LiveTranscriptEdit, LiveTranscriptUpdate } from "./types";
+
+const ipc = vi.hoisted(() => ({ editLiveTranscript: vi.fn(async (_meetingId: string, _edit: unknown) => {}) }));
+vi.mock("./ipc", () => ipc);
 
 const change = (seq: number, over: Partial<LiveTranscriptUpdate> = {}): LiveTranscriptUpdate => ({
   meeting_id: "m", seq, full: false, lines: [], removed: [], ...over,
@@ -65,11 +68,20 @@ describe("following the backend's transcript", () => {
     await vi.waitFor(() => expect(window.unlisten).toHaveBeenCalled());
   });
 
+  it("sends an edit for the meeting on screen when it was made, and none without a meeting", async () => {
+    const window = await follow();
+    editLiveTranscript({ kind: "stop_asking" });
+    window.stop();
+    editLiveTranscript({ kind: "undo_join", from: "them:S2" });
+    await vi.waitFor(() => expect(ipc.editLiveTranscript).toHaveBeenCalled());
+    expect(ipc.editLiveTranscript.mock.calls).toEqual([["m", { kind: "stop_asking" }]]);
+  });
+
   it("reads what the backend sends and sends what it reads", () => {
     const update: LiveTranscriptUpdate = loadFixture<LiveTranscriptUpdate>("transcript_changed");
     expect(update.lines[0]).toMatchObject({ speaker_tag: "S2", detected_key: "them:S1", given: true });
     expect(update.speakers?.list.map((s) => s.live_match?.name ?? s.display_name)).toEqual(["You", "Them", "Alice", "Speaker 2"]);
     const edit: LiveTranscriptEdit = { kind: "join", from: "them:S2", into: "them:S1" };
-    expect({ edit }).toEqual(loadFixture("edit_live_transcript"));
+    expect({ meetingId: "m", edit }).toEqual(loadFixture("edit_live_transcript"));
   });
 });

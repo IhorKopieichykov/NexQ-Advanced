@@ -1,5 +1,6 @@
 // The speakers of a running meeting, as the backend would send them to the window.
 
+import { showsMeeting } from "../lib/liveTranscript";
 import { useSpeakerStore } from "../stores/speakerStore";
 import { FIXED_SPEAKER_COLORS, getSpeakerColor } from "../lib/speakerColors";
 import { defaultRemoteSpeakerName, remoteSpeakerColor } from "../lib/speakerLabels";
@@ -25,8 +26,9 @@ function show(people: SpeakerIdentity[]): void {
   useSpeakerStore.getState().show({ list: people, asking: pendingNaming, joins });
 }
 
-/** These people, by speaker id, and no others. */
+/** These people of meeting "m", by speaker id, and no others. */
 export function showPeople(...keys: string[]): void {
+  showsMeeting("m");
   useSpeakerStore.getState().reset();
   addPeople(...keys);
 }

@@ -7,7 +7,7 @@ vi.mock("@tauri-apps/plugin-store", () => ({
 }));
 
 const edits = vi.hoisted(() => vi.fn());
-vi.mock("./liveTranscript", () => ({ editLiveTranscript: edits }));
+vi.mock("./liveTranscript", () => ({ editLiveTranscript: edits, showsMeeting: () => {} }));
 
 import i18n, { setLanguage } from "../i18n";
 import { remoteSpeakerDisplayName, speakerDisplayName, speakerSideDisplayLabel, workspaceDisplayName } from "./displayNames";

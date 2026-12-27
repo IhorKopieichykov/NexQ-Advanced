@@ -5,7 +5,7 @@ vi.mock("./ipc", () => ipc);
 
 import { sendWebSpeechLine } from "./webSpeechLines";
 
-const line = (text: string, isFinal: boolean) => ({ id: "web_1", text, speaker: "Them", timestampMs: 1, isFinal, confidence: 1 });
+const line = (text: string, isFinal: boolean) => ({ meetingId: "m", id: "web_1", text, speaker: "Them", timestampMs: 1, isFinal, confidence: 1 });
 
 it("sends a line only once the one before it has arrived, also when that failed", async () => {
   const answers: Array<{ resolve: () => void; reject: (e: Error) => void }> = [];

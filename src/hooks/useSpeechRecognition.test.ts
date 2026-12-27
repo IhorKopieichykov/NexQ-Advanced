@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { emit } from "@tauri-apps/api/event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { MeetingAudioConfig } from "../lib/types";
+import type { Meeting, MeetingAudioConfig } from "../lib/types";
 import { useConfigStore } from "../stores/configStore";
 import { useMeetingStore } from "../stores/meetingStore";
 import { useSpeechRecognition } from "./useSpeechRecognition";
@@ -38,14 +38,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   started.length = 0;
   (window as unknown as { SpeechRecognition: unknown }).SpeechRecognition = FakeRecognition;
-  useMeetingStore.setState({ isRecording: true, audioMode: "online" });
+  useMeetingStore.setState({ activeMeeting: { id: "m" } as Meeting, isRecording: true, audioMode: "online" });
   useConfigStore.setState({ meetingAudioConfig: config, sttLanguage: "en-US" });
 });
 
 afterEach(() => {
   cleanup();
   delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
-  useMeetingStore.setState({ isRecording: false });
+  useMeetingStore.setState({ activeMeeting: null, isRecording: false });
   useConfigStore.setState({ meetingAudioConfig: null, sttLanguage: "en-US" });
 });
 

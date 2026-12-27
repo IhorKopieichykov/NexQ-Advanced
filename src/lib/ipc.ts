@@ -324,8 +324,8 @@ export async function getLiveTranscript(): Promise<LiveTranscriptUpdate | null> 
   return invoke<LiveTranscriptUpdate | null>("get_live_transcript");
 }
 
-export async function editLiveTranscript(edit: LiveTranscriptEdit): Promise<void> {
-  return invoke("edit_live_transcript", { edit });
+export async function editLiveTranscript(meetingId: string, edit: LiveTranscriptEdit): Promise<void> {
+  return invoke("edit_live_transcript", { meetingId, edit });
 }
 
 /** The speaker model "Tell speakers apart on this PC" uses, and whether it is on this PC. */
@@ -511,7 +511,7 @@ export async function setContextWindowSeconds(seconds: number): Promise<void> {
 
 /** A line Web Speech recognized in this window, interim or final. */
 export async function pushTranscript(line: {
-  id: string; text: string; speaker: string; timestampMs: number; isFinal: boolean; confidence: number;
+  meetingId: string; id: string; text: string; speaker: string; timestampMs: number; isFinal: boolean; confidence: number;
 }): Promise<void> {
   return invoke("push_transcript", line);
 }

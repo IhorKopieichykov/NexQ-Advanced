@@ -1790,6 +1790,7 @@ pub async fn set_context_window_seconds(
 // Every argument is a separate input; a parameter struct would only restate them.
 #[allow(clippy::too_many_arguments)]
 pub async fn push_transcript(
+    meeting_id: String,
     id: String,
     text: String,
     speaker: String,
@@ -1799,13 +1800,26 @@ pub async fn push_transcript(
     app_handle: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), UserError> {
+    let line = Line { id, text, speaker_tag: None, timestamp_ms, is_final, confidence };
+    for question in take_web_speech_line(&state, &meeting_id, &speaker, line)? {
+        let _ = app_handle.emit("question_detected", &question);
+    }
+    Ok(())
+}
+
+/// Hands a line of Web Speech to everyone who reads it; the questions in it.
+/// A line that arrives after its meeting ended goes nowhere. That is asked anew
+/// under the lock of each reader: a new meeting starts by taking the same locks
+/// (it empties the engine once it is the running one), so none gets in between.
+fn take_web_speech_line(state: &AppState, meeting_id: &str, speaker: &str, line: Line) -> Result<Vec<crate::intelligence::question_detector::DetectedQuestion>, UserError> {
+    let running = || state.live_transcript.of(meeting_id).is_some();
     if let Ok(mut side) = state.web_speech_side.lock() {
-        if let Some(side) = side.as_mut() {
-            side.push(Line { id, text: text.clone(), speaker_tag: None, timestamp_ms, is_final, confidence });
+        if let Some(side) = side.as_mut().filter(|_| running()) {
+            side.push(line.clone());
         }
     }
-    if !is_final {
-        return Ok(());
+    if !line.is_final {
+        return Ok(Vec::new());
     }
 
     let intel = state
@@ -1816,36 +1830,27 @@ pub async fn push_transcript(
     let mut engine = intel
         .lock()
         .map_err(|_| UserError::busy())?;
-
-    // Clone text and speaker before they are moved into push_transcript
-    let text_clone = text.clone();
-    let speaker_clone = speaker.clone();
-
-    let questions = engine.push_transcript(text, speaker, timestamp_ms, is_final);
-
-    // Emit question detected events
-    for q in questions {
-        let _ = app_handle.emit("question_detected", &q);
+    if !running() {
+        return Ok(Vec::new());
     }
 
+    let questions = engine.push_transcript(line.text.clone(), speaker.to_string(), line.timestamp_ms, true);
+
     // Feed transcript to RAG indexer if enabled
-    if is_final {
-        if let Some(rag_arc) = state.rag.as_ref() {
-            if let Ok(mut rag_mgr) = rag_arc.lock() {
-                if rag_mgr.config().enabled && rag_mgr.config().include_transcript {
-                    if let Some(indexer) = rag_mgr.transcript_indexer_mut() {
-                        indexer.push_segment(&text_clone, &speaker_clone, timestamp_ms);
-                    }
+    if let Some(rag_arc) = state.rag.as_ref() {
+        if let Ok(mut rag_mgr) = rag_arc.lock() {
+            if rag_mgr.config().enabled && rag_mgr.config().include_transcript {
+                if let Some(indexer) = rag_mgr.transcript_indexer_mut().filter(|indexer| indexer.owner() == Some(meeting_id)) {
+                    indexer.push_segment(&line.text, speaker, line.timestamp_ms);
                 }
             }
         }
-        // Live notes and the brief take the same final line (two channel sends, never blocking).
-        if let Some(rt) = crate::live_runtime::global() {
-            rt.feed_current(&speaker_clone, &text_clone, timestamp_ms);
-        }
     }
-
-    Ok(())
+    // Live notes and the brief take the same final line (two channel sends, never blocking).
+    if let Some(rt) = crate::live_runtime::global() {
+        rt.feed(meeting_id, speaker, &line.text, line.timestamp_ms);
+    }
+    Ok(questions)
 }
 
 /// Update action configs from the frontend.
@@ -2531,5 +2536,31 @@ mod tests {
         let big = "word ".repeat(FOLDER_TEXT_CHARS);
         let (capped, kept) = format_folder_text(&scope, &[passage("big", &big), passage("late", "LATE_CANARY")]);
         assert!(!capped.contains("LATE_CANARY") && kept.len() == 1);
+    }
+
+    #[test]
+    fn a_late_line_of_web_speech_never_reaches_the_next_meeting() {
+        use crate::pipeline::side::{subscribers::Transcribe, web_speech::WebSpeechSide, Party};
+        use crate::transcript::Place;
+        let mut state = AppState::new();
+        state.intelligence = Some(Arc::new(std::sync::Mutex::new(IntelligenceEngine::new())));
+        let start = |id: &str| {
+            state.live_transcript.start(id, Place::Online, Box::new(|_| {}));
+            let transcribe = Transcribe(state.live_transcript.current());
+            *state.web_speech_side.lock().unwrap() = Some(WebSpeechSide::new(Party::Them, vec![Box::new(transcribe)]));
+        };
+        // (lines in the transcript, words the answers can use, questions found)
+        let say = |meeting: &str, id: &str| {
+            let line = Line { id: id.into(), text: "Why did you choose Rust?".into(), speaker_tag: None, timestamp_ms: 1_000, is_final: true, confidence: 1.0 };
+            let questions = take_web_speech_line(&state, meeting, "Them", line).unwrap().len();
+            let lines = state.live_transcript.get().map_or(0, |transcript| transcript.read(|t| t.lines().len()));
+            let heard = !state.intelligence.as_ref().unwrap().lock().unwrap().get_all_transcript().is_empty();
+            (lines, heard, questions)
+        };
+        start("next");
+        assert_eq!(say("previous", "a"), (0, false, 0));
+        assert_eq!(say("next", "b"), (1, true, 1));
+        state.live_transcript.end("next");
+        assert_eq!(say("next", "c").2, 0);
     }
 }

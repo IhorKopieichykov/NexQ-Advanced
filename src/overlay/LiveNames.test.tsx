@@ -7,7 +7,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
 vi.mock("@tauri-apps/plugin-store", () => ({
   load: async () => ({ set: async () => {}, get: async () => undefined, onKeyChange: async () => () => {} }),
 }));
-const ipc = vi.hoisted(() => ({ editLiveTranscript: vi.fn(async (_edit: unknown) => {}) }));
+const ipc = vi.hoisted(() => ({ editLiveTranscript: vi.fn(async (_meetingId: string, _edit: unknown) => {}) }));
 vi.mock("../lib/ipc", () => ipc);
 
 import { TranscriptLine } from "./TranscriptLine";
@@ -38,7 +38,7 @@ const match = (person: LivePersonRef) =>
   });
 /** The answer went to the backend, which knows the person. */
 const answered = (kind: "confirm" | "reject") =>
-  waitFor(() => expect(ipc.editLiveTranscript.mock.calls).toEqual([[{ kind, key: "them:S2" }]]));
+  waitFor(() => expect(ipc.editLiveTranscript.mock.calls).toEqual([["m", { kind, key: "them:S2" }]]));
 
 beforeEach(() => {
   showPeople("them:S2");

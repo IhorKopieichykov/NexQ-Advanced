@@ -1,3 +1,4 @@
 {
+  "meetingId": "m",
   "edit": { "kind": "join", "from": "them:S2", "into": "them:S1" }
 }

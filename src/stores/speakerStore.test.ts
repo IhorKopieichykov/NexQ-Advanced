@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const ipc = vi.hoisted(() => ({ editLiveTranscript: vi.fn(async (_edit: unknown) => {}) }));
+const ipc = vi.hoisted(() => ({ editLiveTranscript: vi.fn(async (_meetingId: string, _edit: unknown) => {}) }));
 vi.mock("../lib/ipc", () => ipc);
 
 import { resolveAsker } from "../lib/questionAsker";
@@ -37,7 +37,7 @@ describe("the speakers of the meeting", () => {
     store().rejectSuggestion("them:S2");
     store().dismissNaming();
     await vi.waitFor(() => expect(ipc.editLiveTranscript).toHaveBeenCalledTimes(4));
-    expect(ipc.editLiveTranscript.mock.calls.map(([edit]) => edit)).toEqual([
+    expect(ipc.editLiveTranscript.mock.calls.map(([, edit]) => edit)).toEqual([
       { kind: "rename", key: "them:S1", name: "Erin" },
       { kind: "confirm", key: "them:S1" },
       { kind: "reject", key: "them:S2" },

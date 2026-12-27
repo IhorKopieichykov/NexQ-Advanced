@@ -178,6 +178,10 @@ export function useSpeechRecognition() {
     // The capture is still being restarted for this config: the mic isn't switched yet.
     if (!captureReady) return;
 
+    // Kept with every line: the last one can come after the meeting ended.
+    const meetingId = useMeetingStore.getState().activeMeeting?.id;
+    if (!meetingId) return;
+
     const SpeechRecognition =
       window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
@@ -226,6 +230,7 @@ export function useSpeechRecognition() {
 
         if (result.isFinal) segmentCounterRef.current += 1;
         sendWebSpeechLine({
+          meetingId,
           id: segId,
           text: transcript,
           speaker: speakerLabel,

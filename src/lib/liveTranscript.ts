@@ -5,10 +5,20 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import type { LiveTranscriptEdit, LiveTranscriptUpdate } from "./types";
 import { logToFile } from "./logger";
 
+/** The meeting this window shows: the one an edit is about. */
+let shownMeeting: string | null = null;
+
+export function showsMeeting(meetingId: string | null): void {
+  shownMeeting = meetingId;
+}
+
 /** Changes who said what. The result comes back to every window as an update. */
 export function editLiveTranscript(edit: LiveTranscriptEdit): void {
+  // Read now: by the time the edit is sent, another meeting may run.
+  const meetingId = shownMeeting;
+  if (!meetingId) return;
   import("./ipc")
-    .then((ipc) => ipc.editLiveTranscript(edit))
+    .then((ipc) => ipc.editLiveTranscript(meetingId, edit))
     .catch((err: unknown) => logToFile("warn", "transcript", `Speaker change failed: ${String(err)}`));
 }
 
@@ -24,6 +34,7 @@ export function followLiveTranscript(
   source: LiveTranscriptSource,
   apply: (update: LiveTranscriptUpdate) => void,
 ): () => void {
+  showsMeeting(meetingId);
   let stopped = false;
   let loading = false;
   /** The last change applied; null before the first load. */
@@ -61,6 +72,7 @@ export function followLiveTranscript(
   listening.then(reload, reload);
   return () => {
     stopped = true;
+    if (shownMeeting === meetingId) showsMeeting(null);
     listening.then((stop) => stop()).catch(() => {});
   };
 }
