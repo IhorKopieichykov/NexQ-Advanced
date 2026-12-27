@@ -7,10 +7,7 @@
     "errorOverlay": "Échec du chargement de l'overlay",
     "errorLauncher": "Échec du chargement du lanceur",
     "errorWizard": "Échec du chargement de l'assistant de configuration",
-    "errorSettings": "Échec du chargement des paramètres",
-    "transcriptLinesUnsaved_one": "{{count}} ligne de la transcription n'a pas pu être enregistrée. La réunion est toujours ouverte. Cliquez de nouveau sur Terminer.",
-    "transcriptLinesUnsaved_many": "{{count}} de lignes de la transcription n'ont pas pu être enregistrées. La réunion est toujours ouverte. Cliquez de nouveau sur Terminer.",
-    "transcriptLinesUnsaved_other": "{{count}} lignes de la transcription n'ont pas pu être enregistrées. La réunion est toujours ouverte. Cliquez de nouveau sur Terminer."
+    "errorSettings": "Échec du chargement des paramètres"
   },
   "common": {
     "close": "Fermer",

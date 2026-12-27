@@ -446,7 +446,9 @@
   "meeting": {
     "cannotStartFileClosed": "NexQ can't start a meeting: the meetings file isn't open yet.",
     "cannotStartFileProblem": "NexQ can't start a meeting because it can't open its meetings file. {{reason}}",
-    "gone": "This meeting is not there any more."
+    "gone": "This meeting is not there any more.",
+    "linesUnsaved_one": "{{count}} transcript line could not be saved. The meeting is still open. Press End again.",
+    "linesUnsaved_other": "{{count}} transcript lines could not be saved. The meeting is still open. Press End again."
   },
   "model": {
     "archiveOpenFailed": "Couldn't open the downloaded file: {{reason}}",

@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, it } from "vitest";
 import i18n, { setLanguage } from "../i18n";
-import { unsavedTranscriptError } from "./endMeetingSave";
+import { backendTextNow } from "./backendMessage";
 import { getScenarioExportFormat } from "./export";
 import { LLM_LABELS } from "./llmLabels";
 import { selectedLinesLabel } from "./transcriptSelection";
 import { scenarioDisplayName } from "../stores/scenarioStore";
 import { DEFAULT_NOTE_TITLE, noteDisplayTitle } from "../talking-points/noteTitle";
 import type { ScenarioTemplate } from "./types";
+
+/** The backend could not save `count` lines when the meeting ended. */
+const unsaved = (count: number) => backendTextNow({ code: "meeting.linesUnsaved", params: { count }, message: "" });
 
 // Text that used to be typed in English into code a translated window still ran: it now comes from the catalog.
 describe("text from the catalog in a translated window", () => {
@@ -15,23 +18,23 @@ describe("text from the catalog in a translated window", () => {
   });
 
   it("says how many transcript lines were not saved, with each language's plural, and no dash", async () => {
-    expect(unsavedTranscriptError(1).message).toBe("1 transcript line could not be saved. The meeting is still open. Press End again.");
-    expect(unsavedTranscriptError(2).message).toBe("2 transcript lines could not be saved. The meeting is still open. Press End again.");
+    expect(unsaved(1)).toBe("1 transcript line could not be saved. The meeting is still open. Press End again.");
+    expect(unsaved(2)).toBe("2 transcript lines could not be saved. The meeting is still open. Press End again.");
     await setLanguage("de");
-    expect(unsavedTranscriptError(1).message).toContain("1 Transkriptzeile konnte nicht gespeichert werden");
-    expect(unsavedTranscriptError(3).message).toContain("3 Transkriptzeilen konnten nicht gespeichert werden");
+    expect(unsaved(1)).toContain("1 Transkriptzeile konnte nicht gespeichert werden");
+    expect(unsaved(3)).toContain("3 Transkriptzeilen konnten nicht gespeichert werden");
     await setLanguage("ja");
-    expect(unsavedTranscriptError(2).message).toContain("2行の文字起こしを保存できませんでした");
+    expect(unsaved(2)).toContain("2行の文字起こしを保存できませんでした");
     await setLanguage("ru");
-    for (const n of [1, 2, 5, 21, 22, 25]) expect(unsavedTranscriptError(n).message).toContain(`${n}`);
-    expect(unsavedTranscriptError(1).message).not.toBe(unsavedTranscriptError(2).message);
-    expect(unsavedTranscriptError(2).message).not.toBe(unsavedTranscriptError(5).message);
+    for (const n of [1, 2, 5, 21, 22, 25]) expect(unsaved(n)).toContain(`${n}`);
+    expect(unsaved(1)).not.toBe(unsaved(2));
+    expect(unsaved(2)).not.toBe(unsaved(5));
     await setLanguage("fr");
-    expect(unsavedTranscriptError(1).message).toContain("1 ligne de la transcription");
-    expect(unsavedTranscriptError(1_000_000).message).toContain("de lignes");
+    expect(unsaved(1)).toContain("1 ligne de la transcription");
+    expect(unsaved(1_000_000)).toContain("de lignes");
     for (const lang of ["en", "de", "fr", "ja", "ru"]) {
       await setLanguage(lang);
-      expect(unsavedTranscriptError(2).message).not.toMatch(/[–—]/);
+      expect(unsaved(2)).not.toMatch(/[–—]/);
     }
   });
 

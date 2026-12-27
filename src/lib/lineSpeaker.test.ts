@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { useSpeakerStore } from "../stores/speakerStore";
 import { addPeople, changePerson, showPeople } from "../test/speakers";
-import { findPersonByName, joinedOnTheWay, lineKindOf, peopleForKind, speakersToSave } from "./lineSpeaker";
-import type { TranscriptSegment } from "./types";
+import { findPersonByName, joinedOnTheWay, lineKindOf, peopleForKind } from "./lineSpeaker";
 
 const speakers = () => useSpeakerStore.getState();
 const people = (kind: "remote" | "person" = "remote") => peopleForKind(kind, speakers().speakers);
@@ -42,15 +41,5 @@ describe("joins", () => {
     expect(joinedOnTheWay("a", { a: "b", b: "c" })).toEqual(["a", "b"]);
     expect(joinedOnTheWay("c", { a: "b", b: "c" })).toEqual([]);
     expect(joinedOnTheWay("a", { a: "b", b: "a" })).toEqual(["a", "b"]);
-  });
-});
-
-describe("what gets saved", () => {
-  it("leaves out a person made by hand that no line has", () => {
-    addPeople("them:X1");
-    const line = (speaker_tag: string) => ({ id: "a", speaker: "Them", speaker_id: "them", speaker_tag }) as TranscriptSegment;
-    const saved = (tag: string) => speakersToSave(speakers().getRemoteSpeakers(), [line(tag)]).map((s) => s.id);
-    expect(saved("X1")).toEqual(["them:S1", "them:S2", "them:X1"]);
-    expect(saved("S1")).toEqual(["them:S1", "them:S2"]);
   });
 });

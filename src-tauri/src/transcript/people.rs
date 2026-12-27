@@ -66,6 +66,18 @@ pub enum Source {
     RemoteTag,
 }
 
+impl Source {
+    /// As it is saved and sent.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Fixed => "fixed",
+            Self::Room => "room",
+            Self::Diarization => "diarization",
+            Self::RemoteTag => "remote_tag",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MatchBand {

@@ -7,10 +7,7 @@
     "errorOverlay": "Falha ao carregar a sobreposição",
     "errorLauncher": "Falha ao carregar o lançador",
     "errorWizard": "Falha ao carregar o assistente de configuração",
-    "errorSettings": "Falha ao carregar as configurações",
-    "transcriptLinesUnsaved_one": "{{count}} linha da transcrição não pôde ser salva. A reunião continua aberta. Clique em Encerrar novamente.",
-    "transcriptLinesUnsaved_many": "{{count}} de linhas da transcrição não puderam ser salvas. A reunião continua aberta. Clique em Encerrar novamente.",
-    "transcriptLinesUnsaved_other": "{{count}} linhas da transcrição não puderam ser salvas. A reunião continua aberta. Clique em Encerrar novamente."
+    "errorSettings": "Falha ao carregar as configurações"
   },
   "common": {
     "close": "Fechar",

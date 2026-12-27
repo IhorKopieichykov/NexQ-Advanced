@@ -3,13 +3,12 @@
 // This ensures transcription, timers, and persistence continue
 // in the background regardless of which page is displayed.
 //
-// Two-window architecture: launcher window handles persistence/audio control;
+// Two-window architecture: launcher window handles audio control;
 // overlay window subscribes to events for display only.
 
 import { useDemoStore } from "../demo/demoStore";
 import { useMeetingStore } from "../stores/meetingStore";
 import { useMeetingTimer } from "../hooks/useMeetingTimer";
-import { useTranscriptPersistence } from "../hooks/useTranscriptPersistence";
 import { useTranscript } from "../hooks/useTranscript";
 import { useSpeechRecognition } from "../hooks/useSpeechRecognition";
 import { useAudioConfigSync } from "../hooks/useAudioConfigSync";
@@ -58,7 +57,6 @@ function LauncherMeetingHooks() {
   useTranscript();         // also subscribe here so persistence hook sees segments
   useSpeechRecognition();  // web speech API (its lines go to the backend)
   useAudioConfigSync();    // hot-swap STT/audio config
-  useTranscriptPersistence(); // transcript store → SQLite DB
   useStreamBuffer();
   useCallLogCapture();
   useSTTStatus();

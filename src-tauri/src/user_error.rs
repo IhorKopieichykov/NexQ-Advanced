@@ -50,7 +50,9 @@ pub fn english(code: &str, params: &Map<String, Value>) -> Option<String> {
 fn render(table: &[(&str, &str)], code: &str, params: &Map<String, Value>) -> Option<String> {
     let find = |key: &str| table.iter().find(|(k, _)| *k == key).map(|(_, text)| *text);
     let plural = params.get("count").and_then(Value::as_f64).map(|n| if n == 1.0 { "one" } else { "other" });
-    let template = plural.and_then(|form| find(&format!("{code}_{form}"))).or_else(|| find(code))?;
+    let template = plural.and_then(|form| find(&format!("{code}_{form}"))).or_else(|| find(code))
+        // A text with plural forms only, before `with` gives it the count.
+        .or_else(|| find(&format!("{code}_other")))?;
     let mut out = template.to_string();
     for (name, value) in params {
         let text = match value {

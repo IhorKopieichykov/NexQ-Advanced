@@ -634,13 +634,6 @@ export async function searchMeetings(query: string): Promise<MeetingSummary[]> {
   return JSON.parse(result);
 }
 
-export async function appendTranscriptSegment(
-  meetingId: string,
-  segment: string
-): Promise<void> {
-  return invoke("append_transcript_segment", { meetingId, segment });
-}
-
 export async function saveMeetingAiInteractions(
   meetingId: string,
   aiInteractionsJson: string
@@ -694,10 +687,6 @@ export async function updateMeetingSummary(meetingId: string, summary: string): 
 }
 
 // == IPC: In-Person Meeting Mode ==
-
-export async function saveMeetingSpeakers(meetingId: string, speakersJson: string): Promise<void> {
-  return invoke("save_meeting_speakers", { meetingId, speakersJson });
-}
 
 export async function saveMeetingBookmarks(meetingId: string, bookmarksJson: string): Promise<void> {
   return invoke("save_meeting_bookmarks", { meetingId, bookmarksJson });

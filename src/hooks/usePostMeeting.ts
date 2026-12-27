@@ -13,7 +13,7 @@ export const SPEAKER_PASS_TIMEOUT_MS = 20_000;
 
 /**
  * Waits for the backend's after-meeting speaker pass (it corrects the saved lines' speakers by voice,
- * once both windows have saved their names and last lines). Never throws and never waits longer than
+ * once both windows have saved what they hold). Never throws and never waits longer than
  * the timeout: the summary, title and export go on either way.
  */
 export async function finishSpeakersFirst(meetingId: string, timeoutMs: number = SPEAKER_PASS_TIMEOUT_MS): Promise<void> {

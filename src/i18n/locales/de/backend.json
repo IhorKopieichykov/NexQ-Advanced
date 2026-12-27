@@ -446,7 +446,9 @@
   "meeting": {
     "cannotStartFileClosed": "NexQ kann kein Meeting starten: Die Meeting-Datei ist noch nicht geöffnet.",
     "cannotStartFileProblem": "NexQ kann kein Meeting starten, weil die Meeting-Datei nicht geöffnet werden kann. {{reason}}",
-    "gone": "Dieses Meeting ist nicht mehr vorhanden."
+    "gone": "Dieses Meeting ist nicht mehr vorhanden.",
+    "linesUnsaved_one": "{{count}} Transkriptzeile konnte nicht gespeichert werden. Das Meeting ist noch geöffnet. Klicken Sie erneut auf „Beenden“.",
+    "linesUnsaved_other": "{{count}} Transkriptzeilen konnten nicht gespeichert werden. Das Meeting ist noch geöffnet. Klicken Sie erneut auf „Beenden“."
   },
   "model": {
     "archiveOpenFailed": "Die heruntergeladene Datei konnte nicht geöffnet werden: {{reason}}",

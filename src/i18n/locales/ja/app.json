@@ -7,8 +7,7 @@
     "errorOverlay": "オーバーレイを読み込めませんでした",
     "errorLauncher": "ランチャーを読み込めませんでした",
     "errorWizard": "セットアップウィザードを読み込めませんでした",
-    "errorSettings": "設定を読み込めませんでした",
-    "transcriptLinesUnsaved_other": "{{count}}行の文字起こしを保存できませんでした。会議はまだ開いています。もう一度「終了」を押してください。"
+    "errorSettings": "設定を読み込めませんでした"
   },
   "common": {
     "close": "閉じる",

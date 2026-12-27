@@ -7,10 +7,7 @@
     "errorOverlay": "No se pudo cargar la superposición",
     "errorLauncher": "No se pudo cargar el lanzador",
     "errorWizard": "No se pudo cargar el asistente de configuración",
-    "errorSettings": "No se pudo cargar la configuración",
-    "transcriptLinesUnsaved_one": "No se pudo guardar {{count}} línea de la transcripción. La reunión sigue abierta. Vuelve a pulsar Finalizar.",
-    "transcriptLinesUnsaved_many": "No se pudieron guardar {{count}} de líneas de la transcripción. La reunión sigue abierta. Vuelve a pulsar Finalizar.",
-    "transcriptLinesUnsaved_other": "No se pudieron guardar {{count}} líneas de la transcripción. La reunión sigue abierta. Vuelve a pulsar Finalizar."
+    "errorSettings": "No se pudo cargar la configuración"
   },
   "common": {
     "close": "Cerrar",

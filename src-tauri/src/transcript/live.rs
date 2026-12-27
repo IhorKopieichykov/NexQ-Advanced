@@ -2,15 +2,17 @@
 //! the sides write lines, the windows show it and change who said what. Every
 //! change goes out as an [`Update`] in order, so a window only mirrors.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use serde::{Deserialize, Serialize};
+use tokio::sync::Notify;
 
 use crate::diarize::live_names::LivePersonRef;
 
 use super::lines::{Line, Touched};
 use super::people::{Hint, Match, Source, Voice};
+use super::saving::Saved;
 use super::{Place, Transcript};
 
 /// What changed. With `full` it is everything, in order; else the lines are
@@ -129,17 +131,40 @@ pub struct MeetingTranscript {
     meeting_id: String,
     state: Mutex<State>,
     sink: Sink,
+    /// The lines as last saved, by id.
+    saved: Mutex<HashMap<String, Saved>>,
+    /// A final line changed, or the transcript is gone.
+    to_save: Arc<Notify>,
+}
+
+impl Drop for MeetingTranscript {
+    fn drop(&mut self) {
+        self.to_save.notify_one();
+    }
 }
 
 impl MeetingTranscript {
     pub fn new(meeting_id: &str, place: Place, sink: Sink) -> Self {
         let transcript = Transcript::new(place);
         let speakers = speakers_view(&transcript);
-        Self { meeting_id: meeting_id.to_string(), state: Mutex::new(State { transcript, seq: 0, speakers }), sink }
+        Self { meeting_id: meeting_id.to_string(), state: Mutex::new(State { transcript, seq: 0, speakers }), sink, saved: Mutex::default(), to_save: Arc::default() }
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) fn saved(&self) -> MutexGuard<'_, HashMap<String, Saved>> {
+        self.saved.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn meeting_id(&self) -> &str {
+        &self.meeting_id
+    }
+
+    /// Woken when there may be a line to save, and when the transcript is gone.
+    pub fn to_save(&self) -> Arc<Notify> {
+        self.to_save.clone()
     }
 
     /// Change the transcript and send what came of it. The update leaves under
@@ -166,6 +191,9 @@ impl MeetingTranscript {
             speakers,
         };
         (self.sink)(&update);
+        if update.lines.iter().any(|line| line.is_final) {
+            self.to_save.notify_one();
+        }
     }
 
     pub fn edit(&self, edit: Edit) -> Option<Learned> {
@@ -241,7 +269,7 @@ fn line_view(transcript: &Transcript, line: &Line) -> LineView {
     }
 }
 
-fn speakers_view(transcript: &Transcript) -> SpeakersView {
+pub(super) fn speakers_view(transcript: &Transcript) -> SpeakersView {
     let stats = transcript.stats();
     let list = transcript.people().all().iter().map(|person| {
         let said = stats.get(&person.key).copied().unwrap_or_default();
@@ -283,6 +311,11 @@ impl LiveTranscript {
 
     pub fn get(&self) -> Option<Arc<MeetingTranscript>> {
         self.slot().clone()
+    }
+
+    /// The transcript of `meeting_id`, if that meeting runs.
+    pub fn of(&self, meeting_id: &str) -> Option<Arc<MeetingTranscript>> {
+        self.get().filter(|transcript| transcript.meeting_id == meeting_id)
     }
 
     /// For whoever writes into it. Weak: what a meeting's capture still hears
@@ -456,5 +489,9 @@ mod tests {
         crate::assert_contract!("transcript_changed", transcript.everything());
         let edit: Edit = crate::contract::input("edit_live_transcript", "edit");
         assert_eq!(edit, Edit::Join { from: "them:S2".into(), into: "them:S1".into() });
+        // Saved under the same names.
+        for source in [Source::Fixed, Source::Room, Source::Diarization, Source::RemoteTag] {
+            assert_eq!(serde_json::json!(source), source.name());
+        }
     }
 }

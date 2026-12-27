@@ -26,6 +26,7 @@ const boardReview = {
 
 const calls = new Map<string, Record<string, unknown>>();
 let stopError: unknown;
+let endError: unknown;
 /** The id the next start_meeting answers with, and a stop_capture held back until released. */
 let nextMeetingId = "meeting-1";
 let heldStop: Promise<unknown> | null = null;
@@ -38,6 +39,7 @@ beforeAll(() => {
     calls.set(cmd, args as Record<string, unknown>);
     if (cmd === "stop_capture" && stopError) throw stopError;
     if (cmd === "stop_capture" && heldStop) return heldStop;
+    if (cmd === "end_meeting" && endError) throw endError;
     if (cmd === "check_meeting_ai") return aiCheck();
     return cmd === "start_meeting" ? JSON.stringify({ id: nextMeetingId, title: "Standup" }) : [];
   });
@@ -47,10 +49,22 @@ beforeEach(() => {
   calls.clear();
   saved.config = {};
   stopError = undefined;
+  endError = undefined;
   nextMeetingId = "meeting-1";
   heldStop = null;
   aiCheck = () => new Promise(() => {});
   useConfigStore.setState({ llmProvider: "ollama", llmModel: "" });
+});
+
+it("keeps the meeting open if its last lines could not be saved, and says how many", async () => {
+  const meetings = useMeetingStore.getState();
+  await meetings.startMeetingFlow("Standup", "online", "team_meeting");
+  endError = { code: "meeting.linesUnsaved", params: { count: 2 }, message: "" };
+  await expect(meetings.endMeetingFlow()).rejects.toThrow("2 transcript lines could not be saved. The meeting is still open. Press End again.");
+  expect(useMeetingStore.getState().activeMeeting?.id).toBe("meeting-1");
+  endError = undefined;
+  await meetings.endMeetingFlow();
+  expect(useMeetingStore.getState().activeMeeting).toBeNull();
 });
 
 it("keeps the meeting open if the MAI transcript is still draining", async () => {

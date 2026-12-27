@@ -16,14 +16,6 @@ export interface LinePerson {
   color: string;
 }
 
-const MANUAL_REMOTE_KEY = /^them:X\d+$/;
-const MANUAL_PERSON_KEY = /^manual_X\d+$/;
-
-/** Whether `key` is a person made by hand for single lines. */
-export function isManualPersonKey(key: string): boolean {
-  return MANUAL_REMOTE_KEY.test(key) || MANUAL_PERSON_KEY.test(key);
-}
-
 /**
  * What kind of line this is for changing its speaker: a line from the other side of an online call
  * ("remote", tagged or not), or one of a diarized person in a room ("person"). Lines of "you", of the
@@ -72,18 +64,4 @@ export function joinedOnTheWay(key: string, joins: Record<string, string>): stri
   const way: string[] = [];
   for (let at = key; joins[at] && !way.includes(at); at = joins[at]) way.push(at);
   return way;
-}
-
-/** Whether a person made by hand still has a line (one nobody was left with is not saved with the meeting). */
-export function manualPersonInUse(key: string, segments: TranscriptSegment[]): boolean {
-  if (MANUAL_REMOTE_KEY.test(key)) {
-    const tag = key.slice("them:".length);
-    return segments.some((s) => s.speaker_tag === tag && (s.speaker_id ?? "them") === "them");
-  }
-  return segments.some((s) => s.speaker_id === key);
-}
-
-/** The speakers to save with a meeting: all of them, except a person made by hand that no line has. */
-export function speakersToSave<T extends { id: string }>(speakers: T[], segments: TranscriptSegment[]): T[] {
-  return speakers.filter((s) => !isManualPersonKey(s.id) || manualPersonInUse(s.id, segments));
 }

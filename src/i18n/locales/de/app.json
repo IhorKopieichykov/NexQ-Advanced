@@ -7,9 +7,7 @@
     "errorOverlay": "Das Overlay konnte nicht geladen werden",
     "errorLauncher": "Der Launcher konnte nicht geladen werden",
     "errorWizard": "Der Einrichtungsassistent konnte nicht geladen werden",
-    "errorSettings": "Die Einstellungen konnten nicht geladen werden",
-    "transcriptLinesUnsaved_one": "{{count}} Transkriptzeile konnte nicht gespeichert werden. Das Meeting ist noch geöffnet. Klicken Sie erneut auf „Beenden“.",
-    "transcriptLinesUnsaved_other": "{{count}} Transkriptzeilen konnten nicht gespeichert werden. Das Meeting ist noch geöffnet. Klicken Sie erneut auf „Beenden“."
+    "errorSettings": "Die Einstellungen konnten nicht geladen werden"
   },
   "common": {
     "close": "Schließen",

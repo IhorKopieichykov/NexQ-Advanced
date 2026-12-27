@@ -365,7 +365,6 @@ function App() {
           isRecording: true,
           meetingStartTime: startedAt,
           elapsedMs: 0,
-          lastPersistedIndex: 0,
           selectedMeetingId: null,
           unfinishedMeeting: null,
           settingsOpen: false,

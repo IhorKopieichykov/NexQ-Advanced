@@ -9,7 +9,7 @@
 //!
 //! The functions take a `&Connection`; the caller holds the database lock, which
 //! also serialises the two writers that race at the end of a meeting: the pass in
-//! [`super::session::finish_meeting`] and the frontend's `saveMeetingSpeakers`.
+//! [`super::session::finish_meeting`] and the save of the speakers when a meeting ends.
 //! [`reconcile`] is idempotent and runs after each of them, so the result does
 //! not depend on which comes first.
 
@@ -1114,7 +1114,7 @@ pub fn live_gallery(conn: &Connection, meeting_id: &str, in_person: bool) -> rus
         .collect())
 }
 
-/// After the frontend saved the meeting's speakers: names typed in the overlay
+/// After the ended meeting's speakers were saved: names typed in the overlay
 /// are resolved to people (no matching: that ran after the meeting).
 pub fn after_speakers_saved(conn: &Connection, meeting_id: &str) -> rusqlite::Result<bool> {
     let in_person = audio_is_in_person(conn, meeting_id);

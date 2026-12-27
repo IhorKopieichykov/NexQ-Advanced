@@ -1,16 +1,16 @@
 use std::collections::HashMap;
 use crate::user_error::UserError;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Weak};
+use std::sync::Arc;
 
 use tauri::{command, AppHandle, Manager, State};
 
-use crate::commands::live_transcript_commands::to_windows;
+use crate::commands::live_transcript_commands::{save_last_lines, save_people, tend, to_windows};
 use crate::commands::meeting_chat_commands::chat_history_preload;
 use crate::db::meeting_chat::{self, MeetingChatMessage};
 use crate::db::meetings::{
-    self, MeetingActionItem, MeetingBookmark, MeetingSpeaker, MeetingTopicSection,
-    MeetingUpdate, TranscriptSegment,
+    self, MeetingActionItem, MeetingBookmark, MeetingTopicSection,
+    MeetingUpdate,
 };
 use crate::llm::cli_agent::command::SourcesLaunch;
 use crate::llm::cli_agent::context::{build_preload_messages, Seg, SentLine};
@@ -19,7 +19,6 @@ use crate::llm::cli_agent::protocol::AgentErrorKind;
 use crate::llm::cli_agent::routing::{self, SessionRecord, PRELOAD_MESSAGE_CHARS};
 use crate::diarize::session::Chosen;
 use crate::pipeline::meeting::ClassifierSetup;
-use crate::transcript::live::MeetingTranscript;
 use crate::transcript::Place;
 use crate::sources::launch::build_sources_launch;
 use crate::state::{AppState, LiveMeeting};
@@ -752,18 +751,8 @@ fn open_live_meeting(state: &AppState, app: &AppHandle, meeting: LiveMeeting, pl
     state.live_questions.start_meeting(&meeting.id);
     state.live_pipeline.start(&meeting.id, setup, detection);
     let transcript = state.live_transcript.start(&meeting.id, place, to_windows(app));
-    tauri::async_runtime::spawn(drop_stale_words(Arc::downgrade(&transcript)));
+    tauri::async_runtime::spawn(tend(Arc::downgrade(&transcript), state.database.clone()));
     *live = Some(meeting);
-}
-
-/// Clears interim words nothing followed, as long as the meeting's transcript is there.
-async fn drop_stale_words(transcript: Weak<MeetingTranscript>) {
-    loop {
-        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-        let Some(transcript) = transcript.upgrade() else { return };
-        let now_ms = chrono::Utc::now().timestamp_millis() as u64;
-        transcript.change(|transcript| transcript.drop_stale(now_ms));
-    }
 }
 
 /// Ends the running meeting and what lives with it; another id changes nothing.
@@ -945,13 +934,19 @@ pub async fn end_meeting(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<(), UserError> {
+    // First of all: a line that can't be saved keeps the meeting and its transcript.
+    let transcript = state.live_transcript.of(&meeting_id);
+    if let (Some(transcript), Some(database)) = (&transcript, &state.database) {
+        save_last_lines(transcript.clone(), database.clone()).await?;
+    }
     state.meeting_active.store(false, Ordering::SeqCst);
     // A voice note kept after a failure can be retried again: its card comes back.
     let note_app = app.clone();
     tauri::async_runtime::spawn_blocking(move || crate::voice_note::show_kept(&note_app));
     // An open screen area picker belongs to the meeting that just ended.
     state.screen_picker.cancel();
-    let chosen = state.live_transcript.get().map(|transcript| transcript.read(Chosen::of)).unwrap_or_default();
+    let chosen = transcript.as_ref().map(|transcript| transcript.read(Chosen::of)).unwrap_or_default();
+    let people = transcript.map(|transcript| transcript.people_to_save()).unwrap_or_default();
     close_live_meeting(&state, &app, &meeting_id);
     close_scope_in_background(&state, SessionScope::Live(meeting_id.clone()));
     // The live transcript chunks belong to the meeting that just ended: no later
@@ -1029,6 +1024,14 @@ pub async fn end_meeting(
 
         (meeting.start_time, end_time, duration_seconds)
     };
+
+    if !people.is_empty() {
+        if let Err(e) = save_people(&app, &state, &meeting_id, people) {
+            log::error!("The speakers of {meeting_id} could not be saved: {}", e.message);
+        }
+        // The search index writes the meeting's passages with these names: read the meeting again.
+        crate::workspace_chat::runtime::meeting_ended(&state.workspace_chat, &meeting_id);
+    }
 
     // Local speaker detection: a second look at who is who, once the windows have saved the meeting.
     crate::diarize::session::meeting_ended(&app, &meeting_id, chosen);
@@ -1350,85 +1353,6 @@ pub async fn update_meeting_summary(
 
     meetings::update_meeting(db.connection(), &meeting_id, &update)
         .map_err(UserError::db_write)
-}
-
-#[command]
-pub async fn append_transcript_segment(
-    meeting_id: String,
-    segment: String,
-    state: State<'_, AppState>,
-) -> Result<(), UserError> {
-    let db = state
-        .database
-        .as_ref()
-        .ok_or_else(UserError::db_not_ready)?;
-
-    let db = db
-        .lock()
-        .map_err(|_| UserError::busy())?;
-
-    // Parse the frontend segment (which may lack meeting_id and created_at)
-    let partial: serde_json::Value = serde_json::from_str(&segment)
-        .map_err(UserError::internal)?;
-
-    let full_segment = TranscriptSegment {
-        id: partial["id"].as_str().unwrap_or("unknown").to_string(),
-        meeting_id: meeting_id.clone(),
-        text: partial["text"].as_str().unwrap_or("").to_string(),
-        speaker: partial["speaker"].as_str().unwrap_or("Unknown").to_string(),
-        speaker_id: partial["speaker_id"].as_str().map(|s| s.to_string()),
-        speaker_tag: partial["speaker_tag"].as_str().map(|s| s.to_string()),
-        timestamp_ms: partial["timestamp_ms"].as_i64().unwrap_or(0),
-        is_final: partial["is_final"].as_bool().unwrap_or(true),
-        confidence: partial["confidence"].as_f64().unwrap_or(0.0),
-        created_at: chrono::Utc::now().to_rfc3339(),
-        ..Default::default()
-    };
-
-    meetings::append_transcript_segment(db.connection(), &meeting_id, &full_segment)
-        .map_err(UserError::db_write)
-}
-
-// ── In-person meeting mode commands ─────────────────────────────────────────
-
-#[command]
-pub async fn save_meeting_speakers(
-    meeting_id: String,
-    speakers_json: String,
-    app: AppHandle,
-    state: State<'_, AppState>,
-) -> Result<(), UserError> {
-    let db = state
-        .database
-        .as_ref()
-        .ok_or_else(UserError::db_not_ready)?;
-
-    let db = db
-        .lock()
-        .map_err(|_| UserError::busy())?;
-
-    let speakers: Vec<MeetingSpeaker> = serde_json::from_str(&speakers_json)
-        .map_err(UserError::internal)?;
-
-    let memory_on = state.speaker_memory.load(std::sync::atomic::Ordering::Relaxed);
-    meetings::save_meeting_speakers_learning(db.connection(), &meeting_id, &speakers, memory_on)
-        .map_err(UserError::db_write)?;
-
-    // Speaker memory: names typed in the overlay become people now that the rows are saved
-    // (the pass after the meeting may have run before this save, or may run after it).
-    if memory_on {
-        match crate::diarize::memory::after_speakers_saved(db.connection(), &meeting_id) {
-            Ok(true) => {
-                let _ = tauri::Emitter::emit(&app, "meeting_speakers_updated", serde_json::json!({ "meeting_id": meeting_id }));
-            }
-            Ok(false) => {}
-            Err(e) => log::warn!("Speaker memory: could not link the saved speakers of {meeting_id}: {e}"),
-        }
-    }
-    drop(db);
-    // The search index writes the meeting's passages with these names: read the meeting again.
-    crate::workspace_chat::runtime::meeting_ended(&state.workspace_chat, &meeting_id);
-    Ok(())
 }
 
 #[command]

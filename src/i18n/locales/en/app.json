@@ -7,9 +7,7 @@
     "errorOverlay": "Failed to load overlay",
     "errorLauncher": "Failed to load launcher",
     "errorWizard": "Failed to load setup wizard",
-    "errorSettings": "Failed to load settings",
-    "transcriptLinesUnsaved_one": "{{count}} transcript line could not be saved. The meeting is still open. Press End again.",
-    "transcriptLinesUnsaved_other": "{{count}} transcript lines could not be saved. The meeting is still open. Press End again."
+    "errorSettings": "Failed to load settings"
   },
   "common": {
     "close": "Close",

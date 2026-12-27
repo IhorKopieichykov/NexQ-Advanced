@@ -446,7 +446,8 @@
   "meeting": {
     "cannotStartFileClosed": "NexQは会議を開始できません。会議のファイルがまだ開かれていません。",
     "cannotStartFileProblem": "NexQは会議のファイルを開けないため、会議を開始できません。{{reason}}",
-    "gone": "この会議は、すでにありません。"
+    "gone": "この会議は、すでにありません。",
+    "linesUnsaved_other": "{{count}}行の文字起こしを保存できませんでした。会議はまだ開いています。もう一度「終了」を押してください。"
   },
   "model": {
     "archiveOpenFailed": "ダウンロードしたファイルを開けませんでした。{{reason}}",

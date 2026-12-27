@@ -7,8 +7,7 @@
     "errorOverlay": "无法加载悬浮窗",
     "errorLauncher": "无法加载启动器",
     "errorWizard": "无法加载设置向导",
-    "errorSettings": "无法加载设置",
-    "transcriptLinesUnsaved_other": "有 {{count}} 行转录文本未能保存。会议仍处于打开状态。请再次点击“结束”。"
+    "errorSettings": "无法加载设置"
   },
   "common": {
     "close": "关闭",

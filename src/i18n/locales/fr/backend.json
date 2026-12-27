@@ -446,7 +446,10 @@
   "meeting": {
     "cannotStartFileClosed": "NexQ ne peut pas démarrer de réunion : le fichier des réunions n'est pas encore ouvert.",
     "cannotStartFileProblem": "NexQ ne peut pas démarrer de réunion, car il n'arrive pas à ouvrir son fichier des réunions. {{reason}}",
-    "gone": "Cette réunion n'existe plus."
+    "gone": "Cette réunion n'existe plus.",
+    "linesUnsaved_one": "{{count}} ligne de la transcription n'a pas pu être enregistrée. La réunion est toujours ouverte. Cliquez de nouveau sur Terminer.",
+    "linesUnsaved_many": "{{count}} de lignes de la transcription n'ont pas pu être enregistrées. La réunion est toujours ouverte. Cliquez de nouveau sur Terminer.",
+    "linesUnsaved_other": "{{count}} lignes de la transcription n'ont pas pu être enregistrées. La réunion est toujours ouverte. Cliquez de nouveau sur Terminer."
   },
   "model": {
     "archiveOpenFailed": "Impossible d'ouvrir le fichier téléchargé : {{reason}}",
@@ -887,7 +890,7 @@
   "voiceNote": {
     "noMicrophone": "Aucun microphone trouvé.",
     "micNotFound": "Le microphone choisi est introuvable.",
-    "micFailed": "Le microphone n'a pas démarré\u00a0: {{reason}}",
+    "micFailed": "Le microphone n'a pas démarré : {{reason}}",
     "noLocalModel": "Ni votre moteur de réunion ni un modèle de ce PC ne peut transcrire cette note. Téléchargez un modèle ou choisissez un moteur dans Paramètres > Fournisseurs STT.",
     "engineGone": "Le moteur choisi pour les notes vocales ne peut pas être utilisé pour l'instant. Choisissez-en un autre dans Paramètres > Fournisseurs STT.",
     "duringMeeting": "Les notes vocales sont désactivées pendant une réunion.",

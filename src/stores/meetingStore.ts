@@ -11,7 +11,6 @@ import {
   stopCapture,
 } from "../lib/ipc";
 import { useConfigStore } from "./configStore";
-import { useTranscriptStore } from "./transcriptStore";
 import { resetMeetingScopedStores, roomVoicesToldApart } from "./resetMeeting";
 import { showToast, useToastStore } from "./toastStore";
 import { useSttSetupStore } from "./sttSetupStore";
@@ -52,7 +51,6 @@ interface MeetingState {
   recentMeetings: MeetingSummary[];
 
   // Persistence tracking
-  lastPersistedIndex: number;
 
   // Timer interval ID
   _timerInterval: ReturnType<typeof setInterval> | null;
@@ -100,7 +98,6 @@ interface MeetingState {
   setMeetingStartTime: (time: number | null) => void;
   setElapsedMs: (ms: number) => void;
   setRecentMeetings: (meetings: MeetingSummary[]) => void;
-  setLastPersistedIndex: (index: number) => void;
   setUnfinishedMeeting: (meeting: MeetingSummary | null) => void;
   setAudioMode: (mode: AudioMode) => void;
   /** Records the room with another microphone in the running in-person meeting, in every window. */
@@ -145,7 +142,6 @@ export function endedMeetingState() {
     isRecording: false,
     meetingStartTime: null,
     elapsedMs: 0,
-    lastPersistedIndex: 0,
     audioMode: "online" as AudioMode,
     roomMic: null,
     aiScenario: "team_meeting" as AIScenario,
@@ -176,7 +172,6 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
   meetingStartTime: null,
   elapsedMs: 0,
   recentMeetings: [],
-  lastPersistedIndex: 0,
   unfinishedMeeting: null,
   _timerInterval: null,
   audioMode: "online",
@@ -218,7 +213,6 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
   setMeetingStartTime: (time) => set({ meetingStartTime: time }),
   setElapsedMs: (ms) => set({ elapsedMs: ms }),
   setRecentMeetings: (meetings) => set({ recentMeetings: meetings }),
-  setLastPersistedIndex: (index) => set({ lastPersistedIndex: index }),
   setUnfinishedMeeting: (meeting) => set({ unfinishedMeeting: meeting }),
   setAudioMode: (mode) => set({ audioMode: mode }),
   setRoomMic: (deviceId) => {
@@ -405,14 +399,12 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
 
         // 4. Set meeting state
         const now = Date.now();
-        (await import("../lib/transcriptPersistence")).resetSavedSegments();
         set({
           activeMeeting: meeting,
           activeBorrowed: borrowed,
           isRecording: true,
           meetingStartTime: now,
           elapsedMs: 0,
-          lastPersistedIndex: 0,
           // Reset lingering per-view state from the previous meeting
           selectedMeetingId: null,
           unfinishedMeeting: null,
@@ -495,25 +487,6 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
     if (mutedYou) configStore.getState().toggleMuteYou();
     if (mutedThem) configStore.getState().toggleMuteThem();
 
-    // 3. Flush all remaining transcript segments to DB before ending
-    // (and lines that grew since they were saved)
-    if (meeting) {
-      const segments = useTranscriptStore.getState().segments;
-      const lastIdx = get().lastPersistedIndex;
-      const { segmentsToSave, segmentForSave, markSegmentSaved } = await import("../lib/transcriptPersistence");
-      const { toSave: unpersisted } = segmentsToSave(segments, lastIdx, { all: true });
-
-      const { appendTranscriptSegment } = await import("../lib/ipc");
-      const { saveSegmentsWithRetry, unsavedTranscriptError } = await import("../lib/endMeetingSave");
-      const failed = await saveSegmentsWithRetry(
-        unpersisted,
-        (seg) => appendTranscriptSegment(meeting.id, segmentForSave(seg)),
-        markSegmentSaved
-      );
-      // Keep the meeting and its transcript: End can be pressed again.
-      if (failed > 0) throw unsavedTranscriptError(failed);
-    }
-
     // 4. Persist AI call log entries as AI interactions before ending
     if (meeting) {
       try {
@@ -551,6 +524,8 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
         await ipcEndMeeting(meeting.id);
       } catch (err) {
         console.error("[meetingStore] Failed to end meeting:", err);
+        // Lines are not saved yet: the meeting and its transcript stay, End can be pressed again.
+        if (isBackendCode(err, "meeting.linesUnsaved")) throw new Error(backendTextNow(err));
         const { default: i18n } = await import("../i18n");
         throw new Error(i18n.t("app:meeting.closeFailed"));
       }
@@ -588,41 +563,6 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
     } catch { /* not running in Tauri */ }
     const overlayActive = !!meeting && state.overlayMeetingId === meeting.id;
     if (meeting && shouldPersistOverlayData(windowLabel, overlayActive)) {
-      try {
-        const { useSpeakerStore } = await import("./speakerStore");
-        // Remote speaker tags too, so their names (e.g. "Erin") persist.
-        const speakerState = useSpeakerStore.getState();
-        const { speakersToSave } = await import("../lib/lineSpeaker");
-        // A person made for single lines that no line has any more is left out.
-        const speakers = speakersToSave(
-          [...speakerState.getAllSpeakers(), ...speakerState.getRemoteSpeakers()],
-          useTranscriptStore.getState().segments,
-        );
-        if (speakers.length > 0) {
-          const { saveMeetingSpeakers } = await import("../lib/ipc");
-          const transformed = speakers.map((s) => {
-            // A name that came from a voice match (not typed, not accepted) is saved as the placeholder it replaced:
-            // the match is stored by the backend, which knows the person. A typed or accepted name is saved as it is.
-            const matchOnly = s.live_match?.band === "high" && s.display_name === s.live_match.name;
-            return {
-              id: crypto.randomUUID(),
-              meeting_id: meeting.id,
-              speaker_id: s.id,
-              display_name: matchOnly && s.live_match ? s.live_match.placeholder : s.display_name,
-              source: s.source,
-              color: (matchOnly && s.live_match ? s.live_match.placeholder_color : s.color) ?? null,
-              segment_count: s.stats.segment_count,
-              word_count: s.stats.word_count,
-              talk_time_ms: s.stats.talk_time_ms,
-            };
-          });
-          await saveMeetingSpeakers(meeting.id, JSON.stringify(transformed));
-          console.log(`[meetingStore] Persisted ${speakers.length} speaker(s) for ${meeting.id}`);
-        }
-      } catch (err) {
-        console.error("[meetingStore] Failed to persist speakers:", err);
-      }
-
       try {
         const { useBookmarkStore } = await import("./bookmarkStore");
         const bookmarks = useBookmarkStore.getState().bookmarks;

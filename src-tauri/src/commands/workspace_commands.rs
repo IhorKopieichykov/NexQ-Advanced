@@ -1553,8 +1553,6 @@ mod tests {
         ("meeting_commands", "pick_export_folder", Exempt("the user picks the export folder in a native dialog; stored by the backend only")),
         ("meeting_commands", "clear_export_folder", Exempt("forgets the export folder")),
         ("meeting_commands", "update_meeting_summary", Exempt("the meeting's own text, read when a request is built")),
-        ("meeting_commands", "append_transcript_segment", Exempt("the live transcript itself")),
-        ("meeting_commands", "save_meeting_speakers", Exempt("the meeting's own content")),
         ("meeting_commands", "save_meeting_bookmarks", Exempt("the meeting's own content")),
         ("meeting_commands", "add_meeting_bookmark", Exempt("the meeting's own content")),
         ("meeting_commands", "update_meeting_bookmark", Exempt("the meeting's own content")),

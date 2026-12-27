@@ -208,7 +208,7 @@ async fn wait_finished(diarizer: &LiveDiarizer, deadline: std::time::Instant) {
     }
 }
 
-/// The workers of a meeting that ended, until its windows have saved its lines and speakers.
+/// The workers of a meeting that ended, until its windows have saved what they hold of it.
 pub struct EndedMeeting {
     meeting_id: String,
     them: Option<Arc<LiveDiarizer>>,

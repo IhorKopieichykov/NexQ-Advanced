@@ -446,7 +446,10 @@
   "meeting": {
     "cannotStartFileClosed": "NexQ no puede iniciar una reunión: el archivo de reuniones todavía no está abierto.",
     "cannotStartFileProblem": "NexQ no puede iniciar una reunión porque no puede abrir su archivo de reuniones. {{reason}}",
-    "gone": "Esta reunión ya no está."
+    "gone": "Esta reunión ya no está.",
+    "linesUnsaved_one": "No se pudo guardar {{count}} línea de la transcripción. La reunión sigue abierta. Vuelve a pulsar Finalizar.",
+    "linesUnsaved_many": "No se pudieron guardar {{count}} de líneas de la transcripción. La reunión sigue abierta. Vuelve a pulsar Finalizar.",
+    "linesUnsaved_other": "No se pudieron guardar {{count}} líneas de la transcripción. La reunión sigue abierta. Vuelve a pulsar Finalizar."
   },
   "model": {
     "archiveOpenFailed": "No se pudo abrir el archivo descargado: {{reason}}",
