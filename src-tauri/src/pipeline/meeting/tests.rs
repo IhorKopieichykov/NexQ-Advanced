@@ -457,7 +457,7 @@ async fn a_question_that_went_on_while_it_waited_is_answered_whole() {
     let answers = Arc::<Answers>::default();
     let (_live, mut them, mut model) = answered(true, answers.clone());
     model.warmed_up().await;
-    them.report(updated("Would you store the inquiry?"));
+    them.report(updated("Would you store the inquiry? So"));
     let call = model.call("Would you store the inquiry?").await;
     call.reply.send(judged(Category::SystemDesign, false)).ok();
     model.assert_idle().await;

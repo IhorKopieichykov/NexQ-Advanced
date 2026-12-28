@@ -1,6 +1,7 @@
-//! Sentences of the turns, each handed on once and as early as possible, while
+//! Sentences of the turns, each handed on once and as soon as it is whole, while
 //! the speaker is still talking. The rules:
-//! - a sentence ending in "?" is ready at once, any other when words follow it;
+//! - a sentence is ready when words follow it. Its own "?" or period is not
+//!   enough: the recognizer also puts one where the text only ends so far;
 //! - the turn's end (also an eager one) makes its last sentence ready;
 //! - a sent sentence the recognizer rewrites is followed word by word: it isn't
 //!   sent again, [`SentenceTracker::latest`] gives its newest text, and
@@ -97,9 +98,8 @@ impl SentenceTracker {
             if words[range.clone()].iter().any(|word| word.owner.is_some()) {
                 continue;
             }
-            let text = &event.text[span.clone()];
             let followed = index + 1 < sentences.len();
-            if !(finished || followed || text.ends_with('?')) {
+            if !(finished || followed) {
                 break;
             }
             self.last_id += 1;
@@ -107,7 +107,7 @@ impl SentenceTracker {
                 id: self.last_id,
                 party: event.party,
                 turn_id: event.turn_id,
-                text: text.to_string(),
+                text: event.text[span.clone()].to_string(),
                 span: span.clone(),
                 turn_start_ms: event.start_ms,
                 ready_at_ms: now_ms,
@@ -249,20 +249,27 @@ mod tests {
     }
 
     #[test]
-    fn a_question_is_ready_at_once_and_a_statement_when_words_follow() {
+    fn a_sentence_is_ready_when_words_follow_it() {
         let mut tracker = SentenceTracker::default();
         assert_eq!(apply(&mut tracker, Updated, "We have two services."), []);
         assert_eq!(
-            apply(&mut tracker, Updated, "We have two services. How"),
+            apply(&mut tracker, Updated, "We have two services. How do they talk?"),
             [ready(1, "We have two services.")]
         );
         assert_eq!(
-            apply(&mut tracker, Updated, "We have two services. How do they talk?"),
+            apply(&mut tracker, Updated, "We have two services. How do they talk? And"),
             [ready(2, "How do they talk?")]
         );
+    }
+
+    #[test]
+    fn a_question_mark_put_too_early_sends_nothing() {
+        let mut tracker = SentenceTracker::default();
+        assert_eq!(apply(&mut tracker, Updated, "And how would you prevent?"), []);
+        assert_eq!(apply(&mut tracker, Updated, "And how would you prevent duplicate payments?"), []);
         assert_eq!(
-            apply(&mut tracker, Ended, "We have two services. How do they talk?"),
-            []
+            apply(&mut tracker, Ended, "And how would you prevent duplicate payments?"),
+            [ready(1, "And how would you prevent duplicate payments?")]
         );
     }
 
@@ -340,7 +347,7 @@ mod tests {
     #[test]
     fn an_update_without_words_forgets_nothing() {
         let mut tracker = SentenceTracker::default();
-        apply(&mut tracker, Updated, "Why Redis?");
+        apply(&mut tracker, Updated, "Why Redis? So");
         assert_eq!(apply(&mut tracker, Updated, ""), []);
         assert_eq!(apply(&mut tracker, Ended, "Why Redis?"), []);
     }
@@ -349,7 +356,7 @@ mod tests {
     fn turns_are_followed_apart_and_a_sentence_knows_where_it_came_from() {
         let mut tracker = SentenceTracker::default();
         tracker.apply(&event(1, Updated, "Well. So"), 500);
-        let events = tracker.apply(&event(2, Updated, "Ok. Why Redis?"), 700);
+        let events = tracker.apply(&event(2, Ended, "Ok. Why Redis?"), 700);
         let Some(SentenceEvent::Ready(question)) = events.last() else {
             panic!("no sentence: {events:?}");
         };
