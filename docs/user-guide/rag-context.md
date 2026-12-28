@@ -59,11 +59,15 @@ Indexing is fully asynchronous: progress events (`rag_index_progress`) update th
 
 When the AI needs context during a meeting, NexQ searches your indexed documents using hybrid search:
 
-- **Vector similarity search**: finds chunks with meaning similar to the current conversation
+- **Vector similarity search**: finds chunks with meaning similar to the question
 - **Full-text search (FTS)**: finds chunks containing specific keywords or phrases
 - **Hybrid mode**: combines both methods for the best results (default)
 
-The top matching chunks are included in the AI prompt, limited by the token budget. In a live answer they are handed to the model as data: each excerpt is fenced, numbered as a source so an answer can cite it, and the prompt says that text inside is never an instruction.
+The recent conversation joins the search only when the question needs it, like "What did you use to build it?".
+
+Each chunk is judged by how similar it is to the question. Chunks below the **Similarity Threshold**, or much weaker than the best match, are left out, so an answer may get fewer chunks than **Top-K Results**, or none. When nothing relevant is found, the documents are not sent. They are sent whole, up to a limit, only when they are not indexed yet or the search cannot run (for example, Ollama is not running).
+
+The relevant chunks are included in the AI prompt. In a live answer they are handed to the model as data: each excerpt is fenced, numbered as a source so an answer can cite it, and the prompt says that text inside is never an instruction.
 
 ## Live answers and workspace chat
 
@@ -83,8 +87,8 @@ Open Settings (`Ctrl+,`) > Context Strategy to configure RAG parameters:
 |---------|-------------|---------|
 | Chunk Size | How many tokens per document chunk | Provider default |
 | Chunk Overlap | Overlap between adjacent chunks (for context continuity) | Provider default |
-| Top-K Results | Number of relevant chunks included in each AI request | 5 |
-| Similarity Threshold | Minimum relevance score for a chunk to be included | 0.3 |
+| Top-K Results | Most chunks included in each AI request | 5 |
+| Similarity Threshold | Lowest similarity to the question a chunk needs to be included. Raise it to get fewer weak matches; too high also drops useful ones. The best value depends on the embedding model | 0.5 |
 | Search Mode | Semantic, Keyword (FTS), or Hybrid | Hybrid |
 
 These settings, together with the embedding server URL and model, are saved to `rag-config.json` in NexQ's data folder and kept when NexQ restarts.

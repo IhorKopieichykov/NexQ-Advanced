@@ -360,8 +360,8 @@ NexQ supports loading documents (PDF, TXT, MD, DOCX) as context for AI responses
 ### Configuration
 
 - **Chunk size and overlap**: Control how documents are split
-- **Top-K results**: Number of relevant chunks included in AI context
-- **Similarity threshold**: Minimum relevance score for chunk inclusion
+- **Top-K results**: Most chunks included in AI context
+- **Similarity threshold**: Lowest similarity to the question a chunk needs to be included (0.5 by default)
 - **Search mode**: Semantic, keyword (FTS), or hybrid search
 
 ## Workspaces
