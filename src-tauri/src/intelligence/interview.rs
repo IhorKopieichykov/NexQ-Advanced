@@ -62,7 +62,7 @@ pub fn answer_rules(category: Option<Category>) -> AnswerRules {
         }
         Some(Category::TechnicalKnowledge) => (TECHNICAL_KNOWLEDGE.into(), Some(GUESS_REMINDER)),
         Some(Category::SystemDesign) => (SYSTEM_DESIGN.into(), Some(GUESS_REMINDER)),
-        Some(Category::LiveCoding) => (LIVE_CODING.into(), Some(LIVE_CODING_REMINDER)),
+        Some(Category::LiveCoding) => (LIVE_CODING.into(), None),
         Some(Category::Statement | Category::Logistics | Category::SmallTalk) | None => {
             (format!("{UNKNOWN} {FACTS}\n{UNKNOWN_ELSE}"), Some(UNKNOWN_REMINDER))
         }
@@ -157,11 +157,9 @@ The question is about general technical knowledge. Explain it in simple words. A
 const SYSTEM_DESIGN: &str = "\
 The question is about the design of the system described in the transcript. The points are entities, components and how they are connected, each with a short reason. If they ask about one part, answer about that part only and do not describe the whole system again. Do not talk about the user's own projects.";
 
+/// The task itself is on the screen: what is asked aloud is about the solution.
 const LIVE_CODING: &str = "\
-The question is a programming task. The first sentences say the idea of the solution. The points are the steps and the time and memory it takes. After them always comes the complete code in one fenced block: an answer without the code is not finished.";
-
-const LIVE_CODING_REMINDER: &str = "\
-Finish the answer with the complete code in one fenced block.";
+The question is about the code the user is writing now; it may be in your earlier answers. Give a short hint on what was asked, in words; quote a line of code if it helps. Write the code itself only if they ask to write or rewrite it. If you do not know the code, say so.";
 
 const UNKNOWN: &str = "\
 If the question is about the user:";

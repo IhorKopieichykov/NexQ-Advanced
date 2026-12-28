@@ -33,7 +33,7 @@ The TARGET asks the candidate for something, as a question or as a request ("Wal
 - technical_experience: about the work the candidate has done: any project (the last one, the best one), what they did in their last job, tasks, decisions, difficult bugs, "have you worked with X?", "how well do you know X?"
 - technical_knowledge: general technical knowledge, not tied to a described system or to the candidate's past: "what is X?", differences, how something works, how to solve a typical problem
 - system_design: how the candidate would build or model a described system: its database, entities, components, scaling, failures; also short questions about the parts of that system
-- live_coding: write, fix or explain code, or solve a small programming task ("return the longest word"); also its complexity and edge cases
+- live_coding: write or fix code, solve a small programming task ("return the longest word"), or any question about the code or solution being discussed: complexity, memory, edge cases, "why this way?", "what would you improve?"
 
 The TARGET asks for nothing that needs a hint:
 - statement: the interviewer describes or explains: a task, a system, its rules, steps and requirements ("The customer can...", "If they agree, we...", "We also need to..."), their company, team and tools ("We use..."), the process, what comes next in the call

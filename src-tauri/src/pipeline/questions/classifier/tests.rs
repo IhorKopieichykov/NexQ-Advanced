@@ -198,6 +198,10 @@ const CASES: &[Case] = &[
     ("", "", "Каким проектом вы больше всего гордитесь и почему?", &[TechnicalExperience], false),
     ("Them: What is a deadlock?\nYou: Two threads wait for each other.", "What is a deadlock?", "We use a lot of Go in our team.", &[Statement], false),
     ("", "", "After this call there will be one more technical interview.", &[Statement, Logistics], false),
+    ("", "", "Please read the task on the screen and start.", &[Statement, Logistics], false),
+    ("Them: Please read the task on the screen and start.\nYou: Okay, I will use two loops and check every pair.", "Please read the task on the screen and start.", "How would you improve it?", &[LiveCoding], false),
+    ("Them: Please read the task on the screen and start.\nYou: Okay, I will use two loops and check every pair.", "Please read the task on the screen and start.", "Why did you start the second loop from i plus one?", &[LiveCoding], false),
+    ("Them: Please read the task on the screen and start.\nYou: Okay, I will use two loops and check every pair.", "Please read the task on the screen and start.", "А какая сложность по памяти?", &[LiveCoding], false),
 ];
 
 /// Not looked at while the prompt is tuned.
