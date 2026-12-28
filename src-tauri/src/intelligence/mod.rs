@@ -12,7 +12,7 @@ pub mod selection;
 pub mod transcript_buffer;
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use tauri::Emitter;
@@ -22,7 +22,7 @@ use context_builder::ContextBuilder;
 use question_detector::{DetectedQuestion, QuestionDetector, QuestionLanguage};
 use transcript_buffer::TranscriptBuffer;
 
-use crate::llm::provider::{CancelToken, GenerationParams};
+use crate::llm::provider::{CancelToken, GenerationParams, TokenSink};
 
 /// Event payload for question detection events emitted to the frontend.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -313,6 +313,7 @@ impl IntelligenceEngine {
         include_rag: bool,
         include_instructions: bool,
         // The "Who asked" section body (empty: none), see `asker.rs`.
+        earlier_answers: &str,
         asker: &str,
         reminder: Option<&str>,
         llm_provider: Arc<tokio::sync::Mutex<Box<dyn crate::llm::provider::LLMProvider>>>,
@@ -332,7 +333,7 @@ impl IntelligenceEngine {
         meeting_id: Option<String>,
         app_handle: tauri::AppHandle,
         cancel_token: Arc<CancelToken>,
-    ) -> Result<(), String> {
+    ) -> Result<Option<String>, String> {
         // The token is created by `begin_generation` (before the guard is handed out),
         // so a Stop pressed while the prompt is still being assembled is not lost.
         let params = GenerationParams {
@@ -351,13 +352,14 @@ impl IntelligenceEngine {
             &context_text,
             include_context,
             include_transcript,
+            earlier_answers,
             asker,
             reminder,
         );
 
         // Check for cancellation before starting
         if cancel_token.is_cancelled() {
-            return Ok(());
+            return Ok(None);
         }
 
         // Extract actual messages for the call log
@@ -372,7 +374,7 @@ impl IntelligenceEngine {
 
         // Emit stream start with actual prompt data
         if cancel_token.is_cancelled() {
-            return Ok(());
+            return Ok(None);
         }
         let _ = app_handle.emit(
             "llm_stream_start",
@@ -402,17 +404,23 @@ impl IntelligenceEngine {
         );
 
         // Call the LLM provider's stream_completion
+        let written = Arc::new(Mutex::new(String::new()));
+        let sink: TokenSink = {
+            let written = written.clone();
+            Arc::new(move |token: &str| written.lock().unwrap_or_else(PoisonError::into_inner).push_str(token))
+        };
         let provider_guard = llm_provider.lock().await;
         let result = provider_guard
-            .stream_completion(messages, &model, params, app_handle.clone(), None)
+            .stream_completion(messages, &model, params, app_handle.clone(), Some(sink))
             .await;
 
         // The provider already emitted llm_stream_end / llm_stream_error for this request.
         // A cancelled stream is a normal stop: `cancel_generation` emitted the end event.
         // An error that merely surfaced because the stream was stopped is not a failure.
         match result {
-            Ok(_) | Err(crate::llm::provider::LLMError::Cancelled) => Ok(()),
-            Err(_) if cancel_token.is_cancelled() => Ok(()),
+            _ if cancel_token.is_cancelled() => Ok(None),
+            Ok(_) => Ok(Some(std::mem::take(&mut *written.lock().unwrap_or_else(PoisonError::into_inner)))),
+            Err(crate::llm::provider::LLMError::Cancelled) => Ok(None),
             Err(e) => Err(e.to_string()),
         }
     }

@@ -13,10 +13,13 @@
 
 use std::collections::{HashMap, VecDeque};
 
-use crate::intelligence::interview::Category;
+use crate::intelligence::interview::{Category, EarlierAnswer};
 
 use super::queue::{Classified, Verdict};
 use super::sentences::{normalized, Sentence};
+
+/// How many earlier answers go along with a question.
+const EARLIER_ANSWERS: usize = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Progress {
@@ -48,6 +51,8 @@ pub struct HeardQuestion {
     /// The classifier failed: nobody knows whether it is a question.
     unsure: bool,
     progress: Progress,
+    /// The last whole answer to it.
+    answer: Option<String>,
 }
 
 impl HeardQuestion {
@@ -71,6 +76,8 @@ impl HeardQuestion {
 pub struct Asking {
     pub text: String,
     pub category: Option<Category>,
+    /// The last answers to questions of the same category, oldest first.
+    pub earlier: Vec<EarlierAnswer>,
 }
 
 /// Where the words added to a question's sentence went.
@@ -135,6 +142,7 @@ impl Questions {
             pieces: pieces.collect(),
             unsure,
             progress: Progress::Open,
+            answer: None,
         };
         question.text = question.newest();
         match known {
@@ -248,10 +256,12 @@ impl Questions {
         Some(question.clone())
     }
 
-    /// The answer to this question ended, however it went.
-    pub fn finish(&mut self, id: &str) {
+    /// The answer to this question ended, however it went. `answer` is there
+    /// when it is whole.
+    pub fn finish(&mut self, id: &str, answer: Option<String>) {
         if let Some(question) = self.all.iter_mut().find(|question| question.id == id) {
             question.progress = Progress::Done;
+            question.answer = answer.or(question.answer.take());
         }
     }
 
@@ -274,7 +284,23 @@ impl Questions {
         Some(Asking {
             text: question.newest(),
             category: question.category,
+            earlier: self.earlier_answers(question),
         })
+    }
+
+    fn earlier_answers(&self, to: &HeardQuestion) -> Vec<EarlierAnswer> {
+        let same_kind = |question: &&HeardQuestion| {
+            question.id != to.id && question.category.is_some() && question.category == to.category
+        };
+        let answers = self.all.iter().rev().filter(same_kind).filter_map(|question| {
+            Some(EarlierAnswer {
+                question: question.text.clone(),
+                answer: question.answer.clone()?,
+            })
+        });
+        let mut answers: Vec<EarlierAnswer> = answers.take(EARLIER_ANSWERS).collect();
+        answers.reverse();
+        answers
     }
 
     /// Ids waiting for an automatic answer, the next one first.
@@ -371,7 +397,7 @@ mod tests {
         questions.start("s1");
         questions.queue("s1");
         assert!(waiting(&questions).is_empty());
-        questions.finish("s1");
+        questions.finish("s1", None);
         questions.queue("s1");
         assert_eq!(waiting(&questions), ["s1"]);
     }
@@ -409,7 +435,7 @@ mod tests {
         questions.start_next();
         assert!(!questions.take(no(1, "So we are ten."), true));
         assert!(!questions.take(yes(1, "So we are ten, right?"), true));
-        questions.finish("s1");
+        questions.finish("s1", None);
         assert!(!questions.take(no(1, "So we are ten."), true));
         assert_eq!(texts(&questions), ["So we are"]);
     }
@@ -492,6 +518,40 @@ mod tests {
     }
 
     #[test]
+    fn a_question_brings_the_last_answers_of_its_own_kind() {
+        let design = |id, said| classified(id, said, Verdict::Answer(Some(Category::SystemDesign)));
+        let mut questions = Questions::default();
+        for id in 1..=7 {
+            questions.take(design(id, "Which tables?"), true);
+            questions.start_next();
+            questions.finish(&format!("s{id}"), (id != 6).then(|| format!("answer {id}")));
+        }
+        questions.take(yes(8, "What is ACID?"), true);
+        questions.start("s8");
+        questions.finish("s8", Some("Four rules.".into()));
+        questions.take(design(9, "Why?"), true);
+
+        let answers = |id: &str| -> Vec<String> {
+            questions.asking(id).unwrap().earlier.into_iter().map(|earlier| earlier.answer).collect()
+        };
+        // Not the one that was stopped, and not another kind's.
+        assert_eq!(answers("s9"), ["answer 2", "answer 3", "answer 4", "answer 5", "answer 7"]);
+        // Asked again: its own answer does not count.
+        assert_eq!(answers("s7"), ["answer 1", "answer 2", "answer 3", "answer 4", "answer 5"]);
+        assert!(answers("s8").is_empty());
+    }
+
+    #[test]
+    fn questions_without_a_category_have_nothing_in_common() {
+        let mut questions = Questions::default();
+        questions.take(failed(1, "Why?"), true);
+        questions.start_next();
+        questions.finish("s1", Some("Because.".into()));
+        questions.take(failed(2, "How?"), true);
+        assert!(questions.asking("s2").unwrap().earlier.is_empty());
+    }
+
+    #[test]
     fn a_question_has_the_category_of_its_last_verdict() {
         let mut questions = Questions::default();
         questions.take(failed(1, "How do"), true);
@@ -529,7 +589,7 @@ mod tests {
         let revision = questions.revise(&sentence(1, "Would you store it in one table?"));
         assert_eq!(revision, Revision { shown: false, growth: Some(Growth::Late) });
         assert_eq!(texts(&questions), ["Would you store it?"]);
-        questions.finish("s1");
+        questions.finish("s1", None);
         assert_eq!(texts(&questions), ["Would you store it?"]);
         assert_eq!(questions.start("s1").unwrap().text, "Would you store it in one table?");
         assert_eq!(texts(&questions), ["Would you store it in one table?"]);

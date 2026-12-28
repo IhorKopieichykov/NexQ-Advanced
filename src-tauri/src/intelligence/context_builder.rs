@@ -6,6 +6,7 @@
 // - User message = data sections ONLY, each controlled by a per-action toggle:
 //   1. Reference Materials (RAG chunks) — controlled by `include_context`
 //   2. Meeting Transcript — controlled by `include_transcript`, windowed by caller
+//      then, in an interview, the model's earlier answers of the same kind (see `interview.rs`)
 //   3. Who asked — the asker's name and what workspace memory says about them (live answers only; see `asker.rs`)
 //   4. The question, once: the user's own words, or one heard from the other side (see `asked.rs`),
 //      and under it what its answer must not forget (`reminder`, see `interview.rs`)
@@ -51,6 +52,7 @@ impl ContextBuilder {
         context_text: &str,
         include_context: bool,
         include_transcript: bool,
+        earlier_answers: &str,
         asker: &str,
         reminder: Option<&str>,
     ) -> Vec<LLMMessage> {
@@ -87,6 +89,10 @@ impl ContextBuilder {
             ));
         }
 
+        if !earlier_answers.is_empty() {
+            user_parts.push(format!("{earlier_answers}\n"));
+        }
+
         // Who asked: right before the question it belongs to, after the transcript, so the
         // text before it stays the same from one question to the next.
         if !asker.trim().is_empty() && question.is_some() {
@@ -118,7 +124,7 @@ mod tests {
 
     fn user_message(asker: &str, question: Option<Asked>) -> String {
         let messages = ContextBuilder::new().build_prompt_with_config(
-            "system", "[00:01] Them: Why this role?", question.as_ref(), "", false, true, asker, None,
+            "system", "[00:01] Them: Why this role?", question.as_ref(), "", false, true, "", asker, None,
         );
         messages[1].content.clone()
     }
@@ -157,10 +163,19 @@ mod tests {
     }
 
     #[test]
+    fn earlier_answers_come_between_the_transcript_and_the_question() {
+        let messages = ContextBuilder::new().build_prompt_with_config(
+            "system", "Them: Hi", by_them().as_ref(), "", false, true, "## Earlier", "", None,
+        );
+        let at = |text: &str| messages[1].content.find(text).unwrap();
+        assert!(at("Them: Hi") < at("## Earlier") && at("## Earlier") < at("## Detected Question"));
+    }
+
+    #[test]
     fn the_reminder_is_the_last_thing_the_model_reads() {
         let build = |question: Option<Asked>| {
             let builder = ContextBuilder::new();
-            let messages = builder.build_prompt_with_config("system", "Them: Hi", question.as_ref(), "", false, true, "", Some("Check it."));
+            let messages = builder.build_prompt_with_config("system", "Them: Hi", question.as_ref(), "", false, true, "", "", Some("Check it."));
             messages[1].content.clone()
         };
         assert!(build(by_them()).ends_with("Why this role?\n\nCheck it.\n"));

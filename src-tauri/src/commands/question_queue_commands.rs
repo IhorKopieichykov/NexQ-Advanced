@@ -9,6 +9,7 @@ use serde::Serialize;
 use tauri::{command, AppHandle, Emitter, Listener, Manager, State};
 use tokio::sync::{oneshot, Notify};
 
+use crate::intelligence::interview::kept_answer;
 use crate::intelligence::{GenerationGuard, IntelligenceEngine};
 use crate::pipeline::questions::list::{Asking, Growth, Questions};
 use crate::pipeline::questions::queue::{Classified, Outbox};
@@ -147,10 +148,10 @@ impl MeetingQueue {
         })
     }
 
-    /// The running answer ended, however it went.
-    fn finish(&mut self) {
+    /// The running answer ended, however it went; `answer` is there when it is whole.
+    fn finish(&mut self, answer: Option<String>) {
         if let Some(id) = self.active.take().and_then(|active| active.question_id) {
-            self.questions.finish(&id);
+            self.questions.finish(&id, answer);
         }
     }
 
@@ -309,6 +310,8 @@ async fn drive(app: AppHandle) {
             continue;
         };
         let token = work.guard.cancel_token();
+        // Only what Assist answers is an answer to the question.
+        let assists = work.input.mode == "Assist";
         let first_word = work.asked_ms.map(|asked_ms| log_times(&app, &work.active, asked_ms));
         let result = run_assist(
             work.input,
@@ -327,8 +330,10 @@ async fn drive(app: AppHandle) {
         } else {
             AnswerStatus::Answered
         };
+        let answer = result.as_ref().ok().and_then(Option::as_deref);
+        let answer = answer.filter(|_| assists && status == AnswerStatus::Answered).and_then(kept_answer);
         service.with_meeting(&work.meeting_id, |queue| {
-            queue.finish();
+            queue.finish(answer);
             let _ = app.emit(
                 "live_answer_finished",
                 FinishedAnswer {
@@ -344,7 +349,7 @@ async fn drive(app: AppHandle) {
             queue.publish(&app);
         });
         if let Some(completion) = work.completion {
-            let _ = completion.send(if token.is_cancelled() { Ok(()) } else { result });
+            let _ = completion.send(if token.is_cancelled() { Ok(()) } else { result.map(drop) });
         }
     }
 }
@@ -427,7 +432,7 @@ pub(crate) async fn run_live_action(
                     return Ok(false);
                 }
                 // The card may show a question a longer one has replaced since: its words still count.
-                let clicked = input.custom_question.take().map(|text| Asking { text, category: None });
+                let clicked = input.custom_question.take().map(|text| Asking { text, category: None, earlier: Vec::new() });
                 input.heard_question = queue.questions.asking(id).or(clicked);
             }
             let foreground_id = state
@@ -495,7 +500,7 @@ mod tests {
 
     fn next_id(queue: &mut MeetingQueue) -> Option<String> {
         let id = queue.next().and_then(|next| next.active.question_id);
-        id.inspect(|id| queue.questions.finish(id))
+        id.inspect(|id| queue.questions.finish(id, None))
     }
 
     fn manual(queue: &mut MeetingQueue, id: &str, request_id: &str) {
@@ -551,7 +556,7 @@ mod tests {
         queue.questions.queue("s1");
         assert!(queue.snapshot().waiting.is_empty());
 
-        queue.finish();
+        queue.finish(None);
         drop(first.guard);
         queue.questions.queue("s1");
         let retry = queue.claim_next(&engine).unwrap();
@@ -578,7 +583,7 @@ mod tests {
         let mut queue = auto_queue();
         ask(&mut queue, 1, "Would you store it?");
         assert!(queue.next().is_some());
-        queue.finish();
+        queue.finish(None);
         queue.questions.revise(&Sentence {
             id: 1,
             party: Party::Them,
@@ -635,11 +640,11 @@ mod tests {
 
         drop(first.guard);
         tokio::time::timeout(std::time::Duration::from_secs(1), released.notified()).await.unwrap();
-        queue.finish();
+        queue.finish(None);
         let urgent = queue.claim_next(&engine).unwrap();
         assert_eq!(urgent.active.question_id.as_deref(), Some("s3"));
         drop(urgent.guard);
-        queue.finish();
+        queue.finish(None);
         assert_eq!(queue.claim_next(&engine).unwrap().active.question_id.as_deref(), Some("s2"));
     }
 }

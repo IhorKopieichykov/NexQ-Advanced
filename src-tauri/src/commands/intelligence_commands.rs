@@ -1210,7 +1210,7 @@ pub async fn generate_assist(
         asked_by,
         summary_prompt,
         heard_question: None,
-    }, app_handle, &state, None).await
+    }, app_handle, &state, None).await.map(drop)
 }
 
 #[derive(Default, serde::Deserialize)]
@@ -1236,12 +1236,13 @@ pub(crate) struct AssistInput {
     pub heard_question: Option<Asking>,
 }
 
+/// The whole answer; `None` when it was stopped or never started.
 pub(crate) async fn run_assist(
     input: AssistInput,
     app_handle: AppHandle,
     state: &AppState,
     live_claim: Option<(&str, crate::intelligence::GenerationGuard)>,
-) -> Result<(), UserError> {
+) -> Result<Option<String>, UserError> {
     let AssistInput {
         mode,
         custom_question,
@@ -1265,7 +1266,7 @@ pub(crate) async fn run_assist(
     let (session_scope, epoch) = request_scope(state, past_meeting_id.as_deref());
     if let Some(id) = meeting_id {
         if session_scope != SessionScope::Live(id.to_owned()) {
-            return Ok(());
+            return Ok(None);
         }
     }
     let live_id = live_owner(&session_scope);
@@ -1345,7 +1346,7 @@ pub(crate) async fn run_assist(
     };
 
     if cancel_token.is_cancelled() {
-        return Ok(());
+        return Ok(None);
     }
     let (action_cfg, global_defaults) = action_config_snapshot;
 
@@ -1358,7 +1359,12 @@ pub(crate) async fn run_assist(
     let question = Asked::choose(custom_question, heard.as_ref().map(|heard| heard.text.clone()));
     // Only a question from the other side has a category, and only an interview has rules for it.
     let heard = heard.filter(|_| question.as_ref().is_some_and(|question| question.by_them().is_some()));
-    let rules = interview_rules(state, &mode, past_meeting_id.as_deref(), heard.and_then(|heard| heard.category));
+    let rules = interview_rules(state, &mode, past_meeting_id.as_deref(), heard.as_ref().and_then(|heard| heard.category));
+    // A CLI agent's session remembers its answers; this is for the stateless path.
+    let earlier_answers = heard
+        .filter(|_| rules.as_ref().is_some_and(|rules| rules.earlier_answers))
+        .map(|heard| interview::earlier_answers_section(&heard.earlier))
+        .unwrap_or_default();
 
     // Resolve per-action settings
     // Read default top-K from RagConfig (Context Strategy) — single source of truth
@@ -1453,7 +1459,7 @@ pub(crate) async fn run_assist(
             SessionOutcome::Done(result) => {
                 // Release the engine only now that the stream has fully stopped.
                 drop(generation_guard);
-                return result.map(|_| ()).map_err(UserError::from);
+                return result.map(|answer| answer.map(|answer| answer.turn.text)).map_err(UserError::from);
             }
             // `run_session_assist` already fell back; kept for completeness.
             SessionOutcome::Stateless | SessionOutcome::SourcesFailed(_) => route = Route::Stateless,
@@ -1698,6 +1704,7 @@ pub(crate) async fn run_assist(
         include_question,
         rag_wanted,
         include_instructions,
+        &earlier_answers,
         &asker,
         rules.as_ref().and_then(|rules| rules.reminder),
         provider_arc,

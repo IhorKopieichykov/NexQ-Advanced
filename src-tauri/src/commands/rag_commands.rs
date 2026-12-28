@@ -410,6 +410,7 @@ pub async fn test_rag_answer(
         false,          // include_question
         true,           // include_rag (this is a RAG test)
         false,          // include_instructions
+        "",             // no earlier answers
         "",             // no asker
         None,           // no reminder
         provider_arc,
@@ -432,5 +433,5 @@ pub async fn test_rag_answer(
         None,                       // meeting_id
         app_handle,
         cancel_flag,
-    ).await.map_err(UserError::from)
+    ).await.map(drop).map_err(UserError::from)
 }

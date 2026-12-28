@@ -77,6 +77,38 @@ pub fn answer_rules(category: Option<Category>) -> AnswerRules {
     }
 }
 
+/// An answer given before in the meeting.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EarlierAnswer {
+    pub question: String,
+    pub answer: String,
+}
+
+/// What is worth keeping of a finished answer: not the model's thinking, not
+/// the line about the documents, and nothing of an answer that found no facts.
+pub fn kept_answer(text: &str) -> Option<String> {
+    let text = text.rsplit("</think>").next().unwrap_or_default().trim();
+    let text = text.strip_prefix(IN_DOCUMENTS).unwrap_or(text).trim();
+    (!text.is_empty() && !text.starts_with(NOT_IN_DOCUMENTS)).then(|| text.to_string())
+}
+
+/// The section with the earlier answers, oldest first; empty without any.
+pub fn earlier_answers_section(answers: &[EarlierAnswer]) -> String {
+    if answers.is_empty() {
+        return String::new();
+    }
+    let answers: Vec<String> = answers.iter().map(|a| format!("Q: {}\nA: {}", a.question, a.answer)).collect();
+    format!("{EARLIER_ANSWERS}\n\n{}", answers.join("\n\n"))
+}
+
+/// The two first lines `FACTS` lets an answer about the user begin with.
+const IN_DOCUMENTS: &str = "[From your documents]";
+const NOT_IN_DOCUMENTS: &str = "[Not in your documents]";
+
+const EARLIER_ANSWERS: &str = "\
+## Your earlier answers\n\
+You suggested these to the user before. The user may have said something else: where the transcript differs, the transcript is right. Keep the same names and decisions, and do not repeat what is already there.";
+
 const SHAPE: &str = "\
 How the answer looks:\n\
 1. First one to three short sentences the user can read aloud at once. They answer the question by themselves.\n\
@@ -145,6 +177,30 @@ mod tests {
         assert!(rules.documents && !rules.earlier_answers);
         assert!(rules.instructions.starts_with("If the question is about the user:"));
         assert!(rules.reminder.unwrap().starts_with("If this question is about the user:"));
+    }
+
+    #[test]
+    fn the_instructions_and_the_code_agree_on_the_first_line() {
+        for text in [FACTS, FACTS_REMINDER, UNKNOWN_REMINDER] {
+            assert!(text.contains(IN_DOCUMENTS) && text.contains(NOT_IN_DOCUMENTS));
+        }
+    }
+
+    #[test]
+    fn an_answer_is_kept_without_what_is_not_the_answer() {
+        assert_eq!(kept_answer("[From your documents]\nYes, I have.").as_deref(), Some("Yes, I have."));
+        assert_eq!(kept_answer("<think>Hm.</think>\n\nA queue.").as_deref(), Some("A queue."));
+        assert_eq!(kept_answer("[Not in your documents]"), None);
+        assert_eq!(kept_answer(" \n"), None);
+    }
+
+    #[test]
+    fn earlier_answers_are_listed_with_their_questions() {
+        let answer = |question: &str, answer: &str| EarlierAnswer { question: question.into(), answer: answer.into() };
+        let section = earlier_answers_section(&[answer("Why?", "Because."), answer("How?", "Like this.")]);
+        assert!(section.starts_with("## Your earlier answers\n"));
+        assert!(section.ends_with("\n\nQ: Why?\nA: Because.\n\nQ: How?\nA: Like this."));
+        assert_eq!(earlier_answers_section(&[]), "");
     }
 
     /// The names the classifier's prompt and schema use.
