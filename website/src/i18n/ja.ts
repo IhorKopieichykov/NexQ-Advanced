@@ -309,14 +309,14 @@ const call = {
     title: '質問を、逃さない。',
     lede: '相手側の質問がカードになり、クリックするだけで回答が得られます。',
     fact1: '疑問符のない質問も、英語、ドイツ語、スペイン語、フランス語、ブラジルポルトガル語、ロシア語で、各側の言語に合わせて検出します。中国語と日本語にも対応しています。',
-    fact2: '「自動回答」は既定ではオフで、「質問の検出」が必要です。',
-    fact3: 'オンにすると、NexQは1.5秒の無音のあとに回答します。CartesiaやDeepgram Fluxなら、話者が話し終えたと判断した時点ですぐに回答します。',
+    fact2: '「自動回答」は既定ではオンで、「質問の検出」が必要です。',
+    fact3: 'オンの間、NexQは検出した質問に一つずつ回答します。',
   },
   c: {
     hint: 'アクションごとに1つのキー',
     title: 'キー1つで。',
     /** {assist} is the Assist key, {first} and {last} the first and last number key, {actions} the actions they pick ("A, B, C or D"). */
-    lede: '<kbd>{assist}</kbd>で回答し、オーバーレイにフォーカスがあるときは、<kbd>{first}</kbd>～<kbd>{last}</kbd>のキーで{actions}を選べます。',
+    lede: '<kbd>{assist}</kbd>で回答し、オーバーレイにフォーカスがあるときは、<kbd>{first}</kbd>～<kbd>{last}</kbd>のキーで{actions}を選べます。インストール直後にオンなのはAssistだけです。',
     /** {keys} is where the key combination goes. */
     fact1: '{keys}を押すと、ウィンドウを切り替えずに、どのアプリからでも質問できます。',
     fact2: '「文字起こしの範囲」で、回答が参照する範囲を、直近の数分、前回の回答以降、通話全体から選べます。',

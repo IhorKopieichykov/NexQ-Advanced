@@ -95,7 +95,7 @@ O cenário vem do primeiro destes que se aplicar:
 1. O que você escolheu para esta reunião
 2. O **Inicia como** do espaço de trabalho
 3. O seu de costume: o cenário que você lembrou com **Lembrar estas configurações para a próxima vez**, ou **Iniciar como** nas configurações de detecção de chamadas quando uma chamada começa a partir do aviso de detecção
-4. O **Cenário ativo** nas Configurações, em Cenários de IA (Reunião de equipe até você escolher outro). É com ele que o `Ctrl+M` e a bandeja iniciam quando nada acima se aplica
+4. O **Cenário ativo** nas Configurações, em Cenários de IA (Entrevista até você escolher outro). É com ele que o `Ctrl+M` e a bandeja iniciam quando nada acima se aplica
 
 Iniciar uma reunião nunca muda o **Cenário ativo**: uma reunião iniciada como Entrevista não faz da Entrevista o padrão da próxima.
 

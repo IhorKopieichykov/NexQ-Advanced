@@ -63,7 +63,7 @@ It transcribes both sides of a call live and answers from your own notes, with l
 ## Why NexQ
 
 - **Two sides, one transcript.** Your mic ("You") and the call audio ("Them") are separate streams. Each has its own speech engine, language and mute, so answers know who said what.
-- **Answers in the moment.** Questions are caught as they are asked. Press one key, or turn on Auto-Answer, and the answer streams in, grounded in your notes, slides or other files.
+- **Answers in the moment.** Questions are caught as they are asked. The answer streams in on its own with Auto-Answer, or when you press a key, grounded in your notes, slides or other files.
 - **A workspace for each piece of work.** Keep a client's meetings, files, notes and memory together and apart from everything else. Ask across all of it afterwards, with sources.
 - **Yours to run.** Free, MIT licensed, no account and no usage caps. No bot joins your call. Use fully offline engines or the cloud providers you pick.
 - **Bring your own models.** 13 speech-to-text engines and 11 LLM providers, including your existing Claude or ChatGPT subscription.
@@ -132,7 +132,7 @@ How-to: [Workspaces for clients and projects](https://getnexq.com/guides/workspa
 ### In the meeting
 
 - **Both sides, apart.** Your mic and the system audio, each with its own engine, language and mute, with speaker labels, remote-speaker separation and echo cancellation. **Recognize people I've named** (off by default) can name a speaker you named before, from a voice signature kept on your PC.
-- **One key answers.** Assist, What to Say, Shorten, Follow-Up, Recap and free-form Ask. Question detection catches what was asked, in English, German, Spanish, French, Brazilian Portuguese, Russian, Chinese and Japanese, with optional Auto-Answer. Scenarios for interviews, lectures, oral exam practice, webinars and team meetings, with editable prompts.
+- **One key answers.** Assist, What to Say, Shorten, Follow-Up, Recap and free-form Ask (a new install has Assist on; switch the others on in Settings > AI Actions). Question detection catches what was asked, in English, German, Spanish, French, Brazilian Portuguese, Russian, Chinese and Japanese, with Auto-Answer, which you can turn off. Scenarios for interviews, lectures, oral exam practice, webinars and team meetings, with editable prompts.
 - **Knowledge and Tools pills.** Decide per answer whether it may use the meeting's workspace files and tools. Ask about your screen with a screenshot (Claude subscription).
 - **Talking points that follow you.** Manual, Auto-scroll or **My voice**, which follows what you say on your own PC. Lines you have said are ticked off, and **Go to** offers the point you seem to be on.
 - **Live notes and the brief.** A tidy page of topics, decisions, tasks and questions as you talk, and a short sheet of what the workspace knows about the topic that your answers can use.
@@ -223,7 +223,7 @@ flowchart LR
     S2 --> T
     T --> Q["Question<br/>detection"]
     T -->|"you press Assist or Ask"| L["LLM"]
-    Q -.->|"Auto-Answer (optional)"| L
+    Q -.->|"Auto-Answer"| L
     C["The meeting's workspace:<br/>Library, memory,<br/>talking points"] --> L
     T -.->|"if turned on"| N["Live notes<br/>and brief"]
     N -.-> L

@@ -309,14 +309,14 @@ const call = {
     title: 'La pregunta, detectada.',
     lede: 'Una pregunta de la otra parte se convierte en una tarjeta, y un clic en ella te da una respuesta.',
     fact1: 'Una pregunta sin signo de interrogación se detecta en inglés, alemán, español, francés, portugués de Brasil y ruso, según el idioma de cada lado. También en chino y japonés.',
-    fact2: 'La Respuesta automática está desactivada de forma predeterminada y necesita la Detección de preguntas.',
-    fact3: 'Con ella activada, NexQ responde tras 1,5 segundos de silencio, o en cuanto Cartesia o Deepgram Flux detectan que quien hablaba ha terminado.',
+    fact2: 'La Respuesta automática está activada de forma predeterminada y necesita la Detección de preguntas.',
+    fact3: 'Con ella activada, NexQ responde cada pregunta que detecta, de una en una.',
   },
   c: {
     hint: 'Una tecla para cada acción',
     title: 'Una tecla.',
     /** {assist} is the Assist key, {first} and {last} the first and last number key, {actions} the actions they pick ("A, B, C or D"). */
-    lede: '<kbd>{assist}</kbd> responde, y las teclas <kbd>{first}</kbd> a <kbd>{last}</kbd> eligen {actions} mientras la superposición tiene el foco.',
+    lede: '<kbd>{assist}</kbd> responde, y las teclas <kbd>{first}</kbd> a <kbd>{last}</kbd> eligen {actions} mientras la superposición tiene el foco. Una instalación nueva solo tiene activada Assist.',
     /** {keys} is where the key combination goes. */
     fact1: '{keys} pregunta desde cualquier aplicación, sin cambiar de ventana.',
     fact2: 'El selector de alcance define qué mira la respuesta: los últimos minutos, desde tu última respuesta o toda la llamada.',

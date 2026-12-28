@@ -309,14 +309,14 @@ const call = {
     title: 'Die Frage, erkannt.',
     lede: 'Eine Frage von der anderen Seite wird zu einer Karte, und ein Klick darauf bringt Ihnen eine Antwort.',
     fact1: 'Eine Frage ohne Fragezeichen wird auf Englisch, Deutsch, Spanisch, Französisch, brasilianischem Portugiesisch und Russisch erkannt, jeweils in der Sprache der Seite. Auch Chinesisch und Japanisch werden erkannt.',
-    fact2: 'Die Option „Automatische Antwort“ ist standardmäßig aus und setzt die „Fragenerkennung“ voraus.',
-    fact3: 'Ist sie eingeschaltet, antwortet NexQ nach 1,5 Sekunden Stille oder sobald Cartesia oder Deepgram Flux erkennen, dass der Sprecher fertig ist.',
+    fact2: 'Die Option „Automatische Antwort“ ist standardmäßig eingeschaltet und setzt die „Fragenerkennung“ voraus.',
+    fact3: 'Ist sie eingeschaltet, beantwortet NexQ jede erkannte Frage, eine nach der anderen.',
   },
   c: {
     hint: 'Eine Taste für jede Aktion',
     title: 'Eine Taste.',
     /** {assist} is the Assist key, {first} and {last} the first and last number key, {actions} the actions they pick ("A, B, C or D"). */
-    lede: '<kbd>{assist}</kbd> antwortet, und die Tasten <kbd>{first}</kbd> bis <kbd>{last}</kbd> wählen {actions}, solange das Overlay den Fokus hat.',
+    lede: '<kbd>{assist}</kbd> antwortet, und die Tasten <kbd>{first}</kbd> bis <kbd>{last}</kbd> wählen {actions}, solange das Overlay den Fokus hat. Nach einer Neuinstallation ist nur Assist eingeschaltet.',
     /** {keys} is where the key combination goes. */
     fact1: '{keys} fragt aus jeder App, ohne das Fenster zu wechseln.',
     fact2: 'Mit der Umfangsauswahl legen Sie fest, worauf sich die Antwort stützt: die letzten Minuten, die Zeit seit Ihrer letzten Antwort oder der ganze Anruf.',

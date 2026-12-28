@@ -1,5 +1,5 @@
 ---
-sourceHash: 1637d0370355
+sourceHash: 90b49d2ba0a7
 sidebarLabel: Copiloto de entrevistas
 description: Usa NexQ como copiloto en entrevistas de trabajo: transcripción en vivo, sugerencias de IA, tu currículum como contexto y superposición oculta al compartir.
 ---
@@ -72,7 +72,7 @@ Cuando empieza la reunión, aparece la ventana de superposición (500x700, siemp
 2. NexQ transcribe ambos lados en tiempo real: tu micrófono capta tu voz, y el audio del sistema capta al entrevistador
 3. **Las sugerencias de la IA aparecen automáticamente** a medida que fluye la conversación. La IA analiza el diálogo y ofrece ayuda según el contexto
 4. Pulsa **Espacio** para activar Ayudar manualmente en cualquier momento y obtener un análisis inmediato de la conversación actual
-5. Usa las teclas numéricas para los modos de IA específicos:
+5. Usa las teclas numéricas para los modos de IA específicos. Las teclas numéricas `1` a `5` solo funcionan mientras su acción está activada en Configuración > Acciones de IA. Una instalación nueva solo tiene activada Assist.
    - `1`: Qué decir (sugiere tu próxima respuesta)
    - `2`: Acortar (condensa la conversación)
    - `3`: Seguimiento (genera preguntas de seguimiento)
@@ -81,7 +81,7 @@ Cuando empieza la reunión, aparece la ventana de superposición (500x700, siemp
 
 La detección de preguntas reconoce `?` y `？`. Una pregunta sin signo de interrogación es habitual en el habla en vivo, porque las líneas suelen cortarse a mitad de frase. Para inglés, alemán, español, francés, portugués de Brasil y ruso, NexQ también reconoce las palabras interrogativas («warum», «cómo», «pourquoi», «почему»), los verbos que abren una pregunta («Können Sie», «Pouvez-vous», «Você pode») y las peticiones propias de una entrevista («Erzählen Sie», «cuéntame sobre», «parlez-moi de», «fale sobre», «расскажите о»). Cada lado usa las palabras de su idioma de transcripción, el elegido para ese lado o, si no, el idioma de transcripción compartido. En **Detección automática** usa el idioma que informa el motor de voz, cuando informa de uno; si no, lee inglés más solo las palabras de los otros idiomas que ningún otro idioma admitido usa como palabras de uso diario, así que «It was fine» nunca se toma por una pregunta en alemán. Un idioma sin listas de palabras propias usa las del inglés. Cualquiera puede agregar un idioma: consulta [Agregar un idioma a la detección de preguntas](../contributing-question-detection.md). Las frases que significan «lo que sea» («was auch immer», «lo que sea», «quoi que», «o que quer que», «что бы ни») y las muletillas sueltas («Right?», «Oder?», «¿Verdad?», «Да?») no se tratan como preguntas. El chino y el japonés siempre se reconocen: las palabras interrogativas comunes del chino (como 什么 / 什麼, 怎么 / 怎麼 y 哪), las terminaciones de frase chinas 吗 / 嗎 y 呢, y las terminaciones interrogativas japonesas como ですか, ますか y でしょうか. Las sugerencias que terminan en 吧 («vamos a…») y frases como 没什么 o 无论如何 no se tratan como preguntas. Son señales heurísticas: una frase ambigua todavía puede marcarse como pregunta.
 
-Las preguntas detectadas aparecen como tarjetas en la superposición. Haz clic en la tarjeta que necesites para obtener una respuesta. Para que la pregunta más reciente se responda automáticamente, activa **Respuesta automática** en Configuración > Acciones de IA.
+Las preguntas detectadas aparecen como tarjetas en la superposición. Haz clic en la tarjeta que necesites para obtener una respuesta. **Respuesta automática** está activada de forma predeterminada y las responde sola. Para elegir tú qué tarjetas responder, desactívala en Configuración > Acciones de IA.
 
 ### Quién preguntó {#who-asked}
 

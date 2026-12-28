@@ -43,6 +43,8 @@ Estes atalhos são registrados em todo o sistema e funcionam qualquer que seja o
 
 Estes atalhos funcionam quando há uma reunião ativa e a janela do NexQ (lançador ou sobreposição) está em foco. Eles não disparam ao digitar em campos de entrada, áreas de texto ou listas.
 
+As teclas numéricas `1` a `5` só funcionam enquanto a ação delas está ativada em Configurações > Ações de IA. Uma instalação nova traz só o Assist ativado.
+
 | Atalho | Ação | Modo de IA |
 |----------|--------|---------|
 | `Space` | Gerar a ajuda de IA | Ajudar: analisa a conversa e dá uma ajuda contextual. Interrompe uma resposta automática que esteja em andamento |

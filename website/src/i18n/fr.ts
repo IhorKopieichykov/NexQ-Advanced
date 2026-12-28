@@ -277,14 +277,14 @@ const call = {
     title: 'La question, repérée.',
     lede: 'Une question de l’autre côté devient une carte, et un clic dessus vous donne une réponse.',
     fact1: 'Une question sans point d’interrogation est repérée en anglais, allemand, espagnol, français, portugais brésilien et russe, selon la langue de chaque côté. En chinois et en japonais aussi.',
-    fact2: '« Réponse automatique » est désactivée par défaut et a besoin de « Détection des questions ».',
-    fact3: 'Une fois activée, NexQ répond après 1,5 seconde de silence, ou dès que Cartesia ou Deepgram Flux entendent l’interlocuteur finir de parler.',
+    fact2: '« Réponse automatique » est activée par défaut et a besoin de « Détection des questions ».',
+    fact3: 'Une fois activée, NexQ répond à chaque question détectée, l’une après l’autre.',
   },
   c: {
     hint: 'Une touche pour chaque action',
     title: 'Une touche.',
     /** {assist} is the Assist key, {first} and {last} the first and last number key, {actions} the actions they pick ("A, B, C or D"). */
-    lede: '<kbd>{assist}</kbd> répond, et les touches <kbd>{first}</kbd> à <kbd>{last}</kbd> choisissent {actions} tant que l’overlay a le focus.',
+    lede: '<kbd>{assist}</kbd> répond, et les touches <kbd>{first}</kbd> à <kbd>{last}</kbd> choisissent {actions} tant que l’overlay a le focus. Une nouvelle installation n’active qu’Assist.',
     /** {keys} is where the key combination goes. */
     fact1: '{keys} pose la question depuis n’importe quelle application, sans changer de fenêtre.',
     fact2: 'Le sélecteur de portée définit ce que regarde la réponse : les dernières minutes, depuis votre dernière réponse, ou tout l’appel.',

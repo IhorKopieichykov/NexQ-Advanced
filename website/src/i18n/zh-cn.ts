@@ -309,14 +309,14 @@ const call = {
     title: '问题，被捕捉到了。',
     lede: '对方提出的问题会变成一张卡片，点一下就能得到回答。',
     fact1: '没有问号的问题也能被捕捉，支持英语、德语、西班牙语、法语、巴西葡萄牙语和俄语，按各方的语言判断。中文和日语同样可以。',
-    fact2: '“自动回答”默认关闭，并且需要“问题检测”。',
-    fact3: '开启后，NexQ 会在安静 1.5 秒后作答，或者在 Cartesia 或 Deepgram Flux 听到说话人说完时立即作答。',
+    fact2: '“自动回答”默认开启，并且需要“问题检测”。',
+    fact3: '开启后，NexQ 会逐个回答它检测到的问题。',
   },
   c: {
     hint: '每个操作一个按键',
     title: '一个按键。',
     /** {assist} is the Assist key, {first} and {last} the first and last number key, {actions} the actions they pick ("A, B, C or D"). */
-    lede: '<kbd>{assist}</kbd> 回答，悬浮窗处于焦点时，按键 <kbd>{first}</kbd> 到 <kbd>{last}</kbd> 选择{actions}。',
+    lede: '<kbd>{assist}</kbd> 回答，悬浮窗处于焦点时，按键 <kbd>{first}</kbd> 到 <kbd>{last}</kbd> 选择{actions}。全新安装只开启了 Assist。',
     /** {keys} is where the key combination goes. */
     fact1: '{keys} 可在任何应用中提问，无需切换窗口。',
     fact2: '范围选择器决定回答参考哪些内容：最近几分钟、自上次回答以来，或整场通话。',

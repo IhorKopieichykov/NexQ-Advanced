@@ -64,6 +64,8 @@ NexQ keeps the audio in memory until the note is saved and writes no recording o
 
 These shortcuts work when a meeting is active and the NexQ window (launcher or overlay) is focused. They do not trigger when typing in input fields, text areas, or dropdowns.
 
+The number keys `1` to `5` work only while their action is on in Settings > AI Actions. A new install has only Assist on.
+
 | Shortcut | Action | AI Mode |
 |----------|--------|---------|
 | `Space` | Generate AI Assist | Assist: analyzes conversation and provides contextual help. Stops an automatic answer that's running |

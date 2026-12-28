@@ -43,6 +43,8 @@ Ces raccourcis sont enregistrés au niveau du système et fonctionnent quelle qu
 
 Ces raccourcis fonctionnent quand une réunion est active et que la fenêtre de NexQ (launcher ou overlay) a le focus. Ils ne se déclenchent pas pendant la saisie dans des champs de saisie, des zones de texte ou des listes déroulantes.
 
+Les touches numériques `1` à `5` ne fonctionnent que si leur action est activée dans Paramètres > Actions IA. Une nouvelle installation n’active qu’Assist.
+
 | Raccourci | Action | Mode IA |
 |----------|--------|---------|
 | `Space` | Générer Aider (IA) | Aider : analyse la conversation et apporte une aide contextuelle. Arrête une réponse automatique en cours |

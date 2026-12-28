@@ -43,6 +43,8 @@ Estos atajos están registrados en todo el sistema y funcionan sea cual sea la a
 
 Estos atajos funcionan cuando hay una reunión activa y la ventana de NexQ (el lanzador o la superposición) tiene el foco. No se activan al escribir en campos de entrada, áreas de texto o listas desplegables.
 
+Las teclas numéricas `1` a `5` solo funcionan mientras su acción está activada en Configuración > Acciones de IA. Una instalación nueva solo tiene activada Assist.
+
 | Atajo | Acción | Modo de IA |
 |----------|--------|---------|
 | `Space` | Generar ayuda de IA | Ayudar: analiza la conversación y ofrece ayuda según el contexto. Detiene una respuesta automática en curso |

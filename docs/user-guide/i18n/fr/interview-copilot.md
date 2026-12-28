@@ -1,5 +1,5 @@
 ---
-sourceHash: 1637d0370355
+sourceHash: 90b49d2ba0a7
 sidebarLabel: Copilote d’entretien
 description: Préparez un entretien d’embauche avec NexQ : transcription en direct, suggestions d’IA, CV et offre d’emploi chargés, overlay masqué du partage d’écran.
 ---
@@ -72,7 +72,7 @@ Quand la réunion démarre, la fenêtre overlay (500x700, toujours au premier pl
 2. NexQ transcrit les deux côtés en temps réel : votre micro capte votre voix, et l’audio du système capte l’interlocuteur
 3. **Les suggestions d’IA apparaissent automatiquement** au fil de la conversation. L’IA analyse le dialogue et apporte une aide contextuelle
 4. Appuyez sur **Space** pour déclencher manuellement Aider à tout moment et obtenir une analyse immédiate de la conversation en cours
-5. Utilisez les touches numériques pour des modes d’IA précis :
+5. Utilisez les touches numériques pour des modes d’IA précis. Les touches numériques `1` à `5` ne fonctionnent que si leur action est activée dans Paramètres > Actions IA. Une nouvelle installation n’active qu’Assist.
    - `1` : Dire (suggère votre prochaine réponse)
    - `2` : Raccourcir (condense la discussion)
    - `3` : Suivi (génère des questions de relance)
@@ -81,7 +81,7 @@ Quand la réunion démarre, la fenêtre overlay (500x700, toujours au premier pl
 
 La détection des questions reconnaît `?` et `？`. Une question sans point d’interrogation est courante à l’oral en direct, car les lignes sont souvent coupées au milieu d’une phrase. Pour l’anglais, l’allemand, l’espagnol, le français, le portugais du Brésil et le russe, NexQ lit aussi les mots interrogatifs (« warum », « cómo », « pourquoi », « почему »), les verbes qui ouvrent une question (« Können Sie », « Pouvez-vous », « Você pode ») et les invitations typiques d’un entretien (« Erzählen Sie », « cuéntame sobre », « parlez-moi de », « fale sobre », « расскажите о »). Chaque côté utilise les mots de sa langue de transcription, celle choisie pour ce côté ou, à défaut, la langue de transcription commune. Avec **Détection automatique**, il utilise la langue signalée par le moteur vocal, quand il en signale une ; sinon il lit l’anglais plus seulement les mots des autres langues qu’aucune autre langue prise en charge n’emploie comme mots courants, de sorte que « It was fine » n’est jamais pris pour une question allemande. Une langue sans listes de mots propres utilise celles de l’anglais. N’importe qui peut ajouter une langue : voir [Ajouter une langue à la détection des questions](../contributing-question-detection.md). Les expressions qui signifient « peu importe » (« was auch immer », « lo que sea », « quoi que », « o que quer que », « что бы ни ») et les simples appels à confirmation en fin de phrase (« Right? », « Oder? », « ¿Verdad? », « Да? ») ne sont pas traités comme des questions. Le chinois et le japonais sont toujours reconnus : les mots interrogatifs chinois courants (comme 什么 / 什麼, 怎么 / 怎麼 et 哪), les fins de phrase chinoises 吗 / 嗎 et 呢, et les fins interrogatives japonaises comme ですか, ますか et でしょうか. Les suggestions qui se terminent par 吧 (« et si on… ») et des expressions comme 没什么 ou 无论如何 ne sont pas traitées comme des questions. Ce sont des signaux heuristiques : une phrase ambiguë peut quand même être marquée comme une question.
 
-Les questions détectées apparaissent sous forme de cartes dans l’overlay. Cliquez sur la carte qu’il vous faut pour obtenir une réponse. Pour que la question la plus récente reçoive une réponse automatique, activez **Réponse automatique** dans Paramètres > Actions IA.
+Les questions détectées apparaissent sous forme de cartes dans l’overlay. Cliquez sur la carte qu’il vous faut pour obtenir une réponse. **Réponse automatique** est activée par défaut et y répond toute seule. Pour choisir vous-même les cartes auxquelles répondre, désactivez-la dans Paramètres > Actions IA.
 
 ### Qui a demandé {#who-asked}
 

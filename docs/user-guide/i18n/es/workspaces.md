@@ -95,7 +95,7 @@ El escenario sale del primero de estos que se aplique:
 1. El que elegiste para esta reunión
 2. El **Empieza como** del espacio de trabajo
 3. El tuyo de siempre: el escenario que recordaste con **Recordar esta configuración para la próxima vez**, o **Iniciar como** en los ajustes de detección de llamadas cuando una llamada empieza desde el aviso de detección
-4. El **Escenario activo** de Configuración, en Escenarios de IA (Reunión de equipo hasta que elijas otro). Con este empiezan `Ctrl+M` y la bandeja cuando no se aplica nada de lo anterior
+4. El **Escenario activo** de Configuración, en Escenarios de IA (Entrevista hasta que elijas otro). Con este empiezan `Ctrl+M` y la bandeja cuando no se aplica nada de lo anterior
 
 Iniciar una reunión nunca cambia el **Escenario activo**: una reunión iniciada como Entrevista no convierte Entrevista en el predeterminado de la siguiente.
 

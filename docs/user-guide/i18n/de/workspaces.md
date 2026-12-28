@@ -95,7 +95,7 @@ Das Szenario kommt aus dem ersten der folgenden, das zutrifft:
 1. Dem, das Sie für dieses Meeting gewählt haben
 2. Dem **Beginnt als** des Arbeitsbereichs
 3. Ihrem üblichen: dem Szenario, das Sie mit **Diese Einstellungen für das nächste Mal merken** gemerkt haben, oder **Starten als** in den Einstellungen der Anruf-Erkennung, wenn ein Anruf über deren Meldung startet
-4. Dem **Aktiven Szenario** in den Einstellungen unter KI-Szenarien (Team-Meeting, bis Sie ein anderes wählen). Damit starten `Ctrl+M` und das Symbol im Infobereich, wenn nichts davon zutrifft
+4. Dem **Aktiven Szenario** in den Einstellungen unter KI-Szenarien (Interview, bis Sie ein anderes wählen). Damit starten `Ctrl+M` und das Symbol im Infobereich, wenn nichts davon zutrifft
 
 Ein Meeting zu starten ändert das **Aktive Szenario** nie: Ein als Interview gestartetes Meeting macht Interview nicht zum Standard des nächsten.
 

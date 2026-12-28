@@ -311,14 +311,14 @@ const call = {
     title: 'The question, caught.',
     lede: 'A question from the other side becomes a card, and one click on it gets you an answer.',
     fact1: 'A question without a question mark is caught in English, German, Spanish, French, Brazilian Portuguese and Russian, by each side’s language. Chinese and Japanese too.',
-    fact2: 'Auto-Answer is off by default and needs Question Detection.',
-    fact3: 'With it on, NexQ answers after 1.5 seconds of quiet, or as soon as Cartesia or Deepgram Flux hear the speaker finish.',
+    fact2: 'Auto-Answer is on by default and needs Question Detection.',
+    fact3: 'With it on, NexQ answers each question it detects, one at a time.',
   },
   c: {
     hint: 'One key for each action',
     title: 'One key.',
     /** {assist} is the Assist key, {first} and {last} the first and last number key, {actions} the actions they pick ("A, B, C or D"). */
-    lede: '<kbd>{assist}</kbd> answers, and keys <kbd>{first}</kbd> to <kbd>{last}</kbd> pick {actions} while the overlay has focus.',
+    lede: '<kbd>{assist}</kbd> answers, and keys <kbd>{first}</kbd> to <kbd>{last}</kbd> pick {actions} while the overlay has focus. A new install has only Assist switched on.',
     /** {keys} is where the key combination goes. */
     fact1: '{keys} asks from any app, without switching windows.',
     fact2: 'The scope picker sets what the answer looks at: the last few minutes, since your last answer, or the whole call.',

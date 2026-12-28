@@ -43,6 +43,8 @@ Diese Kürzel sind systemweit registriert und funktionieren unabhängig davon, w
 
 Diese Kürzel funktionieren, wenn ein Meeting aktiv ist und das NexQ-Fenster (Launcher oder Overlay) den Fokus hat. Sie lösen nichts aus, wenn Sie in Eingabefeldern, Textbereichen oder Dropdown-Listen tippen.
 
+Die Zifferntasten `1` bis `5` funktionieren nur, solange ihre Aktion unter Einstellungen > KI-Aktionen eingeschaltet ist. Nach einer Neuinstallation ist nur Assist eingeschaltet.
+
 | Kürzel | Aktion | KI-Modus |
 |----------|--------|---------|
 | `Space` | KI-Hilfe erzeugen | Helfen: analysiert das Gespräch und liefert passende Hilfe. Stoppt eine laufende automatische Antwort |

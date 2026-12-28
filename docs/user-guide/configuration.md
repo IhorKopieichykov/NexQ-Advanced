@@ -380,9 +380,9 @@ Meetings, chats and files are kept in [workspaces](workspaces.md). Most workspac
 
 The AI Actions panel configures how NexQ's AI assistance behaves during meetings. Key options include:
 
-- **Action types**: enable or disable specific AI modes (Assist, What to Say, Shorten, Follow-Up, Recap, Ask Question)
+- **Action types**: enable or disable specific AI modes (Assist, What to Say, Shorten, Follow-Up, Recap, Ask Question). A new install has only Assist on. An action that is off has no button and its key does nothing, so to type your own question, switch Ask Question on
 - **Question Detection**: show questions from the other party as cards in the overlay; click a card to get an answer to that question. A question without a question mark is also found in English, German, Spanish, French, Brazilian Portuguese and Russian, by the transcription language of each side (see [Interview Copilot](interview-copilot.md))
-- **Auto-Answer**: off by default. Turn it on to answer the newest detected question automatically, instead of clicking the card you need. With Cartesia or Deepgram Flux, the answer starts as soon as the speaker finishes, or earlier when they have probably finished; if they keep talking, that early answer is dropped and the full question is answered. Other engines wait for 1.5 seconds of quiet, since they can end a line mid-sentence. Asking for something yourself during an automatic answer (`Space`, a number key, a button or a question card) stops it and runs what you asked for; an automatic answer never interrupts yours
+- **Auto-Answer**: on by default. It answers detected questions on its own, one at a time; turn it off to pick which question cards to answer. Asking for something yourself during an automatic answer (`Space`, a number key, a button or a question card) stops it and runs what you asked for; an automatic answer never interrupts yours
 - **Response style**: adjust the tone, length, and format of AI responses
 - **Context window**: control how much conversation history is sent to the LLM with each request
 
@@ -392,9 +392,9 @@ The AI Actions panel configures how NexQ's AI assistance behaves during meetings
 
 A scenario is the kind of meeting the AI assumes. It changes the instructions behind live answers, and the summary of a meeting is written with the scenario that meeting was held with. A scenario does not change how questions are detected: that works the same in every scenario. Pick one in the **Active Scenario** list (it is also shown in the start window). It is the scenario a new meeting starts with when a workspace or the start window does not decide otherwise (`Ctrl+M` and the tray use it), and starting a meeting as another scenario never changes it. The built-in scenarios are:
 
-- **Team Meeting** (the default): tracks decisions, action items and who said what
+- **Interview** (the default): questions, responses and follow-ups
+- **Team Meeting**: tracks decisions, action items and who said what
 - **Lecture**: key concepts, definitions and audience questions
-- **Interview**: questions, responses and follow-ups
 - **Webinar**: presentation points and audience Q&A
 - **Oral Exam Practice**: a mock oral exam with practice questions, feedback on your answers and knowledge gaps
 

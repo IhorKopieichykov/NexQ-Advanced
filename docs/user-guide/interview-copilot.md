@@ -66,7 +66,7 @@ When the meeting starts, the overlay window (500x700, always-on-top, transparent
 2. NexQ transcribes both sides in real-time: your mic captures your voice, and system audio captures the interviewer
 3. **AI suggestions appear automatically** as the conversation flows. The AI analyzes the dialogue and provides contextual help
 4. Press **Space** to manually trigger AI Assist at any moment for an instant analysis of the current conversation
-5. Use the number keys for specific AI modes:
+5. Use the number keys for specific AI modes. A key works only while its action is on in Settings > AI Actions, and a new install has only Assist on:
    - `1`: What to Say (suggests your next response)
    - `2`: Shorten (condenses the discussion)
    - `3`: Follow-Up (generates follow-up questions)
@@ -75,7 +75,7 @@ When the meeting starts, the overlay window (500x700, always-on-top, transparent
 
 Question detection recognizes `?` and `？`. A question without a question mark is common in live speech, because lines are often cut mid-sentence. For English, German, Spanish, French, Brazilian Portuguese and Russian, NexQ also reads question words ("warum", "cómo", "pourquoi", "почему"), verbs that open a question ("Können Sie", "Pouvez-vous", "Você pode") and interview prompts ("Erzählen Sie", "cuéntame sobre", "parlez-moi de", "fale sobre", "расскажите о"). Each side uses the words of its transcription language, the one picked for that side or else the shared transcription language. On **Auto-detect** it uses the language the speech engine reports, when it reports one; otherwise it reads English plus only the words of the other languages that no other supported language uses as everyday words, so "It was fine" is never taken for a German question. A language without word lists of its own uses the English ones. Anyone can add a language: see [Adding a language to question detection](../contributing-question-detection.md). Phrases that mean "whatever" ("was auch immer", "lo que sea", "quoi que", "o que quer que", "что бы ни") and bare tags ("Right?", "Oder?", "¿Verdad?", "Да?") are not treated as questions. Chinese and Japanese are always recognized: common Chinese question words (such as 什么 / 什麼, 怎么 / 怎麼 and 哪), Chinese sentence endings 吗 / 嗎 and 呢, and Japanese question endings such as ですか, ますか and でしょうか. Suggestions ending in 吧 ("let's…") and phrases such as 没什么 or 无论如何 are not treated as questions. These are heuristic signals: an ambiguous phrase can still be marked as a question.
 
-Detected questions appear as cards in the overlay. Click the card you need to get an answer. To have the newest question answered automatically, turn on **Auto-Answer** in Settings > AI Actions.
+Detected questions appear as cards in the overlay. **Auto-Answer** is on by default and answers them on its own; turn it off in Settings > AI Actions to pick which cards to answer yourself.
 
 ### Who asked
 

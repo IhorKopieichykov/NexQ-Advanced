@@ -1,5 +1,5 @@
 ---
-sourceHash: 1637d0370355
+sourceHash: 90b49d2ba0a7
 sidebarLabel: Interview-Copilot
 description: NexQ im Vorstellungsgespräch nutzen: beide Seiten transkribieren, Live-Antworten der KI erhalten, Lebenslauf einbinden, Overlay verbergen.
 ---
@@ -72,7 +72,7 @@ Wenn das Meeting startet, erscheint das Overlay-Fenster (500x700, immer im Vorde
 2. NexQ transkribiert beide Seiten in Echtzeit: Ihr Mikrofon nimmt Ihre Stimme auf, das Systemaudio die Person, die Sie befragt
 3. **KI-Vorschläge erscheinen automatisch**, während das Gespräch läuft. Die KI analysiert den Dialog und liefert Hilfe passend zum Kontext
 4. Drücken Sie die **Leertaste**, um jederzeit manuell KI-Unterstützung (Helfen) auszulösen und sofort eine Analyse des aktuellen Gesprächs zu erhalten
-5. Mit den Zifferntasten wählen Sie bestimmte KI-Modi:
+5. Mit den Zifferntasten wählen Sie bestimmte KI-Modi. Die Zifferntasten `1` bis `5` funktionieren nur, solange ihre Aktion unter Einstellungen > KI-Aktionen eingeschaltet ist. Nach einer Neuinstallation ist nur Assist eingeschaltet.
    - `1`: Sagen (schlägt Ihre nächste Antwort vor)
    - `2`: Kürzen (fasst die Diskussion knapp zusammen)
    - `3`: Nachfragen (erzeugt Folgefragen)
@@ -81,7 +81,7 @@ Wenn das Meeting startet, erscheint das Overlay-Fenster (500x700, immer im Vorde
 
 Die Fragenerkennung erkennt `?` und `？`. Eine Frage ohne Fragezeichen ist in Live-Sprache häufig, weil Zeilen oft mitten im Satz abgeschnitten werden. Für Englisch, Deutsch, Spanisch, Französisch, brasilianisches Portugiesisch und Russisch liest NexQ auch Fragewörter („warum“, „cómo“, „pourquoi“, „почему“), Verben, mit denen eine Frage beginnt („Können Sie“, „Pouvez-vous“, „Você pode“), und Aufforderungen im Vorstellungsgespräch („Erzählen Sie“, „cuéntame sobre“, „parlez-moi de“, „fale sobre“, „расскажите о“). Jede Seite verwendet die Wörter ihrer Transkriptionssprache, also der für diese Seite gewählten oder sonst der gemeinsamen Transkriptionssprache. Bei **Automatisch erkennen** nutzt sie die Sprache, die die Spracherkennung meldet, wenn sie eine meldet; andernfalls liest sie Englisch plus nur die Wörter der anderen Sprachen, die keine andere unterstützte Sprache als Alltagswörter verwendet, sodass „It was fine“ nie für eine deutsche Frage gehalten wird. Eine Sprache ohne eigene Wortlisten nutzt die englischen. Jeder kann eine Sprache hinzufügen: siehe [Eine Sprache zur Fragenerkennung hinzufügen](../contributing-question-detection.md). Wendungen, die „egal was“ bedeuten („was auch immer“, „lo que sea“, „quoi que“, „o que quer que“, „что бы ни“), und bloße Frageanhängsel („Right?“, „Oder?“, „¿Verdad?“, „Да?“) gelten nicht als Fragen. Chinesisch und Japanisch werden immer erkannt: gängige chinesische Fragewörter (wie 什么 / 什麼, 怎么 / 怎麼 und 哪), die chinesischen Satzendungen 吗 / 嗎 und 呢 sowie japanische Frageendungen wie ですか, ますか und でしょうか. Vorschläge, die auf 吧 enden („lass uns …“), und Wendungen wie 没什么 oder 无论如何 gelten nicht als Fragen. Das sind heuristische Signale: Eine mehrdeutige Wendung kann trotzdem als Frage markiert werden.
 
-Erkannte Fragen erscheinen als Karten im Overlay. Klicken Sie die Karte an, die Sie brauchen, um eine Antwort zu erhalten. Damit die neueste Frage automatisch beantwortet wird, schalten Sie **Automatische Antwort** unter Einstellungen > KI-Aktionen ein.
+Erkannte Fragen erscheinen als Karten im Overlay. Klicken Sie die Karte an, die Sie brauchen, um eine Antwort zu erhalten. **Automatische Antwort** ist standardmäßig eingeschaltet und beantwortet sie von selbst. Schalten Sie sie unter Einstellungen > KI-Aktionen aus, um selbst zu wählen, welche Karten beantwortet werden.
 
 ### Wer gefragt hat {#who-asked}
 
