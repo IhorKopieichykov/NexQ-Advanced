@@ -96,6 +96,7 @@ fn the_context_holds_both_sides_within_the_window() {
         span: 6..16,
         turn_start_ms: 70_000,
         ready_at_ms: 100_000,
+        spoken_ms: None,
     };
     assert_eq!(
         dialogue.before(&sentence),

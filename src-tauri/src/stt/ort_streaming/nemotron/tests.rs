@@ -280,7 +280,7 @@ fn counting_script() -> Vec<Vec<i64>> {
 #[test]
 fn a_sync_is_answered_after_the_line_of_the_audio_before_it() {
     let (audio, queued) = std::sync::mpsc::channel();
-    for message in [AudioMessage::Samples(speech(1000)), AudioMessage::Sync, AudioMessage::Samples(speech(1000)), AudioMessage::Sync] {
+    for message in [AudioMessage::samples(speech(1000)), AudioMessage::Sync, AudioMessage::samples(speech(1000)), AudioMessage::Sync] {
         audio.send(message).unwrap();
     }
     drop(audio);

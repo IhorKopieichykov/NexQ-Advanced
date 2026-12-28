@@ -587,6 +587,7 @@ mod tests {
             span: 0..text.len(),
             turn_start_ms: 0,
             ready_at_ms: 0,
+            spoken_ms: None,
         }
     }
 

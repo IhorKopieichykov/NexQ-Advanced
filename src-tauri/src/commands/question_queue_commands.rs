@@ -11,7 +11,7 @@ use tokio::sync::{oneshot, Notify};
 
 use crate::intelligence::interview::kept_answer;
 use crate::intelligence::{GenerationGuard, IntelligenceEngine};
-use crate::pipeline::questions::list::{Asking, Growth, Questions};
+use crate::pipeline::questions::list::{Asking, Growth, HeardQuestion, Questions};
 use crate::pipeline::questions::queue::{Classified, Outbox};
 use crate::pipeline::questions::sentences::Sentence;
 use crate::state::AppState;
@@ -81,12 +81,30 @@ struct QueueSnapshot<'a> {
     active: Option<&'a ActiveAnswer>,
 }
 
-/// What `next` starts: the question's time is there for one heard in the meeting.
+/// The moments of a question the time to its answer is counted from (epoch ms).
+#[derive(Debug, Clone, Copy)]
+struct AskedAt {
+    /// Its speech ended, if the recognizer tells it.
+    spoken_ms: Option<u64>,
+    /// Its sentence was ready.
+    ready_ms: u64,
+    /// The user asked for the answer: how long ago the question was heard says
+    /// nothing then.
+    by_hand: bool,
+}
+
+impl AskedAt {
+    fn new(question: &HeardQuestion, by_hand: bool) -> Self {
+        Self { spoken_ms: question.spoken_ms, ready_ms: question.asked_ms, by_hand }
+    }
+}
+
+/// What `next` starts: `asked` is there for a question heard in the meeting.
 struct Next {
     active: ActiveAnswer,
     input: AssistInput,
     completion: Option<Completion>,
-    asked_ms: Option<u64>,
+    asked: Option<AskedAt>,
 }
 
 impl MeetingQueue {
@@ -123,7 +141,7 @@ impl MeetingQueue {
                 },
                 input: manual.input,
                 completion: Some(manual.completion),
-                asked_ms: started.map(|question| question.asked_ms),
+                asked: started.map(|question| AskedAt::new(&question, true)),
             });
         }
         if !self.enabled {
@@ -131,6 +149,7 @@ impl MeetingQueue {
         }
         let question = self.questions.start_next()?;
         let request_id = uuid::Uuid::new_v4().to_string();
+        let asked = AskedAt::new(&question, question.by_user);
         Some(Next {
             input: AssistInput {
                 mode: "Assist".into(),
@@ -144,7 +163,7 @@ impl MeetingQueue {
                 automatic: true,
             },
             completion: None,
-            asked_ms: Some(question.asked_ms),
+            asked: Some(asked),
         })
     }
 
@@ -160,7 +179,7 @@ impl MeetingQueue {
         if engine.is_generating() {
             return None;
         }
-        let Next { active, input, completion, asked_ms } = self.next()?;
+        let Next { active, input, completion, asked } = self.next()?;
         let guard = engine
             .begin_generation(&active.request_id)
             .expect("foreground slot under engine lock");
@@ -170,7 +189,7 @@ impl MeetingQueue {
             active,
             input,
             completion,
-            asked_ms,
+            asked,
             guard,
         })
     }
@@ -286,7 +305,7 @@ struct Work {
     active: ActiveAnswer,
     input: AssistInput,
     completion: Option<Completion>,
-    asked_ms: Option<u64>,
+    asked: Option<AskedAt>,
     guard: GenerationGuard,
 }
 
@@ -312,7 +331,7 @@ async fn drive(app: AppHandle) {
         let token = work.guard.cancel_token();
         // Only what Assist answers is an answer to the question.
         let assists = work.input.mode == "Assist";
-        let first_word = work.asked_ms.map(|asked_ms| log_times(&app, &work.active, asked_ms));
+        let first_word = work.asked.map(|asked| log_times(&app, &work.active, asked));
         let result = run_assist(
             work.input,
             app.clone(),
@@ -354,21 +373,42 @@ async fn drive(app: AppHandle) {
     }
 }
 
-/// Logs how long after its question the answer starts, and its first word. The
-/// listener is there until it is taken off.
-fn log_times(app: &AppHandle, active: &ActiveAnswer, asked_ms: u64) -> tauri::EventId {
-    let since_asked = move || (chrono::Utc::now().timestamp_millis() as u64).saturating_sub(asked_ms);
+/// Logs when the answer starts and how long its first word took. The listener
+/// is there until it is taken off.
+fn log_times(app: &AppHandle, active: &ActiveAnswer, asked: AskedAt) -> tauri::EventId {
+    let now_ms = || chrono::Utc::now().timestamp_millis() as u64;
+    let started_ms = now_ms();
     let question = active.question_id.clone().unwrap_or_default();
-    log::info!("Question {question}: its answer starts {} ms after it was heard", since_asked());
+    log::info!("Question {question}: its answer starts");
     let request_id = active.request_id.clone();
     let said = AtomicBool::new(false);
     app.listen_any("llm_stream_token", move |event| {
         // Another stream may run beside this one; the id is unique in any text.
         if !said.load(Ordering::Relaxed) && event.payload().contains(&request_id) {
             said.store(true, Ordering::Relaxed);
-            log::info!("Question {question}: the model's first word came {} ms after it was heard", since_asked());
+            log::info!("Question {question}: first word {}", first_word_times(asked, started_ms, now_ms()));
         }
     })
+}
+
+/// The time to the first word and the stages it is made of, which add up to it.
+fn first_word_times(asked: AskedAt, started_ms: u64, word_ms: u64) -> String {
+    let model = word_ms.saturating_sub(started_ms);
+    if asked.by_hand {
+        return format!("{model} ms after its answer started (asked by hand)");
+    }
+    let queue = started_ms.saturating_sub(asked.ready_ms);
+    match asked.spoken_ms {
+        Some(spoken_ms) => {
+            let recognition = asked.ready_ms.saturating_sub(spoken_ms);
+            let total = recognition + queue + model;
+            format!("{total} ms after its speech ended: recognition {recognition}, classifier and queue {queue}, model {model}")
+        }
+        None => {
+            let total = queue + model;
+            format!("{total} ms after its sentence was ready: classifier and queue {queue}, model {model} (end of speech unknown)")
+        }
+    }
 }
 
 fn cancel(state: &AppState, app: &AppHandle, id: &str) {
@@ -486,6 +526,7 @@ mod tests {
                 span: 0..text.len(),
                 turn_start_ms: 0,
                 ready_at_ms: id,
+                spoken_ms: None,
             },
             pieces: Vec::new(),
             context: String::new(),
@@ -592,10 +633,38 @@ mod tests {
             span: 0..0,
             turn_start_ms: 0,
             ready_at_ms: 1,
+            spoken_ms: None,
         });
         manual(&mut queue, "s1", "again");
         let next = queue.next().unwrap();
         assert_eq!(next.input.heard_question.unwrap().text, "Would you store it in one table?");
+    }
+
+    #[test]
+    fn the_first_word_is_timed_from_the_end_of_the_speech() {
+        let asked = AskedAt { spoken_ms: Some(1_000), ready_ms: 3_500, by_hand: false };
+        assert_eq!(
+            first_word_times(asked, 3_900, 4_400),
+            "3400 ms after its speech ended: recognition 2500, classifier and queue 400, model 500"
+        );
+        assert_eq!(
+            first_word_times(AskedAt { spoken_ms: None, ..asked }, 3_900, 4_400),
+            "900 ms after its sentence was ready: classifier and queue 400, model 500 (end of speech unknown)"
+        );
+        assert_eq!(
+            first_word_times(AskedAt { by_hand: true, ..asked }, 60_000, 60_500),
+            "500 ms after its answer started (asked by hand)"
+        );
+    }
+
+    #[test]
+    fn a_question_the_user_queued_is_not_timed_from_its_speech() {
+        let mut queue = auto_queue();
+        ask(&mut queue, 1, "First?");
+        assert!(!queue.next().unwrap().asked.unwrap().by_hand);
+        queue.questions.finish("s1", None);
+        queue.questions.queue("s1");
+        assert!(queue.next().unwrap().asked.unwrap().by_hand);
     }
 
     #[test]

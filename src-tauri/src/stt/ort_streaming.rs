@@ -122,11 +122,19 @@ impl Drop for ResidentGuard {
 
 /// Messages from feed_audio to the inference thread.
 enum AudioMessage {
-    Samples(Vec<i16>),
+    /// `arrived_ms` (epoch ms) is from before the queue: a decode may keep the audio waiting there.
+    Samples { pcm: Vec<i16>, arrived_ms: u64 },
     /// Answered with [`synced`] once everything queued before it is decoded and its lines are
     /// sent. Only clips send it, never a meeting.
     Sync,
     Stop,
+}
+
+impl AudioMessage {
+    /// Audio that arrives now.
+    fn samples(pcm: Vec<i16>) -> Self {
+        Self::Samples { pcm, arrived_ms: segmenter::epoch_ms() }
+    }
 }
 
 /// Marks the answer to [`AudioMessage::Sync`] on the result channel.
@@ -278,7 +286,7 @@ impl STTProvider for OrtStreamingSTT {
         }
 
         if let Some(ref tx) = self.audio_tx {
-            if tx.send(AudioMessage::Samples(chunk.pcm_data)).is_err() {
+            if tx.send(AudioMessage::samples(chunk.pcm_data)).is_err() {
                 log::warn!("OrtStreamingSTT: Audio channel closed");
                 self.is_streaming = false;
             }
@@ -436,7 +444,7 @@ impl LiveClip {
         while let Ok(event) = self.results.try_recv() {
             self.lines.take_event(event);
         }
-        self.audio.send(AudioMessage::Samples(samples.to_vec())).map_err(|_| self.why_stopped())
+        self.audio.send(AudioMessage::samples(samples.to_vec())).map_err(|_| self.why_stopped())
     }
 
     /// Decodes what is still queued, closes the last line and gives the lines.
@@ -459,7 +467,7 @@ impl LiveClip {
 
     /// Like [`LiveClip::push`] without waiting: false while the engine has no room.
     pub(crate) fn try_push(&mut self, samples: &[i16]) -> Result<bool, String> {
-        self.try_send(AudioMessage::Samples(samples.to_vec()))
+        self.try_send(AudioMessage::samples(samples.to_vec()))
     }
 
     /// Marks the end of a stretch of the clip, whose lines [`LiveClip::try_lines`] then gives;
@@ -540,7 +548,7 @@ pub(crate) fn transcribe_clip_results(
     // (the stop flag, which drops queued audio, stays unset).
     let (audio_tx, audio_rx) = std::sync::mpsc::channel::<AudioMessage>();
     for chunk in samples.chunks(1_600) {
-        audio_tx.send(AudioMessage::Samples(chunk.to_vec())).map_err(|e| e.to_string())?;
+        audio_tx.send(AudioMessage::samples(chunk.to_vec())).map_err(|e| e.to_string())?;
     }
     audio_tx.send(AudioMessage::Stop).map_err(|e| e.to_string())?;
     let (result_tx, mut result_rx) = mpsc::channel::<SttEvent>(8_192);
@@ -1181,7 +1189,7 @@ fn inference_thread_main(
 
         // Receive audio with timeout
         match audio_rx.recv_timeout(std::time::Duration::from_millis(100)) {
-            Ok(AudioMessage::Samples(samples)) => {
+            Ok(AudioMessage::Samples { pcm: samples, .. }) => {
                 total_samples_fed += samples.len() as u64;
                 for &s in &samples {
                     pcm_buffer.push(s as f32 / 32768.0);

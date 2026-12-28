@@ -916,9 +916,9 @@ fn stream_loop<D: ChunkDecoder>(
         // A stop request flushes only what is already buffered; queued audio is dropped.
         let message = if stop.load(Ordering::SeqCst) { Ok(AudioMessage::Stop) } else { audio_rx.recv_timeout(POLL) };
         match message {
-            Ok(AudioMessage::Samples(audio)) => {
+            Ok(AudioMessage::Samples { pcm, arrived_ms }) => {
                 received = Instant::now();
-                streamer.feed(&audio, epoch_ms())?;
+                streamer.feed(&pcm, arrived_ms)?;
             }
             Ok(AudioMessage::Sync) => streamer.sync(epoch_ms())?,
             Ok(AudioMessage::Stop) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {

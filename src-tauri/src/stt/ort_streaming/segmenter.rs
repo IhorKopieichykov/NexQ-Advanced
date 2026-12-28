@@ -106,7 +106,7 @@ pub(super) fn decode_tokens(ids: &[i64], vocab: &HashMap<i64, String>) -> String
     text.trim().to_owned()
 }
 
-fn epoch_ms() -> u64 {
+pub(super) fn epoch_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64
 }
 
@@ -566,9 +566,9 @@ fn run_segments<'a>(
             audio_rx.recv_timeout(POLL)
         };
         match message {
-            Ok(AudioMessage::Samples(audio)) => {
+            Ok(AudioMessage::Samples { pcm, arrived_ms }) => {
                 received = Instant::now();
-                segmenter.feed(&audio, epoch_ms())?;
+                segmenter.feed(&pcm, arrived_ms)?;
             }
             Ok(AudioMessage::Sync) => {
                 segmenter.flush(epoch_ms())?;
@@ -988,9 +988,9 @@ mod tests {
     fn a_sync_is_answered_after_every_line_of_the_audio_before_it() {
         // Two lines in one stretch, the second still open when the mark arrives.
         let messages = vec![
-            AudioMessage::Samples([speech(1000), silence(800), speech(1000)].concat()),
+            AudioMessage::samples([speech(1000), silence(800), speech(1000)].concat()),
             AudioMessage::Sync,
-            AudioMessage::Samples(speech(1000)),
+            AudioMessage::samples(speech(1000)),
             AudioMessage::Sync,
         ];
         let (_, results) = run_queued(messages, &[], 0, "en");
@@ -1000,22 +1000,32 @@ mod tests {
 
     #[test]
     fn auto_detect_never_tags_a_line_with_the_word_auto() {
-        let (_, results) = run_queued(vec![AudioMessage::Samples([speech(1000), silence(800)].concat())], &[], 0, "auto");
+        let (_, results) = run_queued(vec![AudioMessage::samples([speech(1000), silence(800)].concat())], &[], 0, "auto");
         assert!(!results.is_empty());
         assert!(results.iter().all(|r| r.language.is_none()));
     }
 
     #[test]
     fn a_closed_audio_channel_decodes_what_is_buffered() {
-        let (lengths, results) = run_queued(vec![AudioMessage::Samples(speech(500))], &[], 0, "en");
+        let (lengths, results) = run_queued(vec![AudioMessage::samples(speech(500))], &[], 0, "en");
         assert_eq!(lengths.last(), Some(&8_000));
         assert!(results.last().unwrap().is_final);
     }
 
     #[test]
+    fn a_line_is_timed_by_when_its_audio_arrived_not_when_it_was_decoded() {
+        let arrived_ms = 1_000_000_000_000;
+        let audio = AudioMessage::Samples { pcm: [speech(1000), silence(800)].concat(), arrived_ms };
+        let (_, results) = run_queued(vec![audio], &[], 0, "en");
+        let line = results.iter().find(|r| r.is_final).unwrap();
+        // The chunk holds 1.8 s and starts with the speech.
+        assert!((arrived_ms - 1_800..arrived_ms - 1_700).contains(&line.timestamp_ms), "{}", line.timestamp_ms);
+    }
+
+    #[test]
     fn the_stop_flag_drops_queued_audio() {
         let (tx, rx) = channel();
-        tx.send(AudioMessage::Samples(speech(500))).unwrap();
+        tx.send(AudioMessage::samples(speech(500))).unwrap();
         let (result_tx, _result_rx) = mpsc::channel(4);
         let mut calls = 0;
         run_segments(
@@ -1069,7 +1079,7 @@ mod tests {
             })
         };
         let sent = Instant::now();
-        tx.send(AudioMessage::Samples(speech(300))).unwrap();
+        tx.send(AudioMessage::samples(speech(300))).unwrap();
         // The sender stays open, so only the idle timer can flush this.
         let deadline = Instant::now() + Duration::from_secs(5);
         let result = loop {
@@ -1120,7 +1130,7 @@ mod tests {
 
     fn run_queued_with(audio: Vec<i16>, vad: Box<dyn Vad>) -> (Vec<usize>, Vec<TranscriptResult>) {
         let (tx, rx) = channel();
-        for chunk in audio.chunks(1600) { tx.send(AudioMessage::Samples(chunk.to_vec())).unwrap(); }
+        for chunk in audio.chunks(1600) { tx.send(AudioMessage::samples(chunk.to_vec())).unwrap(); }
         drop(tx);
         let (result_tx, mut result_rx) = mpsc::channel(256);
         let mut lengths = Vec::new();

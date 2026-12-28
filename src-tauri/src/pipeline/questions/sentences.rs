@@ -36,6 +36,9 @@ pub struct Sentence {
     pub turn_start_ms: u64,
     /// Epoch ms.
     pub ready_at_ms: u64,
+    /// When its speech ended (epoch ms). Only known for the last sentence of a
+    /// turn whose provider tells it.
+    pub spoken_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -111,6 +114,7 @@ impl SentenceTracker {
                 span: span.clone(),
                 turn_start_ms: event.start_ms,
                 ready_at_ms: now_ms,
+                spoken_ms: event.end_ms.filter(|_| !followed),
             };
             set_owner(&mut words[range.clone()], sentence.id);
             self.remember(sentence.clone());
@@ -326,6 +330,15 @@ mod tests {
     }
 
     #[test]
+    fn the_last_sentence_of_a_turn_knows_when_its_speech_ended() {
+        let mut tracker = SentenceTracker::default();
+        let end = TurnEvent { end_ms: Some(400), ..event(1, Ended, "Ok. Why Redis?") };
+        tracker.apply(&end, 500);
+        assert_eq!(tracker.latest(1).unwrap().spoken_ms, None);
+        assert_eq!(tracker.latest(2).unwrap().spoken_ms, Some(400));
+    }
+
+    #[test]
     fn an_unrecognizable_rewrite_keeps_the_sent_text() {
         let mut tracker = SentenceTracker::default();
         apply(&mut tracker, Updated, "Why Redis? So");
@@ -368,6 +381,7 @@ mod tests {
             span: 4..14,
             turn_start_ms: 100,
             ready_at_ms: 700,
+            spoken_ms: None,
         };
         assert_eq!(question, &expected);
     }
