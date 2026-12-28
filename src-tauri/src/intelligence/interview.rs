@@ -60,8 +60,8 @@ pub fn answer_rules(category: Option<Category>) -> AnswerRules {
         Some(Category::TechnicalExperience) => {
             (format!("{TECHNICAL_EXPERIENCE} {FACTS}\n{TECHNICAL_EXPERIENCE_POINTS}"), Some(FACTS_REMINDER))
         }
-        Some(Category::TechnicalKnowledge) => (TECHNICAL_KNOWLEDGE.into(), None),
-        Some(Category::SystemDesign) => (SYSTEM_DESIGN.into(), None),
+        Some(Category::TechnicalKnowledge) => (TECHNICAL_KNOWLEDGE.into(), Some(GUESS_REMINDER)),
+        Some(Category::SystemDesign) => (SYSTEM_DESIGN.into(), Some(GUESS_REMINDER)),
         Some(Category::LiveCoding) => (LIVE_CODING.into(), Some(LIVE_CODING_REMINDER)),
         Some(Category::Statement | Category::Logistics | Category::SmallTalk) | None => {
             (format!("{UNKNOWN} {FACTS}\n{UNKNOWN_ELSE}"), Some(UNKNOWN_REMINDER))
@@ -115,10 +115,14 @@ How the answer looks:\n\
 2. Then a few short bullet points that help the user to say more. Each is one line with its key word in bold first, without a list inside.\n\
 No headings and no closing words. If you had to guess what was asked, begin with \"(?)\". If additional instructions ask for another tone, format or length, follow them.";
 
+/// The questions about the user have a first line of their own, so they go without it.
+const GUESS_REMINDER: &str = "\
+Now look at the question once more. If it is cut short or has a word that makes no sense there, begin your answer with \"(?)\". If it is clear, just answer.";
+
 /// For a question about the user: nothing is made up, and a missing fact is not a "no".
 const FACTS: &str = "\
 The reference materials and the user's own words in the transcript are all that is known about the user. First check: do they have the facts this question asks for? Another technology, company or story is not the answer, and a story counts only when it is written there.\n\
-- Missing: write only [Not in your documents] and stop. No \"yes\", no \"no\", no other facts: what is not written there is unknown.\n\
+- Missing: write only [Not in your documents] and stop, unless the question also has a general part. No \"yes\", no \"no\", no other facts: what is not written there is unknown.\n\
 - Found: write [From your documents] on the first line, then answer with these facts only, in the language of the question. A question like \"Have you...?\" gets \"Yes\" first.";
 
 const FACTS_REMINDER: &str = "\
@@ -145,7 +149,7 @@ const TECHNICAL_EXPERIENCE: &str = "\
 The question is about the work the user has done.";
 
 const TECHNICAL_EXPERIENCE_POINTS: &str = "\
-The points are what the user did, the technologies and the results.";
+The points are what the user did, the technologies and the results. If the question also has a general part (\"What is X, and have you used it?\"), answer that part too, from general knowledge.";
 
 const TECHNICAL_KNOWLEDGE: &str = "\
 The question is about general technical knowledge. Explain it in simple words. A question like \"Is it...?\" gets \"Yes\" or \"No\" first, and why. The points are the parts of the idea, each with a short explanation: for ACID, one point for each letter. Do not talk about the user's own projects.";
@@ -192,6 +196,13 @@ mod tests {
         let instructions = |category| answer_rules(Some(category)).instructions;
         assert!(instructions(Category::HrBehavioral).contains(FACTS_OR_HINT));
         assert!(instructions(Category::TechnicalExperience).contains(FACTS));
+    }
+
+    #[test]
+    fn a_general_question_is_checked_for_words_that_were_misheard() {
+        for category in [Category::TechnicalKnowledge, Category::SystemDesign] {
+            assert_eq!(answer_rules(Some(category)).reminder, Some(GUESS_REMINDER), "{category:?}");
+        }
     }
 
     #[test]

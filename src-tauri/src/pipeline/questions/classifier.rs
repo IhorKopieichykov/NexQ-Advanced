@@ -45,6 +45,7 @@ Rules:
 - A sentence with a question mark is not a statement.
 - A short follow-up has the category of the question it follows.
 - A sentence with two topics, one of them salary or schedule, has the category of the other one.
+- A question with two parts, one of them about the candidate's own work ("and have you done it?"), is technical_experience.
 - If the TARGET may be asking for something, choose one of the first five categories."#;
 
 /// The part that describes the data, always between the user's two texts: the
@@ -92,6 +93,11 @@ TARGET: Between a stack and a queue.
 CONTEXT: (none)
 PREVIOUS: (none)
 TARGET: What notice period do you have, and have you used Terraform?
+{"category": "technical_experience", "continues": false}
+
+CONTEXT: Them: We need a search for our shop.
+PREVIOUS: We need a search for our shop.
+TARGET: How would you build it, and did you do that before?
 {"category": "technical_experience", "continues": false}
 
 CONTEXT: (none)
