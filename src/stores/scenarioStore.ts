@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { create } from "zustand";
 import { load, Store } from "@tauri-apps/plugin-store";
 import type { AIScenario, ScenarioTemplate } from "../lib/types";
-import { BUILT_IN_SCENARIOS, getScenarioById } from "../lib/scenarios";
+import { BUILT_IN_SCENARIOS, DEFAULT_SCENARIO_ID, getScenarioById } from "../lib/scenarios";
 import { scenarioSummaryPrompt } from "../lib/scenarioSummary";
 import i18n from "../i18n";
 
@@ -11,7 +11,7 @@ const STORE_FILE = "config.json";
 /**
  * The saved key of the Active Scenario of Settings. It is not "activeScenarioId": up to v3.9.5 every meeting start wrote
  * its scenario there, so after an update that key holds the last meeting's scenario, not a pick. It is never read or
- * written any more; a config with only the old key means Team Meeting until a scenario is picked.
+ * written any more; a config with only the old key means the default scenario until one is picked.
  */
 const PICK_KEY = "defaultScenarioId";
 
@@ -45,7 +45,7 @@ export function isScenarioModified(overrides: Partial<ScenarioTemplate> | undefi
 
 /**
  * The scenario with this id as the person has it: a custom one, else a built-in one with their edits on top,
- * else Team Meeting (a deleted custom scenario). The scenario of a meeting is looked up by its own id with this,
+ * else the default one (a deleted custom scenario). The scenario of a meeting is looked up by its own id with this,
  * never through the Active Scenario of Settings.
  */
 export function scenarioTemplateById(
@@ -55,8 +55,7 @@ export function scenarioTemplateById(
 ): ScenarioTemplate {
   const custom = customScenarios.find((s) => s.id === id);
   if (custom) return custom;
-  const builtIn = id ? getScenarioById(id) : undefined;
-  if (!builtIn) return BUILT_IN_SCENARIOS[0];
+  const builtIn = (id ? getScenarioById(id) : undefined) ?? getScenarioById(DEFAULT_SCENARIO_ID)!;
   const overrides = scenarioOverrides[builtIn.id];
   return overrides ? { ...builtIn, ...overrides } : builtIn;
 }
@@ -69,7 +68,7 @@ interface ScenarioState {
   // Actions
   setActiveScenario: (id: AIScenario) => void;
   getActiveTemplate: () => ScenarioTemplate;
-  /** `id` if that scenario still exists, otherwise Team Meeting (custom ones can be deleted). */
+  /** `id` if that scenario still exists, otherwise the default one (custom ones can be deleted). */
   resolveScenario: (id: AIScenario) => AIScenario;
   updatePrompt: (
     scenarioId: string,
@@ -89,7 +88,7 @@ interface ScenarioState {
 }
 
 export const useScenarioStore = create<ScenarioState>((set, get) => ({
-  activeScenarioId: "team_meeting",
+  activeScenarioId: DEFAULT_SCENARIO_ID,
   customScenarios: [],
   scenarioOverrides: {},
 
@@ -104,7 +103,7 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
   },
 
   resolveScenario: (id) =>
-    getScenarioById(id) || get().customScenarios.some((s) => s.id === id) ? id : "team_meeting",
+    getScenarioById(id) || get().customScenarios.some((s) => s.id === id) ? id : DEFAULT_SCENARIO_ID,
 
   updatePrompt: (scenarioId, field, value) => {
     set((s) => {
@@ -161,8 +160,8 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
     set((s) => {
       const updated = s.customScenarios.filter((sc) => sc.id !== id);
       persistValue("customScenarios", updated);
-      // If deleting active scenario, fall back to team_meeting
-      const activeId = s.activeScenarioId === id ? "team_meeting" : s.activeScenarioId;
+      // If deleting active scenario, fall back to the default one
+      const activeId = s.activeScenarioId === id ? DEFAULT_SCENARIO_ID : s.activeScenarioId;
       if (activeId !== s.activeScenarioId) {
         persistValue(PICK_KEY, activeId);
       }
@@ -236,7 +235,7 @@ export async function watchSavedScenarios(): Promise<() => void> {
       useScenarioStore.setState({ scenarioOverrides: value ?? {} });
     }),
     store.onKeyChange<AIScenario>(PICK_KEY, (value) => {
-      useScenarioStore.setState({ activeScenarioId: value ?? "team_meeting" });
+      useScenarioStore.setState({ activeScenarioId: value ?? DEFAULT_SCENARIO_ID });
     }),
   ]);
   return () => stop.forEach((fn) => fn());

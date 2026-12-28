@@ -7,6 +7,9 @@ import { useToastStore } from "../stores/toastStore";
 import * as autoAnswer from "../lib/autoAnswer";
 import indexCss from "../index.css?raw";
 import type { Meeting, TranscriptSegment } from "../lib/types";
+import { showEveryAction } from "../test/actions";
+
+beforeEach(showEveryAction);
 
 vi.mock("../hooks/useAudioLevel", () => ({ useAudioLevel: () => ({ micLevel: 0, systemLevel: 0 }) }));
 vi.mock("./NoTranscriptBanner", () => ({ NoTranscriptBanner: () => null }));

@@ -1,3 +1,4 @@
+import { DEFAULT_SCENARIO_ID } from "../lib/scenarios";
 import { create } from "zustand";
 import type { AppView, Meeting, MeetingSummary, AudioMode, AIScenario, WindowMeetingEndedEvent } from "../lib/types";
 import { shouldPersistOverlayData } from "../lib/windows";
@@ -141,7 +142,7 @@ export function endedMeetingState() {
     elapsedMs: 0,
     audioMode: "online" as AudioMode,
     roomMic: null,
-    aiScenario: "team_meeting" as AIScenario,
+    aiScenario: DEFAULT_SCENARIO_ID as AIScenario,
     aiScenarioName: null,
     overlayMeetingId: null,
   };
@@ -173,7 +174,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
   _timerInterval: null,
   audioMode: "online",
   roomMic: null,
-  aiScenario: "team_meeting",
+  aiScenario: DEFAULT_SCENARIO_ID,
   aiScenarioName: null,
   activeBorrowed: [],
   setActiveBorrowed: (ids) => set({ activeBorrowed: ids }),
@@ -270,7 +271,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
           await useScenarioStore.getState().loadScenarioConfig();
         } catch { /* non-critical */ }
         // What the person picked for this meeting beats the workspace's scenario, which beats the start window's
-        // remembered one, which beats the Active Scenario of Settings (then Team Meeting).
+        // remembered one, which beats the Active Scenario of Settings (then the default one).
         const workspaces = useWorkspaceStore.getState().workspaces;
         const asked = options?.workspaceId ? workspaceById(workspaces, options.workspaceId) : defaultWorkspaceOf(workspaces);
         // A workspace asked for that is archived or gone is never swapped for another: the backend starts

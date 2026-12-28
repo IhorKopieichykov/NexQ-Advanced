@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("../lib/windows", async () => {
   const actual = await vi.importActual<typeof import("../lib/windows")>("../lib/windows");
@@ -14,6 +14,9 @@ import { useMeetingStore } from "../stores/meetingStore";
 import { useTranslationStore } from "../stores/translationStore";
 import { expectHelpOnEveryControl } from "../test/helpCoverage";
 import type { Meeting } from "../lib/types";
+import { showEveryAction } from "../test/actions";
+
+beforeEach(showEveryAction);
 
 // Mounts the real overlay (the way OverlayView.test.tsx does) and checks the header: every control
 // in it explains itself on hover or focus.

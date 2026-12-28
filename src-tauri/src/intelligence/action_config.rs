@@ -55,7 +55,7 @@ impl Default for GlobalDefaults {
             rag_top_k: 5,
             temperature: 0.3,
             question_detection: true,
-            auto_trigger: false,
+            auto_trigger: true,
         }
     }
 }
@@ -125,7 +125,7 @@ impl Default for AllActionConfigs {
                 id: "WhatToSay".to_string(),
                 name: "Say".to_string(),
                 mode: "WhatToSay".to_string(),
-                visible: true,
+                visible: false,
                 system_prompt: prompt_templates::WHAT_TO_SAY_PROMPT.to_string(),
                 is_default_prompt: true,
                 include_transcript: true,
@@ -147,7 +147,7 @@ impl Default for AllActionConfigs {
                 id: "Shorten".to_string(),
                 name: "Short".to_string(),
                 mode: "Shorten".to_string(),
-                visible: true,
+                visible: false,
                 system_prompt: prompt_templates::SHORTEN_PROMPT.to_string(),
                 is_default_prompt: true,
                 include_transcript: true,
@@ -169,7 +169,7 @@ impl Default for AllActionConfigs {
                 id: "FollowUp".to_string(),
                 name: "F/U".to_string(),
                 mode: "FollowUp".to_string(),
-                visible: true,
+                visible: false,
                 system_prompt: prompt_templates::FOLLOW_UP_PROMPT.to_string(),
                 is_default_prompt: true,
                 include_transcript: true,
@@ -191,7 +191,7 @@ impl Default for AllActionConfigs {
                 id: "Recap".to_string(),
                 name: "Recap".to_string(),
                 mode: "Recap".to_string(),
-                visible: true,
+                visible: false,
                 system_prompt: prompt_templates::RECAP_PROMPT.to_string(),
                 is_default_prompt: true,
                 include_transcript: true,
@@ -213,7 +213,7 @@ impl Default for AllActionConfigs {
                 id: "AskQuestion".to_string(),
                 name: "Ask".to_string(),
                 mode: "AskQuestion".to_string(),
-                visible: true,
+                visible: false,
                 system_prompt: prompt_templates::ASK_QUESTION_PROMPT.to_string(),
                 is_default_prompt: true,
                 include_transcript: true,
@@ -284,12 +284,13 @@ impl Default for AllActionConfigs {
 mod tests {
     use super::*;
 
-    /// A new install finds questions, and answering them stays your choice.
+    /// A new install finds questions, answers them, and shows Assist alone.
     #[test]
-    fn new_installs_detect_questions_without_answering_them() {
-        let defaults = GlobalDefaults::default();
-        assert!(defaults.question_detection);
-        assert!(!defaults.auto_trigger);
+    fn new_installs_answer_questions_and_show_assist_alone() {
+        let configs = AllActionConfigs::default();
+        assert!(configs.global_defaults.auto_answer());
+        let shown: Vec<_> = configs.actions.values().filter(|a| a.visible).map(|a| a.mode.as_str()).collect();
+        assert_eq!(shown, ["Assist"]);
     }
 
     #[test]
@@ -315,6 +316,6 @@ mod tests {
     fn saved_configs_without_question_detection_turn_it_on() {
         let defaults: GlobalDefaults = serde_json::from_str(r#"{"autoTrigger":false}"#).unwrap();
         assert!(defaults.question_detection);
-        assert!(!defaults.auto_trigger);
+        assert!(!defaults.auto_trigger, "a saved choice stays");
     }
 }

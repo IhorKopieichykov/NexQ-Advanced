@@ -160,7 +160,7 @@ describe("the launcher when the meeting window ended the meeting", () => {
       elapsedMs: 0,
       audioMode: "online",
       roomMic: null,
-      aiScenario: "team_meeting",
+      aiScenario: "interview",
       overlayMeetingId: null,
       currentView: "launcher",
     });

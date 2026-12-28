@@ -20,7 +20,7 @@ describe("scenario order", () => {
     expect(pickScenario({ workspaceDefault: "webinar", remembered: "lecture", startAs: "interview" })).toBe("webinar");
     expect(pickScenario({ remembered: "lecture", startAs: "interview" })).toBe("lecture");
     expect(pickScenario({ startAs: "interview" })).toBe("interview");
-    expect(pickScenario({})).toBe("team_meeting");
+    expect(pickScenario({})).toBe("interview");
   });
 });
 

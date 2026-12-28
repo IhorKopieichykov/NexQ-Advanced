@@ -10,7 +10,7 @@ vi.mock("@tauri-apps/plugin-store", () => ({
   }),
 }));
 
-import { BUILT_IN_SCENARIOS } from "../lib/scenarios";
+import { getScenarioById } from "../lib/scenarios";
 import { endedMeetingState, useMeetingStore } from "./meetingStore";
 import { useScenarioStore } from "./scenarioStore";
 import { useConfigStore } from "./configStore";
@@ -137,7 +137,7 @@ describe("a meeting started while the one before is still being saved", () => {
     nextMeetingId = "A";
     await useMeetingStore.getState().startMeetingFlow("First", "in_person", "interview");
     await useMeetingStore.getState().endMeetingFlow();
-    expect(useMeetingStore.getState()).toMatchObject({ activeMeeting: null, audioMode: "online", aiScenario: "team_meeting", currentView: "launcher" });
+    expect(useMeetingStore.getState()).toMatchObject({ activeMeeting: null, audioMode: "online", aiScenario: "interview", currentView: "launcher" });
   });
 });
 
@@ -186,12 +186,12 @@ describe("startMeetingFlow's scenario", () => {
     });
   });
 
-  it("runs as Team Meeting when its custom scenario was deleted", async () => {
+  it("runs as Interview when its custom scenario was deleted", async () => {
     await useMeetingStore.getState().startMeetingFlow("Standup", "online", "custom_1");
 
-    expect(calls.get("set_active_scenario")).toMatchObject({ systemPrompt: BUILT_IN_SCENARIOS[0].system_prompt });
-    expect(calls.get("update_meeting_mode")).toMatchObject({ aiScenario: "team_meeting" });
-    expect(useMeetingStore.getState().aiScenario).toBe("team_meeting");
+    expect(calls.get("set_active_scenario")).toMatchObject({ systemPrompt: getScenarioById("interview")!.system_prompt });
+    expect(calls.get("update_meeting_mode")).toMatchObject({ aiScenario: "interview" });
+    expect(useMeetingStore.getState().aiScenario).toBe("interview");
   });
 });
 

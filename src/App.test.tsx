@@ -110,18 +110,18 @@ describe("scenarios saved by another window", () => {
 });
 
 describe("AI settings saved by another window", () => {
-  it("Auto-Answer switched on in the launcher's Settings reaches the overlay", async () => {
+  it("Auto-Answer switched off in the launcher's Settings reaches the overlay", async () => {
     await launchOverlayOn("team_meeting");
-    expect(useAIActionsStore.getState().configs.globalDefaults.autoTrigger).toBe(false);
+    expect(useAIActionsStore.getState().configs.globalDefaults.autoTrigger).toBe(true);
     const { emit } = await vi.importActual<typeof import("@tauri-apps/api/event")>("@tauri-apps/api/event");
     await vi.waitFor(async () => {
       await emit("store://change", {
         resourceId: 1,
         key: "ai_action_configs",
-        value: { actions: {}, globalDefaults: { autoTrigger: true } },
+        value: { actions: {}, globalDefaults: { autoTrigger: false } },
         exists: true,
       });
-      expect(useAIActionsStore.getState().configs.globalDefaults.autoTrigger).toBe(true);
+      expect(useAIActionsStore.getState().configs.globalDefaults.autoTrigger).toBe(false);
     });
     // Settings saved before a newer one existed still get its default.
     expect(useAIActionsStore.getState().configs.actions.Assist).toBeTruthy();

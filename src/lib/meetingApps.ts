@@ -1,3 +1,4 @@
+import { DEFAULT_SCENARIO_ID } from "./scenarios";
 import type { AIScenario, AppPolicy, MeetingDetectionConfig } from "./types";
 
 /**
@@ -35,7 +36,7 @@ export const DEFAULT_MEETING_DETECTION: MeetingDetectionConfig = {
   app_policies: Object.fromEntries(MEETING_APPS.map((a) => [a.id, defaultPolicy(a.kind)])),
   end_when_call_ends: true,
   auto_dismiss_secs: 60,
-  default_scenario: "team_meeting" as AIScenario,
+  default_scenario: DEFAULT_SCENARIO_ID as AIScenario,
   check_interval_secs: 3,
 };
 

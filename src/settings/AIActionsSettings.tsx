@@ -242,7 +242,7 @@ export function AIActionsSettings() {
 
             <SettingRow
               label={t("behavior.autoAnswer.label")}
-              help={{ body: t("behavior.autoAnswer.help"), defaultValue: t("common:off") }}
+              help={{ body: t("behavior.autoAnswer.help"), defaultValue: t("common:on") }}
               disabled={!configs.globalDefaults.questionDetection}
               disabledReason={configs.globalDefaults.questionDetection ? undefined : t("behavior.autoAnswer.disabledReason")}
             >

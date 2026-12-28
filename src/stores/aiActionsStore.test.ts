@@ -14,11 +14,13 @@ import rustSource from "../../src-tauri/src/commands/intelligence_commands.rs?ra
 import { useAIActionsStore, composeInstructions, OPINION_INSTRUCTION } from "./aiActionsStore";
 
 describe("a new install", () => {
-  it("detects questions, and leaves answering them to you", () => {
+  it("detects questions, answers them and shows Assist alone", () => {
     expect(useAIActionsStore.getState().configs.globalDefaults).toMatchObject({
       questionDetection: true,
-      autoTrigger: false,
+      autoTrigger: true,
     });
+    const shown = Object.values(useAIActionsStore.getState().configs.actions).filter((a) => a.visible);
+    expect(shown.map((a) => a.mode)).toEqual(["Assist"]);
   });
 });
 

@@ -99,7 +99,7 @@ function createDefaultConfigs(): AllActionConfigs {
       transcriptWindowSeconds: 300,
       temperature: 0.3,
       questionDetection: true,
-      autoTrigger: false,
+      autoTrigger: true,
     },
     customInstructions: "",
     instructionPresets: { tone: null, format: null, length: null, opinion: null },
@@ -114,7 +114,7 @@ function createDefaultConfigs(): AllActionConfigs {
         isBuiltIn: true,
       },
       WhatToSay: {
-        id: "WhatToSay", name: "Say", mode: "WhatToSay", visible: true,
+        id: "WhatToSay", name: "Say", mode: "WhatToSay", visible: false,
         systemPrompt: DEFAULT_PROMPTS.WhatToSay, isDefaultPrompt: true,
         includeTranscript: true, includeRagChunks: false,
         includeCustomInstructions: true, includeDetectedQuestion: true,
@@ -123,7 +123,7 @@ function createDefaultConfigs(): AllActionConfigs {
         isBuiltIn: true,
       },
       Shorten: {
-        id: "Shorten", name: "Short", mode: "Shorten", visible: true,
+        id: "Shorten", name: "Short", mode: "Shorten", visible: false,
         systemPrompt: DEFAULT_PROMPTS.Shorten, isDefaultPrompt: true,
         includeTranscript: true, includeRagChunks: false,
         includeCustomInstructions: true, includeDetectedQuestion: true,
@@ -132,7 +132,7 @@ function createDefaultConfigs(): AllActionConfigs {
         isBuiltIn: true,
       },
       FollowUp: {
-        id: "FollowUp", name: "F/U", mode: "FollowUp", visible: true,
+        id: "FollowUp", name: "F/U", mode: "FollowUp", visible: false,
         systemPrompt: DEFAULT_PROMPTS.FollowUp, isDefaultPrompt: true,
         includeTranscript: true, includeRagChunks: false,
         includeCustomInstructions: true, includeDetectedQuestion: false,
@@ -141,7 +141,7 @@ function createDefaultConfigs(): AllActionConfigs {
         isBuiltIn: true,
       },
       Recap: {
-        id: "Recap", name: "Recap", mode: "Recap", visible: true,
+        id: "Recap", name: "Recap", mode: "Recap", visible: false,
         systemPrompt: DEFAULT_PROMPTS.Recap, isDefaultPrompt: true,
         includeTranscript: true, includeRagChunks: false,
         includeCustomInstructions: false, includeDetectedQuestion: false,
@@ -150,7 +150,7 @@ function createDefaultConfigs(): AllActionConfigs {
         isBuiltIn: true,
       },
       AskQuestion: {
-        id: "AskQuestion", name: "Ask", mode: "AskQuestion", visible: true,
+        id: "AskQuestion", name: "Ask", mode: "AskQuestion", visible: false,
         systemPrompt: DEFAULT_PROMPTS.AskQuestion, isDefaultPrompt: true,
         includeTranscript: true, includeRagChunks: true,
         includeCustomInstructions: true, includeDetectedQuestion: false,

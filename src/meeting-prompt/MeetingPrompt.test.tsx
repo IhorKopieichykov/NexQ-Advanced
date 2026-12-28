@@ -118,12 +118,12 @@ describe("MeetingPrompt", () => {
     expect(screen.getByRole("button", { name: "Meeting type: Board review" })).toBeInTheDocument();
   });
 
-  it("starts as Team Meeting when its default scenario was deleted", () => {
+  it("starts as Interview when its default scenario was deleted", () => {
     const onStart = vi.fn();
     render(<MeetingPrompt info={{ ...info(), default_scenario: "custom_deleted" }} onStart={onStart} onDismiss={() => {}} />);
-    expect(screen.getByRole("button", { name: "Meeting type: Team Meeting" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Meeting type: Interview" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Start NexQ/ }));
-    expect(onStart).toHaveBeenCalledWith(expect.any(String), "team_meeting");
+    expect(onStart).toHaveBeenCalledWith(expect.any(String), "interview");
   });
 
   it("starts a meeting named after the call, with the default scenario", () => {
@@ -182,14 +182,14 @@ describe("MeetingPrompt", () => {
     expect(screen.getByRole("option", { selected: true })).toHaveTextContent("Interview");
     expect(document.activeElement).toBe(screen.getByRole("option", { name: /Interview/ }));
 
-    fireEvent.keyDown(window, { key: "ArrowDown" }); // Webinar
+    fireEvent.keyDown(window, { key: "ArrowDown" }); // Team Meeting
     fireEvent.keyDown(window, { key: "Enter" });
     expect(onMenuToggle).toHaveBeenLastCalledWith(false);
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     expect(onStart).not.toHaveBeenCalled(); // Enter chose, it didn't start
 
     fireEvent.click(screen.getByRole("button", { name: /Start NexQ/ }));
-    expect(onStart).toHaveBeenLastCalledWith("Zoom — Meeting 2026-10-23 15:02", "webinar");
+    expect(onStart).toHaveBeenLastCalledWith("Zoom — Meeting 2026-10-23 15:02", "team_meeting");
   });
 
   it("Escape closes the open menu without dismissing the prompt", () => {

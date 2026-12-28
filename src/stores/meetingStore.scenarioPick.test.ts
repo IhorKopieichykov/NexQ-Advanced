@@ -39,7 +39,7 @@ beforeEach(() => {
 afterEach(() => {
   useMeetingStore.getState().stopTimer();
   useMeetingStore.setState({ activeMeeting: null, currentView: "launcher", isRecording: false, aiScenario: "team_meeting" });
-  useScenarioStore.setState({ activeScenarioId: "team_meeting", customScenarios: [], scenarioOverrides: {} });
+  useScenarioStore.setState({ activeScenarioId: "interview", customScenarios: [], scenarioOverrides: {} });
 });
 
 describe("a meeting started without a pick uses the Active Scenario of Settings", () => {
@@ -58,15 +58,15 @@ describe("a meeting started without a pick uses the Active Scenario of Settings"
     expect(startedWith(b).scenario).toBe("webinar");
   });
 
-  it("is Team Meeting when nothing is picked, and when the picked custom scenario was deleted", async () => {
+  it("is Interview when nothing is picked, and when the picked custom scenario was deleted", async () => {
     let b = backend();
     await useMeetingStore.getState().startMeetingFlow("Standup", "online");
-    expect(startedWith(b).scenario).toBe("team_meeting");
+    expect(startedWith(b).scenario).toBe("interview");
     useMeetingStore.setState({ activeMeeting: null });
     useScenarioStore.setState({ activeScenarioId: "custom_9" });
     b = backend();
     await useMeetingStore.getState().startMeetingFlow("Standup", "online");
-    expect(startedWith(b).scenario).toBe("team_meeting");
+    expect(startedWith(b).scenario).toBe("interview");
   });
 
   it("comes after the workspace's own scenario and the start window's remembered one", async () => {

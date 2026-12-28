@@ -33,6 +33,9 @@ import { useMeetingStore } from "../stores/meetingStore";
 import { useToastStore } from "../stores/toastStore";
 import { DEFAULT_IMAGE_QUESTION } from "./sendAsk";
 import { DEFAULT_HOTKEYS } from "../lib/hotkeys";
+import { showEveryAction } from "../test/actions";
+
+beforeEach(showEveryAction);
 
 const button = (name: RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
 

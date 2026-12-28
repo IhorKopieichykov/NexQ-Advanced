@@ -22,6 +22,9 @@ import {
 } from "./dock";
 import { overlayAlphas } from "./backing";
 import type { Meeting } from "../lib/types";
+import { showEveryAction } from "../test/actions";
+
+beforeEach(showEveryAction);
 
 const realSetDock = useConfigStore.getState().setOverlayDock;
 const realSetTransient = useConfigStore.getState().setOverlayDockTransient;

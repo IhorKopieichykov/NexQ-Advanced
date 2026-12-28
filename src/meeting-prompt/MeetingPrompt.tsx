@@ -1,3 +1,4 @@
+import { DEFAULT_SCENARIO_ID } from "../lib/scenarios";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Play, X } from "lucide-react";
 import {
@@ -336,7 +337,7 @@ export function MeetingPromptWindow() {
       if (demo === "started" || demo === "ending") {
         setView({ kind: "pill", pill: { phase: demo, meeting_id: "demo", ...meeting, ends_in_ms: demo === "ending" ? 30_000 : null } });
       } else {
-        setView({ kind: "offer", info: { meeting, auto_dismiss_secs: 60, default_scenario: "team_meeting" } });
+        setView({ kind: "offer", info: { meeting, auto_dismiss_secs: 60, default_scenario: DEFAULT_SCENARIO_ID } });
       }
       return;
     }

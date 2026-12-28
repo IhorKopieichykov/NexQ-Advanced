@@ -45,10 +45,10 @@ describe("MeetingDetectionSettings' Start as", () => {
     expect(screen.getByRole("option", { name: /Board review/ })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("shows Team Meeting when the chosen scenario was deleted", () => {
+  it("shows Interview when the chosen scenario was deleted", () => {
     startingAs("custom_deleted");
     render(<MeetingDetectionSettings />);
-    expect(startAs()).toHaveTextContent("Team Meeting");
+    expect(startAs()).toHaveTextContent("Interview");
   });
 });
 

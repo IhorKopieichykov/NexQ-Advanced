@@ -1,3 +1,4 @@
+import { DEFAULT_SCENARIO_ID } from "../lib/scenarios";
 import type { AIScenario } from "../lib/types";
 
 /**
@@ -11,5 +12,5 @@ export function pickScenario(order: {
   remembered?: AIScenario | null;
   startAs?: AIScenario | null;
 }): AIScenario {
-  return order.explicit ?? order.workspaceDefault ?? order.remembered ?? order.startAs ?? "team_meeting";
+  return order.explicit ?? order.workspaceDefault ?? order.remembered ?? order.startAs ?? DEFAULT_SCENARIO_ID;
 }

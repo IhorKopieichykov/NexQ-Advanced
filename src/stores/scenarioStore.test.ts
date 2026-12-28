@@ -38,7 +38,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  useScenarioStore.setState({ activeScenarioId: "team_meeting", customScenarios: [], scenarioOverrides: {} });
+  useScenarioStore.setState({ activeScenarioId: "interview", customScenarios: [], scenarioOverrides: {} });
 });
 
 describe("resolveScenario", () => {
@@ -50,8 +50,8 @@ describe("resolveScenario", () => {
     expect(resolve("custom_1")).toBe("custom_1");
   });
 
-  it("falls back to Team Meeting for a custom scenario that was deleted", () => {
-    expect(resolve("custom_1")).toBe("team_meeting");
+  it("falls back to Interview for a custom scenario that was deleted", () => {
+    expect(resolve("custom_1")).toBe("interview");
   });
 });
 
@@ -107,9 +107,9 @@ describe("watchSavedScenarios", () => {
     await watchSavedScenarios();
     disk.changeHandlers.defaultScenarioId("lecture");
     expect(useScenarioStore.getState().activeScenarioId).toBe("lecture");
-    // a pick that was removed is Team Meeting again
+    // a pick that was removed is Interview again
     disk.changeHandlers.defaultScenarioId(undefined);
-    expect(useScenarioStore.getState().activeScenarioId).toBe("team_meeting");
+    expect(useScenarioStore.getState().activeScenarioId).toBe("interview");
   });
 
   it("never watches the old key (v3.9.5 and older kept the last meeting's scenario there)", async () => {
@@ -131,21 +131,21 @@ describe("the saved pick (Active Scenario of Settings)", () => {
     expect(useScenarioStore.getState().activeScenarioId).toBe("lecture");
   });
 
-  it("is Team Meeting for a config that has only the old key: every start of v3.9.5 wrote its scenario there", async () => {
-    disk.saved.activeScenarioId = "interview";
+  it("is Interview for a config that has only the old key: every start of v3.9.5 wrote its scenario there", async () => {
+    disk.saved.activeScenarioId = "webinar";
     await useScenarioStore.getState().loadScenarioConfig();
-    expect(useScenarioStore.getState().activeScenarioId).toBe("team_meeting");
+    expect(useScenarioStore.getState().activeScenarioId).toBe("interview");
     // and the old key stays as it was
     useScenarioStore.getState().setActiveScenario("lecture");
     await vi.waitFor(() => expect(disk.saved.defaultScenarioId).toBe("lecture"));
-    expect(disk.saved.activeScenarioId).toBe("interview");
+    expect(disk.saved.activeScenarioId).toBe("webinar");
     expect(disk.writes).not.toContain("activeScenarioId");
   });
 
-  it("is saved under the new key when a deleted custom scenario falls back to Team Meeting", async () => {
+  it("is saved under the new key when a deleted custom scenario falls back to Interview", async () => {
     useScenarioStore.setState({ activeScenarioId: "custom_1", customScenarios: [boardReview] });
     useScenarioStore.getState().deleteCustomScenario("custom_1");
-    await vi.waitFor(() => expect(disk.saved.defaultScenarioId).toBe("team_meeting"));
+    await vi.waitFor(() => expect(disk.saved.defaultScenarioId).toBe("interview"));
     expect(disk.writes).not.toContain("activeScenarioId");
   });
 });

@@ -155,7 +155,7 @@ impl Default for MeetingDetectionConfig {
             app_policies: BTreeMap::new(),
             end_when_call_ends: true,
             auto_dismiss_secs: 60,
-            default_scenario: "team_meeting".to_string(),
+            default_scenario: "interview".to_string(),
             check_interval_secs: 3,
         }
     }

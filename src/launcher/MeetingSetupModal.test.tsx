@@ -33,14 +33,14 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   useConfigStore.setState({ rememberedMeetingSetup: null });
-  useScenarioStore.setState({ customScenarios: [], activeScenarioId: "team_meeting" });
+  useScenarioStore.setState({ customScenarios: [], activeScenarioId: "interview" });
 });
 
 describe("MeetingSetupModal scenarios", () => {
   it("offers custom scenarios and starts the chosen one", () => {
     const onStart = vi.fn();
     render(<MeetingSetupModal open onStart={onStart} onCancel={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "Team Meeting" }));
+    fireEvent.click(screen.getByRole("button", { name: "Interview" }));
     fireEvent.click(screen.getByRole("button", { name: /Board review/ }));
     start();
     expect(onStart).toHaveBeenCalledWith("online", "custom_1", { workspaceId: "general", borrowed: [] });
@@ -55,14 +55,14 @@ describe("MeetingSetupModal scenarios", () => {
     expect(onStart).toHaveBeenCalledWith("online", "custom_1", { workspaceId: "general", borrowed: [] });
   });
 
-  it("falls back to Team Meeting when the remembered scenario was deleted", () => {
+  it("falls back to Interview when the remembered scenario was deleted", () => {
     remember("custom_deleted");
     const onStart = vi.fn();
     render(<MeetingSetupModal open onStart={onStart} onCancel={() => {}} />);
-    expect(screen.getByText("Team Meeting")).toBeInTheDocument();
+    expect(screen.getByText("Interview")).toBeInTheDocument();
     expect(screen.queryByText("custom_deleted")).toBeNull();
     start();
-    expect(onStart).toHaveBeenCalledWith("online", "team_meeting", { workspaceId: "general", borrowed: [] });
+    expect(onStart).toHaveBeenCalledWith("online", "interview", { workspaceId: "general", borrowed: [] });
   });
 });
 
@@ -85,12 +85,12 @@ describe("MeetingSetupModal and the Active Scenario of Settings", () => {
     expect(onStart).toHaveBeenCalledWith("online", "webinar", { workspaceId: "general", borrowed: [] });
   });
 
-  it("falls back to Team Meeting when the picked custom scenario was deleted", () => {
+  it("falls back to Interview when the picked custom scenario was deleted", () => {
     useScenarioStore.setState({ activeScenarioId: "custom_deleted" });
     const onStart = vi.fn();
     render(<MeetingSetupModal open onStart={onStart} onCancel={() => {}} />);
     start();
-    expect(onStart).toHaveBeenCalledWith("online", "team_meeting", { workspaceId: "general", borrowed: [] });
+    expect(onStart).toHaveBeenCalledWith("online", "interview", { workspaceId: "general", borrowed: [] });
   });
 });
 
@@ -197,11 +197,11 @@ describe("MeetingSetupModal room microphone", () => {
     await user.click(picker);
     await user.click(within(screen.getByRole("listbox")).getByRole("option", { name: /Room mic/ }));
     start();
-    expect(onStart).toHaveBeenCalledWith("in_person", "team_meeting", { workspaceId: "general", borrowed: [], roomMic: "room-mic" });
+    expect(onStart).toHaveBeenCalledWith("in_person", "interview", { workspaceId: "general", borrowed: [], roomMic: "room-mic" });
   });
 
   it("shows it with a remembered in-person setup too, and an online meeting carries none", () => {
-    useConfigStore.setState({ rememberedMeetingSetup: { audioMode: "in_person", scenario: "team_meeting" } });
+    useConfigStore.setState({ rememberedMeetingSetup: { audioMode: "in_person", scenario: "interview" } });
     const onStart = vi.fn();
     const { unmount } = render(<MeetingSetupModal open onStart={onStart} onCancel={() => {}} />);
     expect(screen.getByTestId("room-mic")).toBeInTheDocument();
@@ -209,6 +209,6 @@ describe("MeetingSetupModal room microphone", () => {
     useConfigStore.setState({ rememberedMeetingSetup: null });
     render(<MeetingSetupModal open onStart={onStart} onCancel={() => {}} />);
     start();
-    expect(onStart).toHaveBeenLastCalledWith("online", "team_meeting", { workspaceId: "general", borrowed: [] });
+    expect(onStart).toHaveBeenLastCalledWith("online", "interview", { workspaceId: "general", borrowed: [] });
   });
 });

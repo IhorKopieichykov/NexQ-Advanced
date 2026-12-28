@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from "react";
 import { SCENARIO_PROMPT_FIELDS, isScenarioModified, useScenarioStore, type ScenarioPromptField } from "../stores/scenarioStore";
-import { BUILT_IN_SCENARIOS, getScenarioById } from "../lib/scenarios";
+import { BUILT_IN_SCENARIOS, DEFAULT_SCENARIO_ID, getScenarioById } from "../lib/scenarios";
 import type { AIScenario, ScenarioTemplate } from "../lib/types";
 import { RotateCcw, Plus, Copy, Trash2 } from "lucide-react";
 import { useT } from "../i18n";
@@ -91,7 +91,7 @@ export function ScenarioSettings() {
 
   const allScenarios: ScenarioTemplate[] = [...BUILT_IN_SCENARIOS, ...customScenarios];
 
-  const activeTemplate = allScenarios.find((s) => s.id === activeScenarioId) ?? BUILT_IN_SCENARIOS[0];
+  const activeTemplate = allScenarios.find((s) => s.id === activeScenarioId) ?? getScenarioById(DEFAULT_SCENARIO_ID)!;
 
   // For built-ins, merge with overrides to get current values
   const builtInBase = BUILT_IN_SCENARIOS.find((s) => s.id === activeScenarioId);
@@ -179,7 +179,7 @@ export function ScenarioSettings() {
         <SettingRow
           label={t("scenarios.active.label")}
           description={t("scenarios.active.description")}
-          help={{ body: t("scenarios.active.help"), defaultValue: t("scenarios.builtin.team_meeting.name") }}
+          help={{ body: t("scenarios.active.help"), defaultValue: t("scenarios.builtin.interview.name") }}
         >
           <Select
             label={t("scenarios.active.label")}

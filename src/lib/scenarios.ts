@@ -1,7 +1,30 @@
 import i18n from "../i18n";
 import type { ScenarioTemplate } from "./types";
 
+/** What a new install starts meetings with, and what stands in for a scenario that is gone. */
+export const DEFAULT_SCENARIO_ID = "interview";
+
 export const BUILT_IN_SCENARIOS: ScenarioTemplate[] = [
+  {
+    id: "interview",
+    get name() {
+      return i18n.t("app:scenarios.builtin.interview.name");
+    },
+    get description() {
+      return i18n.t("app:scenarios.builtin.interview.description");
+    },
+    system_prompt: `You are an AI assistant in an interview. Your role:
+- Track questions asked by the interviewer
+- Summarize candidate responses
+- Note follow-up questions and areas of deeper exploration
+- Identify key qualifications or concerns raised
+- Maintain a neutral, objective tone`,
+    summary_prompt: `Summarize this interview. Write these three sections in this order, each under a short header worded in the transcript's language:
+- the questions and answers: for each question, the question asked, a summary of the response, and any follow-up or notable observations
+- the key themes: major topics or skills discussed
+- assessment notes: objective observations about the conversation flow`,
+    is_custom: false,
+  },
   {
     id: "team_meeting",
     get name() {
@@ -44,26 +67,6 @@ export const BUILT_IN_SCENARIOS: ScenarioTemplate[] = [
 - definitions: important terms and their definitions as explained by the lecturer
 - examples: key examples used to illustrate the concepts
 - questions and answers: the questions asked by audience members and the lecturer's responses`,
-    is_custom: false,
-  },
-  {
-    id: "interview",
-    get name() {
-      return i18n.t("app:scenarios.builtin.interview.name");
-    },
-    get description() {
-      return i18n.t("app:scenarios.builtin.interview.description");
-    },
-    system_prompt: `You are an AI assistant in an interview. Your role:
-- Track questions asked by the interviewer
-- Summarize candidate responses
-- Note follow-up questions and areas of deeper exploration
-- Identify key qualifications or concerns raised
-- Maintain a neutral, objective tone`,
-    summary_prompt: `Summarize this interview. Write these three sections in this order, each under a short header worded in the transcript's language:
-- the questions and answers: for each question, the question asked, a summary of the response, and any follow-up or notable observations
-- the key themes: major topics or skills discussed
-- assessment notes: objective observations about the conversation flow`,
     is_custom: false,
   },
   {
@@ -118,10 +121,6 @@ Always respond in the same language the examiner is using.`,
 
 export function getScenarioById(id: string): ScenarioTemplate | undefined {
   return BUILT_IN_SCENARIOS.find((s) => s.id === id);
-}
-
-export function getDefaultScenario(): ScenarioTemplate {
-  return BUILT_IN_SCENARIOS[0]; // team_meeting
 }
 
 export const NOISE_PRESETS = [

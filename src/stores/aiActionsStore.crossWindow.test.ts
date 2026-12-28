@@ -80,22 +80,22 @@ describe("AI action settings across windows", () => {
     vi.restoreAllMocks();
   });
 
-  it("Auto-Answer switched on in the launcher's Settings reaches the overlay without a restart", async () => {
+  it("Auto-Answer switched off in the launcher's Settings reaches the overlay without a restart", async () => {
     const launcher = await openWindow();
     const overlay = await openWindow();
-    expect(overlay.getState().configs.globalDefaults.autoTrigger).toBe(false);
+    expect(overlay.getState().configs.globalDefaults.autoTrigger).toBe(true);
 
-    launcher.getState().updateGlobalDefaults({ autoTrigger: true });
+    launcher.getState().updateGlobalDefaults({ autoTrigger: false });
 
-    await vi.waitFor(() => expect(savedDefaults()?.autoTrigger).toBe(true));
-    await vi.waitFor(() => expect(overlay.getState().configs.globalDefaults.autoTrigger).toBe(true));
+    await vi.waitFor(() => expect(savedDefaults()?.autoTrigger).toBe(false));
+    await vi.waitFor(() => expect(overlay.getState().configs.globalDefaults.autoTrigger).toBe(false));
   });
 
-  it("a change made in the overlay afterwards doesn't switch Auto-Answer back off", async () => {
+  it("a change made in the overlay afterwards doesn't switch Auto-Answer back on", async () => {
     const launcher = await openWindow();
     const overlay = await openWindow();
-    launcher.getState().updateGlobalDefaults({ autoTrigger: true });
-    await vi.waitFor(() => expect(savedDefaults()?.autoTrigger).toBe(true));
+    launcher.getState().updateGlobalDefaults({ autoTrigger: false });
+    await vi.waitFor(() => expect(savedDefaults()?.autoTrigger).toBe(false));
 
     // Anything the overlay saves (here: web search for Assist) writes its whole copy.
     overlay.getState().updateActionConfig("Assist", { webSearch: true });
@@ -103,9 +103,9 @@ describe("AI action settings across windows", () => {
     await vi.waitFor(() =>
       expect((saved.get(STORE_KEY) as AllActionConfigs).actions.Assist.webSearch).toBe(true),
     );
-    expect(savedDefaults()?.autoTrigger).toBe(true);
+    expect(savedDefaults()?.autoTrigger).toBe(false);
     await vi.waitFor(() => expect(launcher.getState().configs.actions.Assist.webSearch).toBe(true));
-    expect(launcher.getState().configs.globalDefaults.autoTrigger).toBe(true);
+    expect(launcher.getState().configs.globalDefaults.autoTrigger).toBe(false);
   });
 
   it("a window's own save coming back late doesn't undo what was typed since", async () => {

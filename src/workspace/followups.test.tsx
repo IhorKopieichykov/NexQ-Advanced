@@ -179,7 +179,7 @@ describe("never starting in an archived workspace", () => {
     expect(screen.getByRole("radio", { name: "General" })).toHaveAttribute("aria-checked", "true");
     expect(screen.queryByRole("radio", { name: "Old job" })).toBeNull();
     screen.getByRole("button", { name: "Start Meeting" }).click();
-    expect(onStart).toHaveBeenCalledWith("online", "team_meeting", { workspaceId: "general", borrowed: [] });
+    expect(onStart).toHaveBeenCalledWith("online", "interview", { workspaceId: "general", borrowed: [] });
   });
 });
 

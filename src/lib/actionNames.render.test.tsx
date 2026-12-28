@@ -28,7 +28,10 @@ import { AIActionsSettings } from "../settings/AIActionsSettings";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 import { useStreamStore } from "../stores/streamStore";
 import type { ActionConfig } from "./types";
+import { showEveryAction } from "../test/actions";
 
+
+showEveryAction();
 const base = useAIActionsStore.getState().configs;
 
 /** The default actions, with one built-in renamed and one custom action added. */

@@ -67,7 +67,7 @@ describe("LauncherView starting meetings", () => {
     await userEvent.click(within(conflict).getByRole("button", { name: "End current and start new" }));
     await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
     expect(ended.end).toHaveBeenCalledTimes(1);
-    expect(start).toHaveBeenCalledWith(undefined, "in_person", "team_meeting", { workspaceId: "general", borrowed: [], roomMic: "default" });
+    expect(start).toHaveBeenCalledWith(undefined, "in_person", "interview", { workspaceId: "general", borrowed: [], roomMic: "default" });
   });
 
   it("cancelling the conflict forgets the choice and starts nothing", async () => {

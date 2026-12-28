@@ -1,6 +1,9 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LLMProviderType, Meeting, TranscriptSegment } from "../lib/types";
+import { showEveryAction } from "../test/actions";
+
+beforeEach(showEveryAction);
 
 const shortcuts = vi.hoisted(() => new Map<string, (event: { state: string }) => void>());
 const captureFailure = vi.hoisted(() => ({ message: "" }));
@@ -81,6 +84,7 @@ async function mountHook(label: "launcher" | "overlay", config: Record<string, u
   const { useGlobalShortcut } = await import("./useGlobalShortcut");
   const { useMeetingStore } = await import("../stores/meetingStore");
   const { useConfigStore } = await import("../stores/configStore");
+  (await import("../test/actions")).showEveryAction();
   const side = (role: "You" | "Them", is_input_device: boolean) =>
     ({ role, device_id: "default", is_input_device, stt_provider: "deepgram" as const, is_recording: false });
   useConfigStore.setState({
