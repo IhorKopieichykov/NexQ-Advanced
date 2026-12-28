@@ -18,13 +18,14 @@ describe("manual Assist", () => {
   });
 
   it("uses the latest visible question and keeps its id for another attempt", async () => {
-    const store = useQuestionStore.getState();
-    store.addQuestion({ text: "First?", source: "Them", confidence: 1, timestamp_ms: 1 }, "first");
-    const latest = store.addQuestion({ text: "Second?", source: "Them", confidence: 1, timestamp_ms: 2 }, "second");
+    useQuestionStore.getState().setQueue({
+      meeting_id: "m", waiting: [], active: null,
+      questions: [{ id: "s1", text: "First?", asked_ms: 1 }, { id: "s2", text: "Second?", asked_ms: 2 }],
+    });
     await runYourAction("Assist");
     await runYourAction("Assist");
     expect(runUserAction).toHaveBeenCalledTimes(2);
-    expect(runUserAction).toHaveBeenLastCalledWith("Assist", "Second?", expect.objectContaining({ questionId: latest.id }));
+    expect(runUserAction).toHaveBeenLastCalledWith("Assist", "Second?", expect.objectContaining({ questionId: "s2" }));
   });
 });
 

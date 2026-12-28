@@ -196,7 +196,7 @@ pub fn pack_messages(messages: &[String], max_chars: usize) -> Vec<String> {
 
 /// The user message for one AI task on a session that already holds the
 /// meeting: only the new transcript (section omitted when empty), the task
-/// instructions and the question(s). Blank optional parts are left out.
+/// instructions and the question: the user's, or one heard from the other side. Blank optional parts are left out.
 pub fn build_delta_prompt(
     new_segments: &[Seg],
     task_instructions: &str,
@@ -211,10 +211,14 @@ pub fn build_delta_prompt(
             lines.join("\n")
         ));
     }
+    let heard = detected_question
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(|text| format!("{}\n\n{text}", crate::intelligence::asked::HEARD_NOTE));
     for (header, body) in [
         ("## Task instructions", Some(task_instructions)),
         ("## Question", question),
-        ("## Detected question", detected_question),
+        ("## Detected question", heard.as_deref()),
     ] {
         if let Some(body) = body.map(str::trim).filter(|b| !b.is_empty()) {
             sections.push(format!("{header}\n{body}"));
@@ -581,9 +585,12 @@ bbb", "ccc"]);
         );
         assert_eq!(
             p,
-            "## New transcript since last request\n[01:01] Them: We ship Friday\n\n\
-             ## Task instructions\nSuggest a reply.\n\n\
-             ## Detected question\nWhen do we ship?"
+            format!(
+                "## New transcript since last request\n[01:01] Them: We ship Friday\n\n\
+                 ## Task instructions\nSuggest a reply.\n\n\
+                 ## Detected question\n{}\n\nWhen do we ship?",
+                crate::intelligence::asked::HEARD_NOTE
+            )
         );
     }
 }

@@ -62,10 +62,6 @@ function restoreStores() {
   // A real meeting may be starting right now (it exits the demo first); the
   // snapshot predates it and must not clear that flag.
   const meetingStarting = useMeetingStore.getState().meetingStarting;
-  // The demo's detected questions (and what the question panel remembers about
-  // each transcript line) must not outlive it. clear() also empties the
-  // panel's module-level line memory, which setState cannot reach.
-  useQuestionStore.getState().clear();
   for (const { store, key } of storesToSnapshot) {
     const snapshot = storeSnapshots[key];
     if (snapshot) {

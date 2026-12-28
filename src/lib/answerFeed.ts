@@ -1,9 +1,8 @@
 // The overlay's feed: one card per question (with every attempt to answer it) and
 // one per action that answers no question, oldest first.
 
-import type { TrackedQuestion } from "../stores/questionStore";
 import type { RequestRecord } from "../stores/streamStore";
-import type { AIResponse, IntelligenceMode, LiveAnswerEvent, LiveQuestionQueue, QuestionStatus } from "./types";
+import type { AIResponse, IntelligenceMode, LiveAnswerEvent, LiveQuestion, LiveQuestionQueue, QuestionStatus } from "./types";
 
 export interface FeedAttempt {
   requestId?: string;
@@ -17,7 +16,7 @@ export interface FeedAttempt {
 export interface FeedCard {
   key: string;
   at: number;
-  question?: TrackedQuestion;
+  question?: LiveQuestion;
   mode: IntelligenceMode;
   /** What the user asked, on an action card. */
   text?: string;
@@ -28,7 +27,7 @@ export interface FeedCard {
 }
 
 export interface FeedInput {
-  questions: TrackedQuestion[];
+  questions: LiveQuestion[];
   requests: RequestRecord[];
   answers: LiveAnswerEvent[];
   queue: LiveQuestionQueue | null;
@@ -53,7 +52,7 @@ export function buildFeed(input: FeedInput): FeedCard[] {
   const cards = new Map<string, FeedCard>();
   const questionCards = new Map<string, FeedCard>();
   for (const question of questions) {
-    const card: FeedCard = { key: `q:${question.id}`, at: question.addedAt, question, mode: "Assist", attempts: [] };
+    const card: FeedCard = { key: `q:${question.id}`, at: question.asked_ms, question, mode: "Assist", attempts: [] };
     cards.set(card.key, card);
     questionCards.set(question.id, card);
   }
@@ -103,7 +102,7 @@ export function buildFeed(input: FeedInput): FeedCard[] {
 
   for (const card of cards.values()) {
     const waiting = card.question
-      ? queue?.questions.findIndex((q) => q.question_id === card.question!.id) ?? -1
+      ? queue?.waiting.indexOf(card.question.id) ?? -1
       : -1;
     const running = card.attempts.some((a) => a.running)
       || (!!card.question && active?.question_id === card.question.id);

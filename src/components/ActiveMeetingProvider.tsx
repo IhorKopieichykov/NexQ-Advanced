@@ -15,7 +15,7 @@ import { useAudioConfigSync } from "../hooks/useAudioConfigSync";
 import { useStreamBuffer } from "../hooks/useStreamBuffer";
 import { useCallLogCapture } from "../hooks/useCallLogCapture";
 import { useSTTStatus } from "../hooks/useSTTStatus";
-import { useQuestionDetection } from "../hooks/useQuestionDetection";
+import { useLiveQuestions } from "../hooks/useLiveQuestions";
 import { useDevLog } from "../hooks/useDevLog";
 
 export function ActiveMeetingProvider({ isLauncherWindow = true }: { isLauncherWindow?: boolean }) {
@@ -27,12 +27,7 @@ export function ActiveMeetingProvider({ isLauncherWindow = true }: { isLauncherW
   // Overlay window: subscribe to events for display (no persistence, no audio control)
   if (!isLauncherWindow) return <OverlayMeetingHooks key={activeMeeting.id} meetingId={isDemo ? null : activeMeeting.id} />;
 
-  return (
-    <>
-      <LauncherMeetingHooks key={activeMeeting.id} />
-      {isDemo && <DemoQuestions key={activeMeeting.id} />}
-    </>
-  );
+  return <LauncherMeetingHooks key={activeMeeting.id} />;
 }
 
 // Overlay window: display-only hooks — populate local Zustand stores from Tauri events
@@ -40,14 +35,9 @@ function OverlayMeetingHooks({ meetingId }: { meetingId: string | null }) {
   useMeetingTimer();
   useTranscript();    // the backend's transcript → local store
   useStreamBuffer();  // AI streaming events → local store
-  useQuestionDetection(meetingId);
+  useLiveQuestions(meetingId);
   useSTTStatus();     // STT connection status
   useDevLog();        // debug log entries
-  return null;
-}
-
-function DemoQuestions() {
-  useQuestionDetection(null);
   return null;
 }
 

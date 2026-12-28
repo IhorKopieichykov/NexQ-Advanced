@@ -406,58 +406,23 @@ export async function generateAssist(
   customQuestion?: string,
   opts: GenerateAssistOptions = {}
 ): Promise<void> {
-  return invoke("generate_assist", await assistInput(mode, customQuestion, opts));
+  return invoke("generate_assist", assistInput(mode, customQuestion, opts));
 }
 
-async function assistInput(mode: string, customQuestion: string | undefined, opts: GenerateAssistOptions) {
+function assistInput(mode: string, customQuestion: string | undefined, opts: GenerateAssistOptions) {
   const requestId = opts.requestId ?? crypto.randomUUID();
 
-  // Universal transcript: unless the caller supplies segments (past meetings),
-  // snapshot the live transcript from the frontend store (the single source of
-  // truth — every STT engine feeds into it). Interim text is labeled and is
-  // never promoted to a final segment in the store.
-  // The backend applies the per-action transcript window setting.
-  let segments = opts.transcriptSegments;
-  if (!segments) {
-    const { useTranscriptStore } = await import("../stores/transcriptStore");
-    const { useSpeakerStore } = await import("../stores/speakerStore");
-    const { assistSpeakerLabel } = await import("./speakerLabels");
-    // A diarized line goes by its person's name ("Erin" / "Speaker 2").
-    const { speakers } = useSpeakerStore.getState();
-    const nameOf = (key: string) => speakers[key]?.display_name;
-    segments = useTranscriptStore.getState().segments
-      .map((s) => {
-        const pending = s.pending_text?.trim();
-        const text = pending || s.text;
-        const interim = !s.is_final || !!pending;
-        const label = assistSpeakerLabel(s, nameOf);
-        // The Claude session path keys on this suffix (routing::INTERIM_SUFFIX).
-        const speaker = interim ? `${label === "User" ? "You" : label} (interim)` : label;
-        return { id: s.id, text, speaker, timestamp_ms: s.timestamp_ms };
-      })
-      .filter((s) => s.text.trim().length > 0);
-  }
-
-  // Who asked (a live Assist answer to a question the panel tracked): the name as it is now.
-  // Not for picked lines: their asker is whoever said them, not the open card.
+  // Who asked, for a live answer to a question of the meeting. Not for picked
+  // lines: their asker is whoever said them, not the open card.
   const picked = (opts.selectedSegmentIds?.length ?? 0) > 0;
-  let askedBy = opts.pastMeetingId || picked ? undefined : opts.askedBy;
-  if (askedBy === undefined && !opts.pastMeetingId && !picked && mode === "Assist") {
-    const { useQuestionStore } = await import("../stores/questionStore");
-    const { useSpeakerStore } = await import("../stores/speakerStore");
-    const { askedByForRequest } = await import("./questionAsker");
-    askedBy = askedByForRequest(
-      mode,
-      customQuestion,
-      useQuestionStore.getState().questions,
-      useSpeakerStore.getState().speakers,
-    );
-  }
+  const askedBy = opts.pastMeetingId || picked ? undefined : opts.askedBy;
 
   return {
     mode,
     customQuestion,
-    transcriptSegments: JSON.stringify(segments),
+    // A past meeting's lines come from its page. The running meeting's are in the backend, which reads them
+    // when the answer starts.
+    ...(opts.transcriptSegments ? { transcriptSegments: JSON.stringify(opts.transcriptSegments) } : {}),
     requestId,
     ...(opts.pastMeetingId ? { pastMeetingId: opts.pastMeetingId } : {}),
     // No `sources`: an automatic answer, which never uses personal sources.
@@ -473,27 +438,25 @@ async function assistInput(mode: string, customQuestion: string | undefined, opt
   };
 }
 
-/** `requested`: the user added it, so it enters even while Auto-Answer is off. */
-export async function enqueueLiveQuestion(
-  meetingId: string, questionId: string, text: string, opts: GenerateAssistOptions, requested = false,
-) {
-  const input = await assistInput("Assist", text, opts);
-  return invoke<void>("enqueue_live_question", { meetingId, questionId, text, input, requested });
-}
-
+/** `questionId` names the meeting's question the action answers. */
 export async function runLiveAction(
   meetingId: string, questionId: string | undefined, mode: string, question: string | undefined, opts: GenerateAssistOptions,
 ) {
-  const input = await assistInput(mode, question, opts);
-  return invoke<void>("run_live_action", { meetingId, questionId, input });
+  return invoke<void>("run_live_action", { meetingId, questionId, input: assistInput(mode, question, opts) });
 }
 
-export function setLiveQuestionAuto(meetingId: string, enabled: boolean) {
-  return invoke<void>("set_live_question_auto", { meetingId, enabled });
+/** Has the backend send the meeting's questions as a `live_question_queue` event. */
+export function sendLiveQuestions(meetingId: string) {
+  return invoke<void>("send_live_questions", { meetingId });
 }
 
-export function dismissLiveQuestion(meetingId: string, questionId: string, withdraw = false) {
-  return invoke<void>("dismiss_live_question", { meetingId, questionId, withdraw });
+/** The user adds a question to the queue, also while Auto-Answer is off. */
+export function queueLiveQuestion(meetingId: string, questionId: string) {
+  return invoke<void>("queue_live_question", { meetingId, questionId });
+}
+
+export function unqueueLiveQuestion(meetingId: string, questionId: string) {
+  return invoke<void>("unqueue_live_question", { meetingId, questionId });
 }
 
 /** Stops the answer being generated; with `requestId`, only if that one is still running. */

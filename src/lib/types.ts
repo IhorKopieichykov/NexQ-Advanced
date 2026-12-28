@@ -1082,22 +1082,6 @@ export interface TokenBudgetSegment {
   category: "resume" | "jd" | "notes" | "transcript" | "system" | "headroom";
 }
 
-// == QUESTION DETECTION ==
-
-export interface DetectedQuestion {
-  text: string;
-  confidence: number;
-  timestamp_ms: number;
-  source: Speaker;
-  /** The event only: diarization tag ("S2") of the person who asked, when their line had one. */
-  speaker_tag?: string;
-  /**
-   * Frontend only: speaker-store key of the person who asked (`them:S2`, `speaker_0`). A key, never a name:
-   * the name is looked up when the card is drawn and when an answer is asked for (see `questionAsker.ts`).
-   */
-  speakerKey?: string | null;
-}
-
 // == CONFIG TYPES ==
 
 export type ThemeMode = "dark" | "light" | "system";
@@ -1167,10 +1151,25 @@ export interface LiveAnswerRef {
   automatic: boolean;
 }
 
+/** A question the other side asked, as the backend's classifier found it. */
+export interface LiveQuestion {
+  id: string;
+  text: string;
+  /** Epoch ms: its place among the cards. */
+  asked_ms: number;
+  /**
+   * Speaker-store key of the person who asked (`them:S2`, `speaker_0`). A key, never a name: the name is looked
+   * up when the card is drawn (see `questionAsker.ts`). The backend does not tell it yet.
+   */
+  speakerKey?: string | null;
+}
+
 export interface LiveQuestionQueue {
   meeting_id: string;
-  /** Waiting for an automatic answer, in order. */
-  questions: { question_id: string; text: string }[];
+  /** Every question of the meeting, oldest first. */
+  questions: LiveQuestion[];
+  /** Ids waiting for an automatic answer, the next one first. */
+  waiting: string[];
   active: LiveAnswerRef | null;
 }
 
@@ -1301,9 +1300,8 @@ export interface GenerateAssistOptions {
    */
   confirmPrivate?: boolean;
   /**
-   * The person who asked the question being answered, as the speaker store names them now. Leave it out
-   * and a live Assist answer looks the asker up from the question panel (`askedByForRequest`). Never
-   * sent for a past meeting.
+   * The person who asked the question being answered, as the speaker store names them now. Never sent for
+   * a past meeting.
    */
   askedBy?: string | null;
 }
@@ -1349,8 +1347,6 @@ export interface ResolvedScope {
   minutes?: number;
   label: string;
 }
-
-export type QuestionDetectedEvent = DetectedQuestion;
 
 export interface AudioLevelEvent {
   source: AudioSource;

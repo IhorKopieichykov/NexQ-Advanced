@@ -14,7 +14,6 @@ import { useFeedScroll } from "./useFeedScroll";
 
 function useFeed(): FeedCard[] {
   const questions = useQuestionStore((s) => s.questions);
-  const withdrawn = useQuestionStore((s) => s.withdrawn);
   const answers = useQuestionStore((s) => s.answers);
   const queue = useQuestionStore((s) => s.queue);
   const requests = useStreamStore((s) => s.requests);
@@ -25,11 +24,10 @@ function useFeed(): FeedCard[] {
   const currentMode = useStreamStore((s) => s.currentMode);
   return useMemo(
     () => buildFeed({
-      // The store lists the newest first: cards of the same millisecond keep the order asked.
-      questions: [...questions].reverse().concat(withdrawn), requests, answers, queue, responses,
+      questions, requests, answers, queue, responses,
       isStreaming, streamRequestId, pendingRequestId, currentMode,
     }),
-    [questions, withdrawn, requests, answers, queue, responses, isStreaming, streamRequestId, pendingRequestId, currentMode],
+    [questions, requests, answers, queue, responses, isStreaming, streamRequestId, pendingRequestId, currentMode],
   );
 }
 

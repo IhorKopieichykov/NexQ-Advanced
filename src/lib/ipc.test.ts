@@ -8,7 +8,6 @@ vi.mock("@tauri-apps/api/core", () => ({
 import { generateAssist, startCapturePerParty, testAzureMaiConnection } from "./ipc";
 import type { PartyAudioConfig } from "./types";
 import { useTranscriptStore } from "../stores/transcriptStore";
-import { showPeople, addPeople, changePerson } from "../test/speakers";
 
 describe("generateAssist", () => {
   beforeEach(() => {
@@ -16,26 +15,15 @@ describe("generateAssist", () => {
     invoke.mockResolvedValue(undefined);
   });
 
-  it("sends a fresh request id and the live transcript by default", async () => {
-    useTranscriptStore.setState({
-      segments: [
-        { id: "a", text: "hello", speaker: "Them", timestamp_ms: 1, is_final: true },
-        { id: "b", text: "partial", speaker: "Them", timestamp_ms: 2, is_final: false },
-      ],
-    } as never);
-
+  it("sends a fresh request id and leaves the running meeting's transcript to the backend", async () => {
+    useTranscriptStore.setState({ segments: [{ id: "a", text: "hello", speaker: "Them", timestamp_ms: 1, is_final: true }] } as never);
     await generateAssist("Assist");
     await generateAssist("Assist");
-
-    const first = invoke.mock.calls[0][1];
-    const second = invoke.mock.calls[1][1];
+    const [first, second] = invoke.mock.calls.map((call) => call[1]);
     expect(invoke.mock.calls[0][0]).toBe("generate_assist");
     expect(typeof first.requestId).toBe("string");
     expect(first.requestId).not.toBe(second.requestId);
-    expect(JSON.parse(first.transcriptSegments)).toEqual([
-      { id: "a", text: "hello", speaker: "Them", timestamp_ms: 1 },
-      { id: "b", text: "partial", speaker: "Them (interim)", timestamp_ms: 2 },
-    ]);
+    expect("transcriptSegments" in first).toBe(false);
   });
 
   it("sends the source pills only when the caller has them (no pills = automatic = no sources)", async () => {
@@ -65,78 +53,13 @@ describe("generateAssist", () => {
     expect("selectedSegmentIds" in invoke.mock.calls[2][1]).toBe(false);
   });
 
-  it("sends the latest interim extension without changing stored finals", async () => {
-    const segment = { id: "a", text: "hello", pending_text: "hello world", speaker: "User", timestamp_ms: 1, is_final: true };
-    useTranscriptStore.setState({ segments: [segment] } as never);
-    await generateAssist("Assist");
-    expect(JSON.parse(invoke.mock.calls[0][1].transcriptSegments)).toEqual([
-      { id: "a", text: "hello world", speaker: "You (interim)", timestamp_ms: 1 },
-    ]);
-    expect(useTranscriptStore.getState().segments[0]).toEqual(segment);
-  });
-
-  it("sends who asked a tracked question, by the name the speaker has now", async () => {
-    const { useSpeakerStore } = await import("../stores/speakerStore");
-    const { useQuestionStore } = await import("../stores/questionStore");
-    showPeople("you", "them");
-    addPeople("them:S1");
-    addPeople("them:S2");
-    useTranscriptStore.setState({ segments: [] } as never);
-    useQuestionStore.getState().clear();
-    useQuestionStore.getState().addQuestion(
-      { text: "What about the budget?", confidence: 1, timestamp_ms: 1, source: "Them", speakerKey: "them:S1" }, "l1");
-
-    await generateAssist("Assist", "What about the budget?");
-    expect(invoke.mock.calls[0][1].askedBy).toBe("Speaker 1");
-    // named after the question was heard: the next request carries the name
-    changePerson("them:S1", { display_name: "Alice" });
-    await generateAssist("Assist", "What about the budget?");
-    expect(invoke.mock.calls[1][1].askedBy).toBe("Alice");
-    // not for a typed question, another action, a past meeting, an Assist with no question
-    // (the backend answers its own detected question, which may not be the open card's) or picked lines
-    await generateAssist("Assist", "Something typed");
-    await generateAssist("AskQuestion", "What about the budget?");
-    await generateAssist("Assist", "What about the budget?", { pastMeetingId: "m1" });
-    await generateAssist("Assist");
-    await generateAssist("Assist", undefined, { selectedSegmentIds: ["l1"] });
-    await generateAssist("Assist", "What about the budget?", { selectedSegmentIds: ["l1"] });
-    for (const n of [2, 3, 4, 5, 6, 7]) expect("askedBy" in invoke.mock.calls[n][1]).toBe(false);
-    useQuestionStore.getState().clear();
-  });
-
-  it("sends nothing for the one unnamed voice of a 1:1 call", async () => {
-    const { useSpeakerStore } = await import("../stores/speakerStore");
-    const { useQuestionStore } = await import("../stores/questionStore");
-    showPeople("you", "them");
-    addPeople("them:S1");
-    useTranscriptStore.setState({ segments: [] } as never);
-    useQuestionStore.getState().clear();
-    useQuestionStore.getState().addQuestion(
-      { text: "What about the budget?", confidence: 1, timestamp_ms: 1, source: "Them", speakerKey: "them:S1" }, "l1");
-    await generateAssist("Assist", "What about the budget?");
-    expect("askedBy" in invoke.mock.calls[0][1]).toBe(false);
-    useQuestionStore.getState().clear();
-  });
-
-  it("labels diarized remote lines with their person's name for the AI", async () => {
-    const { useSpeakerStore } = await import("../stores/speakerStore");
-    showPeople("you", "them");
-    addPeople("them:S1");
-    addPeople("them:S2");
-    changePerson("them:S1", { display_name: "Erin" });
-    useTranscriptStore.setState({
-      segments: [
-        { id: "a", text: "We ship", speaker: "Them", speaker_id: "them", speaker_tag: "S1", timestamp_ms: 1, is_final: true },
-        { id: "b", text: "Agreed", speaker: "Them", speaker_id: "them", speaker_tag: "S2", timestamp_ms: 2, is_final: true },
-        { id: "c", text: "Great", speaker: "User", speaker_id: "you", timestamp_ms: 3, is_final: true },
-        { id: "d", text: "Plain", speaker: "Them", speaker_id: "them", timestamp_ms: 4, is_final: true },
-      ],
-    } as never);
-
-    await generateAssist("Assist");
-
-    const sent = JSON.parse(invoke.mock.calls[0][1].transcriptSegments);
-    expect(sent.map((s: { speaker: string }) => s.speaker)).toEqual(["Erin", "Speaker 2", "User", "Them"]);
+  it("sends who asked only for a live question, never for picked lines or a past meeting", async () => {
+    await generateAssist("Assist", "Why?", { askedBy: "Alice" });
+    await generateAssist("Assist", "Why?", { askedBy: "Alice", pastMeetingId: "m1" });
+    await generateAssist("Assist", "Why?", { askedBy: "Alice", selectedSegmentIds: ["l1"] });
+    await generateAssist("Assist", "Why?", { askedBy: null });
+    expect(invoke.mock.calls[0][1].askedBy).toBe("Alice");
+    for (const n of [1, 2, 3]) expect("askedBy" in invoke.mock.calls[n][1]).toBe(false);
   });
 
   it("uses the caller's request id and transcript segments", async () => {

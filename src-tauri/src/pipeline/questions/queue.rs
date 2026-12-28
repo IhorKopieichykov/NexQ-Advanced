@@ -313,8 +313,24 @@ async fn work(
         }
         let classified = shared.state().finish(id, &text, result);
         if let Some(classified) = classified {
+            log_verdict(&classified);
             outbox.deliver(classified);
         }
+    }
+}
+
+fn log_verdict(classified: &Classified) {
+    let sentence = &classified.sentence;
+    let now_ms = chrono::Utc::now().timestamp_millis() as u64;
+    let after = now_ms.saturating_sub(sentence.ready_at_ms);
+    let verdict = match &classified.verdict {
+        Verdict::Answer(_) => "yes",
+        Verdict::Skip => "no",
+        Verdict::Failed(_) => "failed",
+    };
+    log::info!("Sentence {} verdict: {verdict}, {after} ms after it was ready", sentence.id);
+    if let Verdict::Answer(judgement) = &classified.verdict {
+        log::debug!("Sentence {} question: {}", sentence.id, judgement.question);
     }
 }
 

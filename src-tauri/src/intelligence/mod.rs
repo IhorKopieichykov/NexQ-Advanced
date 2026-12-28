@@ -1,11 +1,12 @@
 pub mod action_config;
+pub mod asked;
 pub mod asker;
 pub mod context_builder;
 pub mod context_scope;
+pub mod live_lines;
 pub mod prompt_templates;
 pub mod question_detector;
 pub mod question_packs;
-pub mod question_queue;
 pub mod selection;
 pub mod transcript_buffer;
 
@@ -302,9 +303,8 @@ impl IntelligenceEngine {
     pub async fn generate_assist(
         system_prompt: &str,
         mode: &str,
-        custom_question: Option<&str>,
+        question: Option<&asked::Asked>,
         transcript_text: String,
-        last_question: Option<DetectedQuestion>,
         context_text: String,
         include_context: bool,
         include_transcript: bool,
@@ -345,12 +345,10 @@ impl IntelligenceEngine {
         let messages = builder.build_prompt_with_config(
             system_prompt,
             &transcript_text,
-            last_question.as_ref(),
+            question,
             &context_text,
-            custom_question,
             include_context,
             include_transcript,
-            include_question,
             asker,
         );
 

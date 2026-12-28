@@ -18,6 +18,7 @@ use crate::llm::cli_agent::manager::{tier_for, SessionInit, SessionKey, SessionS
 use crate::llm::cli_agent::protocol::AgentErrorKind;
 use crate::llm::cli_agent::routing::{self, SessionRecord, PRELOAD_MESSAGE_CHARS};
 use crate::diarize::session::Chosen;
+use crate::intelligence::action_config::GlobalDefaults;
 use crate::pipeline::meeting::ClassifierSetup;
 use crate::transcript::Place;
 use crate::sources::launch::build_sources_launch;
@@ -743,13 +744,13 @@ pub async fn save_meeting_ai_interactions(
 
 /// Makes `meeting` the running one, with everything that lives as long as it
 /// does. One still open is replaced.
-fn open_live_meeting(state: &AppState, app: &AppHandle, meeting: LiveMeeting, place: Place, setup: ClassifierSetup, detection: bool) {
+fn open_live_meeting(state: &AppState, app: &AppHandle, meeting: LiveMeeting, place: Place, setup: ClassifierSetup, switches: &GlobalDefaults) {
     let Ok(mut live) = state.live_meeting.lock() else { return };
     if let Some(previous) = live.as_ref() {
         state.live_questions.end_meeting(&previous.id, state, app);
     }
-    state.live_questions.start_meeting(&meeting.id);
-    state.live_pipeline.start(&meeting.id, setup, detection);
+    let outbox = state.live_questions.start_meeting(&meeting.id, switches.auto_answer(), app);
+    state.live_pipeline.start(&meeting.id, setup, switches.question_detection, outbox);
     let transcript = state.live_transcript.start(&meeting.id, place, to_windows(app));
     tauri::async_runtime::spawn(tend(Arc::downgrade(&transcript), state.database.clone()));
     *live = Some(meeting);
@@ -829,15 +830,15 @@ pub async fn start_meeting(
         .lock()
         .map(|settings| ClassifierSetup::from_settings(&settings))
         .unwrap_or_default();
-    let detection = state
+    let switches = state
         .intelligence
         .as_ref()
         .and_then(|intel| intel.lock().ok())
-        .map(|engine| engine.get_action_configs().global_defaults.question_detection)
-        .unwrap_or(true);
+        .map(|engine| engine.get_action_configs().global_defaults.clone())
+        .unwrap_or_default();
     // Whether a room's voices are told apart is known once its capture starts.
     let place = if in_person.unwrap_or(false) { Place::Room { voices: true } } else { Place::Online };
-    open_live_meeting(&state, &app, LiveMeeting { id: meeting.id.clone(), start_ms }, place, setup, detection);
+    open_live_meeting(&state, &app, LiveMeeting { id: meeting.id.clone(), start_ms }, place, setup, &switches);
     // The intelligence buffer and last detected question persist across meetings
     // otherwise, leaking the previous meeting's transcript into the first AI call
     // of the new one. Only now: a late line of the previous meeting is refused from here on.

@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildFeed, type FeedInput } from "./answerFeed";
-import type { TrackedQuestion } from "../stores/questionStore";
-import type { AIResponse, LiveAnswerEvent } from "./types";
+import type { AIResponse, LiveAnswerEvent, LiveQuestion } from "./types";
 
-const question = (id: string, addedAt: number): TrackedQuestion =>
-  ({ id, addedAt, text: `${id}?`, confidence: 1, timestamp_ms: 0, source: "Them" });
+const question = (id: string, asked_ms: number): LiveQuestion => ({ id, asked_ms, text: `${id}?` });
 const response = (requestId: string, content: string, timestamp = 1): AIResponse =>
   ({ id: `id-${requestId}`, request_id: requestId, content, mode: "Assist", timestamp, pinned: false, model: "m", provider: "p", latency_ms: 1 });
 const finished = (requestId: string, questionId: string | null, status: LiveAnswerEvent["status"]): LiveAnswerEvent =>
@@ -46,7 +44,8 @@ describe("buildFeed", () => {
       queue: {
         meeting_id: "m",
         active: null,
-        questions: [{ question_id: "b", text: "b?" }, { question_id: "a", text: "a?" }],
+        questions: [question("a", 1), question("b", 2)],
+        waiting: ["b", "a"],
       },
     });
     expect(cards.map((c) => [c.status, c.queuePosition])).toEqual([["Queued", 2], ["Queued", 1]]);
@@ -55,7 +54,7 @@ describe("buildFeed", () => {
   it("puts the queue's active request on its question before the stream starts", () => {
     const [card] = feed({
       questions: [question("a", 1)],
-      queue: { meeting_id: "m", questions: [], active: { question_id: "a", request_id: "r1", automatic: true } },
+      queue: { meeting_id: "m", questions: [question("a", 1)], waiting: [], active: { question_id: "a", request_id: "r1", automatic: true } },
     });
     expect(card.status).toBe("Generating");
     expect(card.attempts).toHaveLength(1);

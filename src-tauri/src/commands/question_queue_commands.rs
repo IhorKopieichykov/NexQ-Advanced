@@ -1,12 +1,17 @@
-use std::collections::HashMap;
-use std::sync::{Mutex, Once};
+//! The running meeting's questions and their answers: the classifier hands its
+//! verdicts in here, the answers are given one after the other, and the windows
+//! are told about every change.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, Once};
 
 use serde::Serialize;
-use tauri::{command, AppHandle, Emitter, Manager, State};
+use tauri::{command, AppHandle, Emitter, Listener, Manager, State};
 use tokio::sync::{oneshot, Notify};
 
-use crate::intelligence::question_queue::{QuestionQueue, QueuedQuestion};
 use crate::intelligence::{GenerationGuard, IntelligenceEngine};
+use crate::pipeline::questions::list::Questions;
+use crate::pipeline::questions::queue::{Classified, Outbox, Question};
 use crate::state::AppState;
 use crate::user_error::UserError;
 
@@ -48,94 +53,100 @@ struct ManualAnswer {
 #[derive(Default)]
 struct MeetingQueue {
     id: String,
+    /// Auto-Answer is on: new questions wait for an answer, and get it.
     enabled: bool,
-    questions: QuestionQueue,
-    waiting: HashMap<String, AssistInput>,
+    questions: Questions,
     manual: Option<ManualAnswer>,
     active: Option<ActiveAnswer>,
 }
 
 #[derive(Clone, Serialize)]
+struct ShownQuestion<'a> {
+    id: &'a str,
+    text: &'a str,
+    asked_ms: u64,
+}
+
+/// Everything about the questions, so a window that opens late or misses one
+/// change is right again with the next.
+#[derive(Clone, Serialize)]
 struct QueueSnapshot<'a> {
     meeting_id: &'a str,
-    questions: Vec<&'a QueuedQuestion>,
+    /// Oldest first.
+    questions: Vec<ShownQuestion<'a>>,
+    /// Ids waiting for an automatic answer, the next one first.
+    waiting: Vec<&'a str>,
     active: Option<&'a ActiveAnswer>,
 }
 
-impl MeetingQueue {
-    fn publish(&self, app: &AppHandle) {
-        let _ = app.emit(
-            "live_question_queue",
-            QueueSnapshot {
-                meeting_id: &self.id,
-                questions: self.questions.questions().collect(),
-                active: self.active.as_ref(),
-            },
-        );
-    }
+/// What `next` starts: the question's time is there for one heard in the meeting.
+struct Next {
+    active: ActiveAnswer,
+    input: AssistInput,
+    completion: Option<Completion>,
+    asked_ms: Option<u64>,
+}
 
-    /// `requested` is the user adding a question to the queue. A detected one
-    /// only enters while Auto-Answer is on.
-    fn enqueue(&mut self, id: String, text: String, mut input: AssistInput, requested: bool) {
-        let answering = self
-            .active
-            .as_ref()
-            .is_some_and(|active| active.question_id.as_ref() == Some(&id));
-        let added = if requested {
-            !answering && self.questions.add(id.clone(), text.clone())
-        } else {
-            self.enabled && self.questions.enqueue(id.clone(), text.clone())
-        };
-        if added {
-            input.custom_question = Some(text);
-            input.sources = None;
-            self.waiting.insert(id, input);
+impl MeetingQueue {
+    fn snapshot(&self) -> QueueSnapshot<'_> {
+        let shown = self.questions.all().iter().map(|question| ShownQuestion {
+            id: &question.id,
+            text: &question.text,
+            asked_ms: question.asked_ms,
+        });
+        QueueSnapshot {
+            meeting_id: &self.id,
+            questions: shown.collect(),
+            waiting: self.questions.waiting().collect(),
+            active: self.active.as_ref(),
         }
     }
 
-    fn remove(&mut self, id: &str) {
-        self.questions.remove(id);
-        self.waiting.remove(id);
+    fn publish(&self, app: &AppHandle) {
+        let _ = app.emit("live_question_queue", self.snapshot());
     }
 
-    fn next(&mut self) -> Option<(ActiveAnswer, AssistInput, Option<Completion>)> {
-        if let Some(mut manual) = self.manual.take() {
-            let request_id = manual.input.request_id.clone().expect("manual request id");
-            if let Some(id) = &manual.question_id {
-                self.questions.remove(id);
-                if let Some(saved) = self.waiting.remove(id) {
-                    manual.input.transcript_segments = saved.transcript_segments;
-                }
-            }
-            return Some((
-                ActiveAnswer {
+    fn next(&mut self) -> Option<Next> {
+        if let Some(manual) = self.manual.take() {
+            let started = manual.question_id.as_deref().and_then(|id| self.questions.start(id));
+            return Some(Next {
+                active: ActiveAnswer {
                     question_id: manual.question_id,
-                    request_id,
+                    request_id: manual.input.request_id.clone().expect("manual request id"),
                     automatic: false,
                 },
-                manual.input,
-                Some(manual.completion),
-            ));
+                input: manual.input,
+                completion: Some(manual.completion),
+                asked_ms: started.map(|question| question.asked_ms),
+            });
         }
         if !self.enabled {
             return None;
         }
-        let question = self.questions.pop_next()?;
-        let mut input = self
-            .waiting
-            .remove(&question.question_id)
-            .expect("queued automatic question has input");
+        let question = self.questions.start_next()?;
         let request_id = uuid::Uuid::new_v4().to_string();
-        input.request_id = Some(request_id.clone());
-        Some((
-            ActiveAnswer {
-                question_id: Some(question.question_id),
+        Some(Next {
+            input: AssistInput {
+                mode: "Assist".into(),
+                request_id: Some(request_id.clone()),
+                heard_question: Some(question.text),
+                ..Default::default()
+            },
+            active: ActiveAnswer {
+                question_id: Some(question.id),
                 request_id,
                 automatic: true,
             },
-            input,
-            None,
-        ))
+            completion: None,
+            asked_ms: Some(question.asked_ms),
+        })
+    }
+
+    /// The running answer ended, however it went.
+    fn finish(&mut self) {
+        if let Some(id) = self.active.take().and_then(|active| active.question_id) {
+            self.questions.finish(&id);
+        }
     }
 
     fn claim_next(&mut self, engine: &IntelligenceEngine) -> Option<Work> {
@@ -143,7 +154,7 @@ impl MeetingQueue {
         if engine.is_generating() {
             return None;
         }
-        let (active, input, completion) = self.next()?;
+        let Next { active, input, completion, asked_ms } = self.next()?;
         let guard = engine
             .begin_generation(&active.request_id)
             .expect("foreground slot under engine lock");
@@ -153,6 +164,7 @@ impl MeetingQueue {
             active,
             input,
             completion,
+            asked_ms,
             guard,
         })
     }
@@ -166,14 +178,32 @@ pub(crate) struct LiveQuestionQueue {
 }
 
 impl LiveQuestionQueue {
-    pub(crate) fn start_meeting(&self, id: &str) {
+    /// The questions of a new meeting; its classifier's verdicts go to what this returns.
+    pub(crate) fn start_meeting(&self, id: &str, auto_answer: bool, app: &AppHandle) -> Arc<dyn Outbox> {
         if let Ok(mut meeting) = self.meeting.lock() {
             *meeting = Some(MeetingQueue {
                 id: id.to_owned(),
+                enabled: auto_answer,
                 ..Default::default()
             });
         }
         self.changed.notify_one();
+        Arc::new(AnswerQueue { app: app.clone(), meeting_id: id.to_owned() })
+    }
+
+    /// Auto-Answer was switched; without a meeting nothing happens. What was
+    /// asked while it was off is the user's to queue.
+    pub(crate) fn set_auto_answer(&self, on: bool, app: &AppHandle) {
+        if let Ok(mut meeting) = self.meeting.lock() {
+            let Some(queue) = meeting.as_mut() else { return };
+            queue.enabled = on;
+        }
+        self.wake(app);
+    }
+
+    /// The question asked last in the meeting `id`.
+    pub(crate) fn latest(&self, id: &str) -> Option<String> {
+        self.with_meeting(id, |queue| queue.questions.latest().map(|question| question.text.clone()))?
     }
 
     pub(crate) fn end_meeting(&self, id: &str, state: &AppState, app: &AppHandle) {
@@ -210,11 +240,36 @@ impl LiveQuestionQueue {
     }
 }
 
+/// Where one meeting's classifier leaves its verdicts.
+struct AnswerQueue {
+    app: AppHandle,
+    meeting_id: String,
+}
+
+impl Outbox for AnswerQueue {
+    fn questions(&self) -> Vec<Question> {
+        let state = self.app.state::<AppState>();
+        let questions = state.live_questions.with_meeting(&self.meeting_id, |queue| queue.questions.unanswered());
+        questions.unwrap_or_default()
+    }
+
+    fn deliver(&self, classified: Classified) {
+        let state = self.app.state::<AppState>();
+        state.live_questions.with_meeting(&self.meeting_id, |queue| {
+            if queue.questions.take(classified, queue.enabled) {
+                queue.publish(&self.app);
+            }
+        });
+        state.live_questions.wake(&self.app);
+    }
+}
+
 struct Work {
     meeting_id: String,
     active: ActiveAnswer,
     input: AssistInput,
     completion: Option<Completion>,
+    asked_ms: Option<u64>,
     guard: GenerationGuard,
 }
 
@@ -238,6 +293,7 @@ async fn drive(app: AppHandle) {
             continue;
         };
         let token = work.guard.cancel_token();
+        let first_word = work.asked_ms.map(|asked_ms| log_times(&app, &work.active, asked_ms));
         let result = run_assist(
             work.input,
             app.clone(),
@@ -245,6 +301,9 @@ async fn drive(app: AppHandle) {
             Some((&work.meeting_id, work.guard)),
         )
         .await;
+        if let Some(listener) = first_word {
+            app.unlisten(listener);
+        }
         let status = if token.is_cancelled() {
             AnswerStatus::Cancelled
         } else if result.is_err() {
@@ -253,7 +312,7 @@ async fn drive(app: AppHandle) {
             AnswerStatus::Answered
         };
         service.with_meeting(&work.meeting_id, |queue| {
-            queue.active = None;
+            queue.finish();
             let _ = app.emit(
                 "live_answer_finished",
                 FinishedAnswer {
@@ -274,6 +333,23 @@ async fn drive(app: AppHandle) {
     }
 }
 
+/// Logs how long after its question the answer starts, and its first word. The
+/// listener is there until it is taken off.
+fn log_times(app: &AppHandle, active: &ActiveAnswer, asked_ms: u64) -> tauri::EventId {
+    let since_asked = move || (chrono::Utc::now().timestamp_millis() as u64).saturating_sub(asked_ms);
+    let question = active.question_id.clone().unwrap_or_default();
+    log::info!("Question {question}: its answer starts {} ms after it was heard", since_asked());
+    let request_id = active.request_id.clone();
+    let said = AtomicBool::new(false);
+    app.listen_any("llm_stream_token", move |event| {
+        // Another stream may run beside this one; the id is unique in any text.
+        if !said.load(Ordering::Relaxed) && event.payload().contains(&request_id) {
+            said.store(true, Ordering::Relaxed);
+            log::info!("Question {question}: the model's first word came {} ms after it was heard", since_asked());
+        }
+    })
+}
+
 fn cancel(state: &AppState, app: &AppHandle, id: &str) {
     let in_flight = state
         .intelligence
@@ -282,58 +358,32 @@ fn cancel(state: &AppState, app: &AppHandle, id: &str) {
     emit_cancelled(app, in_flight);
 }
 
+/// For a window that opens: everything about the questions, as the next event.
 #[command]
-pub(crate) fn set_live_question_auto(
-    meeting_id: String,
-    enabled: bool,
-    app: AppHandle,
-    state: State<'_, AppState>,
-) {
+pub(crate) fn send_live_questions(meeting_id: String, app: AppHandle, state: State<'_, AppState>) {
+    state.live_questions.with_meeting(&meeting_id, |queue| queue.publish(&app));
+}
+
+/// The user wants a question answered in its turn, also while Auto-Answer is off.
+#[command]
+pub(crate) fn queue_live_question(meeting_id: String, question_id: String, app: AppHandle, state: State<'_, AppState>) {
     state.live_questions.with_meeting(&meeting_id, |queue| {
-        queue.enabled = enabled;
+        queue.questions.queue(&question_id);
         queue.publish(&app);
     });
     state.live_questions.wake(&app);
 }
 
+/// The user takes a question out of the queue; an answer already running goes on.
 #[command]
-pub(crate) fn enqueue_live_question(
-    meeting_id: String,
-    question_id: String,
-    text: String,
-    input: AssistInput,
-    requested: bool,
-    app: AppHandle,
-    state: State<'_, AppState>,
-) {
+pub(crate) fn unqueue_live_question(meeting_id: String, question_id: String, app: AppHandle, state: State<'_, AppState>) {
     state.live_questions.with_meeting(&meeting_id, |queue| {
-        queue.enqueue(question_id, text, input, requested);
-        queue.publish(&app);
-    });
-    state.live_questions.wake(&app);
-}
-
-#[command]
-pub(crate) fn dismiss_live_question(
-    meeting_id: String,
-    question_id: String,
-    withdraw: bool,
-    app: AppHandle,
-    state: State<'_, AppState>,
-) {
-    state.live_questions.with_meeting(&meeting_id, |queue| {
-        // Only the detector withdraws an answer already running: the user
-        // taking a question out of the queue leaves it alone.
-        if let Some(active) = &queue.active {
-            if withdraw && active.automatic && active.question_id.as_deref() == Some(&question_id) {
-                cancel(&state, &app, &active.request_id);
-            }
-        }
-        queue.remove(&question_id);
+        queue.questions.unqueue(&question_id);
         queue.publish(&app);
     });
 }
 
+/// `question_id` names the meeting's question the action answers.
 #[command]
 pub(crate) async fn run_live_action(
     meeting_id: String,
@@ -357,9 +407,12 @@ pub(crate) async fn run_live_action(
                     .active
                     .as_ref()
                     .is_some_and(|active| active.question_id.as_ref() == Some(id));
-                if answering || input.custom_question.is_none() {
+                if answering {
                     return Ok(false);
                 }
+                // The card may show a question a longer one has replaced since: its words still count.
+                let clicked = input.custom_question.take();
+                input.heard_question = queue.questions.get(id).map(|question| question.text.clone()).or(clicked);
             }
             let foreground_id = state
                 .intelligence
@@ -397,124 +450,132 @@ pub(crate) async fn run_live_action(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pipeline::questions::queue::{Judgement, Verdict};
+    use crate::pipeline::questions::sentences::Sentence;
+    use crate::pipeline::side::Party;
 
-    fn input(text: &str, transcript: &str) -> AssistInput {
-        serde_json::from_value(serde_json::json!({
-            "mode": "Assist",
-            "customQuestion": text,
-            "transcriptSegments": transcript,
-        }))
-        .unwrap()
-    }
-
-    fn enqueue(queue: &mut MeetingQueue, id: &str, transcript: &str) {
-        queue.enqueue(id.into(), id.into(), input(id, transcript), false);
-    }
-
-    fn request(queue: &mut MeetingQueue, id: &str, transcript: &str) {
-        queue.enqueue(id.into(), id.into(), input(id, transcript), true);
+    /// The classifier says "yes" to a sentence; its question goes by `s<id>`.
+    fn ask(queue: &mut MeetingQueue, id: u64, text: &str) {
+        let classified = Classified {
+            sentence: Sentence {
+                id,
+                party: Party::Them,
+                turn_id: id,
+                text: text.into(),
+                span: 0..text.len(),
+                turn_start_ms: 0,
+                ready_at_ms: id,
+            },
+            context: String::new(),
+            verdict: Verdict::Answer(Judgement { question: text.into(), replaces: Vec::new() }),
+        };
+        assert!(queue.questions.take(classified, queue.enabled));
     }
 
     fn auto_queue() -> MeetingQueue {
-        MeetingQueue {
-            enabled: true,
-            ..Default::default()
-        }
+        MeetingQueue { enabled: true, ..Default::default() }
     }
 
     fn next_id(queue: &mut MeetingQueue) -> Option<String> {
-        queue.next().and_then(|(active, _, _)| active.question_id)
+        let id = queue.next().and_then(|next| next.active.question_id);
+        id.inspect(|id| queue.questions.finish(id))
     }
 
     fn manual(queue: &mut MeetingQueue, id: &str, request_id: &str) {
         let (completion, _) = oneshot::channel();
-        let mut input = input(id, "transcript at click");
-        input.request_id = Some(request_id.into());
-        queue.manual = Some(ManualAnswer {
-            question_id: Some(id.into()),
-            input,
-            completion,
-        });
+        let input = AssistInput {
+            mode: "Assist".into(),
+            request_id: Some(request_id.into()),
+            ..Default::default()
+        };
+        queue.manual = Some(ManualAnswer { question_id: Some(id.into()), input, completion });
     }
 
     #[test]
-    fn a_paused_queue_keeps_its_questions_and_takes_no_new_ones() {
-        let mut queue = MeetingQueue::default();
-        enqueue(&mut queue, "before", "first snapshot");
-        assert!(queue.questions.questions().next().is_none());
-
-        queue.enabled = true;
-        enqueue(&mut queue, "first", "first snapshot");
-        enqueue(&mut queue, "second", "second snapshot");
-        queue.enabled = false;
-        enqueue(&mut queue, "paused", "third snapshot");
-        assert!(queue.next().is_none());
-
-        queue.enabled = true;
-        let (first, input, _) = queue.next().unwrap();
-        assert_eq!(first.question_id.as_deref(), Some("first"));
-        assert_eq!(input.transcript_segments.as_deref(), Some("first snapshot"));
-        assert_eq!(next_id(&mut queue).as_deref(), Some("second"));
-        assert!(queue.next().is_none());
-    }
-
-    #[test]
-    fn the_user_can_queue_a_question_at_the_end_even_while_paused() {
+    fn an_automatic_answer_is_asked_with_the_question_alone() {
         let mut queue = auto_queue();
-        enqueue(&mut queue, "first", "first snapshot");
-        enqueue(&mut queue, "second", "second snapshot");
-        queue.remove("first");
-        enqueue(&mut queue, "first", "repeated detection");
-        queue.enabled = false;
-        request(&mut queue, "first", "snapshot at click");
-        request(&mut queue, "unanswered", "snapshot at click");
-
-        queue.enabled = true;
-        assert_eq!(next_id(&mut queue).as_deref(), Some("second"));
-        let (first, input, _) = queue.next().unwrap();
-        assert_eq!(first.question_id.as_deref(), Some("first"));
-        assert_eq!(
-            input.transcript_segments.as_deref(),
-            Some("snapshot at click")
-        );
-        assert_eq!(next_id(&mut queue).as_deref(), Some("unanswered"));
+        ask(&mut queue, 1, "Why Rust?");
+        let next = queue.next().unwrap();
+        assert!(next.active.automatic && next.completion.is_none());
+        assert_eq!(next.input.mode, "Assist");
+        assert_eq!(next.input.heard_question.as_deref(), Some("Why Rust?"));
+        assert_eq!(next.input.request_id.as_deref(), Some(next.active.request_id.as_str()));
+        // The talk is read when the answer starts, and only the user may launch sources.
+        assert!(next.input.custom_question.is_none() && next.input.transcript_segments.is_none());
+        assert!(next.input.sources.is_none());
     }
 
     #[test]
-    fn the_question_being_answered_is_not_queued_again() {
+    fn with_auto_answer_off_questions_are_shown_and_not_answered() {
+        let mut queue = MeetingQueue::default();
+        ask(&mut queue, 1, "Off?");
+        assert!(queue.next().is_none());
+        assert_eq!(queue.snapshot().questions.len(), 1);
+
+        // On again: only what is asked from now on, and what the user queues.
+        queue.enabled = true;
+        assert!(queue.next().is_none());
+        ask(&mut queue, 2, "On?");
+        queue.questions.queue("s1");
+        queue.enabled = false;
+        assert!(queue.next().is_none());
+        assert_eq!(queue.snapshot().waiting, ["s2", "s1"]);
+        queue.enabled = true;
+        assert_eq!(next_id(&mut queue).as_deref(), Some("s2"));
+        assert_eq!(next_id(&mut queue).as_deref(), Some("s1"));
+    }
+
+    #[test]
+    fn the_question_being_answered_is_not_queued_again_until_it_ends() {
         let engine = IntelligenceEngine::new();
         let mut queue = auto_queue();
-        enqueue(&mut queue, "first", "first snapshot");
+        ask(&mut queue, 1, "First?");
         let first = queue.claim_next(&engine).unwrap();
+        queue.questions.queue("s1");
+        assert!(queue.snapshot().waiting.is_empty());
 
-        request(&mut queue, "first", "snapshot at click");
-        assert!(queue.questions.questions().next().is_none());
-
-        // Once it ended, however it ended, the user can queue it again.
-        queue.active = None;
+        queue.finish();
         drop(first.guard);
-        request(&mut queue, "first", "snapshot at click");
+        queue.questions.queue("s1");
         let retry = queue.claim_next(&engine).unwrap();
-        assert_eq!(retry.active.question_id.as_deref(), Some("first"));
+        assert_eq!(retry.active.question_id.as_deref(), Some("s1"));
         assert_ne!(retry.active.request_id, first.active.request_id);
     }
 
     #[test]
-    fn pending_manual_question_takes_priority_and_reuses_the_snapshot() {
+    fn the_users_pick_goes_before_the_waiting_questions() {
         let mut queue = auto_queue();
-        enqueue(&mut queue, "first", "first snapshot");
-        enqueue(&mut queue, "second", "second snapshot");
-        manual(&mut queue, "second", "manual");
-        let (second, input, _) = queue.next().unwrap();
-        assert_eq!(second.question_id.as_deref(), Some("second"));
-        assert_eq!(second.request_id, "manual");
-        assert!(!second.automatic);
-        assert_eq!(
-            input.transcript_segments.as_deref(),
-            Some("second snapshot")
-        );
-        assert_eq!(next_id(&mut queue).as_deref(), Some("first"));
+        ask(&mut queue, 1, "First?");
+        ask(&mut queue, 2, "Second?");
+        manual(&mut queue, "s2", "manual");
+        let picked = queue.next().unwrap();
+        assert_eq!(picked.active.question_id.as_deref(), Some("s2"));
+        assert_eq!(picked.active.request_id, "manual");
+        assert!(!picked.active.automatic);
+        assert_eq!(next_id(&mut queue).as_deref(), Some("s1"));
         assert!(queue.next().is_none());
+    }
+
+    #[test]
+    fn the_windows_get_everything_at_once() {
+        let engine = IntelligenceEngine::new();
+        let mut queue = auto_queue();
+        queue.id = "m1".into();
+        ask(&mut queue, 1, "First?");
+        ask(&mut queue, 2, "Second?");
+        let work = queue.claim_next(&engine).unwrap();
+        assert_eq!(
+            serde_json::to_value(queue.snapshot()).unwrap(),
+            serde_json::json!({
+                "meeting_id": "m1",
+                "questions": [
+                    { "id": "s1", "text": "First?", "asked_ms": 1 },
+                    { "id": "s2", "text": "Second?", "asked_ms": 2 },
+                ],
+                "waiting": ["s2"],
+                "active": { "question_id": "s1", "request_id": work.active.request_id, "automatic": true },
+            })
+        );
     }
 
     #[tokio::test]
@@ -522,38 +583,26 @@ mod tests {
         let engine = IntelligenceEngine::new();
         let released = engine.foreground_released();
         let mut queue = auto_queue();
-        enqueue(&mut queue, "first", "first snapshot");
+        ask(&mut queue, 1, "First?");
         let first = queue.claim_next(&engine).unwrap();
         let token = first.guard.cancel_token();
 
-        enqueue(&mut queue, "next-auto", "second snapshot");
+        ask(&mut queue, 2, "Next?");
+        ask(&mut queue, 3, "Urgent?");
         assert!(!token.is_cancelled());
         assert!(queue.claim_next(&engine).is_none());
-        manual(&mut queue, "urgent", "manual");
-        assert_eq!(
-            engine.cancel_request(&first.active.request_id),
-            Some(first.active.request_id.clone())
-        );
+        manual(&mut queue, "s3", "manual");
+        assert_eq!(engine.cancel_request(&first.active.request_id), Some(first.active.request_id.clone()));
         assert!(token.is_cancelled());
         assert!(queue.claim_next(&engine).is_none());
 
         drop(first.guard);
-        tokio::time::timeout(std::time::Duration::from_secs(1), released.notified())
-            .await
-            .unwrap();
-        queue.active = None;
+        tokio::time::timeout(std::time::Duration::from_secs(1), released.notified()).await.unwrap();
+        queue.finish();
         let urgent = queue.claim_next(&engine).unwrap();
-        assert_eq!(urgent.active.question_id.as_deref(), Some("urgent"));
+        assert_eq!(urgent.active.question_id.as_deref(), Some("s3"));
         drop(urgent.guard);
-        queue.active = None;
-        assert_eq!(
-            queue
-                .claim_next(&engine)
-                .unwrap()
-                .active
-                .question_id
-                .as_deref(),
-            Some("next-auto")
-        );
+        queue.finish();
+        assert_eq!(queue.claim_next(&engine).unwrap().active.question_id.as_deref(), Some("s2"));
     }
 }

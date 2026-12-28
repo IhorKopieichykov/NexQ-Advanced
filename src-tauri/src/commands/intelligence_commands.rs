@@ -4,8 +4,9 @@ use crate::user_error::UserError;
 use tauri::{command, AppHandle, Emitter, State};
 
 use crate::intelligence::action_config::{AllActionConfigs, InstructionPresets};
+use crate::intelligence::asked::Asked;
 use crate::intelligence::context_scope::{self, ResolvedScope, TranscriptWindow};
-use crate::intelligence::selection;
+use crate::intelligence::{live_lines, selection};
 use crate::intelligence::IntelligenceEngine;
 use crate::llm::cli_agent::context::Seg;
 use crate::llm::cli_agent::manager::{OnDelta, SessionKey, SessionScope};
@@ -73,7 +74,6 @@ pub(crate) fn compose_instructions(presets: &InstructionPresets, custom: &str) -
 /// (the per-action window or the user's scope), and the window that applied
 /// in seconds (0 = all). Segments whose span overlaps the window are kept
 /// (see `context_scope::overlapping`).
-/// The frontend transcript store is the single source of truth for ALL STT engines.
 /// When `include_segment_ids` is true, each line includes the segment ID for LLM reference.
 /// STT engines stamp segments either in epoch ms or relative to their stream
 /// start, so segment times and a `Since` cutoff are compared relative to the
@@ -1187,14 +1187,17 @@ pub async fn generate_assist(
         confirm_private,
         asked_by,
         summary_prompt,
+        heard_question: None,
     }, app_handle, &state, None).await
 }
 
-#[derive(serde::Deserialize)]
+#[derive(Default, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AssistInput {
     pub mode: String,
+    /// The user's own words.
     pub custom_question: Option<String>,
+    /// A past meeting's lines. The running meeting's are taken when the answer starts.
     pub transcript_segments: Option<String>,
     pub request_id: Option<String>,
     pub past_meeting_id: Option<String>,
@@ -1206,6 +1209,9 @@ pub(crate) struct AssistInput {
     pub confirm_private: Option<bool>,
     pub asked_by: Option<String>,
     pub summary_prompt: Option<String>,
+    /// The meeting's question this answers; set by the answer queue.
+    #[serde(skip)]
+    pub heard_question: Option<String>,
 }
 
 pub(crate) async fn run_assist(
@@ -1228,6 +1234,7 @@ pub(crate) async fn run_assist(
         confirm_private,
         asked_by,
         summary_prompt,
+        heard_question,
     } = input;
     let (meeting_id, claimed) = match live_claim {
         Some((id, guard)) => (Some(id), Some(guard)),
@@ -1239,6 +1246,13 @@ pub(crate) async fn run_assist(
             return Ok(());
         }
     }
+    let live_id = live_owner(&session_scope);
+    let transcript_segments = transcript_segments
+        .or_else(|| Some(state.live_transcript.of(live_id?)?.read(live_lines::to_json)));
+    // Read before the engine is locked: the answer queue takes the two locks the other way round.
+    let latest_question = live_id
+        .filter(|_| live_question_allowed(&mode, past_meeting_id.as_deref()))
+        .and_then(|id| state.live_questions.latest(id));
     // The summary prompt of the scenario the meeting was held with (a summary only, see `scenario_summary_prompt`).
     // An action config of the user's own for the summary comes before it.
     let scenario_summary = crate::intelligence::prompt_templates::scenario_summary_prompt(&mode, summary_prompt.as_deref());
@@ -1268,7 +1282,7 @@ pub(crate) async fn run_assist(
     let request_id = request_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
 
     // Extract what we need from the intelligence engine under its lock
-    let (generation_guard, last_question, cancel_token, action_config_snapshot, composed_instructions, presets) = {
+    let (generation_guard, cancel_token, action_config_snapshot, composed_instructions, presets) = {
         let intel = state
             .intelligence
             .as_ref()
@@ -1303,13 +1317,9 @@ pub(crate) async fn run_assist(
         // Presets alone: in a Claude session the custom text is in the session prompt.
         let presets = compose_instructions(&all_configs.instruction_presets, "");
 
-        // The live meeting's question belongs to a live answer only.
-        let question = live_question_allowed(&mode, past_meeting_id.as_deref())
-            .then(|| engine.last_detected_question().cloned())
-            .flatten();
         let cancel = guard.cancel_token();
 
-        (guard, question, cancel, (action_cfg, global_defaults), composed, presets)
+        (guard, cancel, (action_cfg, global_defaults), composed, presets)
     };
 
     if cancel_token.is_cancelled() {
@@ -1317,11 +1327,11 @@ pub(crate) async fn run_assist(
     }
     let (action_cfg, global_defaults) = action_config_snapshot;
 
-    // Compute include_question early for effective_question logic
     let include_question = action_cfg.as_ref().map(|c| c.include_detected_question).unwrap_or(true);
 
-    // The question for the Detected Question prompt section (see `effective_question`).
-    let effective_question = effective_question(has_selection, custom_question.as_deref(), include_question, last_question);
+    // Without a question of its own the request is about the meeting's latest one, where the action wants it.
+    let latest_question = latest_question.filter(|_| include_question && global_defaults.question_detection);
+    let question = Asked::choose(custom_question, heard_question, latest_question);
 
     // Resolve per-action settings
     // Read default top-K from RagConfig (Context Strategy) — single source of truth
@@ -1380,13 +1390,9 @@ pub(crate) async fn run_assist(
             key,
             epoch,
             mode: &mode,
-            custom_question: custom_question.as_deref(),
+            custom_question: question.as_ref().and_then(Asked::by_user),
             rag_question: rag_question.as_deref(),
-            detected_question: if custom_question.is_none() {
-                effective_question.as_ref().map(|q| q.text.clone())
-            } else {
-                None
-            },
+            detected_question: question.as_ref().and_then(Asked::by_them).map(str::to_string),
             asker: asker.clone(),
             transcript_segments: transcript_segments.as_deref(),
             scope: user_scope.as_ref(),
@@ -1479,13 +1485,10 @@ pub(crate) async fn run_assist(
     let window = context_scope::stateless_window(user_scope.as_ref(), action_window_seconds);
     let mut window_seconds = match window {
         TranscriptWindow::Seconds(secs) => secs,
-        // No frontend segments to measure from (legacy buffer): the whole meeting.
+        // No segments to measure from: the whole meeting.
         TranscriptWindow::Since(_) => 0,
     };
 
-    // Build transcript from frontend segments (universal — works with any STT engine).
-    // The frontend transcript store is the single source of truth.
-    // Falls back to engine buffer only if frontend didn't send segments.
     let include_segment_ids = mode == "BookmarkSuggestions";
     let mut transcript_text = if let Some(ref segs) = transcript_segments {
         let start_ms = state
@@ -1500,15 +1503,7 @@ pub(crate) async fn run_assist(
         window_seconds = effective;
         text
     } else {
-        // Legacy fallback: read from backend buffer
-        let intel = state.intelligence.as_ref()
-            .ok_or_else(UserError::not_ready)?;
-        let engine = intel.lock().map_err(|e| e.to_string())?;
-        if window_seconds == 0 {
-            engine.get_all_transcript()
-        } else {
-            engine.transcript_buffer.get_recent_text(window_seconds)
-        }
+        String::new()
     };
 
     // Prepend the live meeting's speaker context (if set) before the transcript: never a past meeting's.
@@ -1596,13 +1591,11 @@ pub(crate) async fn run_assist(
     let small = is_small_mode(&mode);
     let rag_wanted = knowledge_wanted(plan.library, active_cache_name.is_some(), include_rag, &mode);
     let rag_top_k = knowledge_top_k(&mode, rag_top_k);
-    // RAG query sources (priority: custom_question > effective_question > transcript)
-    // custom_question is what the user typed (Ask mode) or the clicked question (Assist mode)
-    // effective_question is the auto-detected question from the meeting
-    let question_text = rag_question.as_deref().or(custom_question.as_deref())
+    // What to search for: the picked lines, else the question, else the end of the transcript.
+    let question_text = rag_question.as_deref()
         .filter(|q| !q.is_empty())
-        .map(|q| q.to_string())
-        .or_else(|| effective_question.as_ref().map(|q| q.text.clone()));
+        .or(question.as_ref().map(Asked::text))
+        .map(str::to_string);
     let mut rag = if rag_wanted && !cache_skipped {
         retrieve_rag(state, question_text.clone(), tail_chars(&transcript_text, 500), rag_top_k, &scoped.scope, live_owner(&scope)).await?
     } else {
@@ -1666,9 +1659,8 @@ pub(crate) async fn run_assist(
     let result = IntelligenceEngine::generate_assist(
         &system_prompt,
         &mode_clone,
-        custom_question.as_deref(),
+        question.as_ref(),
         transcript_text,
-        effective_question,
         context_text,
         include_context,
         include_transcript,
@@ -1797,44 +1789,26 @@ pub async fn push_transcript(
     timestamp_ms: u64,
     is_final: bool,
     confidence: f32,
-    app_handle: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), UserError> {
     let line = Line { id, text, speaker_tag: None, timestamp_ms, is_final, confidence };
-    for question in take_web_speech_line(&state, &meeting_id, &speaker, line)? {
-        let _ = app_handle.emit("question_detected", &question);
-    }
+    take_web_speech_line(&state, &meeting_id, &speaker, line);
     Ok(())
 }
 
-/// Hands a line of Web Speech to everyone who reads it; the questions in it.
-/// A line that arrives after its meeting ended goes nowhere. That is asked anew
-/// under the lock of each reader: a new meeting starts by taking the same locks
-/// (it empties the engine once it is the running one), so none gets in between.
-fn take_web_speech_line(state: &AppState, meeting_id: &str, speaker: &str, line: Line) -> Result<Vec<crate::intelligence::question_detector::DetectedQuestion>, UserError> {
+/// Hands a line of Web Speech to everyone who reads it. A line that arrives
+/// after its meeting ended goes nowhere. That is asked under the side's lock: a
+/// new meeting starts by taking the same lock, so none gets in between.
+fn take_web_speech_line(state: &AppState, meeting_id: &str, speaker: &str, line: Line) {
     let running = || state.live_transcript.of(meeting_id).is_some();
     if let Ok(mut side) = state.web_speech_side.lock() {
         if let Some(side) = side.as_mut().filter(|_| running()) {
             side.push(line.clone());
         }
     }
-    if !line.is_final {
-        return Ok(Vec::new());
+    if !line.is_final || !running() {
+        return;
     }
-
-    let intel = state
-        .intelligence
-        .as_ref()
-        .ok_or_else(UserError::not_ready)?;
-
-    let mut engine = intel
-        .lock()
-        .map_err(|_| UserError::busy())?;
-    if !running() {
-        return Ok(Vec::new());
-    }
-
-    let questions = engine.push_transcript(line.text.clone(), speaker.to_string(), line.timestamp_ms, true);
 
     // Feed transcript to RAG indexer if enabled
     if let Some(rag_arc) = state.rag.as_ref() {
@@ -1850,7 +1824,6 @@ fn take_web_speech_line(state: &AppState, meeting_id: &str, speaker: &str, line:
     if let Some(rt) = crate::live_runtime::global() {
         rt.feed(meeting_id, speaker, &line.text, line.timestamp_ms);
     }
-    Ok(questions)
 }
 
 /// Update action configs from the frontend.
@@ -1858,6 +1831,7 @@ fn take_web_speech_line(state: &AppState, meeting_id: &str, speaker: &str, line:
 #[command]
 pub async fn update_action_configs(
     configs_json: String,
+    app_handle: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), UserError> {
     let configs: AllActionConfigs = serde_json::from_str(&configs_json)
@@ -1877,9 +1851,11 @@ pub async fn update_action_configs(
     engine.set_context_window(configs.global_defaults.transcript_window_seconds);
 
     let detection = configs.global_defaults.question_detection;
+    let auto_answer = configs.global_defaults.auto_answer();
     engine.set_action_configs(configs);
     drop(engine);
     state.live_pipeline.set_detection(detection);
+    state.live_questions.set_auto_answer(auto_answer, &app_handle);
 
     log::info!("Action configs updated from frontend");
     Ok(())
@@ -1936,7 +1912,7 @@ pub async fn get_action_configs(
         .map_err(UserError::internal)
 }
 
-/// Whether the live meeting's last detected question may go into a request. It belongs to a live answer:
+/// Whether the live meeting's latest question may go into a request. It belongs to a live answer:
 /// never to a request about a past meeting (it is another meeting's), nor to an action that works on a whole
 /// meeting (a summary, the extractions, a question about it), which has the whole transcript to go by.
 fn live_question_allowed(mode: &str, past_meeting_id: Option<&str>) -> bool {
@@ -1947,35 +1923,6 @@ fn live_question_allowed(mode: &str, past_meeting_id: Option<&str>) -> bool {
 /// The live meeting's speaker context, for a live request only: a past meeting's transcript has its own speakers.
 fn live_speaker_context<'a>(past_meeting_id: Option<&str>, context: &'a str) -> Option<&'a str> {
     (past_meeting_id.filter(|id| !id.is_empty()).is_none() && !context.is_empty()).then_some(context)
-}
-
-/// The question a request is about. What the user typed or clicked is always used (it is explicit); picked
-/// transcript lines are the target on their own; the auto-detected one (already limited to live requests, see
-/// `live_question_allowed`) only when the action's toggle allows it.
-fn effective_question(
-    has_selection: bool,
-    custom_question: Option<&str>,
-    include_question: bool,
-    last_question: Option<crate::intelligence::question_detector::DetectedQuestion>,
-) -> Option<crate::intelligence::question_detector::DetectedQuestion> {
-    if has_selection {
-        None
-    } else if let Some(cq) = custom_question {
-        Some(crate::intelligence::question_detector::DetectedQuestion {
-            text: cq.to_string(),
-            confidence: 1.0,
-            timestamp_ms: std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_millis() as u64,
-            source: "user-selected".to_string(),
-            speaker_tag: None,
-        })
-    } else if include_question {
-        last_question
-    } else {
-        None
-    }
 }
 
 /// The base system prompt of a stateless request: the action's own, else the summary prompt of the
@@ -2215,16 +2162,6 @@ mod tests {
         assert_eq!(session_task_prompt("Assist", None, None), p::ASSIST_PROMPT);
     }
 
-    fn live_question() -> crate::intelligence::question_detector::DetectedQuestion {
-        crate::intelligence::question_detector::DetectedQuestion {
-            text: "What is the budget?".into(),
-            confidence: 0.9,
-            timestamp_ms: 1,
-            source: "Them".into(),
-            speaker_tag: None,
-        }
-    }
-
     /// A summary of a past meeting was asked with the question of the meeting running now.
     #[test]
     fn the_live_question_never_reaches_a_past_meeting_or_a_whole_meeting_action() {
@@ -2241,21 +2178,6 @@ mod tests {
         for mode in ["MeetingSummary", "ActionItemsExtraction", "BookmarkSuggestions", "MeetingAsk"] {
             assert!(!live_question_allowed(mode, None), "{mode}");
         }
-    }
-
-    /// Both routes and the retrieval read the question from here.
-    #[test]
-    fn an_answer_to_a_summary_of_a_past_meeting_has_no_detected_question() {
-        let gate = |mode: &str, past: Option<&str>| live_question_allowed(mode, past).then(live_question);
-        assert!(effective_question(false, None, true, gate("MeetingSummary", Some("m1"))).is_none());
-        assert!(effective_question(false, None, true, gate("MeetingSummary", None)).is_none());
-        // a live answer keeps it, unless the action's toggle or picked lines say otherwise
-        assert_eq!(effective_question(false, None, true, gate("Assist", None)).map(|q| q.text), Some("What is the budget?".into()));
-        assert!(effective_question(false, None, false, gate("Assist", None)).is_none());
-        assert!(effective_question(true, None, true, gate("Assist", None)).is_none());
-        // what the person typed is always used, in a chat about a past meeting too
-        let typed = effective_question(false, Some("who owns it?"), false, gate("MeetingAsk", Some("m1"))).unwrap();
-        assert_eq!((typed.text.as_str(), typed.source.as_str()), ("who owns it?", "user-selected"));
     }
 
     #[test]
@@ -2542,25 +2464,22 @@ mod tests {
     fn a_late_line_of_web_speech_never_reaches_the_next_meeting() {
         use crate::pipeline::side::{subscribers::Transcribe, web_speech::WebSpeechSide, Party};
         use crate::transcript::Place;
-        let mut state = AppState::new();
-        state.intelligence = Some(Arc::new(std::sync::Mutex::new(IntelligenceEngine::new())));
+        let state = AppState::new();
         let start = |id: &str| {
             state.live_transcript.start(id, Place::Online, Box::new(|_| {}));
             let transcribe = Transcribe(state.live_transcript.current());
             *state.web_speech_side.lock().unwrap() = Some(WebSpeechSide::new(Party::Them, vec![Box::new(transcribe)]));
         };
-        // (lines in the transcript, words the answers can use, questions found)
+        // How many lines are in the transcript then.
         let say = |meeting: &str, id: &str| {
             let line = Line { id: id.into(), text: "Why did you choose Rust?".into(), speaker_tag: None, timestamp_ms: 1_000, is_final: true, confidence: 1.0 };
-            let questions = take_web_speech_line(&state, meeting, "Them", line).unwrap().len();
-            let lines = state.live_transcript.get().map_or(0, |transcript| transcript.read(|t| t.lines().len()));
-            let heard = !state.intelligence.as_ref().unwrap().lock().unwrap().get_all_transcript().is_empty();
-            (lines, heard, questions)
+            take_web_speech_line(&state, meeting, "Them", line);
+            state.live_transcript.get().map_or(0, |transcript| transcript.read(|t| t.lines().len()))
         };
         start("next");
-        assert_eq!(say("previous", "a"), (0, false, 0));
-        assert_eq!(say("next", "b"), (1, true, 1));
+        assert_eq!(say("previous", "a"), 0);
+        assert_eq!(say("next", "b"), 1);
         state.live_transcript.end("next");
-        assert_eq!(say("next", "c").2, 0);
+        assert_eq!(say("next", "c"), 0);
     }
 }

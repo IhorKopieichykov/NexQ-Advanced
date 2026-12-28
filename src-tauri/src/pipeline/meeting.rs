@@ -1,7 +1,7 @@
 //! What the pipeline keeps for one meeting: both sides' turns become sentences
 //! with the talk before them. It lives from the meeting's start to its end, so a
 //! restart of the audio capture loses nothing. While question detection is on
-//! they go to the classifier, whose verdicts only show in the log for now. The
+//! they go to the classifier, and its verdicts to the meeting's questions. The
 //! log has their text in its verbose mode alone.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -9,9 +9,7 @@ use std::time::Duration;
 
 use super::questions::classifier::{Dialogue, LocalClassifier, TIMEOUT, WINDOW};
 use super::questions::model::ModelConfig;
-use super::questions::queue::{
-    ClassificationQueue, Classified, Classifier, Outbox, Question, Verdict,
-};
+use super::questions::queue::{ClassificationQueue, Classifier, Outbox};
 use super::questions::sentences::{Sentence, SentenceEvent, SentenceTracker};
 use super::questions::settings::ClassifierSettings;
 use super::side::turns::{TurnEvent, TurnKind};
@@ -87,44 +85,23 @@ struct State {
     queue: Option<ClassificationQueue>,
 }
 
-/// Where the verdicts go until the answer queue takes them: the log.
-struct LogOutbox;
-
-impl Outbox for LogOutbox {
-    fn questions(&self) -> Vec<Question> {
-        Vec::new()
-    }
-
-    fn deliver(&self, classified: Classified) {
-        let id = classified.sentence.id;
-        let now_ms = chrono::Utc::now().timestamp_millis() as u64;
-        let after = now_ms.saturating_sub(classified.sentence.ready_at_ms);
-        let verdict = match &classified.verdict {
-            Verdict::Answer(_) => "yes",
-            Verdict::Skip => "no",
-            Verdict::Failed(_) => "failed",
-        };
-        log::info!("Sentence {id} verdict: {verdict}, {after} ms after it was ready");
-        if let Verdict::Answer(judgement) = &classified.verdict {
-            log::debug!("Sentence {id} question: {}", judgement.question);
-        }
-    }
-}
-
 pub struct MeetingPipeline {
     meeting_id: String,
     classifier: Option<Arc<dyn Classifier>>,
     timeout: Duration,
+    /// Where the verdicts go.
+    outbox: Arc<dyn Outbox>,
     /// The two sides report from their own tasks.
     state: Mutex<State>,
 }
 
 impl MeetingPipeline {
-    fn new(meeting_id: &str, setup: ClassifierSetup) -> Self {
+    fn new(meeting_id: &str, setup: ClassifierSetup, outbox: Arc<dyn Outbox>) -> Self {
         Self {
             meeting_id: meeting_id.to_string(),
             classifier: setup.classifier,
             timeout: setup.timeout,
+            outbox,
             state: Mutex::new(State {
                 sentences: SentenceTracker::default(),
                 dialogue: Dialogue::new(setup.window),
@@ -155,8 +132,11 @@ impl MeetingPipeline {
         };
         if state.queue.is_none() {
             log::info!("Meeting {}: classification started", self.meeting_id);
-            let outbox = Arc::new(LogOutbox);
-            state.queue = Some(ClassificationQueue::start(classifier, self.timeout, outbox));
+            state.queue = Some(ClassificationQueue::start(
+                classifier,
+                self.timeout,
+                self.outbox.clone(),
+            ));
         }
     }
 
@@ -166,6 +146,10 @@ impl MeetingPipeline {
         state.dialogue.apply(turn, now_ms);
         if turn.kind == TurnKind::Ended {
             state.said[turn.party.index()].turns += 1;
+            if let Some(end_ms) = turn.end_ms {
+                let after = now_ms.saturating_sub(end_ms);
+                log::info!("Turn {} was recognized {after} ms after the speech ended", turn.turn_id);
+            }
         }
         let events = state.sentences.apply(turn, now_ms);
         events
@@ -218,13 +202,19 @@ pub struct LivePipeline(Mutex<Option<Arc<MeetingPipeline>>>);
 
 impl LivePipeline {
     /// Start the pipeline of `meeting_id`, dropping one still there.
-    /// `detection` is the Question Detection setting.
-    pub fn start(&self, meeting_id: &str, setup: ClassifierSetup, detection: bool) {
+    /// `detection` is the Question Detection setting; the verdicts go to `outbox`.
+    pub fn start(
+        &self,
+        meeting_id: &str,
+        setup: ClassifierSetup,
+        detection: bool,
+        outbox: Arc<dyn Outbox>,
+    ) {
         let mut slot = self.slot();
         if let Some(previous) = slot.take() {
             previous.close();
         }
-        let pipeline = Arc::new(MeetingPipeline::new(meeting_id, setup));
+        let pipeline = Arc::new(MeetingPipeline::new(meeting_id, setup, outbox));
         log::info!("Meeting {meeting_id}: pipeline created");
         pipeline.set_detection(detection);
         *slot = Some(pipeline);

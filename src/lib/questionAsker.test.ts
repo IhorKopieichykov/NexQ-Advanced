@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { askedByForRequest, askerKeyOf, resolveAsker } from "./questionAsker";
+import { resolveAsker } from "./questionAsker";
 import { useSpeakerStore } from "../stores/speakerStore";
 import { showPeople, addPeople, changePerson } from "../test/speakers";
 
@@ -7,20 +7,6 @@ const speakers = () => useSpeakerStore.getState().speakers;
 
 beforeEach(() => {
   useSpeakerStore.getState().reset();
-});
-
-describe("askerKeyOf", () => {
-  it("is the remote tag of an online line, the diarized person of a room line, else the side", () => {
-    expect(askerKeyOf({ speaker: "Them", speaker_id: "them", speaker_tag: "S2" })).toBe("them:S2");
-    expect(askerKeyOf({ speaker: "Them", speaker_id: "speaker_1", speaker_tag: "S2" })).toBe("speaker_1");
-    expect(askerKeyOf({ speaker: "Them", speaker_id: "room" })).toBe("room");
-    expect(askerKeyOf({ speaker: "Them" })).toBe("them");
-  });
-
-  it("is nothing for your own line or a speaker that is not known yet", () => {
-    expect(askerKeyOf({ speaker: "User", speaker_id: "you" })).toBeNull();
-    expect(askerKeyOf({ speaker: "Them", speaker_id: "__pending" })).toBeNull();
-  });
 });
 
 describe("resolveAsker", () => {
@@ -75,38 +61,5 @@ describe("resolveAsker", () => {
     expect(resolveAsker("them:S9", speakers())).toBeNull();
     expect(resolveAsker(null, speakers())).toBeNull();
     expect(resolveAsker(undefined, speakers())).toBeNull();
-  });
-});
-
-describe("askedByForRequest", () => {
-  const q = (text: string, speakerKey: string | null, extra: object = {}) => ({ text, speakerKey, assisted: false, ...extra });
-
-  function twoPeople() {
-    showPeople("you", "them");
-    addPeople("them:S1");
-    addPeople("them:S2");
-    changePerson("them:S1", { display_name: "Alice" });
-  }
-
-  it("is the name of whoever asked the question being answered, matched by its words", () => {
-    twoPeople();
-    const questions = [q("What about the budget?", "them:S1"), q("Who owns QA?", "them:S2")];
-    expect(askedByForRequest("Assist", "what about the budget", questions, speakers())).toBe("Alice");
-    expect(askedByForRequest("Assist", "Who owns QA?", questions, speakers())).toBe("Speaker 2");
-  });
-
-  it("is nothing for an Assist with no question, even with a card open (the backend picks its own question then)", () => {
-    twoPeople();
-    expect(askedByForRequest("Assist", undefined, [q("What about the budget?", "them:S1")], speakers())).toBeUndefined();
-  });
-
-  it("is nothing for a typed question, another action, an unnamed single speaker, or an unknown asker", () => {
-    twoPeople();
-    const questions = [q("What about the budget?", "them:S1")];
-    expect(askedByForRequest("Assist", "Something I typed", questions, speakers())).toBeUndefined();
-    expect(askedByForRequest("AskQuestion", "What about the budget?", questions, speakers())).toBeUndefined();
-    expect(askedByForRequest("Assist", "What about the budget?", [q("What about the budget?", null)], speakers())).toBeUndefined();
-    showPeople("you", "them");
-    expect(askedByForRequest("Assist", "What about the budget?", [q("What about the budget?", "them")], speakers())).toBeUndefined();
   });
 });

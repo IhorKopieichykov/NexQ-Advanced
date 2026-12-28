@@ -5,13 +5,12 @@ import remarkGfm from "remark-gfm";
 import type { FeedAttempt, FeedCard } from "../lib/answerFeed";
 import { noRemoteImages } from "../lib/answerMarkdown";
 import { pastActionName } from "../lib/actionNames";
-import { queueQuestion, runYourAction } from "../lib/autoAnswer";
+import { runYourAction } from "../lib/autoAnswer";
 import { backendTextNow } from "../lib/backendMessage";
-import { cancelGeneration, dismissLiveQuestion } from "../lib/ipc";
+import { cancelGeneration, queueLiveQuestion, unqueueLiveQuestion } from "../lib/ipc";
 import { revealSelection, selectedLinesLabel } from "../lib/transcriptSelection";
-import type { AIResponse, StreamSource } from "../lib/types";
+import type { AIResponse, LiveQuestion, StreamSource } from "../lib/types";
 import { useAIActionsStore } from "../stores/aiActionsStore";
-import { useQuestionStore, type TrackedQuestion } from "../stores/questionStore";
 import { useStreamStore } from "../stores/streamStore";
 import { showToast } from "../stores/toastStore";
 import { SourceActivityLines, SourceNotices } from "../sources/SourceActivityLines";
@@ -83,22 +82,16 @@ export const AnswerCard = memo(function AnswerCard({
     }
   };
 
-  const launch = (asked: TrackedQuestion) => {
+  const launch = (asked: LiveQuestion) => {
     onLaunch(card.key);
-    useQuestionStore.getState().markSubmitted(asked.id);
     runYourAction("Assist", asked.text, undefined, undefined, asked.id).catch(() => {
       showToast(t("questions.generateFailed"), "error");
     });
   };
-  const toggleQueue = (asked: TrackedQuestion) => {
+  const toggleQueue = (asked: LiveQuestion) => {
     if (!meetingId) return;
-    const failed = () => showToast(t("questions.queueFailed"), "error");
-    if (status === "Queued") {
-      void dismissLiveQuestion(meetingId, asked.id).catch(failed);
-    } else {
-      useQuestionStore.getState().markSubmitted(asked.id);
-      void queueQuestion(meetingId, asked, true).catch(failed);
-    }
+    const change = status === "Queued" ? unqueueLiveQuestion : queueLiveQuestion;
+    change(meetingId, asked.id).catch(() => showToast(t("questions.queueFailed"), "error"));
   };
   const stop = () => {
     cancelGeneration(running?.requestId).catch(() => showToast(t("modeButtons.cancelFailed"), "error"));

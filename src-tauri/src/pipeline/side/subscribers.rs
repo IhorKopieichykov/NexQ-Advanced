@@ -49,28 +49,18 @@ impl SideSubscriber for Pipeline {
     }
 }
 
-/// Question detection and the answer context. For the remote side only.
-pub struct Questions(pub Arc<Mutex<IntelligenceEngine>>);
+/// Notes the language the speech engine says it heard, for a side on
+/// Auto-detect. For the remote side only.
+pub struct HeardLanguage(pub Arc<Mutex<IntelligenceEngine>>);
 
-impl SideSubscriber for Questions {
+impl SideSubscriber for HeardLanguage {
     fn receive(&mut self, party: Party, event: &SideEvent<'_>) {
-        match event {
-            // On Auto-detect the engine says what it heard; question detection reads with that language.
-            SideEvent::Heard(result) if !result.is_interim_clear() => {
-                if let (Some(language), Ok(mut engine)) = (result.language.as_deref(), self.0.lock()) {
-                    engine.note_reported_language(party.label(), language);
-                }
-            }
-            SideEvent::Line(line) if !line.is_interim_clear() => {
-                if let Ok(mut engine) = self.0.lock() {
-                    // A new line from Them replaces the old detected question.
-                    engine.note_them_line(&line.id, &line.text, line.is_final);
-                    if line.is_final {
-                        engine.push_transcript(line.text.clone(), party.label().to_string(), line.timestamp_ms, true);
-                    }
-                }
-            }
-            _ => {}
+        let SideEvent::Heard(result) = event else { return };
+        if result.is_interim_clear() {
+            return;
+        }
+        if let (Some(language), Ok(mut engine)) = (result.language.as_deref(), self.0.lock()) {
+            engine.note_reported_language(party.label(), language);
         }
     }
 }

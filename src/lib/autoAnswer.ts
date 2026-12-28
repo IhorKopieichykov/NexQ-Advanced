@@ -1,31 +1,9 @@
-// Queues detected questions and dispatches live AI actions.
+// Dispatches live AI actions.
 import { useAIActionsStore } from "../stores/aiActionsStore";
-import { useConfigStore } from "../stores/configStore";
-import { useStreamStore } from "../stores/streamStore";
-import { useSpeakerStore } from "../stores/speakerStore";
-import { DEFAULT_CONTEXT_SCOPE, resolveScope } from "./contextScope";
-import { enqueueLiveQuestion } from "./ipc";
-import { resolveAsker } from "./questionAsker";
-import { actionLabel, runUserAction } from "./userAction";
+import { runUserAction } from "./userAction";
 import { requestToggles } from "../stores/assistSourcesStore";
 import type { ImageAttachment, SelectionAbout } from "./types";
-import { questionWords, useQuestionStore, type TrackedQuestion } from "../stores/questionStore";
-
-/** The same words, whatever the punctuation or case ("…first" and "…first?"). */
-export function sameQuestion(a: string | null | undefined, b: string | null | undefined): boolean {
-  return a != null && b != null && questionWords(a) === questionWords(b);
-}
-
-/**
- * Sends a question to the answer queue with the transcript as it is now.
- * `requested`: the user added it, not the detector.
- */
-export function queueQuestion(meetingId: string, question: TrackedQuestion, requested = false): Promise<void> {
-  const setting = useConfigStore.getState().contextScope ?? DEFAULT_CONTEXT_SCOPE;
-  const scope = resolveScope(setting, "Assist", actionLabel("Assist"), useStreamStore.getState().lastUserRequest, Date.now());
-  const askedBy = resolveAsker(question.speakerKey, useSpeakerStore.getState().speakers)?.name ?? null;
-  return enqueueLiveQuestion(meetingId, question.id, question.text, { scope, askedBy }, requested);
-}
+import { latestQuestion, useQuestionStore } from "../stores/questionStore";
 
 /** An automatic answer gives way to manually requested actions. */
 export function useAutoAnswerRunning(): boolean {
@@ -37,7 +15,7 @@ export function runYourAction(
 ): Promise<void> {
   const latest = useAIActionsStore.getState().configs.globalDefaults.questionDetection
     && mode === "Assist" && question === undefined && !about
-    ? useQuestionStore.getState().questions[0] : undefined;
+    ? latestQuestion(useQuestionStore.getState()) : undefined;
   const sources = requestToggles();
   const id = questionId ?? latest?.id;
   const opts = {

@@ -402,9 +402,8 @@ pub async fn test_rag_answer(
     IntelligenceEngine::generate_assist(
         system_prompt,
         "AskQuestion",
-        Some(&query),
+        Some(&crate::intelligence::asked::Asked::ByUser(query.clone())),
         String::new(),  // no transcript for test
-        None,           // no detected question
         context,
         true,           // include_context
         false,          // include_transcript (none for test)

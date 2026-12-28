@@ -3,7 +3,8 @@ use async_trait::async_trait;
 use tokio::sync::{mpsc, oneshot};
 
 use super::*;
-use crate::pipeline::questions::queue::{ClassifyError, Judgement};
+use crate::pipeline::questions::list::Questions;
+use crate::pipeline::questions::queue::{Classified, ClassifyError, Judgement, Question};
 use crate::pipeline::side::events::SideOutput;
 use crate::pipeline::side::subscribers::Pipeline;
 use crate::pipeline::side::web_speech::WebSpeechSide;
@@ -15,8 +16,27 @@ fn side(live: &LivePipeline, party: Party) -> SideOutput {
     SideOutput::new(party, vec![Box::new(Pipeline(live.current()))])
 }
 
+/// The meeting's questions as the app keeps them, with Auto-Answer on.
+#[derive(Default)]
+struct Answers(Mutex<Questions>);
+
+impl Outbox for Answers {
+    fn questions(&self) -> Vec<Question> {
+        self.0.lock().unwrap().unanswered()
+    }
+
+    fn deliver(&self, classified: Classified) {
+        self.0.lock().unwrap().take(classified, true);
+    }
+}
+
 fn start(live: &LivePipeline, meeting_id: &str) {
-    live.start(meeting_id, ClassifierSetup::default(), true);
+    live.start(
+        meeting_id,
+        ClassifierSetup::default(),
+        true,
+        Arc::<Answers>::default(),
+    );
 }
 
 fn running(live: &LivePipeline) -> Arc<MeetingPipeline> {
@@ -67,7 +87,7 @@ fn texts(heard: &[Heard]) -> Vec<(&str, &str)> {
 
 #[test]
 fn a_sentence_is_handed_on_while_the_turn_goes_on_and_only_once() {
-    let pipeline = MeetingPipeline::new("m", ClassifierSetup::default());
+    let pipeline = MeetingPipeline::new("m", ClassifierSetup::default(), Arc::<Answers>::default());
     let first = pipeline.apply(
         &turn(
             Party::Them,
@@ -96,7 +116,7 @@ fn a_sentence_is_handed_on_while_the_turn_goes_on_and_only_once() {
 
 #[test]
 fn the_context_has_both_sides_in_the_order_they_spoke() {
-    let pipeline = MeetingPipeline::new("m", ClassifierSetup::default());
+    let pipeline = MeetingPipeline::new("m", ClassifierSetup::default(), Arc::<Answers>::default());
     pipeline.apply(
         &turn(Party::Them, 1, TurnKind::Ended, "Do you know Go?", 1_000),
         2_000,
@@ -218,7 +238,7 @@ fn the_context_window_comes_from_the_settings() {
         window_seconds: 15,
         ..Default::default()
     };
-    let pipeline = MeetingPipeline::new("m", ClassifierSetup::from_settings(&settings));
+    let pipeline = MeetingPipeline::new("m", ClassifierSetup::from_settings(&settings), Arc::<Answers>::default());
     pipeline.apply(
         &turn(Party::Them, 1, TurnKind::Ended, "Old talk.", 1_000),
         2_000,
@@ -260,6 +280,7 @@ struct Fake {
 struct Call {
     sentence: String,
     context: String,
+    queued: Vec<Question>,
     reply: oneshot::Sender<Reply>,
 }
 
@@ -270,11 +291,12 @@ impl Classifier for Fake {
         Ok(())
     }
 
-    async fn classify(&self, sentence: &str, context: &str, _: &[Question]) -> Reply {
+    async fn classify(&self, sentence: &str, context: &str, queued: &[Question]) -> Reply {
         let (reply, answer) = oneshot::channel();
         let call = Call {
             sentence: sentence.into(),
             context: context.into(),
+            queued: queued.to_vec(),
             reply,
         };
         let _ = self.calls.send(call);
@@ -308,6 +330,11 @@ impl Model {
 
 /// A meeting with a classifier the test answers for, and its other side.
 fn classified(detection: bool) -> (LivePipeline, SideOutput, Model) {
+    answered(detection, Arc::default())
+}
+
+/// The same with the verdicts left in `answers`.
+fn answered(detection: bool, answers: Arc<Answers>) -> (LivePipeline, SideOutput, Model) {
     let (warm_ups_tx, warm_ups) = mpsc::unbounded_channel();
     let (calls_tx, calls) = mpsc::unbounded_channel();
     let setup = ClassifierSetup {
@@ -318,7 +345,7 @@ fn classified(detection: bool) -> (LivePipeline, SideOutput, Model) {
         ..Default::default()
     };
     let live = LivePipeline::default();
-    live.start("m1", setup, detection);
+    live.start("m1", setup, detection, answers);
     let them = side(&live, Party::Them);
     (live, them, Model { warm_ups, calls })
 }
@@ -392,4 +419,39 @@ async fn a_meeting_without_a_classifier_takes_detection_in_its_stride() {
     live.set_detection(true);
     side(&live, Party::Them).report(ended("Anyone?"));
     assert!(running(&live).state().queue.is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_the_classifier_picks_waits_for_an_answer_whole() {
+    let answers = Arc::<Answers>::default();
+    let (_live, mut them, mut model) = answered(true, answers.clone());
+    let yes = |question: &str, replaces: &[&str]| {
+        Ok(Some(Judgement {
+            question: question.into(),
+            replaces: replaces.iter().map(|id| id.to_string()).collect(),
+        }))
+    };
+    model.warmed_up().await;
+    them.report(ended("We are ten people."));
+    them.report(ended("How would you test."));
+    them.report(ended("A service?"));
+    them.report(ended("Why Rust?"));
+
+    let call = model.call("We are ten people.").await;
+    call.reply.send(Ok(None)).ok();
+    let call = model.call("How would you test.").await;
+    call.reply.send(yes("How would you test.", &[])).ok();
+    let call = model.call("A service?").await;
+    assert_eq!(call.queued.len(), 1, "the piece is there to be replaced");
+    let piece = call.queued[0].id.clone();
+    call.reply.send(yes("How would you test a service?", &[&piece])).ok();
+    let call = model.call("Why Rust?").await;
+    call.reply.send(Err(ClassifyError::Timeout)).ok();
+    model.assert_idle().await;
+
+    let mut questions = answers.0.lock().unwrap();
+    let mut next = || questions.start_next().map(|question| question.text);
+    assert_eq!(next().as_deref(), Some("How would you test a service?"));
+    assert_eq!(next().as_deref(), Some("Why Rust?"), "a failure is not a no");
+    assert_eq!(next(), None);
 }

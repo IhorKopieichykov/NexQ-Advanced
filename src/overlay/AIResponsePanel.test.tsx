@@ -34,6 +34,12 @@ function answer(mode: string, text: string, about?: { segmentIds: string[]; coun
   });
 }
 
+/** The backend's list of questions, all found in the same moment. */
+const ask = (...texts: string[]) => useQuestionStore.getState().setQueue({
+  meeting_id: "m", waiting: [], active: null,
+  questions: texts.map((text, i) => ({ id: `s${i + 1}`, text, asked_ms: 1 })),
+});
+
 const cards = () => screen.getAllByRole("article");
 const header = (card: HTMLElement) => card.querySelector("header")!;
 
@@ -95,10 +101,8 @@ describe("AIResponsePanel", () => {
   });
 
   it("keeps the earlier answer when a retry fails, and switches between attempts", () => {
-    useQuestionStore.getState().addQuestion(
-      { text: "Why?", confidence: 1, timestamp_ms: 0, source: "Them" }, "seg",
-    );
-    const questionId = useQuestionStore.getState().questions[0].id;
+    ask("Why?");
+    const questionId = "s1";
     const finish = (request_id: string, status: "Answered" | "Failed") => useQuestionStore.getState().addAnswer({
       meeting_id: "m", question_id: questionId, request_id, automatic: false, status,
       error: status === "Failed" ? { code: "", params: {}, message: "Connection failed" } : null,
@@ -123,9 +127,7 @@ describe("AIResponsePanel", () => {
 
   it("keeps the order of questions found in the same moment", () => {
     vi.useFakeTimers();
-    for (const [segment, text] of [["a", "First?"], ["b", "Second?"]]) {
-      useQuestionStore.getState().addQuestion({ text, confidence: 1, timestamp_ms: 0, source: "Them" }, segment);
-    }
+    ask("First?", "Second?");
     render(<AIResponsePanel />);
     expect(cards().map((c) => header(c).textContent)).toEqual(["First?", "Second?"]);
   });
@@ -233,11 +235,10 @@ describe("AIResponsePanel", () => {
     });
     render(<AIResponsePanel />);
     answer("Assist", "long one");
-    useQuestionStore.getState().addQuestion({ text: "Next?", confidence: 1, timestamp_ms: 0, source: "Them" }, "seg");
-    const questionId = useQuestionStore.getState().questions[0].id;
     act(() => {
-      useQuestionStore.setState({
-        queue: { meeting_id: "m", questions: [], active: { question_id: questionId, request_id: "q1", automatic: true } },
+      useQuestionStore.getState().setQueue({
+        meeting_id: "m", questions: [{ id: "s1", text: "Next?", asked_ms: Date.now() }], waiting: [],
+        active: { question_id: "s1", request_id: "q1", automatic: true },
       });
       s().startStream("Assist", "m", "p", { requestId: "q1" });
     });

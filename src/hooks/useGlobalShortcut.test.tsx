@@ -139,16 +139,16 @@ it("the Assist key sends the visible question to the live scheduler", async () =
   const { useStreamStore } = await import("../stores/streamStore");
   const { useQuestionStore } = await import("../stores/questionStore");
   useStreamStore.getState().startStream("Assist", "m", "p", { requestId: "auto-1" });
-  const question = useQuestionStore.getState().addQuestion({
-    text: "Why?", source: "Them", confidence: 1, timestamp_ms: 1,
-  }, "line");
+  useQuestionStore.getState().setQueue({
+    meeting_id: "m", questions: [{ id: "s1", text: "Why?", asked_ms: 1 }], waiting: [], active: null,
+  });
 
   await act(async () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", key: " " }));
   });
   await waitFor(() => expect(invoked.map(([command]) => command)).toContain("run_live_action"));
   expect(invoked.find(([command]) => command === "run_live_action")?.[1]).toMatchObject({
-    meetingId: "m", questionId: question.id, input: { mode: "Assist", customQuestion: "Why?" },
+    meetingId: "m", questionId: "s1", input: { mode: "Assist", customQuestion: "Why?" },
   });
 });
 

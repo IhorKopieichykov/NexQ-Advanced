@@ -30,7 +30,6 @@ import type {
   BatchTranslationProgress,
   ModelDownloadProgress,
   OllamaPullProgressEvent,
-  QuestionDetectedEvent,
   LiveQuestionQueue,
   LiveAnswerEvent,
   RagIndexProgressEvent,
@@ -141,16 +140,6 @@ export function onStreamError(
   handler: (event: StreamErrorEvent) => void
 ): Promise<UnlistenFn> {
   return listen<StreamErrorEvent>("llm_stream_error", (e) =>
-    handler(e.payload)
-  );
-}
-
-// == QUESTION DETECTION EVENTS ==
-
-export function onQuestionDetected(
-  handler: (event: QuestionDetectedEvent) => void
-): Promise<UnlistenFn> {
-  return listen<QuestionDetectedEvent>("question_detected", (e) =>
     handler(e.payload)
   );
 }

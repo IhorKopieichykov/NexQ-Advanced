@@ -40,6 +40,14 @@ pub struct GlobalDefaults {
     pub auto_trigger: bool,
 }
 
+impl GlobalDefaults {
+    /// Whether the questions of a meeting are answered on their own: without
+    /// Question Detection there are none.
+    pub fn auto_answer(&self) -> bool {
+        self.question_detection && self.auto_trigger
+    }
+}
+
 impl Default for GlobalDefaults {
     fn default() -> Self {
         Self {

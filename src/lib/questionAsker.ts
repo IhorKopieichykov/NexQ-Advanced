@@ -10,9 +10,8 @@
 import { useMemo } from "react";
 import type { TFunction } from "i18next";
 import type { SpeakerIdentity } from "./types";
-import { effectiveSpeakerKey, joinedTargetKey } from "./speakerLabels";
+import { joinedTargetKey } from "./speakerLabels";
 import { speakerDisplayName, FIXED_SPEAKER_NAMES } from "./displayNames";
-import { sameQuestion } from "./autoAnswer";
 import { useSpeakerStore } from "../stores/speakerStore";
 
 const NUMBERED_DEFAULT = /^Speaker \d+$/;
@@ -28,23 +27,6 @@ export interface Asker {
   named: boolean;
   /** The person's color dot, when the store has one. */
   color?: string;
-}
-
-interface LineSpeaker {
-  speaker: string;
-  speaker_id?: string;
-  speaker_tag?: string;
-}
-
-/**
- * The speaker-store key of the person who said a line from the other side: `them:S2` for a tagged
- * line of an online call, the diarized `speaker_N` in person, else `them` / `room`. Null for your own
- * line and for a line whose speaker is not known yet.
- */
-export function askerKeyOf(seg: LineSpeaker): string | null {
-  if (seg.speaker === "User") return null;
-  const key = effectiveSpeakerKey(seg);
-  return key === "you" || key === "__pending" || key === "" ? null : key;
 }
 
 function isDefaultName(key: string, name: string): boolean {
@@ -83,26 +65,4 @@ export function askerDisplayName(asker: Asker, t: TFunction): string {
 export function useAsker(key: string | null | undefined): Asker | null {
   const speakers = useSpeakerStore((s) => s.speakers);
   return useMemo(() => resolveAsker(key, speakers), [key, speakers]);
-}
-
-interface TrackedLike {
-  text: string;
-  speakerKey?: string | null;
-}
-
-/**
- * The name to send with a request for an answer, or undefined. Only an Assist answer to a question
- * the panel tracked carries one: the question you clicked or Auto-Answer sent, matched by its words.
- * Nothing when no question is given (the backend then answers the question it detected itself, which
- * may not be the open card's), for typed questions, picked lines and the other actions.
- */
-export function askedByForRequest(
-  mode: string,
-  customQuestion: string | undefined,
-  questions: readonly TrackedLike[],
-  speakers: Record<string, SpeakerIdentity>,
-): string | undefined {
-  if (mode !== "Assist" || !customQuestion) return undefined;
-  const tracked = questions.find((q) => sameQuestion(q.text, customQuestion));
-  return resolveAsker(tracked?.speakerKey, speakers)?.name;
 }

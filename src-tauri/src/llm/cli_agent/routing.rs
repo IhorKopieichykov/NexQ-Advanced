@@ -1544,10 +1544,13 @@ mod tests {
         );
         assert_eq!(
             p,
-            "## New transcript since last request\n[01:01] [s1] Them: We ship Friday\n\n\
-             ## Relevant document excerpts\nchunk 1\n\n\
-             ## Task instructions\nSuggest a reply.\n\n\
-             ## Detected question\nWhen?"
+            format!(
+                "## New transcript since last request\n[01:01] [s1] Them: We ship Friday\n\n\
+                 ## Relevant document excerpts\nchunk 1\n\n\
+                 ## Task instructions\nSuggest a reply.\n\n\
+                 ## Detected question\n{}\n\nWhen?",
+                crate::intelligence::asked::HEARD_NOTE
+            )
         );
         assert_eq!(compose_delta(&[], &[], "Do it.", Some("Q"), None), "## Task instructions\nDo it.\n\n## Question\nQ");
     }
