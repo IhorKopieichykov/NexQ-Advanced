@@ -16,7 +16,6 @@ import { showToast, useToastStore } from "./toastStore";
 import { useSttSetupStore } from "./sttSetupStore";
 import { SttSetupBlockedError, sttSetupIssues } from "../lib/sttSetup";
 import { pickScenario } from "../workspace/scenarioOrder";
-import { getScenarioById } from "../lib/scenarios";
 import { defaultWorkspaceOf, useWorkspaceStore, workspaceById, isUnfiledHome } from "./workspaceStore";
 import { backendTextNow, isBackendCode } from "../lib/backendMessage";
 
@@ -297,9 +296,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
           const template = scenarioTemplateById(resolvedScenario, customScenarios, scenarioOverrides);
           scenarioName = template.name;
           const { setActiveScenario } = await import("../lib/ipc");
-          // The unedited built-in Team Meeting changes no answer: its prompt is not put above the action's own.
-          const standard = resolvedScenario === "team_meeting" && template.system_prompt.trim() === getScenarioById("team_meeting")?.system_prompt.trim();
-          await setActiveScenario(template.system_prompt, standard);
+          await setActiveScenario(template.system_prompt);
         } catch { /* non-critical */ }
 
         // 0b. Flush ALL meeting-scoped state up-front, so nothing from the previous meeting leaks in.
