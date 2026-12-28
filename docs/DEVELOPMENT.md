@@ -13,14 +13,14 @@ Everything you need to build, run, test and debug NexQ locally. For how the code
   ```powershell
   winget install --silent Kitware.CMake Ninja-build.Ninja LLVM.LLVM
   ```
-  `src-tauri/.cargo/config.toml` sets `LIBCLANG_PATH` to `C:\Program Files\LLVM\bin` and uses the Ninja generator, so `cmake` and `ninja` must be on `PATH`. Open a new terminal after installing.
+  The build finds LLVM's libclang in its default folder; set `LIBCLANG_PATH` only if LLVM is installed elsewhere. `src-tauri/.cargo/config.toml` uses the Ninja generator, so `cmake` and `ninja` must be on `PATH`. Open a new terminal after installing.
 
 ### macOS (Apple Silicon)
 
 - Node.js 20 or newer and Rust stable
 - Xcode Command Line Tools: `xcode-select --install`
 - CMake: `brew install cmake` (Ninja optional: `brew install ninja`)
-- Before `npx tauri dev`, run `source scripts/macos-env.sh` in that shell: it points `LIBCLANG_PATH` at the Xcode toolchain and picks a CMake generator, overriding the Windows defaults in `src-tauri/.cargo/config.toml`. `./build-mac.sh` does this for you.
+- Without Ninja, run `source scripts/macos-env.sh` in the shell before `npx tauri dev`: it switches CMake from the Ninja generator set in `src-tauri/.cargo/config.toml` to Makefiles. `./build-mac.sh` does this for you.
 
 ### Linux (x86_64)
 
@@ -43,7 +43,7 @@ Everything you need to build, run, test and debug NexQ locally. For how the code
   ```
 - PipeWire 0.3.53 or newer, which is why Ubuntu 22.04 is too old: the "Them" side is recorded through PipeWire (an input stream on the selected output records what plays to it). Without a running PipeWire, NexQ falls back to ALSA and can't record the other side.
 - A Secret Service (GNOME Keyring, KWallet or KeePassXC) for saving API keys.
-- Before `npx tauri dev`, run `source scripts/linux-env.sh` in that shell: it finds libclang and picks a CMake generator, overriding the Windows defaults in `src-tauri/.cargo/config.toml`. `./build-linux.sh` does this for you.
+- Without Ninja, run `source scripts/linux-env.sh` in the shell before `npx tauri dev`: it switches CMake from the Ninja generator set in `src-tauri/.cargo/config.toml` to Makefiles. `./build-linux.sh` does this for you.
 - Building the AppImage on Arch-based distributions needs `NO_STRIP=true` (linuxdeploy's `strip` can't read their libraries). `./build-linux.sh` sets it there.
 - The AppImage carries its own GStreamer plugins (`bundleMediaFramework` in `src-tauri/tauri.linux.conf.json`), so building it needs them installed: `gstreamer1.0-plugins-base gstreamer1.0-plugins-good` on Ubuntu and Debian, `gstreamer1-plugins-base gstreamer1-plugins-good` on Fedora, `gst-plugins-base gst-plugins-good` on Arch. Without them in the AppImage, recordings don't play: WebKit would load the host's plugins into the older GStreamer the AppImage brings.
 

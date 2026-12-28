@@ -93,7 +93,7 @@ if [[ ! -d node_modules ]]; then
   npm install
 fi
 
-# libclang / CMake generator for Linux (overrides the Windows defaults in
+# libclang / CMake generator for Linux (overrides the defaults in
 # src-tauri/.cargo/config.toml).
 # shellcheck source=scripts/linux-env.sh
 source "$SCRIPT_DIR/scripts/linux-env.sh"

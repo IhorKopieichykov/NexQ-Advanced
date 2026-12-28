@@ -78,7 +78,7 @@ if [[ ! -d node_modules ]]; then
   npm install
 fi
 
-# libclang / CMake generator for macOS (overrides the Windows defaults in
+# libclang / CMake generator for macOS (overrides the defaults in
 # src-tauri/.cargo/config.toml).
 # shellcheck source=scripts/macos-env.sh
 source "$SCRIPT_DIR/scripts/macos-env.sh"

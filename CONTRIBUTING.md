@@ -53,7 +53,7 @@ On Windows, install the native tools with:
 winget install --silent Kitware.CMake Ninja-build.Ninja LLVM.LLVM
 ```
 
-`src-tauri/.cargo/config.toml` points `LIBCLANG_PATH` at `C:\Program Files\LLVM\bin` and uses the Ninja generator, so `cmake` and `ninja` must be on `PATH`. Open a new shell after installing.
+The build finds LLVM's libclang in its default folder; set `LIBCLANG_PATH` only if LLVM is installed elsewhere. `src-tauri/.cargo/config.toml` uses the Ninja generator, so `cmake` and `ninja` must be on `PATH`. Open a new shell after installing.
 
 See also the official [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
 
@@ -68,9 +68,9 @@ npx tauri dev
 
 `npx tauri dev` stages ONNX Runtime (`scripts/fetch-onnxruntime.mjs`), starts the Vite dev server on port 5173, compiles the Rust backend and opens the app. Frontend changes hot-reload; Rust changes trigger a rebuild. The first Rust build takes a while because whisper.cpp is compiled from source.
 
-On macOS, run `source scripts/macos-env.sh` once per shell before `npx tauri dev` (it overrides the Windows libclang/CMake defaults). `./build-mac.sh` builds the `.app` and `.dmg` and installs to `/Applications`; run `./build-mac.sh --help` for options.
+On macOS without Ninja, run `source scripts/macos-env.sh` once per shell before `npx tauri dev` (it switches CMake to Makefiles). `./build-mac.sh` builds the `.app` and `.dmg` and installs to `/Applications`; run `./build-mac.sh --help` for options.
 
-On Linux, run `source scripts/linux-env.sh` once per shell before `npx tauri dev`. `./build-linux.sh` builds the `.deb`, `.rpm` and AppImage and installs the AppImage for your user; run `./build-linux.sh --help` for options.
+On Linux without Ninja, run `source scripts/linux-env.sh` the same way. `./build-linux.sh` builds the `.deb`, `.rpm` and AppImage and installs the AppImage for your user; run `./build-linux.sh --help` for options.
 
 More detail, including debugging and log locations, is in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 

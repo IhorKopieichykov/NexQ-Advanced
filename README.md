@@ -333,7 +333,7 @@ npm install
 npx tauri dev          # run the full app with hot reload
 ```
 
-On macOS, run `source scripts/macos-env.sh` in that shell first (`./build-mac.sh` does it for you). On Linux, run `source scripts/linux-env.sh` (`./build-linux.sh` does it for you).
+On macOS or Linux without Ninja, first run `source scripts/macos-env.sh` or `source scripts/linux-env.sh` in that shell (`./build-mac.sh` and `./build-linux.sh` do it for you).
 
 | Task | Command |
 |---|---|

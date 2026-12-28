@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Source before building NexQ on macOS:  source scripts/macos-env.sh
 #
-# src-tauri/.cargo/config.toml carries Windows defaults for LIBCLANG_PATH and
-# CMAKE_GENERATOR. Cargo's [env] never overrides variables that are already
-# set, so exporting macOS values here wins.
+# src-tauri/.cargo/config.toml sets CMAKE_GENERATOR to Ninja. Cargo's [env]
+# never overrides a variable that is already set, so the choice made here wins.
 
 # libclang (bindgen for whisper-rs): Xcode, the Command Line Tools, or Homebrew LLVM.
 if [[ -z "${LIBCLANG_PATH:-}" || ! -f "${LIBCLANG_PATH}/libclang.dylib" ]]; then

@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Source before building NexQ on Linux:  source scripts/linux-env.sh
 #
-# src-tauri/.cargo/config.toml carries Windows defaults for LIBCLANG_PATH and
-# CMAKE_GENERATOR. Cargo's [env] never overrides variables that are already
-# set, so exporting Linux values here wins.
+# src-tauri/.cargo/config.toml sets CMAKE_GENERATOR to Ninja. Cargo's [env]
+# never overrides a variable that is already set, so the choice made here wins.
 
 # libclang (bindgen for whisper-rs and PipeWire): llvm-config first, then the
 # usual distro locations (Debian/Ubuntu, Fedora, Arch).

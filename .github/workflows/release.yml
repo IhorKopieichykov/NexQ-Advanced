@@ -274,7 +274,7 @@ jobs:
         run: npm ci
 
       # libclang and the CMake generator for whisper.cpp (src-tauri/.cargo/config.toml
-      # holds the Windows defaults).
+      # holds the defaults).
       - name: macOS build environment
         shell: bash
         run: |
@@ -454,7 +454,7 @@ jobs:
         run: npm ci
 
       # libclang and the CMake generator for whisper.cpp (src-tauri/.cargo/config.toml
-      # holds the Windows defaults).
+      # holds the defaults).
       - name: Linux build environment
         shell: bash
         run: |
