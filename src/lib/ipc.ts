@@ -73,7 +73,8 @@ import type {
   PartyAudioConfig,
   RagConfig,
   RagIndexStatus,
-  RagSearchResult,
+  RagTestQuestion,
+  RagTestSearch,
   RecordingInfo,
   TokenBudget,
   TranslationResult,
@@ -987,8 +988,8 @@ export async function getRagStatus(): Promise<RagIndexStatus> {
   return JSON.parse(result);
 }
 
-export async function testRagSearch(query: string): Promise<RagSearchResult[]> {
-  const result = await invoke<string>("test_rag_search", { query });
+export async function testRagSearch(question: RagTestQuestion): Promise<RagTestSearch> {
+  const result = await invoke<string>("test_rag_search", { question });
   return JSON.parse(result);
 }
 
@@ -1011,12 +1012,13 @@ export async function pullEmbeddingModel(model: string): Promise<void> {
 }
 
 export async function testRagAnswer(
-  query: string,
+  question: RagTestQuestion,
+  category: string | null,
   llmProvider?: string,
   llmModel?: string,
   requestId?: string
 ): Promise<void> {
-  return invoke("test_rag_answer", { query, llmProvider, llmModel, requestId });
+  return invoke("test_rag_answer", { question, category, llmProvider, llmModel, requestId });
 }
 
 export async function removeFileRagIndex(resourceId: string): Promise<void> {

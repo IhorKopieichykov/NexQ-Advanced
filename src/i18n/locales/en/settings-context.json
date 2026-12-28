@@ -132,10 +132,9 @@
     },
     "threshold": {
       "label": "Similarity Threshold",
-      "only": "semantic only",
       "low": "0.0 · include all",
       "high": "0.9 · strict",
-      "help": "The lowest match score a passage needs to be used. It only applies to Semantic Only search; keep it low in Hybrid."
+      "help": "The lowest similarity to the question a passage needs to be used. Passages much weaker than the best match are left out anyway. Raise it to get fewer weak matches or none at all; too high also drops useful ones."
     },
     "weight": {
       "label": "Semantic Weight",

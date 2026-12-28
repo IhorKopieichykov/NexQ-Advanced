@@ -2,7 +2,8 @@ import { create } from "zustand";
 import type {
   RagConfig,
   RagIndexStatus,
-  RagSearchResult,
+  RagTestQuestion,
+  RagTestSearch,
   OllamaEmbeddingStatus,
 } from "../lib/types";
 import {
@@ -51,7 +52,7 @@ interface RagState {
   indexProgress: IndexProgress | null;
   isPullingModel: boolean;
   pullProgress: PullProgress | null;
-  testSearchResults: RagSearchResult[];
+  testResult: RagTestSearch | null;
   isSearching: boolean;
   searchLatencyMs: number | null;
   error: string | null;
@@ -72,7 +73,8 @@ interface RagState {
   rebuildIndex: () => Promise<void>;
   clearIndex: () => Promise<void>;
   pullModel: (model: string) => Promise<void>;
-  testSearch: (query: string) => Promise<void>;
+  /** What was found; null when the search failed (see `error`). */
+  testSearch: (question: RagTestQuestion) => Promise<RagTestSearch | null>;
   setIndexProgress: (progress: IndexProgress | null) => void;
   setPullProgress: (progress: PullProgress | null) => void;
   setIsIndexing: (indexing: boolean) => void;
@@ -91,7 +93,7 @@ export const useRagStore = create<RagState>((set) => ({
   indexProgress: null,
   isPullingModel: false,
   pullProgress: null,
-  testSearchResults: [],
+  testResult: null,
   isSearching: false,
   searchLatencyMs: null,
   error: null,
@@ -231,13 +233,12 @@ export const useRagStore = create<RagState>((set) => ({
     }
   },
 
-  testSearch: async (query: string) => {
+  testSearch: async (question) => {
     try {
-      const start = performance.now();
-      set({ isSearching: true, error: null, testSearchResults: [], searchLatencyMs: null });
-      const results = await ipcTestRagSearch(query);
-      const latency = Math.round(performance.now() - start);
-      set({ testSearchResults: results, isSearching: false, searchLatencyMs: latency });
+      set({ isSearching: true, error: null, testResult: null, searchLatencyMs: null });
+      const testResult = await ipcTestRagSearch(question);
+      set({ testResult, isSearching: false, searchLatencyMs: testResult.search_ms });
+      return testResult;
     } catch (e) {
       console.error("[ragStore] Failed to test search:", e);
       set({
@@ -245,6 +246,7 @@ export const useRagStore = create<RagState>((set) => ({
         searchLatencyMs: null,
         error: e instanceof Error ? e.message : String(e),
       });
+      return null;
     }
   },
 
@@ -260,7 +262,7 @@ export const useRagStore = create<RagState>((set) => ({
   },
 
   resetTestSearch: () => set({
-    testSearchResults: [],
+    testResult: null,
     error: null,
     isSearching: false,
     searchLatencyMs: null,

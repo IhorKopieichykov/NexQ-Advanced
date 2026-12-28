@@ -119,7 +119,11 @@
       "approxTokensTotal_other": "约 {{count}} 个 Token",
       "chunkNumber": "#{{index}}",
       "chunkTokens": "~{{count}}t",
-      "copyChunk": "复制片段"
+      "copyChunk": "复制片段",
+      "conversation": "提问之前的对话（可选）",
+      "documentsNotUsed": "在会议中，回答这个问题时不会使用你的文档。",
+      "relevance": "与问题的相关度，从 0 到 1",
+      "cut_other": "已排除 {{count}} 个不相关片段"
     }
   },
   "memory": {

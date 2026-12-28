@@ -119,7 +119,11 @@
       "approxTokensTotal_other": "約{{count}}トークン",
       "chunkNumber": "#{{index}}",
       "chunkTokens": "約{{count}}t",
-      "copyChunk": "チャンクをコピー"
+      "copyChunk": "チャンクをコピー",
+      "conversation": "質問の前の会話（任意）",
+      "documentsNotUsed": "ミーティングでは、この質問にはドキュメントを使わずに回答します。",
+      "relevance": "質問との関連度（0～1）",
+      "cut_other": "関連が低い{{count}}件を除外"
     }
   },
   "memory": {

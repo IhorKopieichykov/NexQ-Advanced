@@ -25,7 +25,7 @@ use crate::llm::provider::{
 use crate::llm::{create_provider, ProviderConfig, ProviderType};
 use crate::pipeline::questions::list::Asking;
 use crate::pipeline::side::events::Line;
-use crate::rag;
+use crate::rag::{self, config::RagConfig, search::ScoredChunk};
 use crate::state::AppState;
 
 /// The "add my take" preset. Kept word for word with `OPINION_INSTRUCTION` in aiActionsStore.ts (a test
@@ -153,133 +153,77 @@ fn live_owner(scope: &SessionScope) -> Option<&str> {
 /// Document excerpts found by RAG retrieval for one request, plus the
 /// metadata the AI Log shows.
 #[derive(Default)]
-struct RagRetrieval {
+pub(crate) struct RagRetrieval {
+    /// The documents were searched: finding nothing means they have nothing on it.
+    searched: bool,
     /// Formatted excerpts for the prompt (empty when nothing matched).
-    context_text: String,
-    query: Option<String>,
-    chunks: Vec<RagChunkInfo>,
-    filtered: usize,
-    total_candidates: usize,
+    pub context_text: String,
+    pub query: Option<String>,
+    pub found: Vec<ScoredChunk>,
+    pub chunks: Vec<RagChunkInfo>,
+    /// Left out as not relevant.
+    pub filtered: usize,
+    pub total_candidates: usize,
 }
 
-/// Search the indexed documents for `question_text` and the recent
-/// transcript (`transcript_excerpt`), keeping the `top_k` best chunks.
-async fn retrieve_rag(
+/// Search the indexed documents for `question` and, where it needs that to be
+/// understood, the end of the `transcript`; at most `top_k` chunks, only relevant ones.
+pub(crate) async fn retrieve_rag(
     state: &AppState,
-    question_text: Option<String>,
-    transcript_excerpt: String,
+    question: Option<&str>,
+    transcript: &str,
     top_k: usize,
     scope: &crate::workspace::EffectiveScope,
     live_meeting: Option<&str>,
-) -> Result<RagRetrieval, String> {
-    let mut out = RagRetrieval::default();
-
-    // Dual search: search with question alone, then with question+transcript, merge results.
-    // This prevents transcript noise from drowning out a clear question match,
-    // while still benefiting from transcript context when relevant.
-    let has_question = question_text.is_some();
-    let has_transcript = !transcript_excerpt.is_empty();
-
-    // Skip the search when nothing is indexed: search_async embeds the query
-    // via Ollama *before* touching the index, so an empty index still cost
-    // 1–2 embed round trips (and possibly an Ollama model swap) on every
-    // Assist/Ask before the LLM call started. If the status query fails, search anyway.
-    let has_indexed_chunks = state.database.as_ref().is_some_and(|db| {
-        db.lock()
-            .ok()
-            .and_then(|guard| rag::RagManager::get_status(guard.connection()).ok())
-            .is_none_or(|status| status.total_chunks > 0)
-    });
-
-    if !(has_question || has_transcript) || !has_indexed_chunks {
-        return Ok(out);
-    }
+) -> Result<RagRetrieval, UserError> {
     let (Some(rag_arc), Some(db_arc)) = (state.rag.as_ref(), state.database.as_ref()) else {
-        return Ok(out);
+        return Ok(RagRetrieval::default());
     };
-
-    let (mut config, embedder_url, embedding_model, transcript_file) = {
-        let rag_guard = rag_arc.lock().map_err(|e| e.to_string())?;
+    let (config, transcript_file) = {
+        let rag = rag_arc.lock().map_err(|_| UserError::busy())?;
         // The live transcript is searched only by the meeting that owns it.
-        let transcript_file = live_meeting.and_then(|m| rag_guard.transcript_file_id_for(m));
-        (rag_guard.config().clone(), rag_guard.embedder_url(), rag_guard.embedding_model(), transcript_file)
+        let transcript_file = live_meeting.and_then(|m| rag.transcript_file_id_for(m));
+        (RagConfig { top_k, ..rag.config().clone() }, transcript_file)
     };
-    config.top_k = top_k;
     // Only the scope's documents (and this meeting's own live transcript) may
     // be searched; the filter applies before the best chunks are taken.
     let files: Option<Vec<String>> = scope.document_filter().map(|mut files| {
         files.extend(transcript_file);
         files
     });
-    let files = files.as_deref();
-
-    let mut all_chunks: Vec<rag::search::ScoredChunk> = Vec::new();
-
-    // Search 1: question only (clean semantic match)
-    if let Some(ref q) = question_text {
-        out.query = Some(q.clone());
-        match rag::RagManager::search_async(db_arc, q, &config, &embedder_url, &embedding_model, files).await {
-            Ok(chunks) => all_chunks.extend(chunks),
-            Err(e) => log::warn!("RAG search (question-only) failed: {}", e),
-        }
-    }
-
-    // Search 2: question + transcript (contextual match)
-    if has_question && has_transcript {
-        let combined = format!("{}\n\n{}", question_text.as_ref().unwrap(), transcript_excerpt);
-        if out.query.is_none() {
-            out.query = Some(combined.clone());
-        }
-        match rag::RagManager::search_async(db_arc, &combined, &config, &embedder_url, &embedding_model, files).await {
-            Ok(chunks) => all_chunks.extend(chunks),
-            Err(e) => log::warn!("RAG search (combined) failed: {}", e),
-        }
-    } else if !has_question && has_transcript {
-        // No question at all — search with transcript only as last resort
-        out.query = Some(transcript_excerpt.clone());
-        match rag::RagManager::search_async(db_arc, &transcript_excerpt, &config, &embedder_url, &embedding_model, files).await {
-            Ok(chunks) => all_chunks.extend(chunks),
-            Err(e) => log::warn!("RAG search (transcript-only) failed: {}", e),
-        }
-    }
-
-    // Deduplicate: keep highest normalized_score per chunk_id
-    let mut best: std::collections::HashMap<String, rag::search::ScoredChunk> = std::collections::HashMap::new();
-    for chunk in all_chunks {
-        let entry = best.entry(chunk.chunk_id.clone()).or_insert(chunk.clone());
-        if chunk.normalized_score > entry.normalized_score {
-            *entry = chunk;
-        }
-    }
-    let mut merged: Vec<rag::search::ScoredChunk> = best.into_values().collect();
-    merged.sort_by(|a, b| b.normalized_score.partial_cmp(&a.normalized_score).unwrap_or(std::cmp::Ordering::Equal));
-    merged.truncate(top_k);
-
-    // Build metadata for AI log
-    for c in &merged {
-        out.chunks.push(RagChunkInfo {
+    let talk = tail_chars(transcript, RAG_TALK_CHARS);
+    let Some(found) = rag::RagManager::retrieve(db_arc, question, &talk, &config, files.as_deref()).await? else {
+        return Ok(RagRetrieval::default());
+    };
+    let chunks = found
+        .chunks
+        .iter()
+        .map(|c| RagChunkInfo {
             source: c.source_file.clone(),
             chunk_index: c.chunk_index,
             text: c.text.clone(),
             normalized_score: c.normalized_score,
             raw_score: c.score,
-        });
-    }
-    out.total_candidates = top_k;
-    if merged.len() < top_k {
-        out.filtered = top_k - merged.len();
-    }
-    if !merged.is_empty() {
-        out.context_text = rag::prompt_builder::build_fenced_rag_context(&merged, &crate::context::document_nonce(scope));
-    }
-    Ok(out)
+        })
+        .collect();
+    Ok(RagRetrieval {
+        searched: true,
+        context_text: rag::prompt_builder::build_fenced_rag_context(&found.chunks, &crate::context::document_nonce(scope)),
+        query: question.map(str::to_string).or(Some(talk)),
+        chunks,
+        filtered: found.cut,
+        total_candidates: found.chunks.len() + found.cut,
+        found: found.chunks,
+    })
 }
 
-/// The last 500 characters of `text` (the RAG query's transcript context).
-/// Most document text sent per request when RAG retrieval finds nothing
+/// How much of the transcript's end (characters) helps to search for a question.
+const RAG_TALK_CHARS: usize = 500;
+/// Most document text sent per request when the documents are not indexed
 /// (~8k tokens): stateless providers resend it on every request.
 const DOC_FALLBACK_CHARS: usize = 32_000;
 
+/// The last `n` characters of `text`.
 fn tail_chars(text: &str, n: usize) -> String {
     let count = text.chars().count();
     text.chars().skip(count.saturating_sub(n)).collect()
@@ -379,7 +323,7 @@ const SMALL_MODE_TOP_K: usize = 2;
 const POINTS_PROMPT_CHARS: usize = 8_000;
 /// Most folder text (characters) one stateless answer brings in.
 const FOLDER_TEXT_CHARS: usize = 6_000;
-/// Most document text (characters) a small mode sends when retrieval finds nothing.
+/// Most document text (characters) a small mode sends when the documents are not indexed.
 const DOC_FALLBACK_SMALL_CHARS: usize = 6_000;
 
 /// The action whose answers the interview's rules are for.
@@ -391,6 +335,53 @@ fn interview_rules(state: &AppState, mode: &str, past_meeting_id: Option<&str>, 
     let live = past_meeting_id.filter(|id| !id.is_empty()).is_none();
     let interview = state.active_scenario.read().is_ok_and(|scenario| scenario.id == interview::SCENARIO_ID);
     (mode == ASSIST && live && interview).then(|| interview::answer_rules(category))
+}
+
+/// How Assist would answer a question heard in a meeting with this scenario, for the search test.
+pub(crate) struct HeardSetup {
+    /// Whether the answer takes the documents.
+    pub documents: bool,
+    pub top_k: usize,
+    pub temperature: f64,
+    pub include_transcript: bool,
+    pub include_instructions: bool,
+    pub system_prompt: String,
+    pub reminder: Option<&'static str>,
+}
+
+pub(crate) fn heard_setup(
+    state: &AppState,
+    scenario_id: &str,
+    scenario_prompt: &str,
+    category: Option<Category>,
+    scope: &crate::workspace::EffectiveScope,
+) -> Result<HeardSetup, UserError> {
+    let configs = {
+        let engine = state.intelligence.as_ref().ok_or_else(UserError::not_ready)?;
+        let engine = engine.lock().map_err(|_| UserError::busy())?;
+        engine.get_action_configs().clone()
+    };
+    let default_top_k = state.rag.as_ref().and_then(|r| r.lock().ok()).map(|r| r.config().top_k).unwrap_or(5);
+    let action = configs.actions.get(ASSIST);
+    let rules = (scenario_id == interview::SCENARIO_ID).then(|| interview::answer_rules(category));
+    let include_instructions = action.is_none_or(|c| c.include_custom_instructions);
+    let prompt = with_rules(ASSIST, action.map(|c| c.system_prompt.as_str()), rules.as_ref());
+    let own = compose_instructions(&configs.instruction_presets, &configs.custom_instructions);
+    let system_prompt = system_with_instructions(
+        stateless_base_prompt(ASSIST, prompt.as_deref(), scenario_prompt, None),
+        include_instructions,
+        &crate::workspace::runtime::instructions_with_workspace(&own, scope),
+        &crate::workspace::runtime::instructions_with_workspace("", scope),
+    );
+    Ok(HeardSetup {
+        documents: documents_wanted(ASSIST, action.is_none_or(|c| c.include_rag_chunks), rules.as_ref()),
+        top_k: action.and_then(|c| c.rag_top_k).unwrap_or(default_top_k),
+        temperature: action.and_then(|c| c.temperature).unwrap_or(configs.global_defaults.temperature),
+        include_transcript: action.is_none_or(|c| c.include_transcript),
+        include_instructions,
+        system_prompt: crate::vocabulary::with_spelling_reference(system_prompt, &crate::vocabulary::for_request(state, None)),
+        reminder: rules.and_then(|rules| rules.reminder),
+    })
 }
 
 /// The action's prompt with what the interview's rules add to it.
@@ -810,7 +801,7 @@ pub(crate) async fn session_assist(state: &AppState, app: &AppHandle, req: Sessi
             }
         };
         let top_k = if is_small_mode(mode) { req.rag_top_k.min(SMALL_MODE_TOP_K) } else { req.rag_top_k };
-        match retrieve_rag(state, question_text, tail_chars(&recent, 500), top_k, &req_scope.scope, live_owner(&key.scope)).await {
+        match retrieve_rag(state, question_text.as_deref(), &recent, top_k, &req_scope.scope, live_owner(&key.scope)).await {
             Ok(found) => rag = found,
             Err(e) => log::warn!("RAG retrieval for the Claude session failed: {e}"),
         }
@@ -1634,14 +1625,17 @@ pub(crate) async fn run_assist(
         .or(question.as_ref().map(Asked::text))
         .map(str::to_string);
     let mut rag = if rag_wanted && !cache_skipped {
-        retrieve_rag(state, question_text.clone(), tail_chars(&transcript_text, 500), rag_top_k, &scoped.scope, live_owner(&scope)).await?
+        retrieve_rag(state, question_text.as_deref(), &transcript_text, rag_top_k, &scoped.scope, live_owner(&scope)).await.unwrap_or_else(|e| {
+            log::warn!("RAG search failed: {e}");
+            RagRetrieval::default()
+        })
     } else {
         RagRetrieval::default()
     };
-    // Nothing retrieved (no index yet, Ollama unreachable, or no match), or the Gemini cache skipped for web
-    // search (its documents come as text, the old index is not searched): include the attached documents
-    // directly so the AI still has the meeting context.
-    if rag_wanted && rag.context_text.is_empty() {
+    // Not searched (no index yet, Ollama unreachable), or the Gemini cache skipped for web search (its
+    // documents come as text, the old index is not searched): include the attached documents directly so
+    // the AI still has the meeting context. A search that found nothing adds nothing.
+    if rag_wanted && !rag.searched {
         let cap = if small { DOC_FALLBACK_SMALL_CHARS } else { DOC_FALLBACK_CHARS };
         let docs = state.context.as_ref().map(|c| crate::context::lock_library(c)).and_then(|c| c.documents_context_capped_for(&scoped, cap));
         if let Some(docs) = docs {
@@ -1651,7 +1645,7 @@ pub(crate) async fn run_assist(
     // Folder text for a provider that can't read the folders itself.
     let mut folder_text = String::new();
     if library && is_answer_mode(&mode) {
-        let query = question_text.clone().unwrap_or_else(|| tail_chars(&transcript_text, 500));
+        let query = question_text.clone().unwrap_or_else(|| tail_chars(&transcript_text, RAG_TALK_CHARS));
         let limit = if small { SMALL_MODE_TOP_K } else { rag_top_k.max(3) };
         let (text, chunks) = retrieve_folder_text(state, &scoped.scope, query, limit).await;
         folder_text = text;

@@ -3,6 +3,7 @@ pub mod chunker;
 pub mod embedder;
 pub mod vector_store;
 pub mod fts_store;
+pub mod query;
 pub mod search;
 pub mod prompt_builder;
 pub mod file_processor;
@@ -15,7 +16,7 @@ mod isolation_tests;
 use std::sync::{Arc, Mutex};
 use config::RagConfig;
 use embedder::OllamaEmbedder;
-use search::ScoredChunk;
+use search::{Found, SearchText};
 use transcript_indexer::TranscriptIndexer;
 use crate::db::rag as rag_db;
 use crate::db::DatabaseManager;
@@ -71,11 +72,6 @@ impl RagManager {
     /// Get the Ollama base URL.
     pub fn embedder_url(&self) -> String {
         self.embedder.base_url().to_string()
-    }
-
-    /// Get the configured embedding model name.
-    pub fn embedding_model(&self) -> String {
-        self.config.embedding_model.clone()
     }
 
     /// Update the configuration. Recreates the embedder and toggles
@@ -251,66 +247,80 @@ impl RagManager {
         Ok(())
     }
 
-    /// Perform an async search against the RAG index.
+    /// What the documents say about `question`, asked after `talk` (the end of the
+    /// transcript, used where the question needs it: see [`query::search_texts`]).
     ///
-    /// Creates a temporary OllamaEmbedder for the query embedding, locks the
-    /// database, loads stored embeddings, and dispatches to the appropriate
-    /// search mode (hybrid, semantic, or keyword).
+    /// `None`: nothing of these files is indexed, so nothing was searched (and no
+    /// embedding was made). An empty result means the documents have nothing on it.
     ///
     /// `files` limits the search to the chunks of those files (None = all):
     /// the limit is applied before ranking, so the top results are all allowed.
-    pub async fn search_async(
+    pub async fn retrieve(
         db: &Arc<Mutex<DatabaseManager>>,
-        query: &str,
+        question: Option<&str>,
+        talk: &str,
         config: &RagConfig,
-        embedder_url: &str,
-        model: &str,
         files: Option<&[String]>,
-    ) -> Result<Vec<ScoredChunk>, UserError> {
-        let embedder = OllamaEmbedder::new(embedder_url);
-
-        // Embed the query (needed for semantic and hybrid modes)
-        let query_embedding = if config.search_mode != "keyword" {
-            Some(embedder.embed_query(query, model).await?)
-        } else {
-            None
-        };
-
-        // Lock database and perform search
-        let db_guard = db
-            .lock()
-            .map_err(|_| UserError::busy())?;
-        let conn = db_guard.connection();
-
-        match config.search_mode.as_str() {
-            "hybrid" => {
-                let query_emb = query_embedding
-                    .as_ref()
-                    .ok_or_else(|| UserError::internal("the search needs a query embedding"))?;
-
-                // Load all stored embeddings for vector search
-                let stored = load_embeddings(conn, files)?;
-
-                search::hybrid_search(conn, query_emb, query, config, &stored, files).map_err(UserError::db_read)
-            }
-            "semantic" => {
-                let query_emb = query_embedding
-                    .as_ref()
-                    .ok_or_else(|| UserError::internal("the search needs a query embedding"))?;
-
-                let stored = load_embeddings(conn, files)?;
-
-                search::semantic_only_search(conn, query_emb, config, &stored).map_err(UserError::db_read)
-            }
-            "keyword" => search::keyword_only_search(conn, query, config, files).map_err(UserError::db_read),
-            other => Err(UserError::new("rag.searchModeUnknown").with("mode", other)),
+    ) -> Result<Option<Found>, UserError> {
+        if !matches!(config.search_mode.as_str(), "hybrid" | "semantic" | "keyword") {
+            return Err(UserError::new("rag.searchModeUnknown").with("mode", config.search_mode.as_str()));
         }
+        let texts = query::search_texts(question, talk);
+        let indexed = {
+            let guard = db.lock().map_err(|_| UserError::busy())?;
+            rag_db::has_chunks(guard.connection(), files).map_err(UserError::db_read)?
+        };
+        if !indexed {
+            return Ok(None);
+        }
+        if texts.is_empty() {
+            return Ok(Some(Found::default()));
+        }
+
+        let vectors = if config.search_mode == "keyword" {
+            Vec::new()
+        } else {
+            OllamaEmbedder::new(&config.ollama_url).embed_queries(&texts, &config.embedding_model).await?
+        };
+        let searched: Vec<SearchText> = texts
+            .iter()
+            .enumerate()
+            .map(|(i, text)| SearchText { text, embedding: vectors.get(i).map(Vec::as_slice) })
+            .collect();
+
+        let guard = db.lock().map_err(|_| UserError::busy())?;
+        let conn = guard.connection();
+        let stored = if vectors.is_empty() { Vec::new() } else { load_embeddings(conn, files)? };
+        search::search(conn, &searched, config, &stored, files).map(Some).map_err(UserError::db_read)
     }
 
     /// Get the current RAG index status (chunk counts, file counts, etc.).
     pub fn get_status(conn: &Connection) -> Result<rag_db::RagIndexStatus, UserError> {
         rag_db::get_index_status(conn)
             .map_err(UserError::db_read)
+    }
+}
+
+/// How often the embedding model is asked for during a meeting: well within the
+/// time Ollama keeps it after a request.
+const KEEP_LOADED_EVERY: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// Keeps the embedding model loaded for as long as `running` says so, so that no
+/// answer waits for it to load. Does nothing while there is nothing to search.
+pub async fn keep_model_loaded(
+    rag: Arc<Mutex<RagManager>>,
+    db: Arc<Mutex<DatabaseManager>>,
+    running: impl Fn() -> bool,
+) {
+    while running() {
+        let config = rag.lock().ok().map(|rag| rag.config().clone());
+        let indexed = db.lock().is_ok_and(|db| rag_db::has_chunks(db.connection(), None).unwrap_or(false));
+        if let Some(config) = config.filter(|config| indexed && config.search_mode != "keyword") {
+            if let Err(e) = OllamaEmbedder::new(&config.ollama_url).keep_loaded(&config.embedding_model).await {
+                log::warn!("The embedding model could not be loaded ahead: {e}");
+            }
+        }
+        tokio::time::sleep(KEEP_LOADED_EVERY).await;
     }
 }
 

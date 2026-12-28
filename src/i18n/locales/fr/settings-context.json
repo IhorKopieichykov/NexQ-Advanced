@@ -135,10 +135,9 @@
     },
     "threshold": {
       "label": "Seuil de similarité",
-      "only": "sémantique uniquement",
       "low": "0,0 · tout inclure",
       "high": "0,9 · strict",
-      "help": "Le score de correspondance minimal qu'un passage doit atteindre pour être utilisé. Il ne s'applique qu'au mode Sémantique uniquement ; gardez-le bas en mode hybride."
+      "help": "La similarité minimale avec la question qu'un passage doit atteindre pour être utilisé. Les passages bien plus faibles que la meilleure correspondance sont écartés de toute façon. Augmentez-la pour avoir moins de correspondances faibles, voire aucune ; trop élevée, elle écarte aussi des passages utiles."
     },
     "weight": {
       "label": "Poids sémantique",

@@ -135,10 +135,9 @@
     },
     "threshold": {
       "label": "Umbral de similitud",
-      "only": "solo semántica",
       "low": "0.0 · incluir todo",
       "high": "0.9 · estricto",
-      "help": "La puntuación de coincidencia mínima que necesita un pasaje para usarse. Solo se aplica a la búsqueda Solo semántica; mantenla baja en Híbrida."
+      "help": "La similitud mínima con la pregunta que necesita un pasaje para usarse. Los pasajes mucho más débiles que la mejor coincidencia se descartan de todos modos. Súbela para tener menos coincidencias débiles o ninguna; si es demasiado alta, también descarta las útiles."
     },
     "weight": {
       "label": "Peso semántico",

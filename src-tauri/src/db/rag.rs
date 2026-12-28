@@ -146,6 +146,17 @@ pub fn get_embeddings_for_files(conn: &Connection, files: &[String]) -> Result<V
     rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("Failed to read embedding row: {}", e))
 }
 
+/// Whether anything of `files` is indexed (None = every file).
+pub fn has_chunks(conn: &Connection, files: Option<&[String]>) -> Result<bool, String> {
+    let allowed = files.map(serde_json::to_string).transpose().map_err(|e| e.to_string())?;
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM rag_chunks WHERE ?1 IS NULL OR file_id IN (SELECT value FROM json_each(?1)))",
+        params![allowed],
+        |row| row.get(0),
+    )
+    .map_err(|e| format!("Failed to look for indexed chunks: {}", e))
+}
+
 // ── Index status ─────────────────────────────────────────────────────────────
 
 /// Get the current RAG index status (chunk counts, file counts, etc.).

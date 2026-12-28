@@ -58,20 +58,12 @@ pub fn search_keywords(
     Ok(results)
 }
 
-/// Prepare a raw query string for FTS5 MATCH syntax.
-///
-/// Splits on whitespace, wraps each word in double quotes (escaping any
-/// internal double quotes), and joins with " OR ".
+/// The words of the subject (see `query::keywords`), each quoted, any of them.
 fn prepare_fts_query(raw: &str) -> String {
-    let words: Vec<String> = raw
-        .split_whitespace()
-        .filter(|w| !w.is_empty())
-        .map(|w| {
-            let escaped = w.replace('"', "\"\"");
-            format!("\"{}\"", escaped)
-        })
+    let words: Vec<String> = super::query::keywords(raw)
+        .into_iter()
+        .map(|word| format!("\"{}\"", word.replace('"', "\"\"")))
         .collect();
-
     words.join(" OR ")
 }
 

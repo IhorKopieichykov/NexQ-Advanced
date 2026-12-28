@@ -135,10 +135,9 @@
     },
     "threshold": {
       "label": "Limite de similaridade",
-      "only": "somente semântico",
       "low": "0,0 · incluir tudo",
       "high": "0,9 · rigoroso",
-      "help": "A menor pontuação de correspondência que um trecho precisa para ser usado. Só vale para a pesquisa Somente semântico; mantenha baixo no Híbrido."
+      "help": "A menor semelhança com a pergunta que um trecho precisa para ser usado. Trechos bem mais fracos que a melhor correspondência ficam de fora de qualquer forma. Aumente para ter menos correspondências fracas ou nenhuma; alto demais também descarta as úteis."
     },
     "weight": {
       "label": "Peso semântico",

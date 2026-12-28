@@ -313,7 +313,6 @@
     "documentNotFound": "そのドキュメントは、もうライブラリにありません。",
     "fileNotFound": "NexQはファイル{{path}}を見つけられません。",
     "noContextForCache": "ドキュメントが読み込まれていません。キャッシュを作成する前に、ドキュメントを追加してください。",
-    "noMatches": "ライブラリに関連する内容は見つかりませんでした。",
     "noteGone": "そのノートは、もうライブラリにありません。",
     "noteNeedsText": "ノートにはテキストが必要です。",
     "noteReadOnly": "編集できるのは、NexQで書いたノートだけです。",

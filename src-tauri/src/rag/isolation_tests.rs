@@ -4,7 +4,8 @@
 use rusqlite::{params, Connection};
 
 use super::config::RagConfig;
-use super::{fts_store, load_embeddings, search, vector_store};
+use super::search::{search, Found, SearchText};
+use super::{fts_store, load_embeddings, vector_store};
 use crate::db::migrations;
 
 fn index() -> Connection {
@@ -30,13 +31,19 @@ fn chunk(conn: &Connection, id: &str, file: &str, text: &str, vector: &[f32]) {
 /// Two documents: the other one ranks first for the query on every measure.
 fn two_documents() -> Connection {
     let conn = index();
-    chunk(&conn, "allowed", "doc-a", "budget notes CANARY_ALLOWED", &[0.6, 0.8, 0.0]);
+    chunk(&conn, "allowed", "doc-a", "budget notes CANARY_ALLOWED", &[0.98, 0.199, 0.0]);
     chunk(&conn, "other", "doc-b", "budget budget budget budget CANARY_OTHER", &[1.0, 0.0, 0.0]);
     conn
 }
 
 fn config(top_k: usize) -> RagConfig {
     RagConfig { top_k, similarity_threshold: 0.0, ..RagConfig::default() }
+}
+
+fn find(conn: &Connection, text: &str, config: &RagConfig, allowed: Option<&[String]>) -> Found {
+    let stored = load_embeddings(conn, allowed).unwrap();
+    let texts = [SearchText { text, embedding: Some(&[1.0, 0.0, 0.0]) }];
+    search(conn, &texts, config, &stored, allowed).unwrap()
 }
 
 fn files(ids: &[&str]) -> Vec<String> {
@@ -58,15 +65,10 @@ fn keyword_search_is_filtered_before_the_top_candidates() {
 #[test]
 fn semantic_search_with_fake_vectors_never_returns_a_document_outside_the_set() {
     let conn = two_documents();
-    let query = [1.0, 0.0, 0.0];
-    let everything = load_embeddings(&conn, None).unwrap();
-    let unfiltered = search::semantic_only_search(&conn, &query, &config(1), &everything).unwrap();
-    assert!(unfiltered[0].text.contains("CANARY_OTHER"));
+    let semantic = RagConfig { search_mode: "semantic".into(), ..config(1) };
+    assert!(find(&conn, "", &semantic, None).chunks[0].text.contains("CANARY_OTHER"));
 
-    let allowed = files(&["doc-a"]);
-    let stored = load_embeddings(&conn, Some(&allowed)).unwrap();
-    assert_eq!(stored.len(), 1);
-    let found = search::semantic_only_search(&conn, &query, &config(1), &stored).unwrap();
+    let found = find(&conn, "", &semantic, Some(&files(&["doc-a"]))).chunks;
     assert_eq!(found.len(), 1);
     assert!(found[0].text.contains("CANARY_ALLOWED") && !found[0].text.contains("CANARY_OTHER"));
 }
@@ -74,21 +76,13 @@ fn semantic_search_with_fake_vectors_never_returns_a_document_outside_the_set() 
 #[test]
 fn hybrid_search_uses_the_filter_in_both_halves() {
     let conn = two_documents();
-    let query = [1.0, 0.0, 0.0];
-    let allowed = files(&["doc-a"]);
-    let stored = load_embeddings(&conn, Some(&allowed)).unwrap();
-    let found = search::hybrid_search(&conn, &query, "budget", &config(5), &stored, Some(&allowed)).unwrap();
+    let found = find(&conn, "budget", &config(5), Some(&files(&["doc-a"]))).chunks;
     assert!(!found.is_empty());
     assert!(found.iter().all(|c| c.text.contains("CANARY_ALLOWED")));
     // With both documents allowed, both can be found.
-    let both = files(&["doc-a", "doc-b"]);
-    let stored = load_embeddings(&conn, Some(&both)).unwrap();
-    let found = search::hybrid_search(&conn, &query, "budget", &config(5), &stored, Some(&both)).unwrap();
-    assert_eq!(found.len(), 2);
+    assert_eq!(find(&conn, "budget", &config(5), Some(&files(&["doc-a", "doc-b"]))).chunks.len(), 2);
     // A document that is in no scope is never found.
-    let none: Vec<String> = Vec::new();
-    let stored = load_embeddings(&conn, Some(&none)).unwrap();
-    assert!(search::hybrid_search(&conn, &query, "budget", &config(5), &stored, Some(&none)).unwrap().is_empty());
+    assert!(find(&conn, "budget", &config(5), Some(&[])).chunks.is_empty());
 }
 
 #[test]
@@ -123,4 +117,26 @@ fn the_live_transcript_is_found_only_by_the_meeting_that_owns_it() {
     // A pattern matches one meeting's file ids only (`_` and `%` are literal).
     let pattern = super::transcript_indexer::file_id_pattern("m_1");
     assert_eq!(pattern, r"transcript\_m\_1\_%");
+}
+
+#[tokio::test]
+async fn finding_nothing_is_not_the_same_as_having_nothing_indexed() {
+    use std::sync::{Arc, Mutex};
+    let dir = std::env::temp_dir().join(format!("nexq-rag-retrieve-{}", std::process::id()));
+    let db = crate::db::DatabaseManager::new(dir.clone()).unwrap();
+    chunk(db.connection(), "a", "doc-a", "budget notes", &[1.0, 0.0, 0.0]);
+    let db = Arc::new(Mutex::new(db));
+    // Keyword mode asks no embedding server.
+    let config = RagConfig { search_mode: "keyword".into(), ..RagConfig::default() };
+    let (indexed, other) = (files(&["doc-a"]), files(&["doc-b"]));
+
+    let budget = super::RagManager::retrieve(&db, Some("What was the budget of the project?"), "", &config, Some(&indexed)).await.unwrap();
+    assert_eq!(budget.unwrap().chunks.len(), 1);
+    // The documents were searched and have nothing on it: they are not sent whole instead.
+    let kafka = super::RagManager::retrieve(&db, Some("Have you used Apache Kafka in production?"), "", &config, Some(&indexed)).await.unwrap();
+    assert!(kafka.unwrap().chunks.is_empty());
+    let unindexed = super::RagManager::retrieve(&db, Some("What was the budget of the project?"), "", &config, Some(&other)).await.unwrap();
+    assert!(unindexed.is_none());
+    drop(db);
+    let _ = std::fs::remove_dir_all(&dir);
 }

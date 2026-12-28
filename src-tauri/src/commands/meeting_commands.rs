@@ -839,6 +839,13 @@ pub async fn start_meeting(
     // Whether a room's voices are told apart is known once its capture starts.
     let place = if in_person.unwrap_or(false) { Place::Room { voices: true } } else { Place::Online };
     open_live_meeting(&state, &app, LiveMeeting { id: meeting.id.clone(), start_ms }, place, setup, &switches);
+    // The model that searches the documents is loaded before the first question needs it.
+    if let (Some(rag), Some(database)) = (state.rag.clone(), state.database.clone()) {
+        let (app, id) = (app.clone(), meeting.id.clone());
+        tauri::async_runtime::spawn(crate::rag::keep_model_loaded(rag, database, move || {
+            live_meeting_is(&app.state::<AppState>(), &id)
+        }));
+    }
     // The intelligence buffer and last detected question persist across meetings
     // otherwise, leaking the previous meeting's transcript into the first AI call
     // of the new one. Only now: a late line of the previous meeting is refused from here on.

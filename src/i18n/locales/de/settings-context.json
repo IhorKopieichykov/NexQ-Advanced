@@ -132,10 +132,9 @@
     },
     "threshold": {
       "label": "Ähnlichkeitsschwelle",
-      "only": "nur semantisch",
       "low": "0,0 · alles einbeziehen",
       "high": "0,9 · streng",
-      "help": "Die niedrigste Trefferbewertung, die eine Textstelle braucht, um verwendet zu werden. Sie gilt nur für die rein semantische Suche, halten Sie sie bei Hybrid niedrig."
+      "help": "Die geringste Ähnlichkeit mit der Frage, die eine Textstelle braucht, um verwendet zu werden. Deutlich schwächere Stellen als der beste Treffer werden ohnehin weggelassen. Ein höherer Wert lässt weniger schwache Treffer zu, bis hin zu keinem; ein zu hoher verwirft auch nützliche."
     },
     "weight": {
       "label": "Semantische Gewichtung",

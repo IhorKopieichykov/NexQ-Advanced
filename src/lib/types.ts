@@ -1447,10 +1447,33 @@ export interface RagSearchResult {
   chunk_id: string;
   text: string;
   score: number;
+  /** How relevant it is, 0 to 1. */
   normalized_score: number;
   source_file: string;
   chunk_index: number;
   source_type: string;
+}
+
+/** A question for the search test, asked as if it was heard in a meeting. */
+export interface RagTestQuestion {
+  query: string;
+  /** What was said before it. */
+  conversation: string;
+  /** Whose documents to search; every document without one. */
+  workspaceId?: string;
+  scenarioId: string;
+  scenarioPrompt: string;
+}
+
+export interface RagTestSearch {
+  chunks: RagSearchResult[];
+  /** How many of the best chunks were left out as not relevant. */
+  cut: number;
+  search_ms: number;
+  /** Whether an answer in a meeting would take the documents for this question. */
+  documents_used: boolean;
+  /** The kind of question; goes back with the request for the answer. */
+  category: string | null;
 }
 
 export interface RagChunkInfo {

@@ -1,6 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRagStore } from "../stores/ragStore";
 import { useConfigStore } from "../stores/configStore";
+import { scenarioTemplateById, useScenarioStore } from "../stores/scenarioStore";
+import { defaultWorkspaceOf, useWorkspaceStore, workspaceById } from "../stores/workspaceStore";
+import { pickScenario } from "../workspace/scenarioOrder";
+import type { ScenarioTemplate } from "../lib/types";
 import { testRagAnswer } from "../lib/ipc";
 import { onStreamStart, onStreamToken, onStreamEnd, onStreamError } from "../lib/events";
 import type { UnlistenFn } from "@tauri-apps/api/event";
@@ -30,14 +34,30 @@ import { TruncatedText } from "../ui/TruncatedText";
 interface TestSearchDialogProps {
   isOpen: boolean;
   onClose: () => void;
+  /** Whose documents to search; every document without one. */
+  workspaceId?: string;
+}
+
+/** The scenario a meeting started now would have. */
+function meetingScenario(workspaceId?: string): ScenarioTemplate {
+  const { workspaces } = useWorkspaceStore.getState();
+  const home = workspaceId ? workspaceById(workspaces, workspaceId) : defaultWorkspaceOf(workspaces);
+  const { activeScenarioId, customScenarios, scenarioOverrides, resolveScenario } = useScenarioStore.getState();
+  const id = pickScenario({
+    workspaceDefault: home?.default_scenario,
+    remembered: useConfigStore.getState().rememberedMeetingSetup?.scenario,
+    startAs: activeScenarioId,
+  });
+  return scenarioTemplateById(resolveScenario(id), customScenarios, scenarioOverrides);
 }
 
 /** Keys of the quick questions in the catalog (`context.test.templates.<key>.label` and `.query`). */
 const QUERY_TEMPLATES = ["background", "experience", "skills", "strengths", "summary"] as const;
 
-export function TestSearchDialog({ isOpen, onClose }: TestSearchDialogProps) {
+export function TestSearchDialog({ isOpen, onClose, workspaceId }: TestSearchDialogProps) {
   const t = useT("context");
-  const testSearchResults = useRagStore((s) => s.testSearchResults);
+  const testResult = useRagStore((s) => s.testResult);
+  const chunks = testResult?.chunks ?? [];
   const isSearching = useRagStore((s) => s.isSearching);
   const searchLatencyMs = useRagStore((s) => s.searchLatencyMs);
   const testSearch = useRagStore((s) => s.testSearch);
@@ -49,6 +69,7 @@ export function TestSearchDialog({ isOpen, onClose }: TestSearchDialogProps) {
   const llmProvider = useConfigStore((s) => s.llmProvider);
 
   const [query, setQuery] = useState("");
+  const [conversation, setConversation] = useState("");
   const [hasSearched, setHasSearched] = useState(false);
   const [expandedChunk, setExpandedChunk] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -163,22 +184,25 @@ export function TestSearchDialog({ isOpen, onClose }: TestSearchDialogProps) {
     setAiModel("");
     setAiProvider("");
 
-    // Step 1: RAG search for chunks
-    await testSearch(trimmed);
+    // Step 1: the search a meeting would do
+    const scenario = meetingScenario(workspaceId);
+    const question = { query: trimmed, conversation, workspaceId, scenarioId: scenario.id, scenarioPrompt: scenario.system_prompt };
+    const found = await testSearch(question);
+    if (!found) return;
 
-    // Step 2: Call LLM with RAG context (uses streaming events)
+    // Step 2: the answer a meeting would get (uses streaming events)
     // Pass the frontend's LLM settings so the backend uses the correct provider/model
     const requestId = crypto.randomUUID();
     requestIdRef.current = requestId;
     setIsGenerating(true);
     aiStartTime.current = performance.now();
     try {
-      await testRagAnswer(trimmed, llmProvider, llmModel, requestId);
+      await testRagAnswer(question, found.category, llmProvider, llmModel, requestId);
     } catch (e) {
       setIsGenerating(false);
       setAiError(e instanceof Error ? e.message : String(e));
     }
-  }, [testSearch]);
+  }, [testSearch, conversation, workspaceId, llmProvider, llmModel]);
 
   const handleSearch = useCallback(() => {
     handleFullTest(query);
@@ -213,7 +237,7 @@ export function TestSearchDialog({ isOpen, onClose }: TestSearchDialogProps) {
 
   if (!isOpen) return null;
 
-  const totalResultTokens = testSearchResults.reduce(
+  const totalResultTokens = chunks.reduce(
     (sum, r) => sum + Math.ceil(r.text.split(/\s+/).length * 1.3),
     0
   );
@@ -293,6 +317,18 @@ export function TestSearchDialog({ isOpen, onClose }: TestSearchDialogProps) {
           ))}
         </div>
 
+        {/* What was said before the question */}
+        <div className="px-6 pt-3">
+          <textarea
+            value={conversation}
+            onChange={(e) => setConversation(e.target.value)}
+            rows={2}
+            aria-label={t("context.test.conversation")}
+            placeholder={t("context.test.conversation")}
+            className="w-full resize-none rounded-lg border border-border/50 bg-background px-3.5 py-2 text-xs text-foreground placeholder:text-muted-foreground/50 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
+          />
+        </div>
+
         {/* Search input */}
         <div className="flex items-center gap-2 border-b border-border/20 px-6 py-3">
           <input
@@ -334,7 +370,7 @@ export function TestSearchDialog({ isOpen, onClose }: TestSearchDialogProps) {
           )}
 
           {/* Empty state — not yet searched */}
-          {testSearchResults.length === 0 && !isBusy && !hasSearched && !error && !aiError && (
+          {chunks.length === 0 && !isBusy && !hasSearched && !error && !aiError && (
             <div className="flex flex-col items-center justify-center py-12 text-center">
               <MessageSquare className="h-8 w-8 text-muted-foreground/50 mb-3" />
               <p className="text-xs text-muted-foreground/60">
@@ -404,9 +440,14 @@ export function TestSearchDialog({ isOpen, onClose }: TestSearchDialogProps) {
             </div>
           )}
 
-          {/* No results found after search */}
-          {testSearchResults.length === 0 && !isBusy && hasSearched && !error && !aiError && !aiResponse && (
-            <div className="flex flex-col items-center justify-center py-12 text-center">
+          {/* A meeting would answer this one without the documents */}
+          {testResult && !testResult.documents_used && (
+            <p className="mx-6 mt-4 text-xs text-muted-foreground">{t("context.test.documentsNotUsed")}</p>
+          )}
+
+          {/* Nothing relevant found */}
+          {testResult && chunks.length === 0 && (
+            <div className="flex flex-col items-center justify-center py-8 text-center">
               <Search className="h-8 w-8 text-muted-foreground/50 mb-3" />
               <p className="text-xs font-medium text-muted-foreground mb-1">
                 {t("context.test.noResults")}
@@ -418,13 +459,13 @@ export function TestSearchDialog({ isOpen, onClose }: TestSearchDialogProps) {
           )}
 
           {/* Chunk results */}
-          {testSearchResults.length > 0 && !isSearching && (
+          {chunks.length > 0 && !isSearching && (
             <div className="px-6 py-4 space-y-3">
               {/* Stats bar */}
               <div className="flex items-center gap-4 rounded-lg bg-accent/20 px-3 py-2 text-meta text-muted-foreground">
                 <span className="flex items-center gap-1 font-medium text-foreground">
                   <Search className="h-3 w-3" />
-                  {t("context.test.retrieved", { count: testSearchResults.length })}
+                  {t("context.test.retrieved", { count: chunks.length })}
                 </span>
                 {searchLatencyMs != null && (
                   <span className="flex items-center gap-1">
@@ -433,13 +474,14 @@ export function TestSearchDialog({ isOpen, onClose }: TestSearchDialogProps) {
                   </span>
                 )}
                 <span>{t("context.test.approxTokensTotal", { count: Math.round(totalResultTokens) })}</span>
+                {testResult && testResult.cut > 0 && <span>{t("context.test.cut", { count: testResult.cut })}</span>}
                 <span className="ml-auto">
                   {ragConfig?.search_mode ?? "hybrid"}
                 </span>
               </div>
 
               {/* Chunk cards */}
-              {testSearchResults.map((result, idx) => {
+              {chunks.map((result, idx) => {
                 const isExpanded = expandedChunk === result.chunk_id;
                 const estimatedTokens = Math.ceil(result.text.split(/\s+/).length * 1.3);
 
@@ -462,15 +504,11 @@ export function TestSearchDialog({ isOpen, onClose }: TestSearchDialogProps) {
                       <span className="text-meta text-muted-foreground/60">
                         {t("context.test.chunkTokens", { count: estimatedTokens })}
                       </span>
-                      <span className={`rounded-full px-2 py-0.5 text-meta font-medium ${
-                        result.score >= 0.7
-                          ? "bg-emerald-500/10 text-emerald-500"
-                          : result.score >= 0.4
-                            ? "bg-amber-500/10 text-amber-500"
-                            : "bg-red-500/10 text-red-400"
-                      }`}>
-                        {formatNumber(result.score, { minimumFractionDigits: 3, maximumFractionDigits: 3 })}
-                      </span>
+                      <Tooltip content={t("context.test.relevance")}>
+                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-meta font-medium text-primary">
+                          {formatNumber(result.normalized_score, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </Tooltip>
                       <Tooltip content={t("context.test.copyChunk")}>
                         <button
                           onClick={(e) => {

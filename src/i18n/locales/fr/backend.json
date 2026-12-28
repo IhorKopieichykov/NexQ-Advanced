@@ -313,7 +313,6 @@
     "documentNotFound": "Ce document n'est plus dans la bibliothèque.",
     "fileNotFound": "NexQ ne trouve pas le fichier {{path}}.",
     "noContextForCache": "Aucun document n'est chargé. Ajoutez des documents avant de créer un cache.",
-    "noMatches": "Rien de pertinent n'a été trouvé dans votre bibliothèque.",
     "noteGone": "Cette note n'est plus dans la bibliothèque.",
     "noteNeedsText": "Une note doit contenir du texte.",
     "noteReadOnly": "Seule une note écrite dans NexQ peut être modifiée.",

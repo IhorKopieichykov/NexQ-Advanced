@@ -88,7 +88,7 @@ export function LibraryFooter({ workspaceId, progress }: { workspaceId: string; 
       )}
       {testing && (
         <Suspense fallback={null}>
-          <TestSearchDialog isOpen onClose={() => setTesting(false)} />
+          <TestSearchDialog isOpen workspaceId={workspaceId} onClose={() => setTesting(false)} />
         </Suspense>
       )}
     </div>

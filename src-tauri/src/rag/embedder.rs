@@ -30,7 +30,11 @@ struct EmbedResponse {
 struct EmbedRequest {
     model: String,
     input: Vec<String>,
+    keep_alive: &'static str,
 }
+
+/// How long Ollama keeps the model loaded after a request (its own default is five minutes).
+const KEEP_ALIVE: &str = "10m";
 
 /// A single model entry in the Ollama /api/tags response.
 #[derive(Debug, Deserialize)]
@@ -156,6 +160,7 @@ impl OllamaEmbedder {
             let request_body = EmbedRequest {
                 model: model.to_string(),
                 input: safe_texts,
+                keep_alive: KEEP_ALIVE,
             };
 
             let response = self
@@ -198,18 +203,20 @@ impl OllamaEmbedder {
         }
     }
 
-    /// Embed a single query text with the "search_query: " prefix.
-    pub async fn embed_query(
-        &self,
-        text: &str,
-        model: &str,
-    ) -> Result<Vec<f32>, UserError> {
-        let prefixed = format!("search_query: {}", text);
-        let results = self.embed_texts(vec![prefixed], model).await?;
-        results
-            .into_iter()
-            .next()
-            .ok_or_else(|| UserError::new("rag.embedNone"))
+    /// Embed what is searched for, with the "search_query: " prefix, in one request.
+    pub async fn embed_queries(&self, texts: &[String], model: &str) -> Result<Vec<Vec<f32>>, UserError> {
+        let prefixed = texts.iter().map(|text| format!("search_query: {text}")).collect();
+        let embeddings = self.embed_texts(prefixed, model).await?;
+        if embeddings.len() < texts.len() {
+            return Err(UserError::new("rag.embedNone"));
+        }
+        Ok(embeddings)
+    }
+
+    /// Have Ollama load the model, or keep it loaded for another [`KEEP_ALIVE`]:
+    /// loading it takes seconds, and an answer would wait for that.
+    pub async fn keep_loaded(&self, model: &str) -> Result<(), UserError> {
+        self.embed_texts(Vec::new(), model).await.map(drop)
     }
 
     /// Embed multiple document texts with the "search_document: " prefix.

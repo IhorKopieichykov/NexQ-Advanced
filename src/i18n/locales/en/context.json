@@ -128,7 +128,12 @@
       "approxTokensTotal_other": "~{{count}} tokens",
       "chunkNumber": "#{{index}}",
       "chunkTokens": "~{{count}}t",
-      "copyChunk": "Copy chunk"
+      "copyChunk": "Copy chunk",
+      "conversation": "What was said before the question (optional)",
+      "documentsNotUsed": "In a meeting, this question would be answered without your documents.",
+      "relevance": "Relevance to the question, from 0 to 1",
+      "cut_one": "{{count}} left out as not relevant",
+      "cut_other": "{{count}} left out as not relevant"
     }
   },
   "memory": {

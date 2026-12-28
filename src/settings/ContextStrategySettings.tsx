@@ -774,7 +774,6 @@ export function ContextStrategySettings() {
 
                 <SettingRow
                   label={t("advanced.threshold.label")}
-                  description={localConfig.search_mode !== "semantic" ? <OnlyBadge>{t("advanced.threshold.only")}</OnlyBadge> : undefined}
                   help={{ body: t("advanced.threshold.help"), defaultValue: "0.30" }}
                   layout="stacked"
                 >
@@ -784,7 +783,7 @@ export function ContextStrategySettings() {
                       value={localConfig.similarity_threshold}
                       min={0}
                       max={0.9}
-                      step={0.05}
+                      step={0.01}
                       readout={localConfig.similarity_threshold.toFixed(2)}
                       low={t("advanced.threshold.low")}
                       high={t("advanced.threshold.high")}

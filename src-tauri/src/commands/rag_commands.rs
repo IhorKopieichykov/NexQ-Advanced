@@ -1,9 +1,14 @@
 use std::sync::Arc;
 use crate::user_error::UserError;
 use tauri::{command, AppHandle, Emitter, State};
+use crate::commands::intelligence_commands::{heard_setup, retrieve_rag, RagRetrieval};
+use crate::intelligence::asked::Asked;
+use crate::intelligence::interview::{Category, SCENARIO_ID};
 use crate::intelligence::IntelligenceEngine;
-use crate::rag::{self, RagManager, config::RagConfig, embedder::OllamaEmbedder};
+use crate::pipeline::meeting::ClassifierSetup;
+use crate::rag::{self, RagManager, config::RagConfig, embedder::OllamaEmbedder, search::ScoredChunk};
 use crate::state::AppState;
+use crate::workspace::{scope::scope_for_home, EffectiveScope};
 
 #[command]
 pub async fn rebuild_rag_index(
@@ -169,24 +174,91 @@ pub async fn get_rag_status(
         .map_err(UserError::internal)
 }
 
+/// A question tried out in the search test, as if it was heard in a meeting.
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TestQuestion {
+    query: String,
+    /// What was said before it.
+    #[serde(default)]
+    conversation: String,
+    /// Whose documents to search; every document without one.
+    workspace_id: Option<String>,
+    /// The scenario the meeting would have.
+    scenario_id: String,
+    scenario_prompt: String,
+}
+
+impl TestQuestion {
+    /// The transcript of that meeting: the question is its last line.
+    fn transcript(&self) -> String {
+        format!("{}\n[Them]: {}", self.conversation.trim(), self.query).trim_start().to_string()
+    }
+
+    fn scope(&self, state: &AppState) -> Result<EffectiveScope, UserError> {
+        let Some(id) = self.workspace_id.as_deref().filter(|id| !id.is_empty()) else {
+            return Ok(EffectiveScope::unrestricted());
+        };
+        let db = state.database.as_ref().ok_or_else(UserError::db_not_ready)?;
+        let db = db.lock().map_err(|_| UserError::busy())?;
+        scope_for_home(db.connection(), id, &[])
+    }
+
+    /// The kind of question, as the meeting's classifier sees it. `None` when it is off, not set
+    /// up or fails: a meeting then goes on without it too.
+    async fn category(&self, state: &AppState) -> Option<Category> {
+        let detection = state.intelligence.as_ref()?.lock().ok()?.get_action_configs().global_defaults.question_detection;
+        if !detection || self.scenario_id != SCENARIO_ID {
+            return None;
+        }
+        let setup = ClassifierSetup::from_settings(&*state.classifier_settings.lock().ok()?);
+        let classifier = setup.classifier?;
+        let judged = classifier.classify(&self.query, self.conversation.trim(), None);
+        match tokio::time::timeout(setup.timeout, judged).await {
+            // Asked here on purpose, so a "nothing to answer" is not taken for an answer's kind.
+            Ok(Ok(judged)) => Some(judged.category).filter(|category| category.needs_answer()),
+            Ok(Err(e)) => {
+                log::warn!("Search test: the classifier failed: {e:?}");
+                None
+            }
+            Err(_) => {
+                log::warn!("Search test: the classifier took too long");
+                None
+            }
+        }
+    }
+}
+
+/// What the search test shows for a question.
+#[derive(serde::Serialize)]
+struct TestSearch {
+    chunks: Vec<ScoredChunk>,
+    /// How many of the best chunks were left out as not relevant.
+    cut: usize,
+    /// How long the search itself took, without the classifier.
+    search_ms: u64,
+    /// Whether an answer in a meeting would take the documents for this question.
+    documents_used: bool,
+    /// Goes back with the request for the answer, so that both are about the same kind.
+    category: Option<Category>,
+}
+
+/// The same search as for a question in a meeting. The chunks are shown even for a
+/// question that a meeting would answer without the documents.
 #[command]
 pub async fn test_rag_search(
-    query: String,
+    question: TestQuestion,
     state: State<'_, AppState>,
 ) -> Result<String, UserError> {
-    let rag_arc = state.rag.as_ref()
-        .ok_or_else(UserError::not_ready)?;
-    let db_arc = state.database.as_ref()
-        .ok_or_else(UserError::db_not_ready)?;
+    let scope = question.scope(&state)?;
+    let category = question.category(&state).await;
+    let setup = heard_setup(&state, &question.scenario_id, &question.scenario_prompt, category, &scope)?;
+    let started = std::time::Instant::now();
+    let found = retrieve_rag(&state, Some(&question.query), &question.transcript(), setup.top_k, &scope, None).await?;
+    let search_ms = started.elapsed().as_millis() as u64;
 
-    let (config, embedder_url, model) = {
-        let mgr = rag_arc.lock().map_err(|_| UserError::busy())?;
-        (mgr.config().clone(), mgr.embedder_url(), mgr.embedding_model())
-    };
-
-    let results = RagManager::search_async(db_arc, &query, &config, &embedder_url, &model, None).await?;
-
-    serde_json::to_string(&results)
+    let result = TestSearch { chunks: found.found, cut: found.filtered, search_ms, documents_used: setup.documents, category };
+    serde_json::to_string(&result)
         .map_err(UserError::internal)
 }
 
@@ -278,8 +350,8 @@ pub async fn remove_file_rag_index(
     Ok(())
 }
 
-/// Test RAG pipeline end-to-end: search for chunks, then call the configured LLM
-/// to answer the question using those chunks as context.
+/// The answer Assist would give to a question heard in a meeting: the same documents,
+/// instructions and transcript. `category` is what [`test_rag_search`] said.
 ///
 /// Accepts optional `llm_provider` and `llm_model` from the frontend to ensure
 /// the correct LLM is used (the backend router may be out of sync with the
@@ -289,7 +361,8 @@ pub async fn remove_file_rag_index(
 /// so the frontend can display the response progressively.
 #[command]
 pub async fn test_rag_answer(
-    query: String,
+    question: TestQuestion,
+    category: Option<Category>,
     llm_provider: Option<String>,
     llm_model: Option<String>,
     request_id: Option<String>,
@@ -298,31 +371,20 @@ pub async fn test_rag_answer(
 ) -> Result<(), UserError> {
     let request_id = request_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
 
-    // 1. Search RAG for relevant chunks
-    let rag_arc = state.rag.as_ref()
-        .ok_or_else(UserError::not_ready)?;
-    let db_arc = state.database.as_ref()
-        .ok_or_else(UserError::db_not_ready)?;
-
-    let (config, embedder_url, emb_model) = {
-        let mgr = rag_arc.lock().map_err(|_| UserError::busy())?;
-        (mgr.config().clone(), mgr.embedder_url(), mgr.embedding_model())
+    // 1. What a meeting would search and tell the model
+    let scope = question.scope(&state)?;
+    let mut setup = heard_setup(&state, &question.scenario_id, &question.scenario_prompt, category, &scope)?;
+    let transcript = question.transcript();
+    let found = if setup.documents {
+        retrieve_rag(&state, Some(&question.query), &transcript, setup.top_k, &scope, None).await?
+    } else {
+        RagRetrieval::default()
     };
-
-    let chunks = RagManager::search_async(db_arc, &query, &config, &embedder_url, &emb_model, None).await?;
-
-    if chunks.is_empty() {
-        return Err(UserError::new("library.noMatches"));
+    if !found.context_text.is_empty() {
+        setup.system_prompt = format!("{}\n\n{}", setup.system_prompt, crate::context::excerpt_rules(&scope));
     }
 
-    // 2. Build context from chunks
-    let custom_instr = state.context.as_ref()
-        .map(|c| crate::context::lock_library(c))
-        .map(|c| c.get_custom_instructions().to_string())
-        .unwrap_or_default();
-    let context = rag::prompt_builder::build_rag_context(&chunks, &custom_instr);
-
-    // 3. Get LLM provider — sync from frontend if provided
+    // 2. The model
     let llm_arc = state.llm.as_ref()
         .ok_or_else(UserError::not_ready)?;
 
@@ -396,39 +458,40 @@ pub async fn test_rag_answer(
         }
     };
 
-    // 4. Call LLM with streaming (reuses existing llm_stream_* events)
+    // 3. Call LLM with streaming (reuses existing llm_stream_* events)
     let cancel_flag = Arc::new(crate::llm::provider::CancelToken::new());
-    let system_prompt = crate::intelligence::prompt_templates::get_system_prompt("AskQuestion");
+    let lines = transcript.lines().count();
     IntelligenceEngine::generate_assist(
-        system_prompt,
-        "AskQuestion",
-        Some(&crate::intelligence::asked::Asked::ByUser(query.clone())),
-        String::new(),  // no transcript for test
-        context,
+        &setup.system_prompt,
+        "Assist",
+        Some(&Asked::ByThem(question.query)),
+        transcript,
+        found.context_text,
         true,           // include_context
-        false,          // include_transcript (none for test)
-        false,          // include_question
-        true,           // include_rag (this is a RAG test)
-        false,          // include_instructions
+        setup.include_transcript,
+        true,           // include_question
+        setup.documents,
+        setup.include_instructions,
         "",             // no earlier answers
         "",             // no asker
-        None,           // no reminder
+        setup.reminder,
         provider_arc,
         model_name,
         provider_name,
         crate::llm::provider::GenerationParams {
+            temperature: Some(setup.temperature),
             request_id: Some(request_id),
             ..Default::default()
         },
-        // Metadata for StreamStartEvent (test-rag defaults)
-        0.7,                        // temperature (default)
-        Some(query.clone()),        // rag_query
-        Vec::new(),                 // rag_chunks (not tracked for test)
-        0,                          // rag_chunks_filtered
-        chunks.len(),               // rag_total_candidates
-        0,                          // transcript_window_seconds (no transcript)
-        0,                          // transcript_segments_count
-        0,                          // transcript_segments_total
+        // Metadata for StreamStartEvent
+        setup.temperature,
+        found.query,
+        found.chunks,
+        found.filtered,
+        found.total_candidates,
+        0,                          // transcript_window_seconds: all of it
+        lines,
+        lines,
         None,                       // scope_label
         None,                       // meeting_id
         app_handle,

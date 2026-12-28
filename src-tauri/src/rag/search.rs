@@ -11,151 +11,153 @@ use super::vector_store;
 pub struct ScoredChunk {
     pub chunk_id: String,
     pub text: String,
+    /// What it was ranked by: comparable only within one search.
     pub score: f64,
+    /// How relevant it is, 0 to 1: the similarity to the question, or in keyword
+    /// mode the share of the best match.
     pub normalized_score: f64,
     pub source_file: String,
     pub chunk_index: usize,
     pub source_type: String,
 }
 
-/// Normalize scores to 0-1 range and filter by similarity threshold.
-/// Formula: normalized = raw / max. Guard: if max == 0, return empty.
-fn normalize_and_filter(mut chunks: Vec<ScoredChunk>, threshold: f64) -> Vec<ScoredChunk> {
-    if chunks.is_empty() {
-        return chunks;
-    }
-    let max_score = chunks.iter().map(|c| c.score).fold(f64::NEG_INFINITY, f64::max);
-    if max_score <= 0.0 {
-        return Vec::new();
-    }
-    for chunk in &mut chunks {
-        chunk.normalized_score = chunk.score / max_score;
-    }
-    chunks.retain(|c| c.normalized_score >= threshold);
-    chunks
+/// The part of the way from an average chunk to the best one within which a
+/// chunk still counts as relevant. Models spread their similarities differently,
+/// so it is not a plain distance.
+const RELEVANT_SHARE: f64 = 0.4;
+/// The least such distance: close scores say nothing about which chunk is better.
+const RELEVANT_GAP: f64 = 0.05;
+/// Most places the chunks found by the talk take in the results of a follow-up question.
+const TALK_PLACES: usize = 2;
+
+/// The chunks worth showing to the model, best first.
+#[derive(Debug, Clone, Default)]
+pub struct Found {
+    pub chunks: Vec<ScoredChunk>,
+    /// Chunks among the best `top_k` that were left out as not relevant.
+    pub cut: usize,
 }
 
-/// Perform hybrid search combining semantic and keyword results via RRF.
+/// One text to search for, with its embedding (none in keyword mode).
+pub struct SearchText<'a> {
+    pub text: &'a str,
+    pub embedding: Option<&'a [f32]>,
+}
+
+/// A chunk's place in one search.
+struct Ranked {
+    chunk_id: String,
+    /// What it was ranked by.
+    score: f64,
+    /// Similarity to the text (cosine); in keyword mode, the share of the best match.
+    relevance: f64,
+}
+
+/// The chunks for the question (the first of `texts`), and for a follow-up also
+/// those for the question with its talk. At most `config.top_k`, down to none.
 ///
-/// - `conn`: SQLite connection
-/// - `query_embedding`: the embedded query vector
-/// - `query_text`: the raw query text for keyword search
-/// - `config`: RAG configuration
-/// - `embeddings`: in-memory (chunk_id, embedding) pairs for vector search
-///   (already limited to the allowed files)
-/// - `files`: the files whose chunks may match (None = all); applied inside
-///   the keyword query, before the top candidates are taken
-pub fn hybrid_search(
+/// `embeddings` are those of the allowed files; `files` limits the keyword search
+/// to the same files (None = all) before the top candidates are taken.
+pub fn search(
     conn: &Connection,
-    query_embedding: &[f32],
-    query_text: &str,
+    texts: &[SearchText],
     config: &RagConfig,
     embeddings: &[(String, Vec<f32>)],
     files: Option<&[String]>,
-) -> Result<Vec<ScoredChunk>, String> {
-    let top_candidates = config.top_k * 400; // 2K for top_k=5
-
-    // Semantic search
-    let semantic_results = vector_store::search_similar(query_embedding, embeddings, top_candidates);
-
-    // Keyword search
-    let keyword_results = fts_store::search_keywords(conn, query_text, top_candidates, files)?;
-
-    // RRF merge
-    let keyword_weight = 1.0 - config.semantic_weight;
-    let merged = rrf_merge(
-        &semantic_results,
-        &keyword_results,
-        config.semantic_weight as f64,
-        keyword_weight as f64,
-    );
-
-    // Take top-K results, then normalize and filter by threshold.
-    let mut results: Vec<ScoredChunk> = Vec::new();
-    for (chunk_id, score) in merged.iter().take(config.top_k) {
-        match get_chunk_detail(conn, chunk_id) {
-            Ok((text, source_file, chunk_index, source_type)) => {
-                results.push(ScoredChunk {
-                    chunk_id: chunk_id.clone(),
-                    text,
-                    score: *score,
-                    normalized_score: 0.0,
-                    source_file,
-                    chunk_index,
-                    source_type,
-                });
-            }
-            Err(e) => {
-                log::warn!("Failed to get chunk detail for {}: {}", chunk_id, e);
-            }
+) -> Result<Found, String> {
+    let mut picked: Vec<Ranked> = Vec::new();
+    let mut cut = 0;
+    for (i, text) in texts.iter().enumerate() {
+        let (mut found, left_out) = search_one(conn, text, config, embeddings, files)?;
+        if i == 0 {
+            (picked, cut) = (found, left_out);
+            continue;
         }
+        found.retain(|new| picked.iter().all(|old| old.chunk_id != new.chunk_id));
+        found.truncate(TALK_PLACES.min(config.top_k / 2));
+        picked.truncate(config.top_k - found.len());
+        picked.append(&mut found);
     }
 
-    Ok(normalize_and_filter(results, config.similarity_threshold as f64))
+    let mut chunks = Vec::new();
+    for ranked in picked {
+        match get_chunk_detail(conn, &ranked.chunk_id) {
+            Ok((text, source_file, chunk_index, source_type)) => chunks.push(ScoredChunk {
+                chunk_id: ranked.chunk_id,
+                text,
+                score: ranked.score,
+                normalized_score: ranked.relevance,
+                source_file,
+                chunk_index,
+                source_type,
+            }),
+            Err(e) => log::warn!("Failed to get chunk detail for {}: {}", ranked.chunk_id, e),
+        }
+    }
+    Ok(Found { chunks, cut })
 }
 
-/// Perform semantic-only search using vector similarity.
-pub fn semantic_only_search(
+/// The best `top_k` chunks for one text, without the irrelevant ones, and how many those were.
+fn search_one(
     conn: &Connection,
-    query_embedding: &[f32],
+    query: &SearchText,
     config: &RagConfig,
     embeddings: &[(String, Vec<f32>)],
-) -> Result<Vec<ScoredChunk>, String> {
-    let results = vector_store::search_similar(query_embedding, embeddings, config.top_k);
+    files: Option<&[String]>,
+) -> Result<(Vec<Ranked>, usize), String> {
+    let threshold = config.similarity_threshold as f64;
+    // An index made with another model has nothing to compare with: the words are all there is.
+    let comparable = |embedding: &&[f32]| embeddings.iter().any(|(_, stored)| stored.len() == embedding.len());
+    let Some(embedding) = query.embedding.filter(comparable) else {
+        let found = fts_store::search_keywords(conn, query.text, config.top_k, files)?;
+        let best = found.first().map_or(0.0, |(_, score)| *score);
+        let ranked = found
+            .into_iter()
+            .map(|(chunk_id, score)| Ranked { chunk_id, score, relevance: if best > 0.0 { score / best } else { 0.0 } })
+            .collect();
+        return Ok(keep_relevant(ranked, threshold));
+    };
 
-    let mut scored_chunks: Vec<ScoredChunk> = Vec::new();
-    for (chunk_id, score) in results {
-        match get_chunk_detail(conn, &chunk_id) {
-            Ok((text, source_file, chunk_index, source_type)) => {
-                scored_chunks.push(ScoredChunk {
-                    chunk_id,
-                    text,
-                    score: score as f64,
-                    normalized_score: 0.0,
-                    source_file,
-                    chunk_index,
-                    source_type,
-                });
-            }
-            Err(e) => {
-                log::warn!("Failed to get chunk detail for {}: {}", chunk_id, e);
-            }
-        }
-    }
-
-    Ok(normalize_and_filter(scored_chunks, config.similarity_threshold as f64))
+    let similar = vector_store::search_similar(embedding, embeddings, embeddings.len());
+    let cutoff = threshold.max(relevance_cutoff(&similar));
+    let ranked = if config.search_mode == "semantic" {
+        similar
+            .into_iter()
+            .take(config.top_k)
+            .map(|(chunk_id, score)| Ranked { chunk_id, score: score as f64, relevance: score as f64 })
+            .collect()
+    } else {
+        let by_words = fts_store::search_keywords(conn, query.text, embeddings.len(), files)?;
+        let weight = config.semantic_weight as f64;
+        let merged = rrf_merge(&similar, &by_words, weight, 1.0 - weight);
+        let similarity: HashMap<&str, f32> = similar.iter().map(|(id, score)| (id.as_str(), *score)).collect();
+        merged
+            .into_iter()
+            .take(config.top_k)
+            .map(|(chunk_id, score)| {
+                // A chunk without an embedding (being indexed right now) is not known to be relevant.
+                let relevance = similarity.get(chunk_id.as_str()).map_or(0.0, |score| *score as f64);
+                Ranked { chunk_id, score, relevance }
+            })
+            .collect()
+    };
+    Ok(keep_relevant(ranked, cutoff))
 }
 
-/// Perform keyword-only search using FTS5.
-pub fn keyword_only_search(
-    conn: &Connection,
-    query_text: &str,
-    config: &RagConfig,
-    files: Option<&[String]>,
-) -> Result<Vec<ScoredChunk>, String> {
-    let results = fts_store::search_keywords(conn, query_text, config.top_k, files)?;
+fn keep_relevant(mut ranked: Vec<Ranked>, cutoff: f64) -> (Vec<Ranked>, usize) {
+    let all = ranked.len();
+    ranked.retain(|chunk| chunk.relevance > 0.0 && chunk.relevance >= cutoff);
+    let cut = all - ranked.len();
+    (ranked, cut)
+}
 
-    let mut scored_chunks: Vec<ScoredChunk> = Vec::new();
-    for (chunk_id, score) in results {
-        match get_chunk_detail(conn, &chunk_id) {
-            Ok((text, source_file, chunk_index, source_type)) => {
-                scored_chunks.push(ScoredChunk {
-                    chunk_id,
-                    text,
-                    score,
-                    normalized_score: 0.0,
-                    source_file,
-                    chunk_index,
-                    source_type,
-                });
-            }
-            Err(e) => {
-                log::warn!("Failed to get chunk detail for {}: {}", chunk_id, e);
-            }
-        }
-    }
-
-    Ok(normalize_and_filter(scored_chunks, config.similarity_threshold as f64))
+/// The least similarity a chunk needs next to the best one. `similar`: every
+/// chunk searched, most similar first.
+fn relevance_cutoff(similar: &[(String, f32)]) -> f64 {
+    let Some((_, best)) = similar.first() else { return 0.0 };
+    let average = similar[similar.len() / 2].1;
+    let best = *best as f64;
+    best - (RELEVANT_SHARE * (best - average as f64)).max(RELEVANT_GAP)
 }
 
 /// Reciprocal Rank Fusion (RRF) merge of two ranked result lists.
@@ -224,3 +226,7 @@ fn get_chunk_detail(
     })
     .map_err(|e| format!("Chunk {} not found: {}", chunk_id, e))
 }
+
+#[cfg(test)]
+#[path = "search_tests.rs"]
+mod tests;

@@ -313,7 +313,6 @@
     "documentNotFound": "该文档已不在资料库中。",
     "fileNotFound": "NexQ 找不到文件 {{path}}。",
     "noContextForCache": "没有加载任何文档。请先添加文档，再创建缓存。",
-    "noMatches": "在你的资料库中没有找到相关内容。",
     "noteGone": "该笔记已不在资料库中。",
     "noteNeedsText": "笔记需要有一些文字。",
     "noteReadOnly": "只有在 NexQ 中写的笔记才能编辑。",
