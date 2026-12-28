@@ -9,7 +9,7 @@ use super::provider::{
     CompletionStats, GenerationParams, LLMError, LLMMessage, LLMProvider, ModelInfo,
     cancellable, check_cancelled, is_cancelled, emit_end, emit_error, emit_token, TokenSink,
 };
-use super::stream_parser::{LineBuffer, SSEParser};
+use super::stream_parser::{cut_by_length, LineBuffer, SSEParser};
 use super::thinking::{self, RequestOptions, Sent, ThinkingSetting};
 
 /// Configuration for an OpenAI-compatible provider instance.
@@ -256,6 +256,7 @@ impl LLMProvider for OpenAICompatClient {
         let mut stream = response.bytes_stream();
         let mut line_buffer = LineBuffer::new();
         let mut token_count: u64 = 0;
+        let mut truncated = false;
 
         while let Some(chunk_result) = cancellable(&params, stream.next()).await? {
             check_cancelled(&params)?;
@@ -275,6 +276,7 @@ impl LLMProvider for OpenAICompatClient {
                 for event in events {
                     match event {
                         Some(data) => {
+                            truncated |= cut_by_length(&data);
                             if let Some(token) = SSEParser::extract_openai_token(&data) {
                                 if !token.is_empty() {
                                     token_count += 1;
@@ -295,6 +297,7 @@ impl LLMProvider for OpenAICompatClient {
         if let Some(remaining) = line_buffer.flush() {
             let events = SSEParser::parse_chunk(&remaining);
             for data in events.into_iter().flatten() {
+                truncated |= cut_by_length(&data);
                 if let Some(token) = SSEParser::extract_openai_token(&data) {
                     if !token.is_empty() {
                         token_count += 1;
@@ -311,6 +314,7 @@ impl LLMProvider for OpenAICompatClient {
             completion_tokens: token_count,
             total_tokens: token_count,
             latency_ms,
+            truncated,
             ..Default::default()
         };
 

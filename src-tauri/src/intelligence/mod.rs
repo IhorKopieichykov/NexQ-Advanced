@@ -37,6 +37,14 @@ type InFlight = Option<(String, Arc<CancelToken>)>;
 /// They never take the foreground slot, so a question asked meanwhile is not refused.
 type Background = Arc<Mutex<std::collections::HashMap<String, Arc<CancelToken>>>>;
 
+/// What the model wrote for an answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Written {
+    pub text: String,
+    /// It was cut at the output limit.
+    pub truncated: bool,
+}
+
 /// Holds a background generation's cancel token until it is dropped. Unlike
 /// [`GenerationGuard`] it does not mark the engine busy and does not tell the live
 /// gate that a live answer runs.
@@ -333,7 +341,7 @@ impl IntelligenceEngine {
         meeting_id: Option<String>,
         app_handle: tauri::AppHandle,
         cancel_token: Arc<CancelToken>,
-    ) -> Result<Option<String>, String> {
+    ) -> Result<Option<Written>, String> {
         // The token is created by `begin_generation` (before the guard is handed out),
         // so a Stop pressed while the prompt is still being assembled is not lost.
         let params = GenerationParams {
@@ -419,7 +427,10 @@ impl IntelligenceEngine {
         // An error that merely surfaced because the stream was stopped is not a failure.
         match result {
             _ if cancel_token.is_cancelled() => Ok(None),
-            Ok(_) => Ok(Some(std::mem::take(&mut *written.lock().unwrap_or_else(PoisonError::into_inner)))),
+            Ok(stats) => Ok(Some(Written {
+                text: std::mem::take(&mut *written.lock().unwrap_or_else(PoisonError::into_inner)),
+                truncated: stats.truncated,
+            })),
             Err(crate::llm::provider::LLMError::Cancelled) => Ok(None),
             Err(e) => Err(e.to_string()),
         }

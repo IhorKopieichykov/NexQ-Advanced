@@ -9,7 +9,7 @@ use super::provider::{
     CompletionStats, GenerationParams, LLMError, LLMMessage, LLMProvider, ModelInfo,
     cancellable, check_cancelled, is_cancelled, emit_end_with_stats, emit_error, emit_token, TokenSink,
 };
-use super::stream_parser::{LineBuffer, SSEParser};
+use super::stream_parser::{cut_by_length, LineBuffer, SSEParser};
 use super::thinking::{self, RequestOptions, Sent, ThinkingSetting};
 use crate::user_error::UserError;
 
@@ -338,6 +338,7 @@ impl LLMProvider for AnthropicClient {
         let mut stream = response.bytes_stream();
         let mut line_buffer = LineBuffer::new();
         let mut token_count: u64 = 0;
+        let mut truncated = false;
         let mut input_tokens: u64 = 0;
         let mut output_tokens: u64 = 0;
         let mut cache_read_tokens: u64 = 0;
@@ -396,6 +397,7 @@ impl LLMProvider for AnthropicClient {
                                 emit_error(&app_handle, &params, &err_msg);
                                 return Err(LLMError::ProviderError(err_msg));
                             }
+                            truncated |= cut_by_length(&event.data);
                             // Extract output token count
                             if let Some(usage) = event.data.get("usage") {
                                 if let Some(ot) = usage.get("output_tokens").and_then(|v| v.as_u64()) {
@@ -454,6 +456,7 @@ impl LLMProvider for AnthropicClient {
             latency_ms,
             cache_read_tokens,
             cache_write_tokens,
+            truncated,
         };
 
         check_cancelled(&params)?;

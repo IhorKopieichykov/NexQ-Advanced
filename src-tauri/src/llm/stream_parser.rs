@@ -2,6 +2,17 @@
 
 use serde_json::Value;
 
+/// Whether an object of a stream, in any provider's format, says that the text
+/// was cut at the output limit.
+pub fn cut_by_length(data: &Value) -> bool {
+    let is = |path: &str, reason: &str| data.pointer(path).and_then(Value::as_str) == Some(reason);
+    // OpenAI-compatible, Anthropic, Gemini, Ollama.
+    is("/choices/0/finish_reason", "length")
+        || is("/delta/stop_reason", "max_tokens")
+        || is("/candidates/0/finishReason", "MAX_TOKENS")
+        || is("/done_reason", "length")
+}
+
 /// Parses Server-Sent Events (SSE) format.
 /// SSE lines look like: "data: {json...}" or "data: [DONE]"
 pub struct SSEParser;
@@ -183,6 +194,33 @@ impl LineBuffer {
             None
         } else {
             Some(std::mem::take(&mut self.buffer))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn every_provider_says_that_it_cut_the_text() {
+        for cut in [
+            json!({ "choices": [{ "delta": {}, "finish_reason": "length" }] }),
+            json!({ "type": "message_delta", "delta": { "stop_reason": "max_tokens" } }),
+            json!({ "candidates": [{ "finishReason": "MAX_TOKENS" }] }),
+            json!({ "done": true, "done_reason": "length" }),
+        ] {
+            assert!(cut_by_length(&cut), "{cut}");
+        }
+        for whole in [
+            json!({ "choices": [{ "delta": { "content": "length" }, "finish_reason": null }] }),
+            json!({ "choices": [{ "delta": {}, "finish_reason": "stop" }] }),
+            json!({ "type": "message_delta", "delta": { "stop_reason": "end_turn" } }),
+            json!({ "candidates": [{ "finishReason": "STOP" }] }),
+            json!({ "done": true, "done_reason": "stop" }),
+        ] {
+            assert!(!cut_by_length(&whole), "{whole}");
         }
     }
 }

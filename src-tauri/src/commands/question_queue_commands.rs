@@ -2,15 +2,17 @@
 //! verdicts in here, the answers are given one after the other, and the windows
 //! are told about every change.
 
+use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Once};
+use std::time::Duration;
 
 use serde::Serialize;
 use tauri::{command, AppHandle, Emitter, Listener, Manager, State};
 use tokio::sync::{oneshot, Notify};
 
 use crate::intelligence::interview::kept_answer;
-use crate::intelligence::{GenerationGuard, IntelligenceEngine};
+use crate::intelligence::{GenerationGuard, IntelligenceEngine, Written};
 use crate::pipeline::questions::list::{Asking, Growth, HeardQuestion, Questions};
 use crate::pipeline::questions::queue::{Classified, Outbox};
 use crate::pipeline::questions::sentences::Sentence;
@@ -18,6 +20,14 @@ use crate::state::AppState;
 use crate::user_error::UserError;
 
 use super::intelligence_commands::{emit_cancelled, run_assist, AssistInput};
+
+/// How long an automatic answer may run, from the moment its question is taken
+/// from the queue. What still arrives does not make it longer.
+const ANSWER_TIME_LIMIT: Duration = Duration::from_secs(10);
+/// The most an automatic answer may write.
+const ANSWER_MAX_TOKENS: u64 = 512;
+/// How long a stopped answer gets to end by itself.
+const STOP_GRACE: Duration = Duration::from_secs(1);
 
 type Completion = oneshot::Sender<Result<(), UserError>>;
 
@@ -155,6 +165,7 @@ impl MeetingQueue {
                 mode: "Assist".into(),
                 request_id: Some(request_id.clone()),
                 heard_question: self.questions.asking(&question.id),
+                max_tokens: Some(ANSWER_MAX_TOKENS),
                 ..Default::default()
             },
             active: ActiveAnswer {
@@ -332,25 +343,30 @@ async fn drive(app: AppHandle) {
         // Only what Assist answers is an answer to the question.
         let assists = work.input.mode == "Assist";
         let first_word = work.asked.map(|asked| log_times(&app, &work.active, asked));
-        let result = run_assist(
+        let question = work.active.question_id.as_deref().unwrap_or_default();
+        let answer = run_assist(
             work.input,
             app.clone(),
             &state,
             Some((&work.meeting_id, work.guard)),
-        )
-        .await;
+        );
+        let limit = work.active.automatic.then_some(ANSWER_TIME_LIMIT);
+        let result = run_limited(limit, answer, || {
+            log::warn!("Question {question}: its answer is stopped at the time limit of {} s", ANSWER_TIME_LIMIT.as_secs());
+            cancel(&state, &app, &work.active.request_id);
+        })
+        .await
+        .unwrap_or(Ok(None));
         if let Some(listener) = first_word {
             app.unlisten(listener);
         }
-        let status = if token.is_cancelled() {
-            AnswerStatus::Cancelled
-        } else if result.is_err() {
-            AnswerStatus::Failed
-        } else {
-            AnswerStatus::Answered
-        };
-        let answer = result.as_ref().ok().and_then(Option::as_deref);
-        let answer = answer.filter(|_| assists && status == AnswerStatus::Answered).and_then(kept_answer);
+        if matches!(&result, Ok(Some(written)) if written.truncated) {
+            log::warn!("Question {question}: its answer was cut at the output limit");
+        }
+        let status = outcome(token.is_cancelled(), &result);
+        let answer = result.as_ref().ok().and_then(Option::as_ref);
+        let answer = answer.filter(|_| assists && status == AnswerStatus::Answered);
+        let answer = answer.and_then(|written| kept_answer(&written.text));
         service.with_meeting(&work.meeting_id, |queue| {
             queue.finish(answer);
             let _ = app.emit(
@@ -370,6 +386,30 @@ async fn drive(app: AppHandle) {
         if let Some(completion) = work.completion {
             let _ = completion.send(if token.is_cancelled() { Ok(()) } else { result.map(drop) });
         }
+    }
+}
+
+/// Waits for `answer`, at most `limit`. Then `stop` tells it to end; one that
+/// does not within [`STOP_GRACE`] is dropped with all it holds (`None`).
+async fn run_limited<T>(limit: Option<Duration>, answer: impl Future<Output = T>, stop: impl FnOnce()) -> Option<T> {
+    let Some(limit) = limit else {
+        return Some(answer.await);
+    };
+    tokio::pin!(answer);
+    if let Ok(ended) = tokio::time::timeout(limit, &mut answer).await {
+        return Some(ended);
+    }
+    stop();
+    tokio::time::timeout(STOP_GRACE, answer).await.ok()
+}
+
+/// An answer cut at the output limit is as unfinished as a stopped one.
+fn outcome(stopped: bool, result: &Result<Option<Written>, UserError>) -> AnswerStatus {
+    match result {
+        _ if stopped => AnswerStatus::Cancelled,
+        Err(_) => AnswerStatus::Failed,
+        Ok(Some(written)) if written.truncated => AnswerStatus::Cancelled,
+        Ok(_) => AnswerStatus::Answered,
     }
 }
 
@@ -566,6 +606,79 @@ mod tests {
         // The talk is read when the answer starts, and only the user may launch sources.
         assert!(next.input.custom_question.is_none() && next.input.transcript_segments.is_none());
         assert!(next.input.sources.is_none());
+    }
+
+    #[test]
+    fn only_an_automatic_answer_has_an_output_limit() {
+        let mut queue = auto_queue();
+        ask(&mut queue, 1, "Why Rust?");
+        assert_eq!(queue.next().unwrap().input.max_tokens, Some(ANSWER_MAX_TOKENS));
+        manual(&mut queue, "s1", "manual");
+        assert_eq!(queue.next().unwrap().input.max_tokens, None);
+    }
+
+    #[test]
+    fn an_answer_cut_at_the_output_limit_is_not_a_finished_one() {
+        let written = |truncated| Ok(Some(Written { text: "You can".into(), truncated }));
+        assert_eq!(outcome(false, &written(false)), AnswerStatus::Answered);
+        assert_eq!(outcome(false, &written(true)), AnswerStatus::Cancelled);
+        assert_eq!(outcome(true, &written(false)), AnswerStatus::Cancelled);
+        assert_eq!(outcome(false, &Err(UserError::busy())), AnswerStatus::Failed);
+    }
+
+    /// A model that never ends its answer: a token every 100 ms.
+    #[tokio::test(start_paused = true)]
+    async fn an_endless_answer_is_stopped_and_the_next_question_starts() {
+        let engine = IntelligenceEngine::new();
+        let mut queue = auto_queue();
+        ask(&mut queue, 1, "8.");
+        ask(&mut queue, 2, "How did you optimize it?");
+        let Work { guard, active, .. } = queue.claim_next(&engine).unwrap();
+        let started = tokio::time::Instant::now();
+        let tokens = AtomicBool::new(false);
+        let answer = async {
+            let token = guard.cancel_token();
+            while !token.is_cancelled() {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                tokens.store(true, Ordering::Relaxed);
+            }
+            drop(guard);
+            Ok(None)
+        };
+        let stop = || {
+            assert_eq!(started.elapsed(), ANSWER_TIME_LIMIT);
+            assert!(engine.cancel_request(&active.request_id).is_some());
+        };
+        let result = run_limited(Some(ANSWER_TIME_LIMIT), answer, stop).await;
+        assert!(tokens.load(Ordering::Relaxed));
+        assert!(started.elapsed() <= ANSWER_TIME_LIMIT + Duration::from_millis(100));
+        assert_eq!(outcome(true, &result.unwrap()), AnswerStatus::Cancelled);
+
+        queue.finish(None);
+        assert_eq!(queue.claim_next(&engine).unwrap().active.question_id.as_deref(), Some("s2"));
+        // What was cut is no earlier answer for the next one.
+        assert!(queue.questions.asking("s2").unwrap().earlier.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_answer_that_does_not_react_to_the_stop_is_dropped() {
+        let engine = IntelligenceEngine::new();
+        let guard = engine.begin_generation("stuck").unwrap();
+        let started = tokio::time::Instant::now();
+        let answer = async {
+            let _guard = guard;
+            std::future::pending::<()>().await
+        };
+        let ended = run_limited(Some(ANSWER_TIME_LIMIT), answer, || drop(engine.cancel_request("stuck"))).await;
+        assert!(ended.is_none());
+        assert_eq!(started.elapsed(), ANSWER_TIME_LIMIT + STOP_GRACE);
+        assert!(!engine.is_generating());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_answer_the_user_asked_for_takes_its_time() {
+        let answer = tokio::time::sleep(ANSWER_TIME_LIMIT * 3);
+        assert!(run_limited(None, answer, || panic!("stopped")).await.is_some());
     }
 
     #[test]

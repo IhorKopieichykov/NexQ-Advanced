@@ -8,7 +8,7 @@ use crate::intelligence::asked::Asked;
 use crate::intelligence::context_scope::{self, ResolvedScope, TranscriptWindow};
 use crate::intelligence::interview::{self, AnswerRules, Category};
 use crate::intelligence::{live_lines, selection};
-use crate::intelligence::IntelligenceEngine;
+use crate::intelligence::{IntelligenceEngine, Written};
 use crate::llm::cli_agent::context::Seg;
 use crate::llm::cli_agent::manager::{OnDelta, SessionKey, SessionScope};
 use crate::llm::cli_agent::session::{decode_activity, decode_tool_result, AgentError};
@@ -1201,6 +1201,7 @@ pub async fn generate_assist(
         asked_by,
         summary_prompt,
         heard_question: None,
+        max_tokens: None,
     }, app_handle, &state, None).await.map(drop)
 }
 
@@ -1225,15 +1226,18 @@ pub(crate) struct AssistInput {
     /// The meeting's question this answers; set by the answer queue.
     #[serde(skip)]
     pub heard_question: Option<Asking>,
+    /// The most the answer may take; set by the answer queue. A CLI agent has no such limit.
+    #[serde(skip)]
+    pub max_tokens: Option<u64>,
 }
 
-/// The whole answer; `None` when it was stopped or never started.
+/// The answer; `None` when it was stopped or never started.
 pub(crate) async fn run_assist(
     input: AssistInput,
     app_handle: AppHandle,
     state: &AppState,
     live_claim: Option<(&str, crate::intelligence::GenerationGuard)>,
-) -> Result<Option<String>, UserError> {
+) -> Result<Option<Written>, UserError> {
     let AssistInput {
         mode,
         custom_question,
@@ -1249,6 +1253,7 @@ pub(crate) async fn run_assist(
         asked_by,
         summary_prompt,
         heard_question,
+        max_tokens,
     } = input;
     let (meeting_id, claimed) = match live_claim {
         Some((id, guard)) => (Some(id), Some(guard)),
@@ -1450,7 +1455,7 @@ pub(crate) async fn run_assist(
             SessionOutcome::Done(result) => {
                 // Release the engine only now that the stream has fully stopped.
                 drop(generation_guard);
-                return result.map(|answer| answer.map(|answer| answer.turn.text)).map_err(UserError::from);
+                return result.map(|answer| answer.map(|answer| Written { text: answer.turn.text, truncated: false })).map_err(UserError::from);
             }
             // `run_session_assist` already fell back; kept for completeness.
             SessionOutcome::Stateless | SessionOutcome::SourcesFailed(_) => route = Route::Stateless,
@@ -1600,7 +1605,7 @@ pub(crate) async fn run_assist(
 
     let params = GenerationParams {
         temperature: Some(temperature),
-        max_tokens: None,
+        max_tokens,
         cache_name: active_cache_name.clone(),
         enable_web_search,
         request_id: Some(request_id),

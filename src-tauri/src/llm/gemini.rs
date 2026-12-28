@@ -8,7 +8,7 @@ use super::provider::{
     CompletionStats, GenerationParams, LLMError, LLMMessage, LLMProvider, ModelInfo,
     cancellable, check_cancelled, is_cancelled, emit_end_with_stats, emit_error, emit_sources, emit_token, StreamSource, TokenSink,
 };
-use super::stream_parser::{LineBuffer, SSEParser};
+use super::stream_parser::{cut_by_length, LineBuffer, SSEParser};
 use super::thinking::{self, RequestOptions, Sent, ThinkingSetting};
 
 pub struct GeminiClient {
@@ -298,6 +298,7 @@ impl LLMProvider for GeminiClient {
         let mut stream = response.bytes_stream();
         let mut line_buffer = LineBuffer::new();
         let mut token_count: u64 = 0;
+        let mut truncated = false;
         let mut prompt_tokens: u64 = 0;
         let mut completion_tokens: u64 = 0;
         let mut grounding_sources: Vec<(String, String)> = Vec::new();
@@ -320,6 +321,7 @@ impl LLMProvider for GeminiClient {
                 for event in events {
                     match event {
                         Some(data) => {
+                            truncated |= cut_by_length(&data);
                             // Extract token from Gemini format
                             if let Some(token) = SSEParser::extract_gemini_token(&data) {
                                 if !token.is_empty() {
@@ -359,6 +361,7 @@ impl LLMProvider for GeminiClient {
         if let Some(remaining) = line_buffer.flush() {
             let events = SSEParser::parse_chunk(&remaining);
             for data in events.into_iter().flatten() {
+                truncated |= cut_by_length(&data);
                 if let Some(token) = SSEParser::extract_gemini_token(&data) {
                     if !token.is_empty() {
                         token_count += 1;
@@ -381,6 +384,7 @@ impl LLMProvider for GeminiClient {
             completion_tokens,
             total_tokens: total,
             latency_ms,
+            truncated,
             ..Default::default()
         };
 

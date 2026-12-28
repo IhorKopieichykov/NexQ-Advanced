@@ -9,7 +9,7 @@ use super::provider::{
     cancellable, check_cancelled, is_cancelled, emit_end_with_usage, emit_error, emit_thinking, emit_token,
     StreamUsage, TokenSink,
 };
-use super::stream_parser::NDJSONParser;
+use super::stream_parser::{cut_by_length, NDJSONParser};
 use super::thinking::{self, RequestOptions, Sent, ThinkingSetting};
 
 const CHAT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -79,6 +79,8 @@ struct ChatProgress {
     text_chunks: u64,
     prompt_tokens: u64,
     completion_tokens: u64,
+    /// Cut at the output limit.
+    truncated: bool,
 }
 
 impl ChatProgress {
@@ -127,6 +129,7 @@ impl ChatProgress {
         }
         if NDJSONParser::is_ollama_done(data) {
             self.done = true;
+            self.truncated = cut_by_length(data);
             self.prompt_tokens = data["prompt_eval_count"].as_u64().unwrap_or_default();
             self.completion_tokens = data["eval_count"].as_u64().unwrap_or_default();
             return Ok(true);
@@ -431,6 +434,7 @@ impl LLMProvider for OllamaClient {
             completion_tokens,
             total_tokens: progress.prompt_tokens + completion_tokens,
             latency_ms: start.elapsed().as_millis() as u64,
+            truncated: progress.truncated,
             ..Default::default()
         };
         check_cancelled(&params)?;
@@ -572,7 +576,7 @@ mod thinking_tests {
         let reply = "{\"message\":{\"thinking\":\"hmm\"}}\n{\"done\":true,\"done_reason\":\"length\"}\n";
         let (result, answer, requests) = chat_through(vec![reply]).await;
         let progress = result.unwrap();
-        assert!(progress.done && progress.first_token_ms.is_none());
+        assert!(progress.done && progress.truncated && progress.first_token_ms.is_none());
         assert!(answer.is_empty());
         assert_eq!(requests.len(), 1);
     }

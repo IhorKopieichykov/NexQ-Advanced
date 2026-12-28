@@ -9,7 +9,7 @@ use super::provider::{
     CompletionStats, GenerationParams, LLMError, LLMMessage, LLMProvider, ModelInfo,
     cancellable, check_cancelled, is_cancelled, emit_end, emit_error, emit_token, TokenSink,
 };
-use super::stream_parser::{LineBuffer, NDJSONParser, SSEParser};
+use super::stream_parser::{cut_by_length, LineBuffer, NDJSONParser, SSEParser};
 use super::thinking::{self, RequestOptions, ThinkingSetting};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -48,11 +48,15 @@ enum Attempt {
 pub(crate) fn native_chat_body(
     msgs: &[serde_json::Value],
     model: &str,
+    params: &GenerationParams,
     setting: ThinkingSetting,
     extra: Option<&serde_json::Map<String, serde_json::Value>>,
     with_thinking: bool,
 ) -> (serde_json::Value, bool) {
     let mut body = json!({ "model": model, "messages": msgs, "stream": true });
+    if let Some(max_tokens) = params.max_tokens {
+        body["options"] = json!({ "num_predict": max_tokens });
+    }
     let mut sent = false;
     if with_thinking {
         if let Some(think) = thinking::ollama_think(model, setting) {
@@ -164,7 +168,7 @@ impl CustomClient {
 
         let (second, unreachable) = match self
             .attempt("/api/chat", "custom:/api/chat", model, params, setting, |with_thinking| {
-                native_chat_body(msgs, model, setting, extra.as_ref(), with_thinking)
+                native_chat_body(msgs, model, params, setting, extra.as_ref(), with_thinking)
             })
             .await?
         {
@@ -250,6 +254,11 @@ impl CustomClient {
 
     /// Detect whether a stream is SSE or NDJSON and parse tokens accordingly.
     /// Returns (token_text, is_done).
+    fn is_cut(line: &str) -> bool {
+        let events = SSEParser::parse_chunk(line).into_iter().flatten();
+        events.chain(NDJSONParser::parse_chunk(line)).any(|data| cut_by_length(&data))
+    }
+
     fn try_extract_token(line: &str) -> Vec<(Option<String>, bool)> {
         let mut results = Vec::new();
 
@@ -488,6 +497,7 @@ impl LLMProvider for CustomClient {
         let mut stream = response.bytes_stream();
         let mut line_buffer = LineBuffer::new();
         let mut token_count: u64 = 0;
+        let mut truncated = false;
 
         while let Some(chunk_result) = cancellable(&params, stream.next()).await? {
             check_cancelled(&params)?;
@@ -503,6 +513,7 @@ impl LLMProvider for CustomClient {
             let lines = line_buffer.push(&chunk_str);
 
             for line in lines {
+                truncated |= Self::is_cut(&line);
                 let extractions = Self::try_extract_token(&line);
                 for (maybe_token, _is_done) in extractions {
                     if let Some(token) = maybe_token {
@@ -518,6 +529,7 @@ impl LLMProvider for CustomClient {
 
         // Flush remaining
         if let Some(remaining) = line_buffer.flush() {
+            truncated |= Self::is_cut(&remaining);
             let extractions = Self::try_extract_token(&remaining);
             for (maybe_token, _is_done) in extractions {
                 if let Some(token) = maybe_token {
@@ -536,6 +548,7 @@ impl LLMProvider for CustomClient {
             completion_tokens: token_count,
             total_tokens: token_count,
             latency_ms,
+            truncated,
             ..Default::default()
         };
 
@@ -797,7 +810,7 @@ mod tests {
         let msgs = hi();
         let build = |s, extra: Option<&str>, with| {
             let extra = thinking::parse_extra_request(extra);
-            native_chat_body(&msgs, "m", s, extra.as_ref(), with)
+            native_chat_body(&msgs, "m", &GenerationParams::default(), s, extra.as_ref(), with)
         };
         let (b, sent) = build(ThinkingSetting::Auto, None, true);
         assert!(!sent);
