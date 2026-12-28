@@ -243,6 +243,28 @@ const MEETING: &[Case] = &[
     ("Them: Can you explain how you would.", "Can you explain how you would.", "implement authentication in this application?", &[TechnicalExperience, TechnicalKnowledge, SystemDesign], true),
 ];
 
+/// Sounds and stray words the prompt does not name, and the shortest questions.
+#[rustfmt::skip]
+const NOISE: &[Case] = &[
+    ("Them: What are your strengths?\nYou: I learn fast.", "What are your strengths?", "Uh-huh.", &[Noise], false),
+    ("Them: What are your strengths?\nYou: I learn fast.", "What are your strengths?", "Ah.", &[Noise], false),
+    ("Them: What are your strengths?\nYou: I learn fast.", "What are your strengths?", "Wow!", &[Noise], false),
+    ("Them: What are your strengths?\nYou: I learn fast.", "What are your strengths?", "Ouch.", &[Noise], false),
+    ("Them: What are your strengths?\nYou: I learn fast.", "What are your strengths?", "Hehe.", &[Noise], false),
+    ("Them: What are your strengths?\nYou: I learn fast.", "What are your strengths?", "Second.", &[Noise], false),
+    ("Them: What are your strengths?\nYou: I learn fast.", "What are your strengths?", "B.", &[Noise], false),
+    ("Them: What are your strengths?\nYou: I learn fast.", "What are your strengths?", "Ага.", &[Noise], false),
+    ("Them: What are your strengths?\nYou: I learn fast.", "What are your strengths?", "Эм...", &[Noise], false),
+    ("Them: What are your strengths?\nYou: I learn fast.", "What are your strengths?", "Ммм.", &[Noise], false),
+    ("Them: What are your strengths?\nYou: I learn fast.", "What are your strengths?", "Ого!", &[Noise], false),
+    ("Them: What are your strengths?\nYou: I learn fast.", "What are your strengths?", "Так.", &[Noise], false),
+    ("Them: What are your strengths?\nYou: I learn fast.", "What are your strengths?", "And?", &[HrBehavioral, TechnicalExperience], false),
+    ("Them: What are your strengths?\nYou: I learn fast.", "What are your strengths?", "Such as?", &[HrBehavioral, TechnicalExperience], false),
+    ("Them: What are your strengths?\nYou: I learn fast.", "What are your strengths?", "For example?", &[HrBehavioral, TechnicalExperience], false),
+    ("Them: What are your strengths?\nYou: I learn fast.", "What are your strengths?", "Например?", &[HrBehavioral, TechnicalExperience], false),
+    ("Them: What are your strengths?\nYou: I learn fast.", "What are your strengths?", "Тобто?", &[HrBehavioral, TechnicalExperience], false),
+];
+
 /// Not looked at while the prompt is tuned.
 #[rustfmt::skip]
 const HELD_OUT: &[Case] = &[
@@ -280,7 +302,7 @@ async fn evaluate_with_a_real_model() {
     classifier.warm_up().await.unwrap();
 
     let mut times = Vec::new();
-    for (set, cases) in [("live", LIVE), ("cases", CASES), ("meeting", MEETING), ("held out", HELD_OUT)] {
+    for (set, cases) in [("live", LIVE), ("cases", CASES), ("meeting", MEETING), ("noise", NOISE), ("held out", HELD_OUT)] {
         let (mut missed, mut extra, mut wrong, mut bad_join) = (0, 0, 0, 0);
         for &(context, previous, target, expected, continues) in cases {
             let previous = Some(previous).filter(|text| !text.is_empty());

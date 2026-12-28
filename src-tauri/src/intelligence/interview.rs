@@ -18,10 +18,12 @@ pub enum Category {
     /// The call itself: sound, screen, recording.
     Logistics,
     SmallTalk,
+    /// Sounds and stray words that say nothing.
+    Noise,
 }
 
 impl Category {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::HrBehavioral,
         Self::TechnicalExperience,
         Self::TechnicalKnowledge,
@@ -30,10 +32,11 @@ impl Category {
         Self::Statement,
         Self::Logistics,
         Self::SmallTalk,
+        Self::Noise,
     ];
 
     pub fn needs_answer(self) -> bool {
-        !matches!(self, Self::Statement | Self::Logistics | Self::SmallTalk)
+        !matches!(self, Self::Statement | Self::Logistics | Self::SmallTalk | Self::Noise)
     }
 }
 
@@ -63,7 +66,7 @@ pub fn answer_rules(category: Option<Category>) -> AnswerRules {
         Some(Category::TechnicalKnowledge) => (TECHNICAL_KNOWLEDGE.into(), Some(GUESS_REMINDER)),
         Some(Category::SystemDesign) => (SYSTEM_DESIGN.into(), Some(GUESS_REMINDER)),
         Some(Category::LiveCoding) => (LIVE_CODING.into(), None),
-        Some(Category::Statement | Category::Logistics | Category::SmallTalk) | None => {
+        Some(Category::Statement | Category::Logistics | Category::SmallTalk | Category::Noise) | None => {
             (format!("{UNKNOWN} {FACTS}\n{UNKNOWN_ELSE}"), Some(UNKNOWN_REMINDER))
         }
     };

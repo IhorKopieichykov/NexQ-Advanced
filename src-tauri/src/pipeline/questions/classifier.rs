@@ -39,6 +39,7 @@ The TARGET asks for nothing that needs a hint:
 - statement: the interviewer describes or explains: a task, a system, its rules, steps and requirements ("The customer can...", "If they agree, we...", "We also need to..."), their company, team and tools ("We use..."), the process, what comes next in the call
 - logistics: organizing the call itself: "can you hear me?", "do you see my screen?", "are you ready?", recording, a break
 - small_talk: greetings, thanks, reactions such as "great" or "I see", weekend, weather
+- noise: a sound or a stray word that says nothing by itself, whatever was asked before it: "3.", "Three.", "First.", "Next.", "Mhmm.", "Aha.", "Hmm.", "Uh...", "Oh!", "Hahaha.", "Угу.", "Ой."
 
 Rules:
 - A sentence that only tells how a system works is a statement, even right after a question about that system. The question is not asked again.
