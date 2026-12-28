@@ -26,8 +26,8 @@ impl Outbox for Answers {
         self.0.lock().unwrap().take(classified, true);
     }
 
-    fn revise(&self, sentence: &Sentence) {
-        self.0.lock().unwrap().revise(sentence);
+    fn revise(&self, sentence: &Sentence) -> bool {
+        self.0.lock().unwrap().revise(sentence).judge_again
     }
 }
 

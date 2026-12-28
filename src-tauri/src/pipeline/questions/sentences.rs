@@ -185,6 +185,15 @@ impl SentenceTracker {
     }
 }
 
+/// Whether `new` says noticeably more than `old`: words were added, not only
+/// rewritten, joined or punctuated.
+pub(super) fn went_on(old: &str, new: &str) -> bool {
+    let (old, new): (Vec<String>, Vec<String>) = (normalized(old).collect(), normalized(new).collect());
+    let old: Vec<&str> = old.iter().map(String::as_str).collect();
+    let new: Vec<&str> = new.iter().map(String::as_str).collect();
+    align(&old, &new).iter().filter(|origin| origin.is_none()).count() >= GROWN_BY
+}
+
 pub(super) fn normalized(text: &str) -> impl Iterator<Item = String> + '_ {
     text.split(|c: char| !(c.is_alphanumeric() || matches!(c, '\'' | '’' | 'ʼ')))
         .filter(|word| !word.is_empty())
@@ -250,6 +259,27 @@ mod tests {
 
     fn text_of(tracker: &SentenceTracker, id: u64) -> &str {
         &tracker.latest(id).unwrap().text
+    }
+
+    #[test]
+    fn a_sentence_went_on_when_two_words_were_added() {
+        for (old, new) in [
+            ("16.", "16. Чому ви зараз шукаєте нову роботу?"),
+            ("Can you explain", "Can you explain how you implemented authentication?"),
+            ("What about your experience", "What about your experience with PostgreSQL and database optimization?"),
+        ] {
+            assert!(went_on(old, new), "{new}");
+        }
+        for (old, new) in [
+            ("eight.", "Eight."),
+            ("At Soft Blues?", "At SoftBlues?"),
+            ("At SoftBlues?", "At Soft Blues?"),
+            ("How did you optimize it.", "How did you optimize it?"),
+            ("16 Чому ви зараз шукаєте нову роботу?", "16. Чому ви зараз шукаєте нову роботу?"),
+            ("Why?", "Why Rust?"),
+        ] {
+            assert!(!went_on(old, new), "{new}");
+        }
     }
 
     #[test]

@@ -165,13 +165,12 @@ impl MeetingPipeline {
                     SentenceEvent::Revised(sentence) => ("revised", sentence),
                 };
                 // Before the queue has it: see `Outbox::revise`.
-                if sentence.party == Party::Them && !matches!(event, SentenceEvent::Ready(_)) {
-                    self.outbox.revise(sentence);
-                }
+                let changed = sentence.party == Party::Them && !matches!(event, SentenceEvent::Ready(_));
+                let late = changed && self.outbox.revise(sentence);
                 let context = state.dialogue.before(sentence);
                 log_sentence(kind, sentence, &context, now_ms);
                 if let Some(queue) = &state.queue {
-                    queue.push(event.clone(), context.clone());
+                    queue.push(event.clone(), context.clone(), late);
                 }
                 Heard { event, context }
             })

@@ -9,14 +9,16 @@
 //!   which takes the place of the piece. The words are the ones that were heard.
 //! - A sentence that goes on after its "yes" takes its question along.
 //! - A question whose answer has started is never taken away, and what is shown
-//!   of it changes only when another answer starts.
+//!   of it changes only when it waits for another answer or one starts.
+//! - Words that came after its answer had started bring it back to the queue,
+//!   once the classifier says "yes" to the longer sentence.
 
 use std::collections::{HashMap, VecDeque};
 
 use crate::intelligence::interview::{Category, EarlierAnswer};
 
 use super::queue::{Classified, Verdict};
-use super::sentences::{normalized, Sentence};
+use super::sentences::{normalized, went_on, Sentence};
 
 /// How many earlier answers go along with a question.
 const EARLIER_ANSWERS: usize = 5;
@@ -89,7 +91,8 @@ pub struct Asking {
 pub enum Growth {
     /// Into the question.
     Taken,
-    /// Its answer had started: they wait for the next one.
+    /// Its answer had started: the sentence is worth another look when they are
+    /// more than a correction.
     Late,
 }
 
@@ -98,6 +101,8 @@ pub struct Revision {
     /// The text on show changed.
     pub shown: bool,
     pub growth: Option<Growth>,
+    /// An answer started on noticeably fewer words, and no question has them.
+    pub judge_again: bool,
 }
 
 #[derive(Default)]
@@ -128,9 +133,7 @@ impl Questions {
             let holds = |piece: &Piece| piece.sentence == sentence.id;
             self.all.iter().any(|question| question.pieces.iter().any(holds))
         };
-        if known.is_some_and(|at| self.all[at].progress != Progress::Open)
-            || known.is_none() && part_of_another()
-        {
+        if known.is_none() && part_of_another() {
             return false;
         }
         let pieces = classified.pieces.iter().chain([&sentence]);
@@ -151,12 +154,23 @@ impl Questions {
             answer: None,
         };
         question.text = question.newest();
+        let started = known.map(|at| &self.all[at]).filter(|known| known.progress != Progress::Open);
+        let again = started.is_some();
+        if let Some(started) = started {
+            // Without Auto-Answer the longer question is the user's to ask.
+            if !queue || !went_on(&started.text, &question.text) {
+                return false;
+            }
+            // It has an answer: a later "no" must not take it away.
+            question.unsure = false;
+            question.category = question.category.or(started.category);
+        }
         match known {
             Some(at) => self.all[at] = question,
             None => self.all.push(question),
         }
         let took_place = self.replace_pieces(&id);
-        if queue && known.is_none() && !took_place {
+        if queue && (known.is_none() || again) && !took_place {
             self.waiting.push_back(id);
         }
         true
@@ -166,6 +180,7 @@ impl Questions {
     pub fn revise(&mut self, sentence: &Sentence) -> Revision {
         self.heard.insert(sentence.id, sentence.text.clone());
         let mut revision = Revision::default();
+        let id = question_id(sentence.id);
         for question in &mut self.all {
             let mut pieces = question.pieces.iter_mut();
             let Some(piece) = pieces.find(|piece| piece.sentence == sentence.id) else {
@@ -178,12 +193,18 @@ impl Questions {
                 let newest = question.newest();
                 revision.shown |= question.text != newest;
                 question.text = newest;
+            } else if question.id == id {
+                revision.judge_again = went_on(&question.text, &question.newest());
             }
             // The words are not lost when any question took them.
             if grew && revision.growth != Some(Growth::Taken) {
                 revision.growth = Some(if open { Growth::Taken } else { Growth::Late });
             }
         }
+        let another = |question: &HeardQuestion| {
+            question.id != id && question.pieces.iter().any(|piece| piece.sentence == sentence.id)
+        };
+        revision.judge_again &= !self.all.iter().any(another);
         revision
     }
 
@@ -263,9 +284,12 @@ impl Questions {
     }
 
     /// The answer to this question ended, however it went. `answer` is there
-    /// when it is whole.
+    /// when it is whole. A question that went on meanwhile waits for its next
+    /// answer, and this one changes nothing.
     pub fn finish(&mut self, id: &str, answer: Option<String>) {
-        if let Some(question) = self.all.iter_mut().find(|question| question.id == id) {
+        let mut questions = self.all.iter_mut();
+        let answered = questions.find(|question| question.id == id && question.progress == Progress::Answering);
+        if let Some(question) = answered {
             question.progress = Progress::Done;
             question.answer = answer.or(question.answer.take());
         }
@@ -315,7 +339,7 @@ impl Questions {
     }
 }
 
-fn question_id(sentence: u64) -> String {
+pub(crate) fn question_id(sentence: u64) -> String {
     format!("s{sentence}")
 }
 
@@ -441,7 +465,7 @@ mod tests {
         questions.take(failed(1, "So we are"), true);
         questions.start_next();
         assert!(!questions.take(no(1, "So we are ten."), true));
-        assert!(!questions.take(yes(1, "So we are ten, right?"), true));
+        assert!(!questions.take(yes(1, "So we are ten."), true));
         questions.finish("s1", None);
         assert!(!questions.take(no(1, "So we are ten."), true));
         assert_eq!(texts(&questions), ["So we are"]);
@@ -515,7 +539,7 @@ mod tests {
         questions.take(yes(1, "How would you."), true);
         questions.take(rest(2, "A service?", &[(1, "How would you.")]), true);
         let revision = questions.revise(&sentence(1, "How would you test."));
-        assert_eq!(revision, Revision { shown: true, growth: Some(Growth::Taken) });
+        assert_eq!(revision, Revision { shown: true, growth: Some(Growth::Taken), judge_again: false });
         questions.revise(&sentence(2, "A service with a database?"));
         assert_eq!(texts(&questions), ["How would you test A service with a database?"]);
 
@@ -572,12 +596,55 @@ mod tests {
         let mut questions = Questions::default();
         questions.take(yes(1, "Would you store it?"), true);
         let revision = questions.revise(&sentence(1, "Would you store the price and the offer?"));
-        assert_eq!(revision, Revision { shown: true, growth: Some(Growth::Taken) });
+        assert_eq!(revision, Revision { shown: true, growth: Some(Growth::Taken), judge_again: false });
         assert_eq!(texts(&questions), ["Would you store the price and the offer?"]);
 
         let revision = questions.revise(&sentence(1, "Would you store the price and an offer?"));
-        assert_eq!(revision, Revision { shown: true, growth: None });
+        assert_eq!(revision, Revision { shown: true, growth: None, judge_again: false });
         assert_eq!(questions.start_next().unwrap().text, "Would you store the price and an offer?");
+    }
+
+    #[test]
+    fn a_question_that_went_on_after_its_answer_started_waits_once_more() {
+        for ended in [false, true] {
+            let mut questions = Questions::default();
+            questions.take(yes(1, "16."), true);
+            questions.take(yes(2, "Why Rust?"), true);
+            questions.start_next();
+            if ended {
+                questions.finish("s1", Some("Old.".into()));
+            }
+            let longer = "16 Why did you leave?";
+            assert!(questions.revise(&sentence(1, longer)).judge_again);
+            assert!(!questions.take(no(1, longer), true));
+            assert_eq!(waiting(&questions), ["s2"]);
+
+            assert!(questions.take(yes(1, longer), true));
+            assert_eq!(texts(&questions), [longer, "Why Rust?"]);
+            // The end of the first attempt leaves the next one alone.
+            questions.finish("s1", Some("Old.".into()));
+            assert_eq!(waiting(&questions), ["s2", "s1"]);
+            assert!(questions.asking("s2").unwrap().earlier.is_empty());
+
+            // From here on it is a waiting question like any other.
+            let revision = questions.revise(&sentence(1, "16. Why did you leave your last job?"));
+            assert_eq!(revision.growth, Some(Growth::Taken));
+            assert!(!revision.judge_again);
+            questions.take(yes(1, longer), true);
+            assert_eq!(waiting(&questions), ["s2", "s1"]);
+            questions.start("s1");
+            assert!(!questions.take(yes(1, longer), true));
+        }
+    }
+
+    #[test]
+    fn a_correction_after_the_answer_started_changes_nothing() {
+        let mut questions = Questions::default();
+        questions.take(yes(1, "What did you do at Soft Blues."), true);
+        questions.start_next();
+        assert!(!questions.revise(&sentence(1, "What did you do at SoftBlues?")).judge_again);
+        assert!(!questions.take(yes(1, "What did you do at SoftBlues?"), true));
+        assert!(waiting(&questions).is_empty());
     }
 
     #[test]
@@ -594,7 +661,7 @@ mod tests {
         questions.take(yes(1, "Would you store it?"), true);
         questions.start_next();
         let revision = questions.revise(&sentence(1, "Would you store it in one table?"));
-        assert_eq!(revision, Revision { shown: false, growth: Some(Growth::Late) });
+        assert_eq!(revision, Revision { shown: false, growth: Some(Growth::Late), judge_again: true });
         assert_eq!(texts(&questions), ["Would you store it?"]);
         questions.finish("s1", None);
         assert_eq!(texts(&questions), ["Would you store it?"]);

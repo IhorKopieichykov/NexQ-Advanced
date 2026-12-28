@@ -13,8 +13,8 @@ use tokio::sync::{oneshot, Notify};
 
 use crate::intelligence::interview::kept_answer;
 use crate::intelligence::{GenerationGuard, IntelligenceEngine, Written};
-use crate::pipeline::questions::list::{Asking, Growth, HeardQuestion, Questions};
-use crate::pipeline::questions::queue::{Classified, Outbox};
+use crate::pipeline::questions::list::{question_id, Asking, Growth, HeardQuestion, Questions};
+use crate::pipeline::questions::queue::{Classified, Outbox, Verdict};
 use crate::pipeline::questions::sentences::Sentence;
 use crate::state::AppState;
 use crate::user_error::UserError;
@@ -178,6 +178,19 @@ impl MeetingQueue {
         })
     }
 
+    /// Take in a verdict: whether anything changed, and the request of the
+    /// automatic answer to stop, which runs for the same question without its
+    /// new words.
+    fn take(&mut self, classified: Classified) -> (bool, Option<String>) {
+        let id = classified.sentence.id;
+        let yes = matches!(classified.verdict, Verdict::Answer(_));
+        let changed = self.questions.take(classified, self.enabled);
+        let outdated = self.active.as_ref().filter(|active| {
+            yes && changed && active.automatic && active.question_id.as_deref() == Some(question_id(id).as_str())
+        });
+        (changed, outdated.map(|active| active.request_id.clone()))
+    }
+
     /// The running answer ended, however it went; `answer` is there when it is whole.
     fn finish(&mut self, answer: Option<String>) {
         if let Some(id) = self.active.take().and_then(|active| active.question_id) {
@@ -286,14 +299,19 @@ impl Outbox for AnswerQueue {
     fn deliver(&self, classified: Classified) {
         let state = self.app.state::<AppState>();
         state.live_questions.with_meeting(&self.meeting_id, |queue| {
-            if queue.questions.take(classified, queue.enabled) {
+            let (changed, outdated) = queue.take(classified);
+            if let Some(request_id) = outdated {
+                log::info!("The running answer is stopped: its question went on");
+                cancel(&state, &self.app, &request_id);
+            }
+            if changed {
                 queue.publish(&self.app);
             }
         });
         state.live_questions.wake(&self.app);
     }
 
-    fn revise(&self, sentence: &Sentence) {
+    fn revise(&self, sentence: &Sentence) -> bool {
         let state = self.app.state::<AppState>();
         state.live_questions.with_meeting(&self.meeting_id, |queue| {
             let revision = queue.questions.revise(sentence);
@@ -307,7 +325,9 @@ impl Outbox for AnswerQueue {
             if revision.shown {
                 queue.publish(&self.app);
             }
-        });
+            revision.judge_again
+        })
+        .unwrap_or(false)
     }
 }
 
@@ -551,13 +571,11 @@ pub(crate) async fn run_live_action(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pipeline::questions::queue::Verdict;
     use crate::pipeline::questions::sentences::Sentence;
     use crate::pipeline::side::Party;
 
-    /// The classifier says "yes" to a sentence; its question goes by `s<id>`.
-    fn ask(queue: &mut MeetingQueue, id: u64, text: &str) {
-        let classified = Classified {
+    fn judged(id: u64, text: &str, verdict: Verdict) -> Classified {
+        Classified {
             sentence: Sentence {
                 id,
                 party: Party::Them,
@@ -570,9 +588,13 @@ mod tests {
             },
             pieces: Vec::new(),
             context: String::new(),
-            verdict: Verdict::Answer(None),
-        };
-        assert!(queue.questions.take(classified, queue.enabled));
+            verdict,
+        }
+    }
+
+    /// The classifier says "yes" to a sentence; its question goes by `s<id>`.
+    fn ask(queue: &mut MeetingQueue, id: u64, text: &str) {
+        assert!(queue.questions.take(judged(id, text, Verdict::Answer(None)), queue.enabled));
     }
 
     fn auto_queue() -> MeetingQueue {
@@ -716,6 +738,40 @@ mod tests {
         let retry = queue.claim_next(&engine).unwrap();
         assert_eq!(retry.active.question_id.as_deref(), Some("s1"));
         assert_ne!(retry.active.request_id, first.active.request_id);
+    }
+
+    #[test]
+    fn a_running_answer_is_stopped_only_by_a_yes_to_the_longer_question() {
+        let engine = IntelligenceEngine::new();
+        let mut queue = auto_queue();
+        ask(&mut queue, 1, "16.");
+        let first = queue.claim_next(&engine).unwrap();
+        let longer = "16. Why did you leave?";
+        assert_eq!(queue.take(judged(1, "16", Verdict::Answer(None))).1, None);
+        assert_eq!(queue.take(judged(1, longer, Verdict::Skip)).1, None);
+        assert!(queue.snapshot().waiting.is_empty());
+        let (_, stopped) = queue.take(judged(1, longer, Verdict::Answer(None)));
+        assert_eq!(stopped.as_ref(), Some(&first.active.request_id));
+
+        // The stopped attempt ends: the next one still waits, and runs as its own.
+        queue.finish(None);
+        drop(first.guard);
+        assert_eq!(queue.snapshot().waiting, ["s1"]);
+        let next = queue.claim_next(&engine).unwrap();
+        assert_ne!(next.active.request_id, first.active.request_id);
+        assert_eq!(next.input.heard_question.unwrap().text, longer);
+        assert!(queue.next().is_none());
+    }
+
+    #[test]
+    fn an_answer_the_user_asked_for_is_not_stopped_by_the_longer_question() {
+        let engine = IntelligenceEngine::new();
+        let mut queue = auto_queue();
+        ask(&mut queue, 1, "16.");
+        manual(&mut queue, "s1", "manual");
+        let _running = queue.claim_next(&engine).unwrap();
+        assert_eq!(queue.take(judged(1, "16. Why did you leave?", Verdict::Answer(None))).1, None);
+        assert_eq!(queue.snapshot().waiting, ["s1"]);
     }
 
     #[test]

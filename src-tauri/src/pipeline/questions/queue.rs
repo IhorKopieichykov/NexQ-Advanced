@@ -1,9 +1,11 @@
 //! The other side's sentences waiting for the classifier, judged one at a time
-//! in the order they came. A sentence that grew ([`SentenceEvent::Grown`]):
+//! in the order they came. A sentence that grew, at once ([`SentenceEvent::Grown`])
+//! or by several small changes since it was judged:
 //! - still waiting: is judged with its new text, in its old place;
 //! - being judged: a "yes" carries the new text, anything else judges it again;
 //! - skipped or failed: is judged again, at the end of the queue;
-//! - already a "yes": nothing happens.
+//! - already a "yes": is judged again when its answer started without the new
+//!   words; before that its question takes them.
 //!
 //! Nothing is judged before the classifier is warm, so the first sentences don't
 //! spend their timeout on a model still loading.
@@ -24,7 +26,7 @@ use tokio::time::Instant;
 use crate::intelligence::interview::Category;
 use crate::pipeline::side::Party;
 
-use super::sentences::{Sentence, SentenceEvent};
+use super::sentences::{went_on, Sentence, SentenceEvent};
 
 /// How many sentences are remembered; only judged ones are forgotten.
 const KEPT: usize = 256;
@@ -82,8 +84,9 @@ pub trait Classifier: Send + Sync {
 pub trait Outbox: Send + Sync {
     fn deliver(&self, classified: Classified);
     /// A sentence of the other side changed, judged or not. Called before a
-    /// verdict can carry the new text.
-    fn revise(&self, sentence: &Sentence);
+    /// verdict can carry the new text. Whether an answer started without words
+    /// the sentence has now, so that it needs another look.
+    fn revise(&self, sentence: &Sentence) -> bool;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -120,6 +123,8 @@ struct Entry {
     sentence: Sentence,
     context: String,
     status: Status,
+    /// The text of the last call.
+    judged: String,
     /// The sentence this one is the rest of.
     continues: Option<u64>,
 }
@@ -141,7 +146,7 @@ struct State {
 }
 
 impl State {
-    fn push(&mut self, event: SentenceEvent, context: String) {
+    fn push(&mut self, event: SentenceEvent, context: String, late: bool) {
         match event {
             SentenceEvent::Ready(sentence) => {
                 let id = sentence.id;
@@ -158,33 +163,39 @@ impl State {
                         sentence,
                         context,
                         status: Status::Waiting,
+                        judged: String::new(),
                         continues: None,
                     },
                 );
                 self.waiting.push_back(id);
                 self.forget_old();
             }
-            SentenceEvent::Grown(sentence) => {
-                let id = sentence.id;
-                let Some(entry) = self.entries.get_mut(&id) else {
-                    return;
-                };
-                entry.sentence = sentence;
-                match entry.status {
-                    Status::Running { .. } => entry.status = Status::Running { grown: true },
-                    Status::Unanswered => {
-                        entry.status = Status::Waiting;
-                        self.waiting.push_back(id);
-                    }
-                    Status::Waiting | Status::Answered => {}
-                }
-            }
-            // Too little to judge it again; a call still to come reads the new text.
-            SentenceEvent::Revised(sentence) => {
-                if let Some(entry) = self.entries.get_mut(&sentence.id) {
-                    entry.sentence = sentence;
-                }
-            }
+            SentenceEvent::Grown(sentence) => self.change(sentence, true, late),
+            SentenceEvent::Revised(sentence) => self.change(sentence, false, late),
+        }
+    }
+
+    /// `late`: its answer started without the new words.
+    fn change(&mut self, sentence: Sentence, grown: bool, late: bool) {
+        let id = sentence.id;
+        let Some(entry) = self.entries.get_mut(&id) else {
+            return;
+        };
+        let more = grown || went_on(&entry.judged, &sentence.text);
+        entry.sentence = sentence;
+        match entry.status {
+            Status::Running { grown } => entry.status = Status::Running { grown: grown || more },
+            Status::Unanswered if more => self.wait_again(id),
+            Status::Answered if late => self.wait_again(id),
+            // A call still to come reads the new text.
+            Status::Waiting | Status::Answered | Status::Unanswered => {}
+        }
+    }
+
+    fn wait_again(&mut self, id: u64) {
+        if let Some(entry) = self.entries.get_mut(&id) {
+            entry.status = Status::Waiting;
+            self.waiting.push_back(id);
         }
     }
 
@@ -195,6 +206,7 @@ impl State {
         let previous = previous.map(|(&id, entry)| (id, entry.sentence.text.clone()));
         let entry = self.entries.get_mut(&id)?;
         entry.status = Status::Running { grown: false };
+        entry.judged = entry.sentence.text.clone();
         Some(Job {
             id,
             text: entry.sentence.text.clone(),
@@ -300,9 +312,10 @@ impl ClassificationQueue {
     }
 
     /// Never waits for the classifier. `context` is the talk before a new
-    /// sentence; a grown one keeps the context it was queued with.
-    pub fn push(&self, event: SentenceEvent, context: String) {
-        self.shared.state().push(event, context);
+    /// sentence; a changed one keeps the context it was queued with. `late` is
+    /// what [`Outbox::revise`] said about it.
+    pub fn push(&self, event: SentenceEvent, context: String, late: bool) {
+        self.shared.state().push(event, context, late);
         self.shared.changed.notify_one();
     }
 }
@@ -414,7 +427,9 @@ mod tests {
             let _ = self.0.send(classified);
         }
 
-        fn revise(&self, _: &Sentence) {}
+        fn revise(&self, _: &Sentence) -> bool {
+            false
+        }
     }
 
     /// Asks the test for every reply, so the test decides when a call ends.
@@ -545,6 +560,7 @@ mod tests {
             self.queue.push(
                 SentenceEvent::Ready(sentence(id, text)),
                 format!("before {id}"),
+                false,
             );
         }
 
@@ -552,7 +568,12 @@ mod tests {
             self.queue.push(
                 SentenceEvent::Grown(sentence(id, text)),
                 "later talk".into(),
+                false,
             );
+        }
+
+        fn revised(&self, id: u64, text: &str, late: bool) {
+            self.queue.push(SentenceEvent::Revised(sentence(id, text)), "later talk".into(), late);
         }
 
         async fn call(&mut self, expected: &str) -> Call {
@@ -619,7 +640,7 @@ mod tests {
             party: Party::You,
             ..sentence(1, "mine")
         };
-        rig.queue.push(SentenceEvent::Ready(own), String::new());
+        rig.queue.push(SentenceEvent::Ready(own), String::new(), false);
         rig.assert_idle().await;
     }
 
@@ -661,6 +682,41 @@ mod tests {
             let again = rig.call("one, longer").await;
             assert_eq!(again.context, "before 1");
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn small_changes_that_add_up_are_judged_again() {
+        let mut rig = rig();
+        rig.ready(1, "16.");
+        rig.answer("16.", NO).await;
+        rig.result().await;
+        rig.revised(1, "16", false);
+        rig.revised(1, "16 Why", false);
+        rig.assert_idle().await;
+        rig.revised(1, "16 Why Rust?", false);
+        rig.revised(1, "16. Why Rust?", false);
+        let call = rig.call("16. Why Rust?").await;
+        // The same while it is judged.
+        rig.revised(1, "16. Why Rust and Go?", false);
+        call.reply.send(NO).unwrap();
+        rig.answer("16. Why Rust and Go?", YES).await;
+        assert_eq!(rig.result().await.2, ANSWER);
+        rig.assert_idle().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_answered_sentence_is_judged_again_only_when_its_answer_came_too_early() {
+        let mut rig = rig();
+        rig.ready(1, "16.");
+        rig.answer("16.", YES).await;
+        rig.result().await;
+        rig.revised(1, "16 Why did you leave?", false);
+        rig.assert_idle().await;
+        rig.revised(1, "16. Why did you leave?", true);
+        rig.revised(1, "16. Why did you leave it?", true);
+        rig.answer("16. Why did you leave it?", YES).await;
+        assert_eq!(rig.result().await.2, ANSWER);
+        rig.assert_idle().await;
     }
 
     #[tokio::test(start_paused = true)]
@@ -742,7 +798,7 @@ mod tests {
         let mut rig = rig();
         rig.ready(1, "How would you.");
         let own = Sentence { party: Party::You, ..sentence(2, "Yes?") };
-        rig.queue.push(SentenceEvent::Ready(own), String::new());
+        rig.queue.push(SentenceEvent::Ready(own), String::new(), false);
         rig.ready(3, "Test a service?");
         let first = rig.call("How would you.").await;
         assert_eq!(first.previous, None);
@@ -788,7 +844,7 @@ mod tests {
     fn only_judged_sentences_are_forgotten() {
         let mut state = State::default();
         for id in 1..=KEPT as u64 + 2 {
-            state.push(SentenceEvent::Ready(sentence(id, "x")), String::new());
+            state.push(SentenceEvent::Ready(sentence(id, "x")), String::new(), false);
         }
         assert_eq!(state.entries.len(), KEPT + 2);
         for _ in 0..3 {
