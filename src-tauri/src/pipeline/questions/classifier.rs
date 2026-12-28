@@ -29,7 +29,7 @@ pub const DEFAULT_PROMPT: &str = r#"You listen to a live job interview. "Them" i
 Name the category of the TARGET sentence. The candidate gets a hint only for the first five categories.
 
 The TARGET asks the candidate for something, as a question or as a request ("Walk me through...", "I'd like to hear..."):
-- hr_behavioral: about the candidate as a person: "tell me about yourself", motivation, reasons for leaving, strengths and weaknesses, conflicts, teamwork, what they know about the company, "do you have any questions for us?"
+- hr_behavioral: about the candidate as a person: "tell me about yourself", motivation, reasons for leaving, strengths and weaknesses, conflicts, teamwork, what they know about the company, "do you have any questions for us?"; also their terms: salary, notice period, start date, working hours, office or remote, relocation
 - technical_experience: about the work the candidate has done: any project (the last one, the best one), what they did in their last job, tasks, decisions, difficult bugs, "have you worked with X?", "how well do you know X?"
 - technical_knowledge: general technical knowledge, not tied to a described system or to the candidate's past: "what is X?", differences, how something works, how to solve a typical problem
 - system_design: how the candidate would build or model a described system: its database, entities, components, scaling, failures; also short questions about the parts of that system
@@ -37,7 +37,7 @@ The TARGET asks the candidate for something, as a question or as a request ("Wal
 
 The TARGET asks for nothing that needs a hint:
 - statement: the interviewer describes or explains: a task, a system, its rules, steps and requirements ("The customer can...", "If they agree, we...", "We also need to..."), their company, team and tools ("We use..."), the process, what comes next in the call
-- logistics: salary, start date, schedule, office or remote, "can you hear me?", "do you see my screen?", organizing the call
+- logistics: organizing the call itself: "can you hear me?", "do you see my screen?", "are you ready?", recording, a break
 - small_talk: greetings, thanks, reactions such as "great" or "I see", weekend, weather
 
 Rules:

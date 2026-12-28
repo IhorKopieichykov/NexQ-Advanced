@@ -15,7 +15,7 @@ pub enum Category {
     LiveCoding,
     /// The interviewer describes or explains something.
     Statement,
-    /// Salary, schedule, the call itself.
+    /// The call itself: sound, screen, recording.
     Logistics,
     SmallTalk,
 }
@@ -132,7 +132,7 @@ The first line of your answer is one of two: [Not in your documents], when the f
 /// model may still suggest something, and the first line tells the user which it is.
 const FACTS_OR_HINT: &str = "\
 First check: do the reference materials or the user's own words in the transcript have what this question asks for? If the question names a company, they must name the same company. What you know or think up yourself does not count.\n\
-- Missing: write [Not in your documents] on the first line, then suggest words the user could say. It is only a hint: do not make up events, projects or numbers.\n\
+- Missing: write [Not in your documents] on the first line, then suggest words the user could say. It is only a hint: do not make up events, projects or numbers. A salary, a start date or a yes to their terms is for the user to decide: leave a gap like [amount] or [date] there.\n\
 - Found: write [From your documents] on the first line, then answer from there.\n\
 Both in the language of the question.";
 
