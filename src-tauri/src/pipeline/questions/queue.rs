@@ -22,7 +22,7 @@ use tokio::time::Instant;
 
 use crate::pipeline::side::Party;
 
-use super::sentences::{Sentence, SentenceEvent};
+use super::sentences::{same_words, Sentence, SentenceEvent};
 
 /// How many sentences are remembered; only judged ones are forgotten.
 const KEPT: usize = 256;
@@ -88,6 +88,9 @@ pub trait Outbox: Send + Sync {
     fn questions(&self) -> Vec<Question>;
     /// Called before the next sentence is judged, so that one sees the change.
     fn deliver(&self, classified: Classified);
+    /// A sentence of the other side changed, judged or not. Called before a
+    /// verdict can carry the new text.
+    fn revise(&self, sentence: &Sentence);
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -168,6 +171,12 @@ impl State {
                     Status::Waiting | Status::Answered => {}
                 }
             }
+            // Too little to judge it again; a call still to come reads the new text.
+            SentenceEvent::Revised(sentence) => {
+                if let Some(entry) = self.entries.get_mut(&sentence.id) {
+                    entry.sentence = sentence;
+                }
+            }
         }
     }
 
@@ -192,7 +201,7 @@ impl State {
         let verdict = match result {
             Ok(Some(mut judgement)) => {
                 // Grown meanwhile and not rewritten: answer all of it.
-                if judgement.question == judged {
+                if same_words(&judgement.question, judged) {
                     judgement.question = entry.sentence.text.clone();
                 }
                 Verdict::Answer(judgement)
@@ -389,6 +398,8 @@ mod tests {
         fn deliver(&self, classified: Classified) {
             let _ = self.0.send(classified);
         }
+
+        fn revise(&self, _: &Sentence) {}
     }
 
     /// Asks the test for every reply, so the test decides when a call ends.

@@ -10,8 +10,9 @@ use tauri::{command, AppHandle, Emitter, Listener, Manager, State};
 use tokio::sync::{oneshot, Notify};
 
 use crate::intelligence::{GenerationGuard, IntelligenceEngine};
-use crate::pipeline::questions::list::Questions;
+use crate::pipeline::questions::list::{Growth, Questions};
 use crate::pipeline::questions::queue::{Classified, Outbox, Question};
+use crate::pipeline::questions::sentences::Sentence;
 use crate::state::AppState;
 use crate::user_error::UserError;
 
@@ -107,8 +108,12 @@ impl MeetingQueue {
     }
 
     fn next(&mut self) -> Option<Next> {
-        if let Some(manual) = self.manual.take() {
+        if let Some(mut manual) = self.manual.take() {
             let started = manual.question_id.as_deref().and_then(|id| self.questions.start(id));
+            // The sentence may have gone on since the click.
+            if let Some(question) = &started {
+                manual.input.heard_question = Some(question.text.clone());
+            }
             return Some(Next {
                 active: ActiveAnswer {
                     question_id: manual.question_id,
@@ -203,7 +208,7 @@ impl LiveQuestionQueue {
 
     /// The question asked last in the meeting `id`.
     pub(crate) fn latest(&self, id: &str) -> Option<String> {
-        self.with_meeting(id, |queue| queue.questions.latest().map(|question| question.text.clone()))?
+        self.with_meeting(id, |queue| queue.questions.latest().map(|question| question.newest().to_string()))?
     }
 
     pub(crate) fn end_meeting(&self, id: &str, state: &AppState, app: &AppHandle) {
@@ -261,6 +266,24 @@ impl Outbox for AnswerQueue {
             }
         });
         state.live_questions.wake(&self.app);
+    }
+
+    fn revise(&self, sentence: &Sentence) {
+        let state = self.app.state::<AppState>();
+        state.live_questions.with_meeting(&self.meeting_id, |queue| {
+            let revision = queue.questions.revise(sentence);
+            if let Some(growth) = revision.growth {
+                let went = match growth {
+                    Growth::Taken => "the question took the words",
+                    Growth::Late => "its answer had started",
+                    Growth::Left => "the classifier had rewritten it",
+                };
+                log::info!("Question s{}: its sentence grew after the verdict, {went}", sentence.id);
+            }
+            if revision.shown {
+                queue.publish(&self.app);
+            }
+        });
     }
 }
 
@@ -554,6 +577,26 @@ mod tests {
         assert!(!picked.active.automatic);
         assert_eq!(next_id(&mut queue).as_deref(), Some("s1"));
         assert!(queue.next().is_none());
+    }
+
+    #[test]
+    fn a_clicked_question_is_asked_as_it_is_when_its_answer_starts() {
+        let mut queue = auto_queue();
+        ask(&mut queue, 1, "Would you store it?");
+        assert!(queue.next().is_some());
+        queue.finish();
+        queue.questions.revise(&Sentence {
+            id: 1,
+            party: Party::Them,
+            turn_id: 1,
+            text: "Would you store it in one table?".into(),
+            span: 0..0,
+            turn_start_ms: 0,
+            ready_at_ms: 1,
+        });
+        manual(&mut queue, "s1", "again");
+        let next = queue.next().unwrap();
+        assert_eq!(next.input.heard_question.as_deref(), Some("Would you store it in one table?"));
     }
 
     #[test]

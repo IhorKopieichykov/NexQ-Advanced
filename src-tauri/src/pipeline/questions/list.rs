@@ -7,12 +7,15 @@
 //!   look says "no".
 //! - A piece of a question gives way to the whole one only when the whole one
 //!   has all its words: the model may name the wrong piece or lose words.
-//! - A question whose answer has started is never changed or taken away.
+//! - A sentence that goes on after its "yes" takes its question along, unless
+//!   the classifier had rewritten it.
+//! - A question whose answer has started is never taken away, and what is shown
+//!   of it changes only when another answer starts.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use super::queue::{Classified, Question, Verdict};
-use super::sentences::normalized;
+use super::sentences::{normalized, same_words, Sentence};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Progress {
@@ -26,7 +29,7 @@ enum Progress {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HeardQuestion {
     pub id: String,
-    /// What is answered and shown.
+    /// What is shown, and what the last answer was asked.
     pub text: String,
     /// The sentence as it was heard, before the classifier completed it.
     pub said: String,
@@ -35,6 +38,37 @@ pub struct HeardQuestion {
     /// The classifier failed: nobody knows whether it is a question.
     unsure: bool,
     progress: Progress,
+    /// The classifier worded `text` itself.
+    rewritten: bool,
+}
+
+impl HeardQuestion {
+    /// What an answer starting now is asked.
+    pub fn newest(&self) -> &str {
+        if self.rewritten {
+            &self.text
+        } else {
+            &self.said
+        }
+    }
+}
+
+/// Where the words added to a question's sentence went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Growth {
+    /// Into the question.
+    Taken,
+    /// Its answer had started: they wait for the next one.
+    Late,
+    /// Nowhere: the classifier had rewritten it.
+    Left,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Revision {
+    /// The text on show changed.
+    pub shown: bool,
+    pub growth: Option<Growth>,
 }
 
 #[derive(Default)]
@@ -43,6 +77,9 @@ pub struct Questions {
     all: Vec<HeardQuestion>,
     /// Ids waiting for an automatic answer, the next one first.
     waiting: VecDeque<String>,
+    /// The newest text of the sentences that changed, by question id. A verdict
+    /// may be older, and may come after the change.
+    heard: HashMap<String, String>,
 }
 
 impl Questions {
@@ -51,34 +88,63 @@ impl Questions {
     pub fn take(&mut self, classified: Classified, queue: bool) -> bool {
         let sentence = classified.sentence;
         let id = format!("s{}", sentence.id);
-        let (text, replaces, unsure) = match classified.verdict {
+        let (question, replaces, unsure) = match classified.verdict {
             Verdict::Answer(judgement) => (judgement.question, judgement.replaces, false),
             Verdict::Failed(_) => (sentence.text.clone(), Vec::new(), true),
             Verdict::Skip => return self.withdraw(&id),
         };
+        let rewritten = !same_words(&question, &sentence.text);
+        let said = self.heard.get(&id).cloned().unwrap_or(sentence.text);
+        let text = if rewritten { question } else { said.clone() };
         if let Some(known) = self.all.iter_mut().find(|question| question.id == id) {
             if known.progress != Progress::Open {
                 return false;
             }
             known.text = text;
-            known.said = sentence.text;
+            known.said = said;
             known.unsure = unsure;
+            known.rewritten = rewritten;
             self.replace(&replaces, &id);
             return true;
         }
         self.all.push(HeardQuestion {
             id: id.clone(),
             text,
-            said: sentence.text,
+            said,
             asked_ms: sentence.ready_at_ms,
             unsure,
             progress: Progress::Open,
+            rewritten,
         });
         let took_place = self.replace(&replaces, &id);
         if queue && !took_place {
             self.waiting.push_back(id);
         }
         true
+    }
+
+    /// The sentence a question was heard in, or may yet be, changed.
+    pub fn revise(&mut self, sentence: &Sentence) -> Revision {
+        let id = format!("s{}", sentence.id);
+        self.heard.insert(id.clone(), sentence.text.clone());
+        let Some(question) = self.all.iter_mut().find(|question| question.id == id) else {
+            return Revision::default();
+        };
+        let grew = normalized(&sentence.text).count() > normalized(&question.said).count();
+        question.said = sentence.text.clone();
+        let open = question.progress == Progress::Open;
+        let shown = open && !question.rewritten && question.text != question.said;
+        if shown {
+            question.text = question.said.clone();
+        }
+        let growth = grew.then_some(if question.rewritten {
+            Growth::Left
+        } else if open {
+            Growth::Taken
+        } else {
+            Growth::Late
+        });
+        Revision { shown, growth }
     }
 
     /// A "no" takes back a question that is only one because the classifier failed.
@@ -154,6 +220,7 @@ impl Questions {
         self.unqueue(id);
         let question = self.all.iter_mut().find(|question| question.id == id)?;
         question.progress = Progress::Answering;
+        question.text = question.newest().to_string();
         Some(question.clone())
     }
 
@@ -190,7 +257,7 @@ impl Questions {
             .filter(|question| question.progress != Progress::Done)
             .map(|question| Question {
                 id: question.id.clone(),
-                text: question.text.clone(),
+                text: question.newest().to_string(),
             })
             .collect()
     }
@@ -238,6 +305,10 @@ mod tests {
 
     fn no(id: u64, said: &str) -> Classified {
         classified(id, said, Verdict::Skip)
+    }
+
+    fn sentence(id: u64, said: &str) -> Sentence {
+        no(id, said).sentence
     }
 
     fn texts(questions: &Questions) -> Vec<&str> {
@@ -389,5 +460,51 @@ mod tests {
         );
         assert_eq!(waiting(&questions), ["s3"]);
         assert_eq!(texts(&questions).len(), 1);
+    }
+
+    #[test]
+    fn a_waiting_question_goes_on_with_its_sentence() {
+        let mut questions = Questions::default();
+        questions.take(yes(1, "Would you store it?"), true);
+        let revision = questions.revise(&sentence(1, "Would you store the price and the offer?"));
+        assert_eq!(revision, Revision { shown: true, growth: Some(Growth::Taken) });
+        assert_eq!(texts(&questions), ["Would you store the price and the offer?"]);
+
+        let revision = questions.revise(&sentence(1, "Would you store the price and an offer?"));
+        assert_eq!(revision, Revision { shown: true, growth: None });
+        assert_eq!(questions.start_next().unwrap().text, "Would you store the price and an offer?");
+    }
+
+    #[test]
+    fn a_verdict_older_than_the_sentence_brings_no_old_text_back() {
+        let mut questions = Questions::default();
+        assert_eq!(questions.revise(&sentence(1, "Why Rust and not Go?")), Revision::default());
+        questions.take(yes(1, "Why Rust?"), true);
+        assert_eq!(texts(&questions), ["Why Rust and not Go?"]);
+    }
+
+    #[test]
+    fn an_answered_question_changes_when_it_is_answered_again() {
+        let mut questions = Questions::default();
+        questions.take(yes(1, "Would you store it?"), true);
+        questions.start_next();
+        let revision = questions.revise(&sentence(1, "Would you store it in one table?"));
+        assert_eq!(revision, Revision { shown: false, growth: Some(Growth::Late) });
+        assert_eq!(texts(&questions), ["Would you store it?"]);
+        assert_eq!(questions.unanswered()[0].text, "Would you store it in one table?");
+        questions.finish("s1");
+        assert_eq!(texts(&questions), ["Would you store it?"]);
+        assert_eq!(questions.start("s1").unwrap().text, "Would you store it in one table?");
+        assert_eq!(texts(&questions), ["Would you store it in one table?"]);
+    }
+
+    #[test]
+    fn a_question_the_classifier_rewrote_keeps_its_words() {
+        let mut questions = Questions::default();
+        let full = "How would you test a service?";
+        questions.take(whole(1, "A service?", full, &[]), true);
+        let revision = questions.revise(&sentence(1, "A service with a database?"));
+        assert_eq!(revision, Revision { shown: false, growth: Some(Growth::Left) });
+        assert_eq!(questions.start_next().unwrap().text, full);
     }
 }

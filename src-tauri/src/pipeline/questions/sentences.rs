@@ -4,7 +4,8 @@
 //! - the turn's end (also an eager one) makes its last sentence ready;
 //! - a sent sentence the recognizer rewrites is followed word by word: it isn't
 //!   sent again, [`SentenceTracker::latest`] gives its newest text, and
-//!   [`SentenceEvent::Grown`] tells when words were added to it.
+//!   [`SentenceEvent::Grown`] tells when words were added to it,
+//!   [`SentenceEvent::Revised`] any other change.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::ops::Range;
@@ -42,6 +43,8 @@ pub enum SentenceEvent {
     Ready(Sentence),
     /// A sent sentence, now noticeably longer; the same `id`.
     Grown(Sentence),
+    /// A sent sentence whose text changed less than that; the same `id`.
+    Revised(Sentence),
 }
 
 struct Word {
@@ -158,10 +161,13 @@ impl SentenceTracker {
             if recognized * 2 < normalized(&sentence.text).count() {
                 continue;
             }
+            let changed = sentence.text != text[span.clone()];
             sentence.text = text[span.clone()].to_string();
             sentence.span = span;
             if added >= GROWN_BY {
                 events.push(SentenceEvent::Grown(sentence.clone()));
+            } else if changed {
+                events.push(SentenceEvent::Revised(sentence.clone()));
             }
         }
         events
@@ -173,6 +179,11 @@ impl SentenceTracker {
         }
         self.sent.push_back(sentence);
     }
+}
+
+/// Whether the two differ in case and punctuation at most.
+pub(super) fn same_words(a: &str, b: &str) -> bool {
+    normalized(a).eq(normalized(b))
 }
 
 pub(super) fn normalized(text: &str) -> impl Iterator<Item = String> + '_ {
@@ -218,13 +229,14 @@ mod tests {
         }
     }
 
-    /// Each event as ("ready" | "grown", id, text).
+    /// Each event as ("ready" | "grown" | "revised", id, text).
     fn seen(events: Vec<SentenceEvent>) -> Vec<(&'static str, u64, String)> {
         events
             .into_iter()
             .map(|event| match event {
                 SentenceEvent::Ready(s) => ("ready", s.id, s.text),
                 SentenceEvent::Grown(s) => ("grown", s.id, s.text),
+                SentenceEvent::Revised(s) => ("revised", s.id, s.text),
             })
             .collect()
     }
@@ -275,9 +287,14 @@ mod tests {
     fn a_rewritten_sentence_is_not_sent_again() {
         let mut tracker = SentenceTracker::default();
         apply(&mut tracker, Updated, "Where do you keep date? And");
-        assert_eq!(apply(&mut tracker, Updated, "Where do you keep data, and"), []);
-        assert_eq!(text_of(&tracker, 1), "Where do you keep data, and");
-        assert_eq!(apply(&mut tracker, Ended, "Where do you keep data?"), []);
+        assert_eq!(
+            apply(&mut tracker, Updated, "Where do you keep data, and"),
+            [("revised", 1, "Where do you keep data, and".into())]
+        );
+        assert_eq!(
+            apply(&mut tracker, Ended, "Where do you keep data?"),
+            [("revised", 1, "Where do you keep data?".into())]
+        );
         assert_eq!(text_of(&tracker, 1), "Where do you keep data?");
     }
 
@@ -293,6 +310,17 @@ mod tests {
             [("grown", 1, "Как вы храните данные между сервисами?".into())]
         );
         assert_eq!(apply(&mut tracker, Ended, "Как вы храните данные между сервисами?"), []);
+    }
+
+    #[test]
+    fn one_added_word_is_a_revision() {
+        let mut tracker = SentenceTracker::default();
+        apply(&mut tracker, Updated, "Would you separate? So");
+        assert_eq!(
+            apply(&mut tracker, Updated, "Would you separate them? So"),
+            [("revised", 1, "Would you separate them?".into())]
+        );
+        assert_eq!(apply(&mut tracker, Updated, "Would you separate them? So"), []);
     }
 
     #[test]

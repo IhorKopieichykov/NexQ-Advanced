@@ -13,8 +13,9 @@ use super::questions::queue::{ClassificationQueue, Classifier, Outbox};
 use super::questions::sentences::{Sentence, SentenceEvent, SentenceTracker};
 use super::questions::settings::ClassifierSettings;
 use super::side::turns::{TurnEvent, TurnKind};
+use super::side::Party;
 
-/// A new or grown sentence and the talk before it.
+/// A new or changed sentence and the talk before it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Heard {
     pub event: SentenceEvent,
@@ -140,7 +141,7 @@ impl MeetingPipeline {
         }
     }
 
-    /// Take a turn of either side; the sentences it made or lengthened.
+    /// Take a turn of either side; the sentences it made or changed.
     pub fn apply(&self, turn: &TurnEvent, now_ms: u64) -> Vec<Heard> {
         let mut state = self.state();
         state.dialogue.apply(turn, now_ms);
@@ -161,7 +162,12 @@ impl MeetingPipeline {
                         ("ready", sentence)
                     }
                     SentenceEvent::Grown(sentence) => ("grown", sentence),
+                    SentenceEvent::Revised(sentence) => ("revised", sentence),
                 };
+                // Before the queue has it: see `Outbox::revise`.
+                if sentence.party == Party::Them && !matches!(event, SentenceEvent::Ready(_)) {
+                    self.outbox.revise(sentence);
+                }
                 let context = state.dialogue.before(sentence);
                 log_sentence(kind, sentence, &context, now_ms);
                 if let Some(queue) = &state.queue {

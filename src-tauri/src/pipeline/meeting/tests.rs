@@ -28,6 +28,10 @@ impl Outbox for Answers {
     fn deliver(&self, classified: Classified) {
         self.0.lock().unwrap().take(classified, true);
     }
+
+    fn revise(&self, sentence: &Sentence) {
+        self.0.lock().unwrap().revise(sentence);
+    }
 }
 
 fn start(live: &LivePipeline, meeting_id: &str) {
@@ -81,6 +85,7 @@ fn texts(heard: &[Heard]) -> Vec<(&str, &str)> {
         .map(|heard| match &heard.event {
             SentenceEvent::Ready(sentence) => ("ready", sentence.text.as_str()),
             SentenceEvent::Grown(sentence) => ("grown", sentence.text.as_str()),
+            SentenceEvent::Revised(sentence) => ("revised", sentence.text.as_str()),
         })
         .collect()
 }
@@ -454,4 +459,26 @@ async fn what_the_classifier_picks_waits_for_an_answer_whole() {
     assert_eq!(next().as_deref(), Some("How would you test a service?"));
     assert_eq!(next().as_deref(), Some("Why Rust?"), "a failure is not a no");
     assert_eq!(next(), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_question_that_went_on_while_it_waited_is_answered_whole() {
+    let answers = Arc::<Answers>::default();
+    let (_live, mut them, mut model) = answered(true, answers.clone());
+    model.warmed_up().await;
+    them.report(updated("Would you store the inquiry?"));
+    let call = model.call("Would you store the inquiry?").await;
+    let judgement = Judgement {
+        question: call.sentence.clone(),
+        replaces: Vec::new(),
+    };
+    call.reply.send(Ok(Some(judgement))).ok();
+    model.assert_idle().await;
+
+    them.report(updated("Would you store the initial price and the final"));
+    them.report(ended("Would you store the initial price and the final offer?"));
+    model.assert_idle().await;
+
+    let next = answers.0.lock().unwrap().start_next().unwrap();
+    assert_eq!(next.text, "Would you store the initial price and the final offer?");
 }
