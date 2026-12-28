@@ -26,6 +26,7 @@ const MODE_INSTRUCTIONS: Record<string, string> = {
 
 export function PromptPreviewDialog({ isOpen, onClose, actionConfig, composedInstructions }: PromptPreviewDialogProps) {
   const t = useT("settings-ai");
+  const includesQuestion = actionConfig.mode === "Assist" || actionConfig.includeDetectedQuestion;
 
   // Build the simulated user message sections (the prompt itself is English).
   const userMessageSections: string[] = [];
@@ -48,7 +49,7 @@ export function PromptPreviewDialog({ isOpen, onClose, actionConfig, composedIns
     userMessageSections.push(`## Meeting Transcript (Recent)\n[Transcript segments from ${windowLabel}]`);
   }
 
-  if (actionConfig.includeDetectedQuestion) {
+  if (includesQuestion) {
     userMessageSections.push(`## Detected Question\n[Most recent question detected from the meeting audio]`);
   }
 
@@ -116,7 +117,7 @@ export function PromptPreviewDialog({ isOpen, onClose, actionConfig, composedIns
               detail={actionConfig.includeRagChunks ? t("preview.topK", { k: actionConfig.ragTopK ?? t("preview.defaultK") }) : undefined}
             />
             <SectionBadge label={t("preview.customInstructions")} active={actionConfig.includeCustomInstructions} />
-            <SectionBadge label={t("preview.detectedQuestion")} active={actionConfig.includeDetectedQuestion} />
+            <SectionBadge label={t("preview.detectedQuestion")} active={includesQuestion} />
           </div>
         </div>
 

@@ -514,7 +514,10 @@ function ActionCard({
     { key: "includeTranscript", id: "transcript", checked: action.includeTranscript },
     { key: "includeRagChunks", id: "ragChunks", checked: action.includeRagChunks },
     { key: "includeCustomInstructions", id: "customInstructions", checked: action.includeCustomInstructions },
-    { key: "includeDetectedQuestion", id: "detectedQuestion", checked: action.includeDetectedQuestion },
+    // Assist is there to answer the question, so it always gets it.
+    ...(action.mode === "Assist"
+      ? []
+      : [{ key: "includeDetectedQuestion", id: "detectedQuestion", checked: action.includeDetectedQuestion }]),
     { key: "webSearch", id: "webSearch", checked: action.webSearch, unused: cliActive },
   ];
 

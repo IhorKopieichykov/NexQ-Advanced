@@ -70,6 +70,15 @@ describe("AI Actions settings: help on every control", () => {
     expectHelpOnEveryControl(container, {});
   });
 
+  it("has no Detected Question switch for Assist, which always gets the question", () => {
+    render(<AIActionsSettings />);
+    fireEvent.click(screen.getByRole("button", { name: "Show settings for Assist" }));
+    expect(screen.getByRole("switch", { name: "RAG Chunks" })).toBeTruthy();
+    expect(screen.queryByRole("switch", { name: "Detected Question" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show settings for Mine" }));
+    expect(screen.getByRole("switch", { name: "Detected Question" })).toBeTruthy();
+  });
+
   it("with an action open, its overrides open and the new action form", () => {
     const { container } = render(<AIActionsSettings />);
     fireEvent.click(screen.getByRole("button", { name: "Show settings for Mine" }));
