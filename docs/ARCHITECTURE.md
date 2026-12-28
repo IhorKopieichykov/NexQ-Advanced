@@ -72,10 +72,10 @@ flowchart LR
 
 | Module | Responsibility |
 |---|---|
-| `rag/` | Local RAG: `chunker.rs`, embeddings through Ollama (`embedder.rs`), SQLite FTS5 keyword search (`fts_store.rs`), cosine-similarity vectors (`vector_store.rs`), hybrid `search.rs`, and live transcript indexing. Progress is reported with `rag_index_progress` and never blocks the UI. |
+| `rag/` | Local RAG: documents split into sections and blocks by the shape of their lines (`outline.rs`), live transcripts by size (`chunker.rs`), embeddings through Ollama (`embedder.rs`), SQLite FTS5 keyword search (`fts_store.rs`), cosine-similarity vectors (`vector_store.rs`), hybrid `search.rs`, and live transcript indexing. Progress is reported with `rag_index_progress` and never blocks the UI. |
 | `context/` | Loading context documents (PDF with a fallback extractor, DOCX, TXT, MD) and token counting. |
 | `translation/` | Translation router: DeepL, Google, Microsoft, LLM-based, and offline OPUS-MT models. |
-| `db/` | SQLite via rusqlite (`nexq.db`), with versioned migrations in `migrations.rs`. Tables cover meetings, transcript segments, speakers, bookmarks, action items, topic sections, translations, meeting chat, context resources and RAG chunks/embeddings. |
+| `db/` | SQLite via rusqlite (`nexq.db`), with versioned migrations in `migrations.rs`. Tables cover meetings, transcript segments, speakers, bookmarks, action items, topic sections, translations, meeting chat, context resources and RAG sections/chunks/embeddings. |
 | `credentials/` | API keys in the OS credential store: Windows Credential Manager (`windows_cred.rs`); macOS Keychain (`macos_keychain.rs`); the Secret Service on Linux (`linux_secret_service.rs`). Keys never go into settings files or the database. |
 | `commands/` | One module per feature area exposing `#[command]` functions; all are registered in `lib.rs`. |
 | `tray/` | Tray icon, menu and tooltip state. |

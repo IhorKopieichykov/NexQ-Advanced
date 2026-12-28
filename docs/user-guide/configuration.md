@@ -353,15 +353,16 @@ NexQ supports loading documents (PDF, TXT, MD, DOCX) as context for AI responses
 ### Setup
 
 1. Open Settings > Context Strategy and choose **Local RAG**
-2. Configure the embedding model (requires Ollama with an embedding model like `nomic-embed-text`)
+2. Configure the embedding model (requires Ollama with an embedding model; `bge-m3` is the default)
 3. Add documents in the **Library** of a [workspace](workspaces.md): **Choose files**, or drop them on the window
 4. Documents are automatically chunked, embedded, and indexed
 
 ### Configuration
 
-- **Chunk size and overlap**: Control how documents are split
+- **Chunk size**: Most tokens in one chunk. Documents are split by headings, projects and questions, and only longer sections are cut
+- **Chunk overlap**: Tokens repeated between chunks, only for text without headings or questions
 - **Top-K results**: Most chunks included in AI context
-- **Similarity threshold**: Lowest similarity to the question a chunk needs to be included (0.5 by default)
+- **Similarity threshold**: Lowest similarity to the question a chunk needs to be included (0.4 by default)
 - **Search mode**: Semantic, keyword (FTS), or hybrid search
 
 ## Workspaces

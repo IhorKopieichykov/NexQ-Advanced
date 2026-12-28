@@ -14,7 +14,7 @@ Documents belong to [workspaces](workspaces.md). A meeting only uses the documen
 
 RAG (Retrieval-Augmented Generation) works by:
 
-1. **Chunking** your documents into smaller sections
+1. **Chunking** your documents by their headings, projects and questions
 2. **Embedding** each chunk as a vector (numerical representation of meaning)
 3. **Indexing** the chunks in a local SQLite database
 4. **Searching** for relevant chunks when the AI needs context during a meeting
@@ -49,9 +49,11 @@ To use a document you already added in another workspace, choose **Add > Files, 
 When you add a document, NexQ processes it through a 4-phase pipeline:
 
 1. **Extract**: reads text content from the file
-2. **Chunk**: splits the text into overlapping segments (configurable chunk size)
+2. **Chunk**: splits the text by its structure: headings, labels, and questions with their answers. Each chunk starts with the path of its section, such as `Experience > Acme > Online Shop`, so it keeps its place in the document. Only a section longer than **Chunk Size** is cut. Text without any structure is split by sentences, with an overlap
 3. **Embed**: generates vector embeddings for each chunk
 4. **Index**: stores chunks and embeddings in the local SQLite database with full-text search support
+
+No LLM is used, and any language works. The same file always gives the same chunks.
 
 Indexing is fully asynchronous: progress events (`rag_index_progress`) update the UI in real-time. You can continue using NexQ while indexing runs, but AI responses will only reference indexed content.
 
@@ -60,10 +62,14 @@ Indexing is fully asynchronous: progress events (`rag_index_progress`) update th
 When the AI needs context during a meeting, NexQ searches your indexed documents using hybrid search:
 
 - **Vector similarity search**: finds chunks with meaning similar to the question
-- **Full-text search (FTS)**: finds chunks containing specific keywords or phrases
+- **Full-text search (FTS)**: finds chunks containing the rarer words and the names from the question
 - **Hybrid mode**: combines both methods for the best results (default)
 
-The recent conversation joins the search only when the question needs it, like "What did you use to build it?".
+With the default embedding model, `bge-m3`, the question and the documents can be in different languages.
+
+The question is also searched together with the recent conversation. Those results count only when they are closer to your documents than the question alone, as with "What did you use to build it?".
+
+In hybrid mode, when the question names something ("In which projects did you use PostgreSQL?"), up to two chunks with that name are added from other sections, within **Top-K Results**. A long list may still be incomplete.
 
 Each chunk is judged by how similar it is to the question. Chunks below the **Similarity Threshold**, or much weaker than the best match, are left out, so an answer may get fewer chunks than **Top-K Results**, or none. When nothing relevant is found, the documents are not sent. They are sent whole, up to a limit, only when they are not indexed yet or the search cannot run (for example, Ollama is not running).
 
@@ -85,10 +91,10 @@ Open Settings (`Ctrl+,`) > Context Strategy to configure RAG parameters:
 
 | Setting | Description | Default |
 |---------|-------------|---------|
-| Chunk Size | How many tokens per document chunk | Provider default |
-| Chunk Overlap | Overlap between adjacent chunks (for context continuity) | Provider default |
+| Chunk Size | Most tokens in one chunk. Shorter sections stay whole, longer ones are cut. Changing it needs an index rebuild | 512 |
+| Chunk Overlap | Tokens repeated between neighbouring chunks. Used only for text without headings or questions. Changing it needs an index rebuild | 64 |
 | Top-K Results | Most chunks included in each AI request | 5 |
-| Similarity Threshold | Lowest similarity to the question a chunk needs to be included. Raise it to get fewer weak matches; too high also drops useful ones. The best value depends on the embedding model | 0.5 |
+| Similarity Threshold | Lowest similarity to the question a chunk needs to be included. Raise it to get fewer weak matches; too high also drops useful ones. The best value depends on the embedding model | 0.4 |
 | Search Mode | Semantic, Keyword (FTS), or Hybrid | Hybrid |
 
 These settings, together with the embedding server URL and model, are saved to `rag-config.json` in NexQ's data folder and kept when NexQ restarts.
@@ -143,9 +149,9 @@ Removing a document does not delete the original file. It only removes it from N
 - **Update documents when they change.** If you update your resume or project docs, remove the old version and re-add the new one to refresh the index. **Index again** in the document's **...** menu rebuilds only its index.
 - **Use Hybrid search mode** (the default) for the best results. It combines semantic understanding with keyword matching.
 - **Check the AI's responses** to see if it is referencing your documents. If responses seem generic, verify that indexing completed and that your documents are relevant to the conversation topic.
-- **For embedding models**, if you are using Ollama for LLM, you can also use it for embeddings. Pull an embedding model like `nomic-embed-text`:
+- **For embedding models**, if you are using Ollama for LLM, you can also use it for embeddings. Pull the default embedding model, `bge-m3`:
   ```
-  ollama pull nomic-embed-text
+  ollama pull bge-m3
   ```
 
 ## Next Steps
