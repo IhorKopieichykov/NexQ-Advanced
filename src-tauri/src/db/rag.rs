@@ -1,6 +1,8 @@
 use rusqlite::{params, Connection};
 use serde::Serialize;
 
+use super::workspace_migrations::add_column_if_missing;
+
 /// A chunk record for batch insertion.
 ///
 /// Used by both the file indexer (RagManager::index_file) and the
@@ -12,6 +14,20 @@ pub struct ChunkRecord {
     pub text: String,
     pub token_count: i64,
     pub source_type: String,
+    /// The section of the document it comes from; none for a transcript.
+    pub section_id: Option<String>,
+    /// `block` (text of the document) or `card` (what a section consists of).
+    pub kind: &'static str,
+}
+
+/// A section of a document: a heading, a label or a question, and its place in the tree.
+pub struct SectionRecord {
+    pub section_id: String,
+    pub parent_id: Option<String>,
+    pub position: i64,
+    /// `root`, `heading`, `label` or `question`.
+    pub kind: &'static str,
+    pub title: String,
 }
 
 /// Summary of the RAG index state.
@@ -24,6 +40,29 @@ pub struct RagIndexStatus {
     pub last_indexed_at: Option<String>,
 }
 
+/// Migration step 30: the sections of documents, and which section a chunk belongs to.
+/// The index is emptied: chunks made without sections cannot be searched together with new ones.
+pub fn migrate_sections(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "DELETE FROM rag_embeddings;
+        DELETE FROM rag_chunks;
+        CREATE TABLE IF NOT EXISTS rag_sections (
+            section_id TEXT PRIMARY KEY NOT NULL,
+            file_id    TEXT NOT NULL,
+            parent_id  TEXT,
+            position   INTEGER NOT NULL,
+            kind       TEXT NOT NULL,
+            title      TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_rag_sections_file ON rag_sections(file_id);
+        DELETE FROM rag_sections;",
+    )?;
+    add_column_if_missing(conn, "rag_chunks", "section_id", "TEXT")?;
+    add_column_if_missing(conn, "rag_chunks", "kind", "TEXT NOT NULL DEFAULT 'block'")?;
+    conn.execute("UPDATE context_resources SET index_status = 'none', last_indexed_at = NULL", [])?;
+    Ok(())
+}
+
 // ── Chunk CRUD ───────────────────────────────────────────────────────────────
 
 /// Insert multiple chunks into the rag_chunks table in a single transaction.
@@ -31,35 +70,71 @@ pub fn insert_chunks_batch(conn: &Connection, chunks: &[ChunkRecord]) -> Result<
     let tx = conn
         .unchecked_transaction()
         .map_err(|e| format!("Failed to begin transaction: {}", e))?;
+    insert_chunks(&tx, chunks)?;
+    tx.commit()
+        .map_err(|e| format!("Failed to commit chunk batch: {}", e))
+}
 
+/// Replace everything indexed of a file with these sections and chunks, in a single transaction.
+pub fn replace_file_index(
+    conn: &Connection,
+    file_id: &str,
+    sections: &[SectionRecord],
+    chunks: &[ChunkRecord],
+) -> Result<(), String> {
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|e| format!("Failed to begin transaction: {}", e))?;
+    delete_chunks_by_file(&tx, file_id)?;
     {
         let mut stmt = tx
             .prepare(
-                "INSERT INTO rag_chunks (chunk_id, file_id, chunk_index, text, token_count, source_type, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, datetime('now'))",
+                "INSERT INTO rag_sections (section_id, file_id, parent_id, position, kind, title)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             )
             .map_err(|e| format!("Failed to prepare insert statement: {}", e))?;
-
-        for chunk in chunks {
+        for section in sections {
             stmt.execute(params![
-                chunk.chunk_id,
-                chunk.file_id,
-                chunk.chunk_index,
-                chunk.text,
-                chunk.token_count,
-                chunk.source_type,
+                section.section_id,
+                file_id,
+                section.parent_id,
+                section.position,
+                section.kind,
+                section.title,
             ])
-            .map_err(|e| format!("Failed to insert chunk {}: {}", chunk.chunk_id, e))?;
+            .map_err(|e| format!("Failed to insert section {}: {}", section.section_id, e))?;
         }
     }
-
+    insert_chunks(&tx, chunks)?;
     tx.commit()
-        .map_err(|e| format!("Failed to commit chunk batch: {}", e))?;
+        .map_err(|e| format!("Failed to commit the index of file {}: {}", file_id, e))
+}
 
+fn insert_chunks(conn: &Connection, chunks: &[ChunkRecord]) -> Result<(), String> {
+    let mut stmt = conn
+        .prepare(
+            "INSERT INTO rag_chunks (chunk_id, file_id, chunk_index, text, token_count, source_type, section_id, kind, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, datetime('now'))",
+        )
+        .map_err(|e| format!("Failed to prepare insert statement: {}", e))?;
+
+    for chunk in chunks {
+        stmt.execute(params![
+            chunk.chunk_id,
+            chunk.file_id,
+            chunk.chunk_index,
+            chunk.text,
+            chunk.token_count,
+            chunk.source_type,
+            chunk.section_id,
+            chunk.kind,
+        ])
+        .map_err(|e| format!("Failed to insert chunk {}: {}", chunk.chunk_id, e))?;
+    }
     Ok(())
 }
 
-/// Delete all chunks and their embeddings for a specific file.
+/// Delete all chunks, their embeddings and the sections of a specific file.
 pub fn delete_chunks_by_file(conn: &Connection, file_id: &str) -> Result<(), String> {
     conn.execute(
         "DELETE FROM rag_embeddings WHERE chunk_id IN (SELECT chunk_id FROM rag_chunks WHERE file_id = ?1)",
@@ -73,16 +148,25 @@ pub fn delete_chunks_by_file(conn: &Connection, file_id: &str) -> Result<(), Str
     )
     .map_err(|e| format!("Failed to delete chunks for file {}: {}", file_id, e))?;
 
+    conn.execute(
+        "DELETE FROM rag_sections WHERE file_id = ?1",
+        params![file_id],
+    )
+    .map_err(|e| format!("Failed to delete sections for file {}: {}", file_id, e))?;
+
     Ok(())
 }
 
-/// Delete all chunks and embeddings from the RAG index.
+/// Delete all chunks, embeddings and sections from the RAG index.
 pub fn clear_all_chunks(conn: &Connection) -> Result<(), String> {
     conn.execute("DELETE FROM rag_embeddings", [])
         .map_err(|e| format!("Failed to delete all embeddings: {}", e))?;
 
     conn.execute("DELETE FROM rag_chunks", [])
         .map_err(|e| format!("Failed to delete all chunks: {}", e))?;
+
+    conn.execute("DELETE FROM rag_sections", [])
+        .map_err(|e| format!("Failed to delete all sections: {}", e))?;
 
     Ok(())
 }
@@ -157,6 +241,31 @@ pub fn has_chunks(conn: &Connection, files: Option<&[String]>) -> Result<bool, S
     .map_err(|e| format!("Failed to look for indexed chunks: {}", e))
 }
 
+/// The heading each chunk of `files` belongs to (None = every file), as (chunk_id, section_id): the
+/// nearest heading above it. A chunk under no heading is left out.
+pub fn get_headings(conn: &Connection, files: Option<&[String]>) -> Result<Vec<(String, String)>, String> {
+    let allowed = files.map(serde_json::to_string).transpose().map_err(|e| e.to_string())?;
+    let mut stmt = conn
+        .prepare(
+            "WITH RECURSIVE up(start, section_id, parent_id, kind) AS (
+                SELECT section_id, section_id, parent_id, kind FROM rag_sections
+                WHERE ?1 IS NULL OR file_id IN (SELECT value FROM json_each(?1))
+                UNION ALL
+                SELECT up.start, s.section_id, s.parent_id, s.kind
+                FROM up JOIN rag_sections s ON s.section_id = up.parent_id
+                WHERE up.kind != 'heading'
+             )
+             SELECT c.chunk_id, up.section_id FROM up
+             JOIN rag_chunks c ON c.section_id = up.start
+             WHERE up.kind = 'heading'",
+        )
+        .map_err(|e| format!("Failed to prepare the headings query: {}", e))?;
+    let rows = stmt
+        .query_map(params![allowed], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(|e| format!("Failed to query headings: {}", e))?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("Failed to read heading row: {}", e))
+}
+
 // ── Index status ─────────────────────────────────────────────────────────────
 
 /// Get the current RAG index status (chunk counts, file counts, etc.).
@@ -229,3 +338,7 @@ pub fn update_index_status(
 
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "rag_tests.rs"]
+mod tests;

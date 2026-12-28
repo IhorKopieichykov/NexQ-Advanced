@@ -115,6 +115,8 @@ impl TranscriptIndexer {
                 text: c.text.clone(),
                 token_count: c.token_count as i64,
                 source_type: "transcript".to_string(),
+                section_id: None,
+                kind: "block",
             })
             .collect();
 

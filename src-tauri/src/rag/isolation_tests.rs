@@ -6,11 +6,12 @@ use rusqlite::{params, Connection};
 use super::config::RagConfig;
 use super::search::{search, Found, SearchText};
 use super::{fts_store, load_embeddings, vector_store};
-use crate::db::migrations;
+use crate::db::{migrations, workspace_migrations};
 
 fn index() -> Connection {
     let conn = Connection::open_in_memory().unwrap();
     migrations::run(&conn).unwrap();
+    workspace_migrations::run_steps(&conn, None, workspace_migrations::STEPS).unwrap();
     conn
 }
 
@@ -42,7 +43,7 @@ fn config(top_k: usize) -> RagConfig {
 
 fn find(conn: &Connection, text: &str, config: &RagConfig, allowed: Option<&[String]>) -> Found {
     let stored = load_embeddings(conn, allowed).unwrap();
-    let texts = [SearchText { text, embedding: Some(&[1.0, 0.0, 0.0]) }];
+    let texts = [SearchText { text, embedding: Some(&[1.0, 0.0, 0.0]), is_question: true }];
     search(conn, &texts, config, &stored, allowed).unwrap()
 }
 
@@ -53,13 +54,13 @@ fn files(ids: &[&str]) -> Vec<String> {
 #[test]
 fn keyword_search_is_filtered_before_the_top_candidates() {
     let conn = two_documents();
-    let all = fts_store::search_keywords(&conn, "budget", 1, None).unwrap();
+    let all = fts_store::search_words(&conn, &["budget"], 1, None).unwrap();
     assert_eq!(all[0].0, "other", "the other document ranks first unfiltered");
     let allowed = files(&["doc-a"]);
-    let found = fts_store::search_keywords(&conn, "budget", 1, Some(&allowed)).unwrap();
+    let found = fts_store::search_words(&conn, &["budget"], 1, Some(&allowed)).unwrap();
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].0, "allowed");
-    assert!(fts_store::search_keywords(&conn, "budget", 5, Some(&[])).unwrap().is_empty());
+    assert!(fts_store::search_words(&conn, &["budget"], 5, Some(&[])).unwrap().is_empty());
 }
 
 #[test]
@@ -95,9 +96,9 @@ fn live_transcript_chunks_pass_only_when_their_file_is_allowed() {
     )
     .unwrap();
     let docs = files(&["doc-a"]);
-    assert!(fts_store::search_keywords(&conn, "budget", 5, Some(&docs)).unwrap().is_empty());
+    assert!(fts_store::search_words(&conn, &["budget"], 5, Some(&docs)).unwrap().is_empty());
     let with_transcript = files(&["doc-a", "transcript_abc"]);
-    assert_eq!(fts_store::search_keywords(&conn, "budget", 5, Some(&with_transcript)).unwrap().len(), 1);
+    assert_eq!(fts_store::search_words(&conn, &["budget"], 5, Some(&with_transcript)).unwrap().len(), 1);
 }
 
 #[test]

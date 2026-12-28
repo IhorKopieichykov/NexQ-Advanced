@@ -1,9 +1,11 @@
 use rusqlite::{params, Connection};
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::config::RagConfig;
+use crate::db::rag as rag_db;
 use super::fts_store;
+use super::query;
 use super::vector_store;
 
 /// A search result with chunk text, score, and source metadata.
@@ -24,11 +26,13 @@ pub struct ScoredChunk {
 /// The part of the way from an average chunk to the best one within which a
 /// chunk still counts as relevant. Models spread their similarities differently,
 /// so it is not a plain distance.
-const RELEVANT_SHARE: f64 = 0.4;
+const RELEVANT_SHARE: f64 = 0.5;
 /// The least such distance: close scores say nothing about which chunk is better.
 const RELEVANT_GAP: f64 = 0.05;
-/// Most places the chunks found by the talk take in the results of a follow-up question.
+/// Most places the chunks found with the talk take in the results.
 const TALK_PLACES: usize = 2;
+/// Most places taken by further sections that have a name from the question.
+const NAME_PLACES: usize = 2;
 
 /// The chunks worth showing to the model, best first.
 #[derive(Debug, Clone, Default)]
@@ -42,9 +46,12 @@ pub struct Found {
 pub struct SearchText<'a> {
     pub text: &'a str,
     pub embedding: Option<&'a [f32]>,
+    /// The question alone, without the talk.
+    pub is_question: bool,
 }
 
 /// A chunk's place in one search.
+#[derive(Clone)]
 struct Ranked {
     chunk_id: String,
     /// What it was ranked by.
@@ -53,8 +60,21 @@ struct Ranked {
     relevance: f64,
 }
 
-/// The chunks for the question (the first of `texts`), and for a follow-up also
-/// those for the question with its talk. At most `config.top_k`, down to none.
+/// What one text found.
+struct Search {
+    /// Every chunk it was compared with, best first.
+    all: Vec<Ranked>,
+    /// The relevant ones among the best `top_k`.
+    picked: Vec<Ranked>,
+    /// How many of the best `top_k` were not relevant.
+    cut: usize,
+    /// The best similarity; none when only the words were compared.
+    best: Option<f64>,
+}
+
+/// The chunks for the question (the first of `texts`). The question with its talk (the next one)
+/// adds to them when it is closer to the documents than the question alone, as a follow-up is.
+/// At most `config.top_k`, down to none.
 ///
 /// `embeddings` are those of the allowed files; `files` limits the keyword search
 /// to the same files (None = all) before the top candidates are taken.
@@ -65,18 +85,25 @@ pub fn search(
     embeddings: &[(String, Vec<f32>)],
     files: Option<&[String]>,
 ) -> Result<Found, String> {
-    let mut picked: Vec<Ranked> = Vec::new();
-    let mut cut = 0;
-    for (i, text) in texts.iter().enumerate() {
-        let (mut found, left_out) = search_one(conn, text, config, embeddings, files)?;
-        if i == 0 {
-            (picked, cut) = (found, left_out);
-            continue;
+    let Some((first, others)) = texts.split_first() else {
+        return Ok(Found::default());
+    };
+    let Search { all, mut picked, cut, best } = search_one(conn, first, config, embeddings, files)?;
+    for text in others {
+        let found = search_one(conn, text, config, embeddings, files)?;
+        let helps = match (best, found.best) {
+            (Some(alone), Some(with_talk)) => with_talk >= alone,
+            // Words alone don't tell which text is closer.
+            _ => picked.is_empty(),
+        };
+        if helps {
+            let new = found.picked.into_iter().filter(|new| picked.iter().all(|old| old.chunk_id != new.chunk_id));
+            let new = new.take(TALK_PLACES).collect();
+            put_in(&mut picked, new, config.top_k);
         }
-        found.retain(|new| picked.iter().all(|old| old.chunk_id != new.chunk_id));
-        found.truncate(TALK_PLACES.min(config.top_k / 2));
-        picked.truncate(config.top_k - found.len());
-        picked.append(&mut found);
+    }
+    if first.is_question && best.is_some() && config.search_mode == "hybrid" {
+        add_sections_with_names(conn, first.text, config, &all, &mut picked, files)?;
     }
 
     let mut chunks = Vec::new();
@@ -97,43 +124,106 @@ pub fn search(
     Ok(Found { chunks, cut })
 }
 
-/// The best `top_k` chunks for one text, without the irrelevant ones, and how many those were.
+/// Adds `new` in place of the last chunks where there is no room, at most half of `top_k`.
+fn put_in(picked: &mut Vec<Ranked>, mut new: Vec<Ranked>, top_k: usize) {
+    new.truncate(top_k / 2);
+    picked.truncate(top_k - new.len());
+    picked.append(&mut new);
+}
+
+/// For a question about something named ("In which projects did you use PostgreSQL?"): adds the best
+/// chunk with that name from sections that have none among `picked`. One section often has several
+/// chunks close to the question, and they leave no room for the others. Without room the new chunks take
+/// the places of those that say nothing more about the name, from the end; the first one always stays.
+fn add_sections_with_names(
+    conn: &Connection,
+    question: &str,
+    config: &RagConfig,
+    all: &[Ranked],
+    picked: &mut Vec<Ranked>,
+    files: Option<&[String]>,
+) -> Result<(), String> {
+    let names: Vec<&str> = query::words(question).into_iter().filter(|word| word.is_name).map(|word| word.text).collect();
+    let with_name: HashSet<String> =
+        fts_store::search_words(conn, &names, all.len(), files)?.into_iter().map(|(chunk_id, _)| chunk_id).collect();
+    if with_name.is_empty() {
+        return Ok(());
+    }
+    let headings: HashMap<String, String> = rag_db::get_headings(conn, files)?.into_iter().collect();
+    let heading_of = |chunk: &Ranked| headings.get(&chunk.chunk_id);
+
+    let threshold = config.similarity_threshold as f64;
+    let mut seen: HashSet<&String> = picked.iter().filter_map(heading_of).collect();
+    let mut candidates: Vec<&Ranked> =
+        all.iter().filter(|chunk| with_name.contains(&chunk.chunk_id) && chunk.relevance >= threshold).collect();
+    candidates.sort_by(|a, b| b.relevance.total_cmp(&a.relevance));
+    let mut new: Vec<Ranked> = candidates
+        .into_iter()
+        .filter(|chunk| heading_of(chunk).is_some_and(|heading| seen.insert(heading)))
+        .take(NAME_PLACES)
+        .cloned()
+        .collect();
+
+    // The places of chunks without the name, or from a section that has a better one with it.
+    let mut told: HashSet<Option<&String>> = HashSet::new();
+    let mut spare: Vec<usize> = Vec::new();
+    for (i, chunk) in picked.iter().enumerate() {
+        let adds = with_name.contains(&chunk.chunk_id) && told.insert(heading_of(chunk));
+        if i > 0 && !adds {
+            spare.push(i);
+        }
+    }
+    let free = config.top_k.saturating_sub(picked.len());
+    new.truncate(free + spare.len());
+    for _ in free..new.len() {
+        if let Some(i) = spare.pop() {
+            picked.remove(i);
+        }
+    }
+    picked.append(&mut new);
+    Ok(())
+}
+
+/// The chunks for one text.
 fn search_one(
     conn: &Connection,
     query: &SearchText,
     config: &RagConfig,
     embeddings: &[(String, Vec<f32>)],
     files: Option<&[String]>,
-) -> Result<(Vec<Ranked>, usize), String> {
+) -> Result<Search, String> {
     let threshold = config.similarity_threshold as f64;
+    let words = query::words(query.text);
+    let telling = fts_store::telling_words(conn, &words, files)?;
     // An index made with another model has nothing to compare with: the words are all there is.
     let comparable = |embedding: &&[f32]| embeddings.iter().any(|(_, stored)| stored.len() == embedding.len());
     let Some(embedding) = query.embedding.filter(comparable) else {
-        let found = fts_store::search_keywords(conn, query.text, config.top_k, files)?;
+        let searched = if telling.is_empty() { words.iter().map(|word| word.text).collect() } else { telling };
+        let found = fts_store::search_words(conn, &searched, config.top_k, files)?;
         let best = found.first().map_or(0.0, |(_, score)| *score);
-        let ranked = found
+        let all: Vec<Ranked> = found
             .into_iter()
             .map(|(chunk_id, score)| Ranked { chunk_id, score, relevance: if best > 0.0 { score / best } else { 0.0 } })
             .collect();
-        return Ok(keep_relevant(ranked, threshold));
+        let (picked, cut) = keep_relevant(all.clone(), threshold);
+        return Ok(Search { all, picked, cut, best: None });
     };
 
     let similar = vector_store::search_similar(embedding, embeddings, embeddings.len());
     let cutoff = threshold.max(relevance_cutoff(&similar));
-    let ranked = if config.search_mode == "semantic" {
+    let best = similar.first().map(|(_, score)| *score as f64);
+    let all: Vec<Ranked> = if config.search_mode == "semantic" {
         similar
             .into_iter()
-            .take(config.top_k)
             .map(|(chunk_id, score)| Ranked { chunk_id, score: score as f64, relevance: score as f64 })
             .collect()
     } else {
-        let by_words = fts_store::search_keywords(conn, query.text, embeddings.len(), files)?;
+        let by_words = fts_store::search_words(conn, &telling, embeddings.len(), files)?;
         let weight = config.semantic_weight as f64;
         let merged = rrf_merge(&similar, &by_words, weight, 1.0 - weight);
         let similarity: HashMap<&str, f32> = similar.iter().map(|(id, score)| (id.as_str(), *score)).collect();
         merged
             .into_iter()
-            .take(config.top_k)
             .map(|(chunk_id, score)| {
                 // A chunk without an embedding (being indexed right now) is not known to be relevant.
                 let relevance = similarity.get(chunk_id.as_str()).map_or(0.0, |score| *score as f64);
@@ -141,7 +231,8 @@ fn search_one(
             })
             .collect()
     };
-    Ok(keep_relevant(ranked, cutoff))
+    let (picked, cut) = keep_relevant(all.iter().take(config.top_k).cloned().collect(), cutoff);
+    Ok(Search { all, picked, cut, best })
 }
 
 fn keep_relevant(mut ranked: Vec<Ranked>, cutoff: f64) -> (Vec<Ranked>, usize) {
@@ -192,9 +283,9 @@ fn rrf_merge(
         *scores.entry(id.clone()).or_insert(0.0) += rrf_score;
     }
 
-    // Sort by RRF score descending
+    // Sort by RRF score descending; equal scores always come in the same order
     let mut merged: Vec<(String, f64)> = scores.into_iter().collect();
-    merged.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    merged.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
 
     merged
 }

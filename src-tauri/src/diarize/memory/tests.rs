@@ -95,7 +95,7 @@ fn the_step_adds_the_tables_and_the_columns_and_can_run_twice() {
     }
     migrate(&conn).unwrap();
     migrate(&conn).unwrap();
-    assert_eq!(workspace_migrations::STEPS.last().map(|s| (s.version, s.name)), Some((29, "line_speaker_key")));
+    assert_eq!(workspace_migrations::STEPS.last().map(|s| (s.version, s.name)), Some((30, "rag_sections")));
 }
 
 #[test]
@@ -115,9 +115,9 @@ fn an_upgrade_from_v26_keeps_the_speakers_and_makes_the_pre_upgrade_copy() {
     workspace_migrations::run_steps(&conn, Some(&path), workspace_migrations::STEPS).unwrap();
     assert!(table_exists(&conn, "people") && table_exists(&conn, "voiceprints"));
     assert_eq!(row(&conn, "old", "them:S1"), Some(("Erin".into(), None, None)), "the old name stays, no link");
-    assert!(dir.join("nexq-before-v29.db").exists(), "the copy made before the upgrade");
+    assert!(dir.join("nexq-before-v30.db").exists(), "the copy made before the upgrade");
     // The copy is the database as it was: no speaker memory tables in it.
-    let copy = Connection::open(dir.join("nexq-before-v29.db")).unwrap();
+    let copy = Connection::open(dir.join("nexq-before-v30.db")).unwrap();
     assert!(!table_exists(&copy, "people"));
     drop(copy);
     drop(conn);
@@ -1865,7 +1865,7 @@ fn a_database_from_before_the_review_keeps_its_data_and_gets_the_new_tables() {
     assert_eq!(info.confidence_parts.samples, 1);
     tagged_lines_in(&conn, "old", &[("l1", "S1", 1)]);
     assert!(review::build(&conn, "old").is_ok());
-    assert!(dir.join("nexq-before-v29.db").exists(), "the copy made before the upgrade");
+    assert!(dir.join("nexq-before-v30.db").exists(), "the copy made before the upgrade");
     drop(conn);
     let _ = std::fs::remove_dir_all(dir);
 }

@@ -1,5 +1,6 @@
 pub mod config;
 pub mod chunker;
+pub mod outline;
 pub mod embedder;
 pub mod vector_store;
 pub mod fts_store;
@@ -21,9 +22,10 @@ use transcript_indexer::TranscriptIndexer;
 use crate::db::rag as rag_db;
 use crate::db::DatabaseManager;
 use crate::user_error::UserError;
+use crate::context::token_counter::count_tokens;
 use rusqlite::Connection;
+use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter};
-use uuid::Uuid;
 
 /// Progress event payload emitted during file indexing.
 #[derive(Debug, Clone, serde::Serialize)]
@@ -101,7 +103,7 @@ impl RagManager {
         self.transcript_indexer.as_mut()
     }
 
-    /// Index a file: chunk the text, insert chunk records, embed in batches,
+    /// Index a file: split the text into sections and blocks, store them, embed in batches,
     /// store embeddings, and update the resource index status.
     ///
     /// This is a static async method — extract config from RagManager under lock,
@@ -121,19 +123,14 @@ impl RagManager {
     ) -> Result<usize, UserError> {
         let embedder = OllamaEmbedder::new(embedder_url);
 
-        // Phase 1: Chunk the text (no DB needed)
-        let chunks = chunker::chunk_text(
-            text,
-            config.chunk_size,
-            config.chunk_overlap,
-            &config.splitting_strategy,
-        );
+        // Phase 1: Split the text into sections and blocks (no DB needed)
+        let (sections, chunk_records) = index_records(file_id, text, config);
 
-        if chunks.is_empty() {
+        if chunk_records.is_empty() {
             return Ok(0);
         }
 
-        let total_chunks = chunks.len();
+        let total_chunks = chunk_records.len();
 
         let _ = app_handle.emit(
             "rag_index_progress",
@@ -146,23 +143,10 @@ impl RagManager {
             },
         );
 
-        // Build ChunkRecords
-        let chunk_records: Vec<rag_db::ChunkRecord> = chunks
-            .iter()
-            .map(|c| rag_db::ChunkRecord {
-                chunk_id: Uuid::new_v4().to_string(),
-                file_id: file_id.to_string(),
-                chunk_index: c.index as i64,
-                text: c.text.clone(),
-                token_count: c.token_count as i64,
-                source_type: "file".to_string(),
-            })
-            .collect();
-
-        // Phase 2: Insert chunks into DB (brief lock, no await)
+        // Phase 2: Put them into the DB in place of the file's old ones (brief lock, no await)
         {
             let db_guard = db.lock().map_err(|_| UserError::busy())?;
-            rag_db::insert_chunks_batch(db_guard.connection(), &chunk_records)
+            rag_db::replace_file_index(db_guard.connection(), file_id, &sections, &chunk_records)
                 .map_err(UserError::db_write)?;
         } // lock released before async work
 
@@ -248,7 +232,7 @@ impl RagManager {
     }
 
     /// What the documents say about `question`, asked after `talk` (the end of the
-    /// transcript, used where the question needs it: see [`query::search_texts`]).
+    /// transcript, used where it brings the question closer to the documents: see [`search::search`]).
     ///
     /// `None`: nothing of these files is indexed, so nothing was searched (and no
     /// embedding was made). An empty result means the documents have nothing on it.
@@ -285,7 +269,11 @@ impl RagManager {
         let searched: Vec<SearchText> = texts
             .iter()
             .enumerate()
-            .map(|(i, text)| SearchText { text, embedding: vectors.get(i).map(Vec::as_slice) })
+            .map(|(i, text)| SearchText {
+                text,
+                embedding: vectors.get(i).map(Vec::as_slice),
+                is_question: question == Some(text.as_str()),
+            })
             .collect();
 
         let guard = db.lock().map_err(|_| UserError::busy())?;
@@ -299,6 +287,60 @@ impl RagManager {
         rag_db::get_index_status(conn)
             .map_err(UserError::db_read)
     }
+}
+
+/// The sections and blocks of a document as they go into the database. Their ids come from the file, the
+/// place and the text, so the same document always has the same index.
+fn index_records(
+    file_id: &str,
+    text: &str,
+    config: &RagConfig,
+) -> (Vec<rag_db::SectionRecord>, Vec<rag_db::ChunkRecord>) {
+    let outline = outline::outline(text, config.chunk_size, config.chunk_overlap);
+    let ids: Vec<String> = outline
+        .sections
+        .iter()
+        .enumerate()
+        .map(|(i, section)| stable_id(&[file_id, "section", &i.to_string(), &section.title]))
+        .collect();
+    let sections = outline
+        .sections
+        .iter()
+        .enumerate()
+        .map(|(i, section)| rag_db::SectionRecord {
+            section_id: ids[i].clone(),
+            parent_id: section.parent.map(|parent| ids[parent].clone()),
+            position: i as i64,
+            kind: section.kind.as_str(),
+            title: section.title.clone(),
+        })
+        .collect();
+    let chunks = outline
+        .blocks
+        .into_iter()
+        .enumerate()
+        .map(|(i, block)| rag_db::ChunkRecord {
+            chunk_id: stable_id(&[file_id, "block", &i.to_string(), &block.text]),
+            file_id: file_id.to_string(),
+            chunk_index: i as i64,
+            token_count: count_tokens(&block.text) as i64,
+            text: block.text,
+            source_type: "file".to_string(),
+            section_id: Some(ids[block.section].clone()),
+            kind: block.kind.as_str(),
+        })
+        .collect();
+    (sections, chunks)
+}
+
+/// An id made of `parts`: the same parts always give the same one.
+fn stable_id(parts: &[&str]) -> String {
+    let mut hash = Sha256::new();
+    for part in parts {
+        hash.update((part.len() as u64).to_le_bytes());
+        hash.update(part);
+    }
+    hash.finalize().iter().take(16).map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// How often the embedding model is asked for during a meeting: well within the

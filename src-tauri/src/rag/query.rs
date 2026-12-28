@@ -1,78 +1,57 @@
-//! What a question is searched by: its words for the keyword search, and the
-//! talk before it when it does not stand on its own.
+//! What a question is searched by. Nothing here knows a language: the words
+//! worth a keyword search are told by how rare they are in the index (see
+//! `fts_store::telling_words`) and by the look of a name.
 
-/// Words that say nothing about the subject. They are in every document, so a
-/// keyword search by them finds anything.
-const STOP_WORDS: &[&str] = &[
-    // English
-    "a", "about", "after", "all", "am", "an", "and", "any", "are", "aren", "as", "at", "be", "been", "before", "being",
-    "but", "by", "can", "could", "couldn", "describe", "did", "didn", "do", "does", "doesn", "don", "ever", "for", "from",
-    "had", "hadn", "has", "hasn", "have", "haven", "having", "he", "her", "him", "his", "how", "i", "if", "in", "into",
-    "is", "isn", "it", "its", "just", "may", "me", "might", "more", "most", "my", "no", "not", "of", "on", "or", "other",
-    "our", "out", "over", "own", "same", "shall", "she", "should", "shouldn", "so", "some", "such", "tell", "than", "that",
-    "the", "their", "them", "then", "there", "these", "they", "this", "those", "to", "too", "up", "us", "very", "was",
-    "wasn", "we", "were", "weren", "what", "when", "where", "which", "who", "whom", "why", "will", "with", "won", "would",
-    "wouldn", "you", "your", "yours",
-    // Russian
-    "а", "без", "был", "была", "были", "было", "быть", "в", "вам", "вас", "ваш", "ваша", "ваше", "ваши", "во", "вот", "вы",
-    "где", "да", "для", "до", "его", "ее", "её", "если", "есть", "же", "за", "и", "из", "или", "их", "к", "как", "какая",
-    "какие", "какой", "когда", "кто", "ли", "мне", "мы", "на", "над", "не", "нет", "но", "о", "об", "он", "она", "они",
-    "от", "по", "почему", "при", "про", "расскажите", "с", "со", "так", "такой", "там", "то", "тоже", "у", "уже", "что",
-    "чтобы", "чем", "эта", "эти", "это", "этот", "я",
-    // Ukrainian
-    "або", "але", "був", "була", "були", "було", "бути", "вас", "ваша", "ваше", "ваші", "ви", "від", "він", "вона", "вони",
-    "де", "для", "є", "з", "за", "зі", "й", "його", "її", "їх", "коли", "ми", "мені", "ні", "розкажіть", "та", "так", "те",
-    "ти", "у", "хто", "це", "цей", "ці", "ця", "чи", "чому", "що", "щоб", "як", "яка", "який", "які", "і",
-];
+use std::sync::LazyLock;
 
-/// Words that point back at something said before.
-const POINTERS: &[&str] = &[
-    "it", "its", "that", "this", "they", "them", "their", "there", "these", "those", "he", "she", //
-    "это", "этого", "этому", "этим", "этом", "эту", "этот", "эти", "этих", "он", "она", "оно", "они", "его", "ее", "её", "их",
-    "им", "ним", "них", "там", "тот", "той", "том", //
-    "це", "цього", "цьому", "цим", "цю", "цей", "ці", "цих", "він", "вона", "воно", "вони", "його", "її", "їх", "ним", "них",
-    "той", "тому",
-];
+use regex::Regex;
 
-/// First words of a question that goes on from the one before.
-const LINKS: &[&str] = &["and", "but", "so", "also", "а", "и", "но", "і", "й", "але", "та"];
+/// A word with what belongs to it: `Node.js`, `CI/CD`, `C++`.
+static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\w[\w.+#/-]*[\w+#]|\w").expect("a valid pattern"));
+/// A capital, a digit or a mark inside a word: `PostgreSQL`, `S3`, `C#`.
+static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\w[\p{Lu}\d.+#]").expect("a valid pattern"));
 
-/// A question with fewer words rarely stands on its own.
-const FEW_WORDS: usize = 5;
-
-/// A word without the marks around it and without what follows an apostrophe: `What's` is `what`.
-fn bare(word: &str) -> String {
-    let word = word.trim_matches(|c: char| !c.is_alphanumeric());
-    word.split(['\'', '’']).next().unwrap_or_default().to_lowercase()
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Word<'a> {
+    pub text: &'a str,
+    /// Looks like the name of something: a technology, a company, a project.
+    pub is_name: bool,
 }
 
-/// The words of `text` worth a keyword search, as they are written.
-pub fn keywords(text: &str) -> Vec<&str> {
-    text.split_whitespace()
-        .filter(|word| {
-            let bare = bare(word);
-            !bare.is_empty() && !STOP_WORDS.contains(&bare.as_str())
-        })
-        .collect()
+/// The words of `text` as they are written, each once.
+pub fn words(text: &str) -> Vec<Word<'_>> {
+    let mut words: Vec<Word> = Vec::new();
+    for found in WORD.find_iter(text) {
+        let word = found.as_str();
+        // A capital says nothing at the start of a sentence, nor on a letter alone.
+        let capital = word.chars().next().is_some_and(char::is_uppercase)
+            && word.chars().nth(1).is_some()
+            && !starts_sentence(&text[..found.start()]);
+        let is_name = capital || NAME.is_match(word);
+        match words.iter_mut().find(|known| known.text == word) {
+            Some(known) => known.is_name |= is_name,
+            None => words.push(Word { text: word, is_name }),
+        }
+    }
+    words
 }
 
-/// Whether a question needs the talk before it to be understood:
-/// "And what results did you achieve?", "What did you use to build it?".
-pub fn is_follow_up(question: &str) -> bool {
-    let words: Vec<String> = question.split_whitespace().map(bare).filter(|word| !word.is_empty()).collect();
-    words.len() < FEW_WORDS
-        || words.first().is_some_and(|word| LINKS.contains(&word.as_str()))
-        || words.iter().any(|word| POINTERS.contains(&word.as_str()))
+/// Whether what comes after `before` starts a sentence, or a line `[Speaker]: …`.
+fn starts_sentence(before: &str) -> bool {
+    before
+        .trim_end_matches(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '«' | '“' | '(' | '¿' | '¡'))
+        .chars()
+        .next_back()
+        .is_none_or(|c| matches!(c, '.' | '!' | '?' | '…' | ':' | '[' | '。' | '！' | '？'))
 }
 
-/// What to search for: the question, and with it the recent talk for a
-/// follow-up. Without a question the talk is all there is.
+/// What to search for: the question, and the question with the recent talk.
+/// Whether the talk helped is seen by the results. Without a question the talk
+/// is all there is.
 pub fn search_texts(question: Option<&str>, talk: &str) -> Vec<String> {
     let given = |text: &str| !text.trim().is_empty();
     match question.filter(|question| given(question)) {
-        Some(question) if given(talk) && is_follow_up(question) => {
-            vec![question.to_string(), format!("{question}\n\n{talk}")]
-        }
+        Some(question) if given(talk) => vec![question.to_string(), format!("{question}\n\n{talk}")],
         Some(question) => vec![question.to_string()],
         None if given(talk) => vec![talk.to_string()],
         None => Vec::new(),
@@ -83,39 +62,34 @@ pub fn search_texts(question: Option<&str>, talk: &str) -> Vec<String> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn only_the_words_of_the_subject_are_searched() {
-        assert_eq!(keywords("What's your experience with Node.js, C++ and AWS?"), ["experience", "Node.js,", "C++", "AWS?"]);
-        assert_eq!(keywords("Какой у вас опыт с Kafka?"), ["опыт", "Kafka?"]);
-        assert!(keywords("How do you do that?").is_empty());
-        assert!(keywords(" ? - ").is_empty());
+    fn names(text: &str) -> Vec<&str> {
+        words(text).into_iter().filter(|word| word.is_name).map(|word| word.text).collect()
     }
 
     #[test]
-    fn a_question_that_points_back_is_a_follow_up() {
-        for question in [
-            "And what results did you achieve?",
-            "What technologies did you use to build it?",
-            "Is that negotiable?",
-            "What was your role?",
-            "А какие результаты вы получили в итоге?",
-            "Какие технологии вы использовали, чтобы его построить?",
-        ] {
-            assert!(is_follow_up(question), "{question}");
-        }
-        for question in [
-            "How many database migrations did you personally write?",
-            "What was your biggest mistake at work?",
-            "Какие базы данных вы использовали в проектах?",
-        ] {
-            assert!(!is_follow_up(question), "{question}");
-        }
+    fn a_word_keeps_the_marks_that_belong_to_it() {
+        let texts: Vec<&str> = words("What's Node.js, C++ and CI/CD?").iter().map(|word| word.text).collect();
+        assert_eq!(texts, ["What", "s", "Node.js", "C++", "and", "CI/CD"]);
+        assert!(words(" ? - ").is_empty());
+        assert_eq!(words("why why").len(), 1);
     }
 
     #[test]
-    fn the_talk_joins_only_a_follow_up() {
-        let whole = "How many database migrations did you personally write?";
-        assert_eq!(search_texts(Some(whole), "talk"), [whole]);
+    fn names_are_told_by_their_look_in_any_language() {
+        assert_eq!(names("In which projects did you use PostgreSQL?"), ["PostgreSQL"]);
+        assert_eq!(names("Чи працювали ви з AWS у компанії Рога?"), ["AWS", "Рога"]);
+        assert_eq!(names("Have you used node.js, C++ or .NET?"), ["node.js", "C++", "NET"]);
+        assert_eq!(names("Kafka?"), Vec::<&str>::new(), "the first word has a capital anyway");
+    }
+
+    #[test]
+    fn the_first_word_of_a_sentence_and_a_letter_alone_are_not_names() {
+        assert_eq!(names("Okay. Let's move on. What did I do at Acme?"), ["Acme"]);
+        assert_eq!(names("[Them]: Tell me more\n[You]: Yes, at Acme"), ["Acme"]);
+    }
+
+    #[test]
+    fn the_talk_is_searched_with_the_question() {
         assert_eq!(search_texts(Some("What about GCP?"), "talk"), ["What about GCP?", "What about GCP?\n\ntalk"]);
         assert_eq!(search_texts(Some("What about GCP?"), " "), ["What about GCP?"]);
         assert_eq!(search_texts(None, "talk"), ["talk"]);
