@@ -16,13 +16,15 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use serde::Deserialize;
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
+use crate::intelligence::interview::Category;
 use crate::pipeline::side::Party;
 
-use super::sentences::{same_words, Sentence, SentenceEvent};
+use super::sentences::{Sentence, SentenceEvent};
 
 /// How many sentences are remembered; only judged ones are forgotten.
 const KEPT: usize = 256;
@@ -49,20 +51,14 @@ impl ClassifyError {
     }
 }
 
-/// A question in the answer queue, waiting or being answered.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Question {
-    pub id: String,
-    pub text: String,
-}
-
-/// A "yes".
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// What the classifier says about a sentence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub struct Judgement {
-    /// What to answer: the sentence, or the whole question it is a part of.
-    pub question: String,
-    /// Ids of the queued questions it takes the place of.
-    pub replaces: Vec<String>,
+    pub category: Category,
+    /// It is the rest of the other side's previous sentence, which the speech
+    /// recognizer cut in two.
+    #[serde(default)]
+    pub continues: bool,
 }
 
 #[async_trait]
@@ -72,21 +68,18 @@ pub trait Classifier: Send + Sync {
         Ok(())
     }
 
-    /// Whether `sentence` needs an answer, given the talk before it and the
-    /// questions already queued (oldest first). `None` is a "no".
+    /// What `sentence` is, given the talk before it and the other side's
+    /// `previous` sentence.
     async fn classify(
         &self,
         sentence: &str,
         context: &str,
-        queued: &[Question],
-    ) -> Result<Option<Judgement>, ClassifyError>;
+        previous: Option<&str>,
+    ) -> Result<Judgement, ClassifyError>;
 }
 
 /// The queue's other end: the answer queue.
 pub trait Outbox: Send + Sync {
-    /// Asked right before each call, oldest first.
-    fn questions(&self) -> Vec<Question>;
-    /// Called before the next sentence is judged, so that one sees the change.
     fn deliver(&self, classified: Classified);
     /// A sentence of the other side changed, judged or not. Called before a
     /// verdict can carry the new text.
@@ -95,7 +88,8 @@ pub trait Outbox: Send + Sync {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
-    Answer(Judgement),
+    /// Without a category only the need for an answer is known.
+    Answer(Option<Category>),
     Skip,
     /// Not a "no": nobody knows whether the sentence needs an answer.
     Failed(ClassifyError),
@@ -104,6 +98,8 @@ pub enum Verdict {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Classified {
     pub sentence: Sentence,
+    /// The sentences this one continues, oldest first: with it they are one.
+    pub pieces: Vec<Sentence>,
     /// As it was when the sentence was queued.
     pub context: String,
     pub verdict: Verdict,
@@ -124,6 +120,17 @@ struct Entry {
     sentence: Sentence,
     context: String,
     status: Status,
+    /// The sentence this one is the rest of.
+    continues: Option<u64>,
+}
+
+/// A sentence to judge, as it goes to the classifier.
+struct Job {
+    id: u64,
+    text: String,
+    context: String,
+    /// The other side's sentence before it.
+    previous: Option<(u64, String)>,
 }
 
 #[derive(Default)]
@@ -151,6 +158,7 @@ impl State {
                         sentence,
                         context,
                         status: Status::Waiting,
+                        continues: None,
                     },
                 );
                 self.waiting.push_back(id);
@@ -180,40 +188,48 @@ impl State {
         }
     }
 
-    /// The next sentence to judge and its context.
-    fn start(&mut self) -> Option<(u64, String, String)> {
+    /// The next sentence to judge.
+    fn start(&mut self) -> Option<Job> {
         let id = self.waiting.pop_front()?;
+        let previous = self.entries.range(..id).next_back();
+        let previous = previous.map(|(&id, entry)| (id, entry.sentence.text.clone()));
         let entry = self.entries.get_mut(&id)?;
         entry.status = Status::Running { grown: false };
-        Some((id, entry.sentence.text.clone(), entry.context.clone()))
+        Some(Job {
+            id,
+            text: entry.sentence.text.clone(),
+            context: entry.context.clone(),
+            previous,
+        })
     }
 
     /// What to report; nothing when the sentence has to be judged again.
-    /// `judged` is the text the call was made with.
     fn finish(
         &mut self,
-        id: u64,
-        judged: &str,
-        result: Result<Option<Judgement>, ClassifyError>,
+        job: &Job,
+        result: Result<Judgement, ClassifyError>,
     ) -> Option<Classified> {
-        let entry = self.entries.get_mut(&id)?;
+        let entry = self.entries.get_mut(&job.id)?;
         let grown = entry.status == Status::Running { grown: true };
+        let continues = result.as_ref().is_ok_and(|judgement| judgement.continues);
+        entry.continues = job.previous.as_ref().map(|(id, _)| *id).filter(|_| continues);
         let verdict = match result {
-            Ok(Some(mut judgement)) => {
-                // Grown meanwhile and not rewritten: answer all of it.
-                if same_words(&judgement.question, judged) {
-                    judgement.question = entry.sentence.text.clone();
-                }
-                Verdict::Answer(judgement)
+            Ok(Judgement { category, .. }) if category.needs_answer() => {
+                Verdict::Answer(Some(category))
             }
-            Ok(None) => Verdict::Skip,
+            // The two contradict each other, and a missed question is the worse mistake.
+            Ok(Judgement { category: Category::Statement, .. }) if job.text.ends_with('?') => {
+                Verdict::Answer(None)
+            }
+            Ok(_) => Verdict::Skip,
             Err(error) => Verdict::Failed(error),
         };
+        // Grown meanwhile: a "yes" is for all of it.
         if matches!(verdict, Verdict::Answer(_)) {
             entry.status = Status::Answered;
         } else if grown {
             entry.status = Status::Waiting;
-            self.waiting.push_back(id);
+            self.waiting.push_back(job.id);
             return None;
         } else {
             entry.status = Status::Unanswered;
@@ -221,10 +237,22 @@ impl State {
         let classified = Classified {
             sentence: entry.sentence.clone(),
             context: entry.context.clone(),
+            pieces: self.pieces(job.id),
             verdict,
         };
         self.forget_old();
         Some(classified)
+    }
+
+    /// The sentences `id` continues, oldest first.
+    fn pieces(&self, id: u64) -> Vec<Sentence> {
+        let before = |id: &u64| self.entries.get(id)?.continues;
+        let mut pieces: Vec<Sentence> = std::iter::successors(before(&id), before)
+            .filter_map(|id| self.entries.get(&id))
+            .map(|entry| entry.sentence.clone())
+            .collect();
+        pieces.reverse();
+        pieces
     }
 
     fn forget_old(&mut self) {
@@ -294,14 +322,15 @@ async fn work(
     warm_up(classifier.as_ref()).await;
     loop {
         let next = shared.state().start();
-        let Some((id, text, context)) = next else {
+        let Some(job) = next else {
             shared.changed.notified().await;
             continue;
         };
-        let queued = outbox.questions();
+        let id = job.id;
+        let previous = job.previous.as_ref().map(|(_, text)| text.as_str());
         let started = Instant::now();
         let attempt = || async {
-            tokio::time::timeout(timeout, classifier.classify(&text, &context, &queued))
+            tokio::time::timeout(timeout, classifier.classify(&job.text, &job.context, previous))
                 .await
                 .unwrap_or(Err(ClassifyError::Timeout))
         };
@@ -311,7 +340,10 @@ async fn work(
         }
         let took = started.elapsed().as_millis();
         match &result {
-            Ok(_) => log::info!("Sentence {id}: the classifier took {took} ms"),
+            Ok(judgement) => log::info!(
+                "Sentence {id}: the classifier took {took} ms: {:?}",
+                judgement.category
+            ),
             Err(error) => {
                 log::warn!(
                     "Classification of sentence {id} failed after {took} ms: {}",
@@ -320,7 +352,7 @@ async fn work(
                 log::debug!("Sentence {id} error: {error:?}");
             }
         }
-        let classified = shared.state().finish(id, &text, result);
+        let classified = shared.state().finish(&job, result);
         if let Some(classified) = classified {
             log_verdict(&classified);
             outbox.deliver(classified);
@@ -337,10 +369,11 @@ fn log_verdict(classified: &Classified) {
         Verdict::Skip => "no",
         Verdict::Failed(_) => "failed",
     };
-    log::info!("Sentence {} verdict: {verdict}, {after} ms after it was ready", sentence.id);
-    if let Verdict::Answer(judgement) = &classified.verdict {
-        log::debug!("Sentence {} question: {}", sentence.id, judgement.question);
-    }
+    log::info!(
+        "Sentence {} verdict: {verdict}, continues {} sentences, {after} ms after it was ready",
+        sentence.id,
+        classified.pieces.len()
+    );
 }
 
 /// A classifier that fails or takes too long gets the sentences anyway, each to
@@ -368,33 +401,15 @@ mod tests {
     use super::*;
     use tokio::sync::mpsc;
 
-    type Reply = Result<Option<Judgement>, ClassifyError>;
+    type Reply = Result<Judgement, ClassifyError>;
 
-    fn yes(question: &str) -> Reply {
-        Ok(Some(judgement(question)))
-    }
-
-    fn judgement(question: &str) -> Judgement {
-        Judgement {
-            question: question.into(),
-            replaces: Vec::new(),
-        }
-    }
-
-    fn answer(question: &str) -> Verdict {
-        Verdict::Answer(judgement(question))
-    }
+    const YES: Reply = Ok(Judgement { category: Category::SystemDesign, continues: false });
+    const NO: Reply = Ok(Judgement { category: Category::SmallTalk, continues: false });
+    const ANSWER: Verdict = Verdict::Answer(Some(Category::SystemDesign));
 
     struct Results(mpsc::UnboundedSender<Classified>);
 
     impl Outbox for Results {
-        fn questions(&self) -> Vec<Question> {
-            vec![Question {
-                id: "q1".into(),
-                text: "queued".into(),
-            }]
-        }
-
         fn deliver(&self, classified: Classified) {
             let _ = self.0.send(classified);
         }
@@ -408,18 +423,18 @@ mod tests {
     struct Call {
         sentence: String,
         context: String,
-        queued: Vec<Question>,
+        previous: Option<String>,
         reply: tokio::sync::oneshot::Sender<Reply>,
     }
 
     #[async_trait]
     impl Classifier for Fake {
-        async fn classify(&self, sentence: &str, context: &str, queued: &[Question]) -> Reply {
+        async fn classify(&self, sentence: &str, context: &str, previous: Option<&str>) -> Reply {
             let (reply, answer) = tokio::sync::oneshot::channel();
             let call = Call {
                 sentence: sentence.into(),
                 context: context.into(),
-                queued: queued.to_vec(),
+                previous: previous.map(str::to_owned),
                 reply,
             };
             self.0.send(call).unwrap();
@@ -449,8 +464,8 @@ mod tests {
             self.outcome.clone()
         }
 
-        async fn classify(&self, sentence: &str, context: &str, queued: &[Question]) -> Reply {
-            self.inner.classify(sentence, context, queued).await
+        async fn classify(&self, sentence: &str, context: &str, previous: Option<&str>) -> Reply {
+            self.inner.classify(sentence, context, previous).await
         }
     }
 
@@ -582,18 +597,17 @@ mod tests {
         rig.ready(2, "two");
         let first = rig.call("one").await;
         assert_eq!(first.context, "before 1");
-        assert_eq!(first.queued[0].id, "q1");
         // Queuing goes on while a call runs, and the next call waits for it.
         rig.ready(3, "three");
         tokio::time::sleep(Duration::from_secs(1)).await;
         assert!(rig.calls.try_recv().is_err());
 
-        first.reply.send(yes("one")).unwrap();
-        rig.answer("two", Ok(None)).await;
-        rig.answer("three", yes("three")).await;
-        assert_eq!(rig.result().await, (1, "one".into(), answer("one")));
+        first.reply.send(YES).unwrap();
+        rig.answer("two", NO).await;
+        rig.answer("three", YES).await;
+        assert_eq!(rig.result().await, (1, "one".into(), ANSWER));
         assert_eq!(rig.result().await, (2, "two".into(), Verdict::Skip));
-        assert_eq!(rig.result().await, (3, "three".into(), answer("three")));
+        assert_eq!(rig.result().await, (3, "three".into(), ANSWER));
         rig.assert_idle().await;
     }
 
@@ -613,7 +627,7 @@ mod tests {
         let mut rig = rig();
         rig.ready(1, "one");
         rig.ready(1, "one");
-        rig.answer("one", yes("one")).await;
+        rig.answer("one", YES).await;
         rig.result().await;
         rig.ready(1, "one");
         rig.grown(1, "one and more");
@@ -628,21 +642,21 @@ mod tests {
         rig.ready(2, "two");
         rig.ready(3, "three");
         rig.grown(2, "two, longer");
-        rig.answer("one", Ok(None)).await;
+        rig.answer("one", NO).await;
         let second = rig.call("two, longer").await;
         assert_eq!(second.context, "before 2");
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_skipped_or_failed_sentence_that_grew_is_judged_again() {
-        for reply in [Ok(None), Err(ClassifyError::Failed("offline".into()))] {
+        for reply in [NO, Err(ClassifyError::Failed("offline".into()))] {
             let mut rig = rig();
             rig.ready(1, "one");
             rig.answer("one", reply).await;
             rig.result().await;
             rig.ready(2, "two");
             rig.grown(1, "one, longer");
-            rig.answer("two", Ok(None)).await;
+            rig.answer("two", NO).await;
             let again = rig.call("one, longer").await;
             assert_eq!(again.context, "before 1");
         }
@@ -654,22 +668,22 @@ mod tests {
         rig.ready(1, "one");
         let call = rig.call("one").await;
         rig.grown(1, "one, longer");
-        call.reply.send(yes("one")).unwrap();
+        call.reply.send(YES).unwrap();
         assert_eq!(
             rig.result().await,
-            (1, "one, longer".into(), answer("one, longer"))
+            (1, "one, longer".into(), ANSWER)
         );
         rig.assert_idle().await;
 
         rig.ready(2, "two");
         let call = rig.call("two").await;
         rig.grown(2, "two, longer");
-        call.reply.send(Ok(None)).unwrap();
-        rig.answer("two, longer", yes("two, longer")).await;
+        call.reply.send(NO).unwrap();
+        rig.answer("two, longer", YES).await;
         // The outdated "no" was never reported.
         assert_eq!(
             rig.result().await,
-            (2, "two, longer".into(), answer("two, longer"))
+            (2, "two, longer".into(), ANSWER)
         );
     }
 
@@ -678,8 +692,8 @@ mod tests {
         let mut rig = rig();
         rig.ready(1, "one");
         rig.answer("one", Err(ClassifyError::InvalidReply)).await;
-        rig.answer("one", yes("one")).await;
-        assert_eq!(rig.result().await.2, answer("one"));
+        rig.answer("one", YES).await;
+        assert_eq!(rig.result().await.2, ANSWER);
 
         rig.ready(2, "two");
         rig.answer("two", Err(ClassifyError::InvalidReply)).await;
@@ -706,7 +720,7 @@ mod tests {
             rig.result().await.2,
             Verdict::Failed(ClassifyError::Timeout)
         );
-        rig.answer("three", yes("three")).await;
+        rig.answer("three", YES).await;
         assert_eq!(rig.result().await.0, 3);
     }
 
@@ -722,6 +736,53 @@ mod tests {
         assert!(rig.calls.recv().await.is_none());
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn a_sentence_is_judged_beside_the_other_sides_previous_one() {
+        let mut rig = rig();
+        rig.ready(1, "How would you.");
+        let own = Sentence { party: Party::You, ..sentence(2, "Yes?") };
+        rig.queue.push(SentenceEvent::Ready(own), String::new());
+        rig.ready(3, "Test a service?");
+        let first = rig.call("How would you.").await;
+        assert_eq!(first.previous, None);
+        rig.grown(1, "How would you, well.");
+        first.reply.send(YES).unwrap();
+        let second = rig.call("Test a service?").await;
+        assert_eq!(second.previous.as_deref(), Some("How would you, well."));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_rest_of_a_sentence_comes_with_all_its_pieces() {
+        let rest = |category| Ok(Judgement { category, continues: true });
+        let mut rig = rig();
+        for (id, text) in [(1, "One."), (2, "Two."), (3, "Three."), (4, "Four?")] {
+            rig.ready(id, text);
+        }
+        // Nothing is before the first one, whatever the classifier says.
+        rig.answer("One.", rest(Category::Statement)).await;
+        rig.answer("Two.", NO).await;
+        rig.answer("Three.", rest(Category::Statement)).await;
+        rig.answer("Four?", rest(Category::SystemDesign)).await;
+        let mut pieces = Vec::new();
+        for _ in 0..4 {
+            let classified = rig.results.recv().await.unwrap();
+            pieces.push(classified.pieces.iter().map(|piece| piece.id).collect::<Vec<_>>());
+        }
+        assert_eq!(pieces, [vec![], vec![], vec![2], vec![2, 3]]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_statement_with_a_question_mark_is_answered() {
+        let statement = Ok(Judgement { category: Category::Statement, continues: false });
+        let mut rig = rig();
+        rig.ready(1, "We use Go.");
+        rig.ready(2, "Into the browser?");
+        rig.answer("We use Go.", statement.clone()).await;
+        rig.answer("Into the browser?", statement).await;
+        assert_eq!(rig.result().await.2, Verdict::Skip);
+        assert_eq!(rig.result().await.2, Verdict::Answer(None));
+    }
+
     #[test]
     fn only_judged_sentences_are_forgotten() {
         let mut state = State::default();
@@ -730,8 +791,8 @@ mod tests {
         }
         assert_eq!(state.entries.len(), KEPT + 2);
         for _ in 0..3 {
-            let (id, ..) = state.start().unwrap();
-            state.finish(id, "x", Ok(None));
+            let job = state.start().unwrap();
+            state.finish(&job, NO);
         }
         assert_eq!(state.entries.len(), KEPT);
         assert_eq!(state.entries.keys().next(), Some(&3));

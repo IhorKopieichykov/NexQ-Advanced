@@ -3,8 +3,9 @@ use async_trait::async_trait;
 use tokio::sync::{mpsc, oneshot};
 
 use super::*;
+use crate::intelligence::interview::Category;
 use crate::pipeline::questions::list::Questions;
-use crate::pipeline::questions::queue::{Classified, ClassifyError, Judgement, Question};
+use crate::pipeline::questions::queue::{Classified, ClassifyError, Judgement};
 use crate::pipeline::side::events::SideOutput;
 use crate::pipeline::side::subscribers::Pipeline;
 use crate::pipeline::side::web_speech::WebSpeechSide;
@@ -21,10 +22,6 @@ fn side(live: &LivePipeline, party: Party) -> SideOutput {
 struct Answers(Mutex<Questions>);
 
 impl Outbox for Answers {
-    fn questions(&self) -> Vec<Question> {
-        self.0.lock().unwrap().unanswered()
-    }
-
     fn deliver(&self, classified: Classified) {
         self.0.lock().unwrap().take(classified, true);
     }
@@ -274,7 +271,11 @@ fn a_classifier_is_built_only_once_a_model_is_picked() {
     assert_eq!(set.timeout, Duration::from_secs(7));
 }
 
-type Reply = Result<Option<Judgement>, ClassifyError>;
+type Reply = Result<Judgement, ClassifyError>;
+
+fn judged(category: Category, continues: bool) -> Reply {
+    Ok(Judgement { category, continues })
+}
 
 /// Says when it was warmed up and asked; the test decides how a call ends.
 struct Fake {
@@ -285,7 +286,6 @@ struct Fake {
 struct Call {
     sentence: String,
     context: String,
-    queued: Vec<Question>,
     reply: oneshot::Sender<Reply>,
 }
 
@@ -296,16 +296,15 @@ impl Classifier for Fake {
         Ok(())
     }
 
-    async fn classify(&self, sentence: &str, context: &str, queued: &[Question]) -> Reply {
+    async fn classify(&self, sentence: &str, context: &str, _: Option<&str>) -> Reply {
         let (reply, answer) = oneshot::channel();
         let call = Call {
             sentence: sentence.into(),
             context: context.into(),
-            queued: queued.to_vec(),
             reply,
         };
         let _ = self.calls.send(call);
-        answer.await.unwrap_or(Ok(None))
+        answer.await.unwrap_or(judged(Category::Statement, false))
     }
 }
 
@@ -430,12 +429,6 @@ async fn a_meeting_without_a_classifier_takes_detection_in_its_stride() {
 async fn what_the_classifier_picks_waits_for_an_answer_whole() {
     let answers = Arc::<Answers>::default();
     let (_live, mut them, mut model) = answered(true, answers.clone());
-    let yes = |question: &str, replaces: &[&str]| {
-        Ok(Some(Judgement {
-            question: question.into(),
-            replaces: replaces.iter().map(|id| id.to_string()).collect(),
-        }))
-    };
     model.warmed_up().await;
     them.report(ended("We are ten people."));
     them.report(ended("How would you test."));
@@ -443,20 +436,18 @@ async fn what_the_classifier_picks_waits_for_an_answer_whole() {
     them.report(ended("Why Rust?"));
 
     let call = model.call("We are ten people.").await;
-    call.reply.send(Ok(None)).ok();
+    call.reply.send(judged(Category::Statement, false)).ok();
     let call = model.call("How would you test.").await;
-    call.reply.send(yes("How would you test.", &[])).ok();
+    call.reply.send(judged(Category::TechnicalKnowledge, false)).ok();
     let call = model.call("A service?").await;
-    assert_eq!(call.queued.len(), 1, "the piece is there to be replaced");
-    let piece = call.queued[0].id.clone();
-    call.reply.send(yes("How would you test a service?", &[&piece])).ok();
+    call.reply.send(judged(Category::TechnicalKnowledge, true)).ok();
     let call = model.call("Why Rust?").await;
     call.reply.send(Err(ClassifyError::Timeout)).ok();
     model.assert_idle().await;
 
     let mut questions = answers.0.lock().unwrap();
     let mut next = || questions.start_next().map(|question| question.text);
-    assert_eq!(next().as_deref(), Some("How would you test a service?"));
+    assert_eq!(next().as_deref(), Some("How would you test A service?"));
     assert_eq!(next().as_deref(), Some("Why Rust?"), "a failure is not a no");
     assert_eq!(next(), None);
 }
@@ -468,11 +459,7 @@ async fn a_question_that_went_on_while_it_waited_is_answered_whole() {
     model.warmed_up().await;
     them.report(updated("Would you store the inquiry?"));
     let call = model.call("Would you store the inquiry?").await;
-    let judgement = Judgement {
-        question: call.sentence.clone(),
-        replaces: Vec::new(),
-    };
-    call.reply.send(Ok(Some(judgement))).ok();
+    call.reply.send(judged(Category::SystemDesign, false)).ok();
     model.assert_idle().await;
 
     them.report(updated("Would you store the initial price and the final"));

@@ -267,7 +267,7 @@
       "examples": {
         "label": "Examples",
         "description": "Sample sentences with the expected reply",
-        "help": "Small models follow examples closely. Keep their format: CONTEXT, QUEUE, TARGET and a JSON reply."
+        "help": "Small models follow examples closely. Keep their format: CONTEXT, PREVIOUS, TARGET and a JSON reply."
       }
     }
   }

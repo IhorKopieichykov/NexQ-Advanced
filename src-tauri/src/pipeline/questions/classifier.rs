@@ -7,93 +7,112 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::intelligence::interview::Category;
 use crate::pipeline::side::turns::TurnEvent;
 use crate::pipeline::side::Party;
 
 use super::model::{ClassifierModel, ModelConfig, SetupError};
-use super::queue::{Classifier, ClassifyError, Judgement, Question};
+use super::queue::{Classifier, ClassifyError, Judgement};
 use super::sentences::Sentence;
 
 /// Time one call gets.
 pub const TIMEOUT: Duration = Duration::from_secs(2);
 /// Talk shown before the judged sentence, unless the user sets another.
 pub const WINDOW: Duration = Duration::from_secs(60);
-/// The newest queued questions the model may replace.
-const SHOWN_QUESTIONS: usize = 3;
 /// Turns remembered; far more than any window holds.
 const KEPT_TURNS: usize = 200;
 
 /// The part of the instructions the user may rewrite.
-pub const DEFAULT_PROMPT: &str = r#"You listen to a live job interview. "Them" is the interviewer, "You" is the candidate you help.
-Decide whether the TARGET sentence is something the candidate would want a hint for. A hint helps where the answer needs substance.
+pub const DEFAULT_PROMPT: &str = r#"You listen to a live job interview. "Them" is the interviewer, "You" is the candidate.
+Name the category of the TARGET sentence. The candidate gets a hint only for the first five categories.
 
-ANSWER:
-- technical questions, system design, coding and practical tasks
-- experience, projects, past jobs and employers, "tell me about yourself"
-- behavioral questions, strengths and weaknesses, conflicts, difficult bugs
-- motivation, reasons for leaving, why this company, what the candidate knows about it
-- "do you have any questions for us?"
-- follow-ups and clarifications of any of these, however short
-- requests phrased as statements ("I'd like to hear how you...", "Walk me through...")
+The TARGET asks the candidate for something, as a question or as a request ("Walk me through...", "I'd like to hear..."):
+- hr_behavioral: about the candidate as a person: "tell me about yourself", motivation, reasons for leaving, strengths and weaknesses, conflicts, teamwork, what they know about the company, "do you have any questions for us?"
+- technical_experience: about the work the candidate has done: any project (the last one, the best one), what they did in their last job, tasks, decisions, difficult bugs, "have you worked with X?", "how well do you know X?"
+- technical_knowledge: general technical knowledge, not tied to a described system or to the candidate's past: "what is X?", differences, how something works, how to solve a typical problem
+- system_design: how the candidate would build or model a described system: its database, entities, components, scaling, failures; also short questions about the parts of that system
+- live_coding: write, fix or explain code, or solve a small programming task ("return the longest word"); also its complexity and edge cases
 
-DO NOT ANSWER:
-- salary expectations, start date, schedule, work format, location, even when asked directly (only if nothing else is asked)
-- "can you hear me?", "do you see my screen?", organizing the call
-- small talk, greetings, thanks, reactions such as "great" or "I see"
-- the interviewer describing the company, team, role or process without asking anything
-- rhetorical questions the interviewer answers themselves
+The TARGET asks for nothing that needs a hint:
+- statement: the interviewer describes or explains: a task, a system, its rules, steps and requirements ("The customer can...", "If they agree, we...", "We also need to..."), their company, team and tools ("We use..."), the process, what comes next in the call
+- logistics: salary, start date, schedule, office or remote, "can you hear me?", "do you see my screen?", organizing the call
+- small_talk: greetings, thanks, reactions such as "great" or "I see", weekend, weather
 
-When in doubt, answer: a needless hint is better than a missed question. A sentence that mixes a skipped topic with an answered one is answered."#;
+Rules:
+- A sentence that only tells how a system works is a statement, even right after a question about that system. The question is not asked again.
+- A sentence with a question mark is not a statement.
+- A short follow-up has the category of the question it follows.
+- A sentence with two topics, one of them salary or schedule, has the category of the other one.
+- If the TARGET may be asking for something, choose one of the first five categories."#;
 
 /// The part that describes the data, always between the user's two texts: the
 /// code depends on it.
 const FORMAT: &str = r#"
 
-Input: CONTEXT is the talk before the sentence. QUEUE lists questions already sent for an answer. TARGET is the sentence to judge; judge only it.
+Input: CONTEXT is the talk before the sentence. PREVIOUS is the last sentence of Them before it. TARGET is the sentence to judge; judge only it.
 
 Reply in JSON:
-- "shouldAnswer": true or false. When false, give nothing else.
-- "question": the question to answer, in the language of the TARGET. The speech recognizer often cuts one sentence into pieces: a period may appear in the middle of a question. If the TARGET starts with a preposition, a conjunction or another word that cannot open a question on its own, it is the end of the previous Them line: write both as one sentence, with every word of both. Otherwise repeat the TARGET unchanged. Never invent details.
-- "replaces": the numbers of the QUEUE entries that are earlier pieces of this same sentence. A separate question is never replaced. Usually []."#;
+- "category": one of the names above. For the rest of a cut sentence, the category of both pieces read as one sentence.
+- "continues": true when the TARGET is the rest of the PREVIOUS sentence. The speech recognizer often cuts one sentence in two, with a period or a question mark in the middle: the TARGET then makes no sense alone and usually starts with a preposition, a conjunction or the object of the PREVIOUS verb. Read the two together: one sentence means true. A TARGET that is complete alone is false, even about the same topic."#;
 
 /// Shown after the description of the data; the user may rewrite them too.
 pub const DEFAULT_EXAMPLES: &str = r#"CONTEXT: Them: Can you explain how you would.
-QUEUE: 1. Can you explain how you would.
+PREVIOUS: Can you explain how you would.
 TARGET: Scale a database for writes?
-{"shouldAnswer": true, "question": "Can you explain how you would scale a database for writes?", "replaces": [1]}
+{"category": "technical_knowledge", "continues": true}
 
-CONTEXT: Them: How would you test a service.
-QUEUE: 1. How would you test a service.
-TARGET: With many external dependencies?
-{"shouldAnswer": true, "question": "How would you test a service with many external dependencies?", "replaces": [1]}
+CONTEXT: Them: Imagine a hotel booking service. How would you store the bookings?
+PREVIOUS: How would you store the bookings?
+TARGET: If a guest cancels, we return the money.
+{"category": "statement", "continues": false}
+
+CONTEXT: Them: Imagine a hotel booking service. If a guest cancels, we return the money.
+PREVIOUS: If a guest cancels, we return the money.
+TARGET: How would you avoid double bookings?
+{"category": "system_design", "continues": false}
 
 CONTEXT: Them: What is a deadlock?
-QUEUE: 1. What is a deadlock?
+PREVIOUS: What is a deadlock?
 TARGET: Have you used Kubernetes?
-{"shouldAnswer": true, "question": "Have you used Kubernetes?", "replaces": []}
+{"category": "technical_experience", "continues": false}
+
+CONTEXT: You: I like to test my code.
+Them: Which libraries did you use.
+PREVIOUS: Which libraries did you use.
+TARGET: In that service?
+{"category": "technical_experience", "continues": true}
+
+CONTEXT: Them: What is the difference.
+PREVIOUS: What is the difference.
+TARGET: Between a stack and a queue.
+{"category": "technical_knowledge", "continues": true}
 
 CONTEXT: (none)
-QUEUE: (empty)
-TARGET: What notice period do you have, and have you led a team?
-{"shouldAnswer": true, "question": "What notice period do you have, and have you led a team?", "replaces": []}
+PREVIOUS: (none)
+TARGET: What notice period do you have, and have you used Terraform?
+{"category": "technical_experience", "continues": false}
 
 CONTEXT: (none)
-QUEUE: (empty)
+PREVIOUS: (none)
+TARGET: Describe the project you worked on before this one.
+{"category": "technical_experience", "continues": false}
+
+CONTEXT: (none)
+PREVIOUS: (none)
 TARGET: We are a team of twelve people.
-{"shouldAnswer": false}"#;
+{"category": "statement", "continues": false}"#;
 
 fn schema() -> Value {
+    // The category first: whether the sentence goes on is judged better after it.
     json!({
         "type": "object",
         "properties": {
-            "shouldAnswer": { "type": "boolean" },
-            "question": { "type": "string" },
-            "replaces": { "type": "array", "items": { "type": "integer" } }
+            "category": { "type": "string", "enum": Category::ALL },
+            "continues": { "type": "boolean" }
         },
-        "required": ["shouldAnswer"],
+        "required": ["category", "continues"],
         "additionalProperties": false
     })
 }
@@ -125,7 +144,7 @@ impl Classifier for LocalClassifier {
     /// Load the model and have it read the instructions before the first sentence.
     async fn warm_up(&self) -> Result<(), ClassifyError> {
         self.model
-            .complete(&self.system, &message("Hello.", "", &[]))
+            .complete(&self.system, &message("Hello.", "", None))
             .await
             .map(drop)
     }
@@ -134,73 +153,31 @@ impl Classifier for LocalClassifier {
         &self,
         sentence: &str,
         context: &str,
-        queued: &[Question],
-    ) -> Result<Option<Judgement>, ClassifyError> {
-        let shown = &queued[queued.len().saturating_sub(SHOWN_QUESTIONS)..];
-        let user = message(sentence, context, shown);
-        let reply = self.model.complete(&self.system, &user).await?;
-        read(&reply, sentence, shown)
+        previous: Option<&str>,
+    ) -> Result<Judgement, ClassifyError> {
+        let user = message(sentence, context, previous);
+        read(&self.model.complete(&self.system, &user).await?)
     }
 }
 
-fn message(sentence: &str, context: &str, queued: &[Question]) -> String {
+fn message(sentence: &str, context: &str, previous: Option<&str>) -> String {
     let context = if context.is_empty() {
         "(none)"
     } else {
         context
     };
-    let mut queue: Vec<String> = queued
-        .iter()
-        .enumerate()
-        .map(|(index, question)| format!("{}. {}", index + 1, question.text))
-        .collect();
-    if queue.is_empty() {
-        queue.push("(empty)".into());
-    }
-    format!(
-        "CONTEXT:\n{context}\n\nQUEUE:\n{}\n\nTARGET: {sentence}",
-        queue.join("\n")
-    )
+    let previous = previous.unwrap_or("(none)");
+    format!("CONTEXT:\n{context}\n\nPREVIOUS: {previous}\n\nTARGET: {sentence}")
 }
 
-fn read(
-    reply: &str,
-    sentence: &str,
-    shown: &[Question],
-) -> Result<Option<Judgement>, ClassifyError> {
-    #[derive(Deserialize)]
-    #[serde(rename_all = "camelCase")]
-    struct Reply {
-        should_answer: bool,
-        #[serde(default)]
-        question: String,
-        #[serde(default)]
-        replaces: Vec<usize>,
-    }
+fn read(reply: &str) -> Result<Judgement, ClassifyError> {
     // Some models wrap the object in a code fence.
     let object = reply
         .find('{')
         .zip(reply.rfind('}'))
         .and_then(|(from, to)| reply.get(from..=to))
         .ok_or(ClassifyError::InvalidReply)?;
-    let reply: Reply = serde_json::from_str(object).map_err(|_| ClassifyError::InvalidReply)?;
-    if !reply.should_answer {
-        return Ok(None);
-    }
-    let question = match reply.question.trim() {
-        "" => sentence,
-        text => text,
-    };
-    let replaces = shown
-        .iter()
-        .enumerate()
-        .filter(|(index, _)| reply.replaces.contains(&(index + 1)))
-        .map(|(_, queued)| queued.id.clone())
-        .collect();
-    Ok(Some(Judgement {
-        question: question.into(),
-        replaces,
-    }))
+    serde_json::from_str(object).map_err(|_| ClassifyError::InvalidReply)
 }
 
 struct Turn {

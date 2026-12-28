@@ -266,7 +266,7 @@
       "examples": {
         "label": "示例",
         "description": "带有预期回复的示例句子",
-        "help": "小模型会紧跟示例。请保持示例格式：CONTEXT、QUEUE、TARGET 和 JSON 回复。"
+        "help": "小模型会紧跟示例。请保持示例格式：CONTEXT、PREVIOUS、TARGET 和 JSON 回复。"
       }
     }
   }

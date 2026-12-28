@@ -268,7 +268,7 @@
       "examples": {
         "label": "Exemplos",
         "description": "Frases de amostra com a resposta esperada",
-        "help": "Modelos pequenos seguem os exemplos de perto. Mantenha o formato: CONTEXT, QUEUE, TARGET e uma resposta JSON."
+        "help": "Modelos pequenos seguem os exemplos de perto. Mantenha o formato: CONTEXT, PREVIOUS, TARGET e uma resposta JSON."
       }
     }
   }

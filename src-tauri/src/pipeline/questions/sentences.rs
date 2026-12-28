@@ -181,11 +181,6 @@ impl SentenceTracker {
     }
 }
 
-/// Whether the two differ in case and punctuation at most.
-pub(super) fn same_words(a: &str, b: &str) -> bool {
-    normalized(a).eq(normalized(b))
-}
-
 pub(super) fn normalized(text: &str) -> impl Iterator<Item = String> + '_ {
     text.split(|c: char| !(c.is_alphanumeric() || matches!(c, '\'' | '’' | 'ʼ')))
         .filter(|word| !word.is_empty())

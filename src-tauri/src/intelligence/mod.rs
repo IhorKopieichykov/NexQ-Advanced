@@ -3,6 +3,7 @@ pub mod asked;
 pub mod asker;
 pub mod context_builder;
 pub mod context_scope;
+pub mod interview;
 pub mod live_lines;
 pub mod prompt_templates;
 pub mod question_detector;

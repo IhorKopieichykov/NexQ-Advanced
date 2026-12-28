@@ -268,7 +268,7 @@
       "examples": {
         "label": "Exemples",
         "description": "Des phrases types avec la réponse attendue",
-        "help": "Les petits modèles suivent les exemples de près. Gardez leur format : CONTEXT, QUEUE, TARGET et une réponse JSON."
+        "help": "Les petits modèles suivent les exemples de près. Gardez leur format : CONTEXT, PREVIOUS, TARGET et une réponse JSON."
       }
     }
   }

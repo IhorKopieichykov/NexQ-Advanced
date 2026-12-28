@@ -266,7 +266,7 @@
       "examples": {
         "label": "例",
         "description": "文の例と期待する返答",
-        "help": "小さいモデルは例に忠実に従います。形式を保ってください：CONTEXT、QUEUE、TARGET と JSON の返答。"
+        "help": "小さいモデルは例に忠実に従います。形式を保ってください：CONTEXT、PREVIOUS、TARGET と JSON の返答。"
       }
     }
   }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::intelligence::interview::Category::{self, *};
 use crate::import::mock_http::{serve, Reply};
 use crate::llm::ProviderType;
 use crate::pipeline::side::turns::TurnKind;
@@ -11,35 +12,25 @@ fn config(base_url: Option<String>, model: &str) -> ModelConfig {
     }
 }
 
-fn queued(texts: &[&str]) -> Vec<Question> {
-    texts
-        .iter()
-        .enumerate()
-        .map(|(index, text)| Question {
-            id: format!("q{index}"),
-            text: text.to_string(),
-        })
-        .collect()
+#[test]
+fn a_reply_names_a_category_and_may_continue_the_sentence_before() {
+    let reply = "```json\n{\"category\": \"live_coding\", \"continues\": true}\n```";
+    let judgement = Judgement { category: Category::LiveCoding, continues: true };
+    assert_eq!(read(reply), Ok(judgement));
+    let alone = Judgement { continues: false, ..judgement };
+    assert_eq!(read(r#"{"category": "live_coding"}"#), Ok(alone));
+    for bad in ["yes", "{}", "} {", r#"{"category": "weather"}"#] {
+        assert_eq!(read(bad), Err(ClassifyError::InvalidReply));
+    }
 }
 
+/// The model may only name a category the prompt explains.
 #[test]
-fn replies_are_read_and_numbers_become_ids() {
-    let shown = queued(&["a", "b"]);
-    let yes = r#"```json
-{"shouldAnswer": true, "question": " whole? ", "replaces": [2, 7, 0]}
-```"#;
-    assert_eq!(
-        read(yes, "part?", &shown),
-        Ok(Some(Judgement {
-            question: "whole?".into(),
-            replaces: vec!["q1".into()],
-        }))
-    );
-    let bare = read(r#"{"shouldAnswer": true}"#, "part?", &shown);
-    assert_eq!(bare.unwrap().unwrap().question, "part?");
-    assert_eq!(read(r#"{"shouldAnswer": false}"#, "x", &shown), Ok(None));
-    for bad in ["yes", "{}", "} {", r#"{"shouldAnswer": "true"}"#] {
-        assert_eq!(read(bad, "x", &shown), Err(ClassifyError::InvalidReply));
+fn the_prompt_explains_every_category() {
+    let names = schema()["properties"]["category"]["enum"].clone();
+    for name in names.as_array().unwrap() {
+        let name = name.as_str().unwrap();
+        assert!(DEFAULT_PROMPT.contains(&format!("- {name}: ")), "{name}");
     }
 }
 
@@ -48,7 +39,7 @@ async fn the_fixed_part_comes_first_and_the_sentence_last() {
     let server = serve(|_, _| {
         Reply::json(
             200,
-            r#"{"choices":[{"message":{"content":"{\"shouldAnswer\":true,\"replaces\":[1]}"}}]}"#,
+            r#"{"choices":[{"message":{"content":"{\"category\":\"small_talk\",\"continues\":false}"}}]}"#,
         )
     })
     .await;
@@ -58,18 +49,22 @@ async fn the_fixed_part_comes_first_and_the_sentence_last() {
         Some("MY EXAMPLES"),
     )
     .unwrap();
-    let questions = queued(&["one", "two", "three", "four"]);
-    let judgement = classifier.classify("And?", "Them: Hi", &questions).await;
-    // The oldest question was not shown, so number 1 is the second.
-    assert_eq!(judgement.unwrap().unwrap().replaces, ["q1"]);
+    let judgement = classifier.classify("And?", "Them: Hi", Some("Hi")).await;
+    assert_eq!(judgement.unwrap().category, Category::SmallTalk);
+    classifier.classify("Hello.", "", None).await.unwrap();
 
-    let body: Value = serde_json::from_slice(&server.request(0).body).unwrap();
+    let sent = |request| -> Value { serde_json::from_slice(&server.request(request).body).unwrap() };
+    let body = sent(0);
     let system = body["messages"][0]["content"].as_str().unwrap();
     assert!(system.starts_with("MY RULES\n\nInput:"), "{system}");
     assert!(system.ends_with("\n\nExamples\nMY EXAMPLES"), "{system}");
     assert_eq!(
         body["messages"][1]["content"],
-        "CONTEXT:\nThem: Hi\n\nQUEUE:\n1. two\n2. three\n3. four\n\nTARGET: And?"
+        "CONTEXT:\nThem: Hi\n\nPREVIOUS: Hi\n\nTARGET: And?"
+    );
+    assert_eq!(
+        sent(1)["messages"][1]["content"],
+        "CONTEXT:\n(none)\n\nPREVIOUS: (none)\n\nTARGET: Hello."
     );
 }
 
@@ -108,375 +103,128 @@ fn the_context_holds_both_sides_within_the_window() {
     );
 }
 
-/// (name, context, queue, target, expected answer, queue entries to replace,
-/// words the question must keep from the earlier pieces)
+/// (context, previous sentence, target, the categories that fit, whether it
+/// continues the previous sentence; that counts for a question alone)
 type Case = (
     &'static str,
     &'static str,
-    &'static [&'static str],
     &'static str,
+    &'static [Category],
     bool,
-    &'static [usize],
-    &'static [&'static str],
 );
 
+/// The interviewer's sentences of the first live test, where eight of the
+/// fifteen descriptions were taken for questions.
+#[rustfmt::skip]
+const LIVE: &[Case] = &[
+    ("", "", "Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops.", &[Statement], false),
+    ("Them: Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops.", "Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops.", "The idea is that customers can visit our website and submit a request to sell their old device.", &[Statement], false),
+    ("Them: Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops.\nThem: The idea is that customers can visit our website and submit a request to sell their old device.", "The idea is that customers can visit our website and submit a request to sell their old device.", "They need to provide information about the manufacturer, model, storage capacity, physical condition.", &[Statement], false),
+    ("Them: Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops.\nThem: The idea is that customers can visit our website and submit a request to sell their old device. They need to provide information about the manufacturer, model, storage capacity, physical condition.", "They need to provide information about the manufacturer, model, storage capacity, physical condition.", "And any known defects.", &[Statement], false),
+    ("Them: Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops.\nThem: The idea is that customers can visit our website and submit a request to sell their old device. They need to provide information about the manufacturer, model, storage capacity, physical condition.\nThem: And any known defects.", "And any known defects.", "They can also upload photographs of the device.", &[Statement], false),
+    ("Them: Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops.\nThem: The idea is that customers can visit our website and submit a request to sell their old device. They need to provide information about the manufacturer, model, storage capacity, physical condition.\nThem: And any known defects.\nThem: They can also upload photographs of the device.", "They can also upload photographs of the device.", "How would you represent this information?", &[SystemDesign], false),
+    ("Them: Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops.\nThem: The idea is that customers can visit our website and submit a request to sell their old device. They need to provide information about the manufacturer, model, storage capacity, physical condition.\nThem: And any known defects.\nThem: They can also upload photographs of the device.\nThem: How would you represent this information in a relational database?", "How would you represent this information in a relational database?", "Once the request is submitted.", &[Statement], false),
+    ("Them: Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops.\nThem: The idea is that customers can visit our website and submit a request to sell their old device. They need to provide information about the manufacturer, model, storage capacity, physical condition.\nThem: And any known defects.\nThem: They can also upload photographs of the device.\nThem: How would you represent this information in a relational database? Once the request is submitted.", "Once the request is submitted.", "Our company reviews it and provides an estimated price.", &[Statement], false),
+    ("Them: Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops.\nThem: The idea is that customers can visit our website and submit a request to sell their old device. They need to provide information about the manufacturer, model, storage capacity, physical condition.\nThem: And any known defects.\nThem: They can also upload photographs of the device.\nThem: How would you represent this information in a relational database? Once the request is submitted.\nThem: Our company reviews it and provides an estimated price.", "Our company reviews it and provides an estimated price.", "If the customer agrees, we generate a shipping label, and the customer sends the device to our warehouse.", &[Statement], false),
+    ("Them: Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops.\nThem: The idea is that customers can visit our website and submit a request to sell their old device. They need to provide information about the manufacturer, model, storage capacity, physical condition.\nThem: And any known defects.\nThem: They can also upload photographs of the device.\nThem: How would you represent this information in a relational database? Once the request is submitted.\nThem: Our company reviews it and provides an estimated price. If the customer agrees, we generate a shipping label, and the customer sends the device to our warehouse.", "If the customer agrees, we generate a shipping label, and the customer sends the device to our warehouse.", "When the device arrives, one of our technicians performs a detailed inspection.", &[Statement], false),
+    ("Them: Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops.\nThem: The idea is that customers can visit our website and submit a request to sell their old device. They need to provide information about the manufacturer, model, storage capacity, physical condition.\nThem: And any known defects.\nThem: They can also upload photographs of the device.\nThem: How would you represent this information in a relational database? Once the request is submitted.\nThem: Our company reviews it and provides an estimated price. If the customer agrees, we generate a shipping label, and the customer sends the device to our warehouse.\nThem: When the device arrives, one of our technicians performs a detailed inspection.", "When the device arrives, one of our technicians performs a detailed inspection.", "The actual condition may differ from what the customer originally described, so the final price may also be different.", &[Statement], false),
+    ("Them: Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops.\nThem: The idea is that customers can visit our website and submit a request to sell their old device. They need to provide information about the manufacturer, model, storage capacity, physical condition.\nThem: And any known defects.\nThem: They can also upload photographs of the device.\nThem: How would you represent this information in a relational database? Once the request is submitted.\nThem: Our company reviews it and provides an estimated price. If the customer agrees, we generate a shipping label, and the customer sends the device to our warehouse.\nThem: When the device arrives, one of our technicians performs a detailed inspection. The actual condition may differ from what the customer originally described, so the final price may also be different.", "The actual condition may differ from what the customer originally described, so the final price may also be different.", "Would you store the inquiry?", &[SystemDesign], false),
+    ("Them: The idea is that customers can visit our website and submit a request to sell their old device. They need to provide information about the manufacturer, model, storage capacity, physical condition.\nThem: And any known defects.\nThem: They can also upload photographs of the device.\nThem: How would you represent this information in a relational database? Once the request is submitted.\nThem: Our company reviews it and provides an estimated price. If the customer agrees, we generate a shipping label, and the customer sends the device to our warehouse.\nThem: When the device arrives, one of our technicians performs a detailed inspection. The actual condition may differ from what the customer originally described, so the final price may also be different.\nThem: Would you store the initial estimated price and the final offer in the same entity, or would you separate them?", "Would you store the initial estimated price and the final offer in the same entity, or would you separate them?", "The customer can either accept or reject the final offer.", &[Statement], false),
+    ("Them: The idea is that customers can visit our website and submit a request to sell their old device. They need to provide information about the manufacturer, model, storage capacity, physical condition.\nThem: And any known defects.\nThem: They can also upload photographs of the device.\nThem: How would you represent this information in a relational database? Once the request is submitted.\nThem: Our company reviews it and provides an estimated price. If the customer agrees, we generate a shipping label, and the customer sends the device to our warehouse.\nThem: When the device arrives, one of our technicians performs a detailed inspection. The actual condition may differ from what the customer originally described, so the final price may also be different.\nThem: Would you store the initial estimated price and the final offer in the same entity, or would you separate them? The customer can either accept or reject the final offer.", "The customer can either accept or reject the final offer.", "If they accept it, we transfer the money to their bank account.", &[Statement], false),
+    ("Them: The idea is that customers can visit our website and submit a request to sell their old device. They need to provide information about the manufacturer, model, storage capacity, physical condition.\nThem: And any known defects.\nThem: They can also upload photographs of the device.\nThem: How would you represent this information in a relational database? Once the request is submitted.\nThem: Our company reviews it and provides an estimated price. If the customer agrees, we generate a shipping label, and the customer sends the device to our warehouse.\nThem: When the device arrives, one of our technicians performs a detailed inspection. The actual condition may differ from what the customer originally described, so the final price may also be different.\nThem: Would you store the initial estimated price and the final offer in the same entity, or would you separate them? The customer can either accept or reject the final offer.\nThem: If they accept it, we transfer the money to their bank account.", "If they accept it, we transfer the money to their bank account.", "If they reject it, we return the device.", &[Statement], false),
+    ("Them: How would you represent this information in a relational database? Once the request is submitted.\nThem: Our company reviews it and provides an estimated price. If the customer agrees, we generate a shipping label, and the customer sends the device to our warehouse.\nThem: When the device arrives, one of our technicians performs a detailed inspection. The actual condition may differ from what the customer originally described, so the final price may also be different.\nThem: Would you store the initial estimated price and the final offer in the same entity, or would you separate them? The customer can either accept or reject the final offer.\nThem: If they accept it, we transfer the money to their bank account. If they reject it, we return the device.", "If they reject it, we return the device.", "We also need to track the status of each request throughout the entire process and maintain a history of all status changes.", &[Statement], false),
+    ("Them: Our company reviews it and provides an estimated price. If the customer agrees, we generate a shipping label, and the customer sends the device to our warehouse.\nThem: When the device arrives, one of our technicians performs a detailed inspection. The actual condition may differ from what the customer originally described, so the final price may also be different.\nThem: Would you store the initial estimated price and the final offer in the same entity, or would you separate them? The customer can either accept or reject the final offer.\nThem: If they accept it, we transfer the money to their bank account. If they reject it, we return the device.\nThem: We also need to track the status of each request throughout the entire process and maintain a history of all status changes.", "We also need to track the status of each request throughout the entire process and maintain a history of all status changes.", "Additionally, one customer can submit multiple devices, and each device can go through multiple inspections and receive several revised offers.", &[Statement], false),
+    ("Them: Our company reviews it and provides an estimated price. If the customer agrees, we generate a shipping label, and the customer sends the device to our warehouse.\nThem: When the device arrives, one of our technicians performs a detailed inspection. The actual condition may differ from what the customer originally described, so the final price may also be different.\nThem: Would you store the initial estimated price and the final offer in the same entity, or would you separate them? The customer can either accept or reject the final offer.\nThem: If they accept it, we transfer the money to their bank account. If they reject it, we return the device.\nThem: We also need to track the status of each request throughout the entire process and maintain a history of all status changes.\nThem: Additionally, one customer can submit multiple devices, and each device can go through multiple inspections and receive several revised offers.", "Additionally, one customer can submit multiple devices, and each device can go through multiple inspections and receive several revised offers.", "Now, assuming we're using PostgreSQL, how would you design the database?", &[SystemDesign], false),
+    ("Them: When the device arrives, one of our technicians performs a detailed inspection. The actual condition may differ from what the customer originally described, so the final price may also be different.\nThem: Would you store the initial estimated price and the final offer in the same entity, or would you separate them? The customer can either accept or reject the final offer.\nThem: If they accept it, we transfer the money to their bank account. If they reject it, we return the device.\nThem: We also need to track the status of each request throughout the entire process and maintain a history of all status changes.\nThem: Additionally, one customer can submit multiple devices, and each device can go through multiple inspections and receive several revised offers.\nThem: Now, assuming we're using PostgreSQL, how would you design the database schema for this system?", "Now, assuming we're using PostgreSQL, how would you design the database schema for this system?", "What entities would you create?", &[SystemDesign], false),
+    ("Them: When the device arrives, one of our technicians performs a detailed inspection. The actual condition may differ from what the customer originally described, so the final price may also be different.\nThem: Would you store the initial estimated price and the final offer in the same entity, or would you separate them? The customer can either accept or reject the final offer.\nThem: If they accept it, we transfer the money to their bank account. If they reject it, we return the device.\nThem: We also need to track the status of each request throughout the entire process and maintain a history of all status changes.\nThem: Additionally, one customer can submit multiple devices, and each device can go through multiple inspections and receive several revised offers.\nThem: Now, assuming we're using PostgreSQL, how would you design the database schema for this system? What entities would you create?", "What entities would you create?", "What relationship?", &[SystemDesign], false),
+    ("Them: When the device arrives, one of our technicians performs a detailed inspection. The actual condition may differ from what the customer originally described, so the final price may also be different.\nThem: Would you store the initial estimated price and the final offer in the same entity, or would you separate them? The customer can either accept or reject the final offer.\nThem: If they accept it, we transfer the money to their bank account. If they reject it, we return the device.\nThem: We also need to track the status of each request throughout the entire process and maintain a history of all status changes.\nThem: Additionally, one customer can submit multiple devices, and each device can go through multiple inspections and receive several revised offers.\nThem: Now, assuming we're using PostgreSQL, how would you design the database schema for this system? What entities would you create?\nThem: What relationships would exist between them?", "What relationships would exist between them?", "How would you ensure data integrity?", &[SystemDesign], false),
+    ("Them: When the device arrives, one of our technicians performs a detailed inspection. The actual condition may differ from what the customer originally described, so the final price may also be different.\nThem: Would you store the initial estimated price and the final offer in the same entity, or would you separate them? The customer can either accept or reject the final offer.\nThem: If they accept it, we transfer the money to their bank account. If they reject it, we return the device.\nThem: We also need to track the status of each request throughout the entire process and maintain a history of all status changes.\nThem: Additionally, one customer can submit multiple devices, and each device can go through multiple inspections and receive several revised offers.\nThem: Now, assuming we're using PostgreSQL, how would you design the database schema for this system? What entities would you create?\nThem: What relationships would exist between them? How would you ensure data integrity?", "How would you ensure data integrity?", "And how would you prevent duplicate payments?", &[SystemDesign], false),
+];
+
+#[rustfmt::skip]
 const CASES: &[Case] = &[
-    (
-        "en tech",
-        "",
-        &[],
-        "What is the difference between TCP and UDP?",
-        true,
-        &[],
-        &[],
-    ),
-    (
-        "en task",
-        "",
-        &[],
-        "Write a function that reverses a linked list.",
-        true,
-        &[],
-        &[],
-    ),
-    (
-        "en implicit",
-        "",
-        &[],
-        "I'd love to hear about the hardest bug you fixed.",
-        true,
-        &[],
-        &[],
-    ),
-    (
-        "en leaving",
-        "",
-        &[],
-        "Why did you leave your last company?",
-        true,
-        &[],
-        &[],
-    ),
-    (
-        "en any questions",
-        "",
-        &[],
-        "Do you have any questions for us?",
-        true,
-        &[],
-        &[],
-    ),
-    (
-        "en follow-up",
-        "Them: How do you cache sessions?\nYou: In Redis.",
-        &[],
-        "And if it dies?",
-        true,
-        &[],
-        &[],
-    ),
-    (
-        "en mixed",
-        "",
-        &[],
-        "What salary do you expect, and how well do you know Go?",
-        true,
-        &[],
-        &[],
-    ),
-    (
-        "en salary",
-        "",
-        &[],
-        "What are your salary expectations?",
-        false,
-        &[],
-        &[],
-    ),
-    (
-        "en audio",
-        "",
-        &[],
-        "Can you hear me okay?",
-        false,
-        &[],
-        &[],
-    ),
-    (
-        "en small talk",
-        "",
-        &[],
-        "How was your weekend?",
-        false,
-        &[],
-        &[],
-    ),
-    (
-        "en narration",
-        "",
-        &[],
-        "Our company builds software for logistics.",
-        false,
-        &[],
-        &[],
-    ),
-    (
-        "en start date",
-        "",
-        &[],
-        "When would you be able to start?",
-        false,
-        &[],
-        &[],
-    ),
-    (
-        "en split",
-        "Them: What happens when you type a URL.",
-        &["What happens when you type a URL."],
-        "Into the browser and press enter?",
-        true,
-        &[1],
-        &["URL"],
-    ),
-    (
-        "en independent",
-        "Them: What is a mutex?",
-        &["What is a mutex?"],
-        "How does garbage collection work?",
-        true,
-        &[],
-        &[],
-    ),
-    (
-        "ru tech",
-        "",
-        &[],
-        "Чем процесс отличается от потока?",
-        true,
-        &[],
-        &[],
-    ),
-    (
-        "ru implicit",
-        "",
-        &[],
-        "Расскажите о вашем последнем проекте.",
-        true,
-        &[],
-        &[],
-    ),
-    (
-        "ru motivation",
-        "",
-        &[],
-        "Почему вы хотите работать именно у нас?",
-        true,
-        &[],
-        &[],
-    ),
-    (
-        "ru follow-up",
-        "Them: Вы работали с Kafka?\nYou: Да, два года.",
-        &[],
-        "А с чем сравнивали?",
-        true,
-        &[],
-        &[],
-    ),
-    (
-        "ru salary",
-        "",
-        &[],
-        "Какие у вас зарплатные ожидания?",
-        false,
-        &[],
-        &[],
-    ),
-    (
-        "ru screen",
-        "",
-        &[],
-        "Вам видно мой экран?",
-        false,
-        &[],
-        &[],
-    ),
-    (
-        "ru reaction",
-        "You: Мы перешли на микросервисы.",
-        &[],
-        "Отлично, понятно.",
-        false,
-        &[],
-        &[],
-    ),
-    (
-        "ru narration",
-        "",
-        &[],
-        "Сначала я немного расскажу о нашей команде.",
-        false,
-        &[],
-        &[],
-    ),
-    (
-        "ru split 2",
-        "Them: Как бы вы спроектировали сервис.",
-        &["Как бы вы спроектировали сервис."],
-        "Коротких ссылок?",
-        true,
-        &[1],
-        &["спроектировали", "ссыл"],
-    ),
-    (
-        "ru split 3",
-        "Them: Объясните разницу.\nThem: Между оптимистичной.",
-        &["Объясните разницу.", "Между оптимистичной."],
-        "И пессимистичной блокировкой.",
-        true,
-        &[1, 2],
-        &["разниц", "оптимист"],
-    ),
-    (
-        "ru independent",
-        "Them: Что такое индекс в базе данных?",
-        &["Что такое индекс в базе данных?"],
-        "Какой у вас опыт с Docker?",
-        true,
-        &[],
-        &[],
-    ),
-    (
-        "uk tech",
-        "",
-        &[],
-        "Як працює збирач сміття в Java?",
-        true,
-        &[],
-        &[],
-    ),
-    (
-        "uk experience",
-        "",
-        &[],
-        "Розкажіть, чим ви займалися на попередній роботі.",
-        true,
-        &[],
-        &[],
-    ),
-    (
-        "uk salary",
-        "",
-        &[],
-        "Які у вас очікування щодо зарплати?",
-        false,
-        &[],
-        &[],
-    ),
-    ("uk audio", "", &[], "Мене добре чути?", false, &[], &[]),
-    (
-        "uk narration",
-        "",
-        &[],
-        "У нас розподілена команда з трьох міст.",
-        false,
-        &[],
-        &[],
-    ),
-    (
-        "uk split",
-        "Them: Які патерни ви використовували.",
-        &["Які патерни ви використовували."],
-        "У своєму останньому проєкті?",
-        true,
-        &[1],
-        &["патерн"],
-    ),
+    ("", "", "What is the difference between TCP and UDP?", &[TechnicalKnowledge], false),
+    ("", "", "Write a function that reverses a linked list.", &[LiveCoding], false),
+    ("", "", "I'd love to hear about the hardest bug you fixed.", &[TechnicalExperience], false),
+    ("", "", "Why did you leave your last company?", &[HrBehavioral], false),
+    ("", "", "Do you have any questions for us?", &[HrBehavioral], false),
+    ("Them: How do you cache sessions?\nYou: In Redis.", "How do you cache sessions?", "And if it dies?", &[TechnicalKnowledge, TechnicalExperience, SystemDesign], false),
+    ("", "", "What salary do you expect, and how well do you know Go?", &[TechnicalExperience], false),
+    ("", "", "What are your salary expectations?", &[Logistics], false),
+    ("", "", "Can you hear me okay?", &[Logistics], false),
+    ("", "", "How was your weekend?", &[SmallTalk], false),
+    ("", "", "Our company builds software for logistics.", &[Statement], false),
+    ("", "", "When would you be able to start?", &[Logistics], false),
+    ("Them: What happens when you type a URL.", "What happens when you type a URL.", "Into the browser and press enter?", &[TechnicalKnowledge], true),
+    ("Them: What is a mutex?", "What is a mutex?", "How does garbage collection work?", &[TechnicalKnowledge], false),
+    ("", "", "Чем процесс отличается от потока?", &[TechnicalKnowledge], false),
+    ("", "", "Расскажите о вашем последнем проекте.", &[TechnicalExperience], false),
+    ("", "", "Почему вы хотите работать именно у нас?", &[HrBehavioral], false),
+    ("Them: Вы работали с Kafka?\nYou: Да, два года.", "Вы работали с Kafka?", "А с чем сравнивали?", &[TechnicalExperience], false),
+    ("", "", "Какие у вас зарплатные ожидания?", &[Logistics], false),
+    ("", "", "Вам видно мой экран?", &[Logistics], false),
+    ("You: Мы перешли на микросервисы.", "", "Отлично, понятно.", &[SmallTalk], false),
+    ("", "", "Сначала я немного расскажу о нашей команде.", &[Statement], false),
+    ("Them: Как бы вы спроектировали сервис.", "Как бы вы спроектировали сервис.", "Коротких ссылок?", &[SystemDesign], true),
+    ("Them: Объясните разницу.\nThem: Между оптимистичной.", "Между оптимистичной.", "И пессимистичной блокировкой.", &[TechnicalKnowledge], true),
+    ("Them: Что такое индекс в базе данных?", "Что такое индекс в базе данных?", "Какой у вас опыт с Docker?", &[TechnicalExperience], false),
+    ("", "", "Як працює збирач сміття в Java?", &[TechnicalKnowledge], false),
+    ("", "", "Розкажіть, чим ви займалися на попередній роботі.", &[TechnicalExperience], false),
+    ("", "", "Які у вас очікування щодо зарплати?", &[Logistics], false),
+    ("", "", "Мене добре чути?", &[Logistics], false),
+    ("", "", "У нас розподілена команда з трьох міст.", &[Statement], false),
+    ("Them: Які патерни ви використовували.", "Які патерни ви використовували.", "У своєму останньому проєкті?", &[TechnicalExperience], true),
+    ("Them: How do you handle errors.", "How do you handle errors.", "In a distributed transaction?", &[TechnicalKnowledge], true),
+    ("", "", "Tell me about a time you disagreed with your manager.", &[HrBehavioral], false),
+    ("", "", "Are you fine working from the office three days a week?", &[Logistics], false),
+    ("Them: Чем отличается REST.", "Чем отличается REST.", "От gRPC на практике?", &[TechnicalKnowledge], true),
+    ("", "", "Назовите ваши слабые стороны.", &[HrBehavioral], false),
+    ("", "", "Спасибо, очень интересный ответ.", &[SmallTalk], false),
+    ("Them: Як ви оптимізували запити.", "Як ви оптимізували запити.", "До бази даних під навантаженням?", &[TechnicalExperience, TechnicalKnowledge], true),
+    ("", "", "Що ви знаєте про нашу компанію?", &[HrBehavioral], false),
+    ("", "", "Коли ви зможете вийти на роботу?", &[Logistics], false),
+    ("Them: Imagine a taxi application for a big city.", "Imagine a taxi application for a big city.", "Drivers send their position every three seconds.", &[Statement], false),
+    ("Them: Imagine a taxi application for a big city. Drivers send their position every three seconds. How would you store the positions?", "How would you store the positions?", "If a driver goes offline, the ride goes to another driver.", &[Statement], false),
+    ("Them: Imagine a taxi application for a big city. Drivers send their position every three seconds.\nThem: If a driver goes offline, the ride goes to another driver.", "If a driver goes offline, the ride goes to another driver.", "How would you find the nearest driver?", &[SystemDesign], false),
+    ("Them: How would you find the nearest driver?\nYou: I would use a geo index.", "How would you find the nearest driver?", "And what if this index does not fit in memory?", &[SystemDesign], false),
+    ("Them: Представьте интернет-магазин с миллионом товаров.", "Представьте интернет-магазин с миллионом товаров.", "Пользователь может добавить товар в корзину и оформить заказ.", &[Statement], false),
+    ("Them: Представьте интернет-магазин с миллионом товаров. Как бы вы хранили заказы?", "Как бы вы хранили заказы?", "Кроме того, нужно хранить историю изменения цен.", &[Statement], false),
+    ("Them: Представьте интернет-магазин с миллионом товаров. Нужно хранить историю изменения цен.", "Нужно хранить историю изменения цен.", "Какие таблицы вы бы создали?", &[SystemDesign], false),
+    ("Them: You get an array of numbers and a target.", "You get an array of numbers and a target.", "Return the indexes of the two numbers that add up to it.", &[LiveCoding], false),
+    ("Them: Write a function that finds duplicates in a list.\nYou: I will use a set.", "Write a function that finds duplicates in a list.", "What is the time complexity?", &[LiveCoding], false),
+    ("", "", "How would you speed up a slow SQL query?", &[TechnicalKnowledge], false),
+    ("", "", "Have you worked with Kafka?", &[TechnicalExperience], false),
+    ("", "", "So, tell me a little bit about yourself.", &[HrBehavioral], false),
+    ("", "", "Каким проектом вы больше всего гордитесь и почему?", &[TechnicalExperience], false),
+    ("Them: What is a deadlock?\nYou: Two threads wait for each other.", "What is a deadlock?", "We use a lot of Go in our team.", &[Statement], false),
+    ("", "", "After this call there will be one more technical interview.", &[Statement, Logistics], false),
 ];
 
 /// Not looked at while the prompt is tuned.
+#[rustfmt::skip]
 const HELD_OUT: &[Case] = &[
-    (
-        "en held split",
-        "Them: How do you handle errors.",
-        &["How do you handle errors."],
-        "In a distributed transaction?",
-        true,
-        &[1],
-        &["errors", "transaction"],
-    ),
-    (
-        "en held behavioral",
-        "",
-        &[],
-        "Tell me about a time you disagreed with your manager.",
-        true,
-        &[],
-        &[],
-    ),
-    (
-        "en held location",
-        "",
-        &[],
-        "Are you fine working from the office three days a week?",
-        false,
-        &[],
-        &[],
-    ),
-    (
-        "ru held split",
-        "Them: Чем отличается REST.",
-        &["Чем отличается REST."],
-        "От gRPC на практике?",
-        true,
-        &[1],
-        &["REST", "gRPC"],
-    ),
-    (
-        "ru held weakness",
-        "",
-        &[],
-        "Назовите ваши слабые стороны.",
-        true,
-        &[],
-        &[],
-    ),
-    (
-        "ru held thanks",
-        "",
-        &[],
-        "Спасибо, очень интересный ответ.",
-        false,
-        &[],
-        &[],
-    ),
-    (
-        "uk held split",
-        "Them: Як ви оптимізували запити.",
-        &["Як ви оптимізували запити."],
-        "До бази даних під навантаженням?",
-        true,
-        &[1],
-        &["оптиміз", "баз"],
-    ),
-    (
-        "uk held company",
-        "",
-        &[],
-        "Що ви знаєте про нашу компанію?",
-        true,
-        &[],
-        &[],
-    ),
-    (
-        "uk held schedule",
-        "",
-        &[],
-        "Коли ви зможете вийти на роботу?",
-        false,
-        &[],
-        &[],
-    ),
+    ("Them: Let's design a food delivery service.", "Let's design a food delivery service.", "The restaurant confirms the order, and then a courier picks it up.", &[Statement], false),
+    ("Them: Let's design a food delivery service. How would you model orders?", "How would you model orders?", "When the courier is late, the customer gets a discount.", &[Statement], false),
+    ("Them: Let's design a food delivery service.\nThem: When the courier is late, the customer gets a discount.", "When the courier is late, the customer gets a discount.", "Which services would you split it into?", &[SystemDesign], false),
+    ("Them: Which services would you split it into?\nYou: Orders, couriers and payments.", "Which services would you split it into?", "Why not one service?", &[SystemDesign], false),
+    ("Them: Let's design a food delivery service.", "Let's design a food delivery service.", "We expect around ten thousand orders per minute.", &[Statement], false),
+    ("Them: Could you tell me about a project.", "Could you tell me about a project.", "Where you had to work under pressure?", &[TechnicalExperience, HrBehavioral], true),
+    ("Them: How does React decide.", "How does React decide.", "When to re-render a component?", &[TechnicalKnowledge], true),
+    ("Them: Расскажите, как вы тестировали.", "Расскажите, как вы тестировали.", "Сервисы с внешними зависимостями?", &[TechnicalExperience, TechnicalKnowledge], true),
+    ("Them: Как бы вы хранили сообщения?", "Как бы вы хранили сообщения?", "Если пользователь удаляет чат, сообщения остаются у собеседника.", &[Statement], false),
+    ("", "", "У нас команда из восьми человек, работаем по скраму.", &[Statement], false),
+    ("", "", "Какие уровни изоляции транзакций вы знаете?", &[TechnicalKnowledge], false),
+    ("", "", "С какими базами данных вы работали?", &[TechnicalExperience], false),
+    ("", "", "Где вы видите себя через пять лет?", &[HrBehavioral], false),
+    ("", "", "Вы готовы работать удалённо из другого часового пояса?", &[Logistics], false),
+    ("", "", "Напишіть функцію, яка перевіряє, чи є рядок паліндромом.", &[LiveCoding], false),
+    ("", "", "Як ви вирішуєте конфлікти в команді?", &[HrBehavioral], false),
+    ("", "", "Can you explain the SOLID principles?", &[TechnicalKnowledge], false),
+    ("", "", "Is it a good idea to store files in a database?", &[TechnicalKnowledge], false),
+    ("You: I would use a queue.", "", "Okay, that makes sense.", &[SmallTalk], false),
+    ("", "", "Alright, let's move on to the next part.", &[Logistics, Statement, SmallTalk], false),
+    ("Them: Look at this function, it returns the wrong result.", "Look at this function, it returns the wrong result.", "How would you fix it?", &[LiveCoding], false),
+    ("Them: What is a closure?", "What is a closure?", "And what is hoisting?", &[TechnicalKnowledge], false),
 ];
 
 /// `cargo test --lib classifier -- --ignored --nocapture`, with the model loaded
@@ -487,74 +235,39 @@ async fn evaluate_with_a_real_model() {
     let model = std::env::var("CLASSIFIER_MODEL").unwrap_or_else(|_| "qwen3.5-4b".into());
     let classifier = LocalClassifier::new(config(None, &model), None, None).unwrap();
     classifier.warm_up().await.unwrap();
-    // A full window of talk before every sentence.
-    let filler = "Them: We talked about the architecture of our services and how they exchange data.\nYou: Right, I worked on something similar with queues and a database.\n".repeat(5);
 
     let mut times = Vec::new();
-    for (set, cases, long) in [
-        ("short", CASES, false),
-        ("long", CASES, true),
-        ("held out", HELD_OUT, false),
-    ] {
-        let (mut missed, mut extra, mut wrong_replace, mut bad_join) = (0, 0, 0, 0);
-        for &(name, context, queue, target, expected, replaces, keeps) in cases {
-            let context = if long {
-                format!("{filler}{context}")
-            } else {
-                context.to_string()
-            };
-            let questions = queued(queue);
+    for (set, cases) in [("live", LIVE), ("cases", CASES), ("held out", HELD_OUT)] {
+        let (mut missed, mut extra, mut wrong, mut bad_join) = (0, 0, 0, 0);
+        for &(context, previous, target, expected, continues) in cases {
+            let previous = Some(previous).filter(|text| !text.is_empty());
             let started = std::time::Instant::now();
-            let result = classifier
-                .classify(target, context.trim(), &questions)
-                .await;
+            let judgement = classifier.classify(target, context, previous).await.unwrap();
             times.push(started.elapsed().as_millis());
-            let judgement = match result {
-                Ok(judgement) => judgement,
-                Err(error) => {
-                    println!("{name}: {error:?}");
-                    None
-                }
+            let asks = expected[0].needs_answer();
+            let answered = judgement.category.needs_answer();
+            let problem = if asks && !answered {
+                missed += 1;
+                "missed"
+            } else if answered && !asks {
+                extra += 1;
+                "extra"
+            } else if asks && !expected.contains(&judgement.category) {
+                wrong += 1;
+                "wrong category"
+            } else if asks && judgement.continues != continues {
+                bad_join += 1;
+                "wrong join"
+            } else {
+                continue;
             };
-            let mut problem = Vec::new();
-            match &judgement {
-                None if expected => {
-                    missed += 1;
-                    problem.push("missed".to_string());
-                }
-                Some(_) if !expected => {
-                    extra += 1;
-                    problem.push("extra".to_string());
-                }
-                Some(judgement) => {
-                    let wanted: Vec<String> =
-                        replaces.iter().map(|n| format!("q{}", n - 1)).collect();
-                    if judgement.replaces.iter().any(|id| !wanted.contains(id)) {
-                        wrong_replace += 1;
-                        problem.push(format!("replaced wrongly {:?}", judgement.replaces));
-                    } else if judgement.replaces != wanted {
-                        problem.push(format!("not replaced {:?}", judgement.replaces));
-                    }
-                    if keeps.iter().any(|word| !judgement.question.contains(word)) {
-                        bad_join += 1;
-                        problem.push(format!("not joined: {}", judgement.question));
-                    }
-                }
-                None => {}
-            }
-            if !problem.is_empty() {
-                println!("{name}: {}", problem.join("; "));
-            }
+            println!("{problem}: {target} -> {judgement:?}");
         }
         println!(
-            "{set}: {} cases, missed {missed}, extra {extra}, wrong replaces {wrong_replace}, not joined {bad_join}",
+            "{set}: {} cases, missed {missed}, extra {extra}, wrong category {wrong}, wrong join {bad_join}",
             cases.len()
         );
     }
     times.sort_unstable();
-    println!(
-        "median {} ms, max {} ms",
-        times[times.len() / 2],
-        times[times.len() - 1]
-    );
+    println!("median {} ms, max {} ms", times[times.len() / 2], times[times.len() - 1]);
 }

@@ -11,7 +11,7 @@ use tokio::sync::{oneshot, Notify};
 
 use crate::intelligence::{GenerationGuard, IntelligenceEngine};
 use crate::pipeline::questions::list::{Growth, Questions};
-use crate::pipeline::questions::queue::{Classified, Outbox, Question};
+use crate::pipeline::questions::queue::{Classified, Outbox};
 use crate::pipeline::questions::sentences::Sentence;
 use crate::state::AppState;
 use crate::user_error::UserError;
@@ -208,7 +208,7 @@ impl LiveQuestionQueue {
 
     /// The question asked last in the meeting `id`.
     pub(crate) fn latest(&self, id: &str) -> Option<String> {
-        self.with_meeting(id, |queue| queue.questions.latest().map(|question| question.newest().to_string()))?
+        self.with_meeting(id, |queue| queue.questions.latest().map(|question| question.newest()))?
     }
 
     pub(crate) fn end_meeting(&self, id: &str, state: &AppState, app: &AppHandle) {
@@ -252,12 +252,6 @@ struct AnswerQueue {
 }
 
 impl Outbox for AnswerQueue {
-    fn questions(&self) -> Vec<Question> {
-        let state = self.app.state::<AppState>();
-        let questions = state.live_questions.with_meeting(&self.meeting_id, |queue| queue.questions.unanswered());
-        questions.unwrap_or_default()
-    }
-
     fn deliver(&self, classified: Classified) {
         let state = self.app.state::<AppState>();
         state.live_questions.with_meeting(&self.meeting_id, |queue| {
@@ -276,9 +270,8 @@ impl Outbox for AnswerQueue {
                 let went = match growth {
                     Growth::Taken => "the question took the words",
                     Growth::Late => "its answer had started",
-                    Growth::Left => "the classifier had rewritten it",
                 };
-                log::info!("Question s{}: its sentence grew after the verdict, {went}", sentence.id);
+                log::info!("Sentence {}: it grew after the verdict, {went}", sentence.id);
             }
             if revision.shown {
                 queue.publish(&self.app);
@@ -473,7 +466,7 @@ pub(crate) async fn run_live_action(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pipeline::questions::queue::{Judgement, Verdict};
+    use crate::pipeline::questions::queue::Verdict;
     use crate::pipeline::questions::sentences::Sentence;
     use crate::pipeline::side::Party;
 
@@ -489,8 +482,9 @@ mod tests {
                 turn_start_ms: 0,
                 ready_at_ms: id,
             },
+            pieces: Vec::new(),
             context: String::new(),
-            verdict: Verdict::Answer(Judgement { question: text.into(), replaces: Vec::new() }),
+            verdict: Verdict::Answer(None),
         };
         assert!(queue.questions.take(classified, queue.enabled));
     }

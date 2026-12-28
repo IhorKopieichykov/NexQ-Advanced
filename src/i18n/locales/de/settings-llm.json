@@ -267,7 +267,7 @@
       "examples": {
         "label": "Beispiele",
         "description": "Beispielsätze mit der erwarteten Antwort",
-        "help": "Kleine Modelle folgen Beispielen genau. Behalten Sie das Format bei: CONTEXT, QUEUE, TARGET und eine JSON-Antwort."
+        "help": "Kleine Modelle folgen Beispielen genau. Behalten Sie das Format bei: CONTEXT, PREVIOUS, TARGET und eine JSON-Antwort."
       }
     }
   }
