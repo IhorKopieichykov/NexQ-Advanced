@@ -47,7 +47,7 @@ impl Default for RagConfig {
             splitting_strategy: "recursive".to_string(),
             top_k: 5,
             search_mode: "hybrid".to_string(),
-            similarity_threshold: 0.3,
+            similarity_threshold: 0.5,
             semantic_weight: 0.7,
             include_transcript: true,
             embedding_dimensions: 768,

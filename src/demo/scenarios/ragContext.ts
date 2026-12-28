@@ -100,7 +100,7 @@ function makeRagConfig(): RagConfig {
     splitting_strategy: 'recursive',
     top_k: 5,
     search_mode: 'hybrid',
-    similarity_threshold: 0.3,
+    similarity_threshold: 0.5,
     semantic_weight: 0.7,
     include_transcript: false,
     embedding_dimensions: 768,

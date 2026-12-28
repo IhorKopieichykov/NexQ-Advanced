@@ -73,7 +73,7 @@ const PRESETS = [
       embedding_model: "nomic-embed-text",
       semantic_weight: 0.7,
       batch_size: 32,
-      similarity_threshold: 0.3,
+      similarity_threshold: 0.5,
     },
   },
   {
@@ -132,7 +132,7 @@ const DEFAULT_RAG_CONFIG: RagConfig = {
   splitting_strategy: "recursive",
   top_k: 5,
   search_mode: "hybrid",
-  similarity_threshold: 0.3,
+  similarity_threshold: 0.5,
   semantic_weight: 0.7,
   include_transcript: false, // Transcript is sent as context window, not indexed
   embedding_dimensions: 768,
@@ -774,7 +774,7 @@ export function ContextStrategySettings() {
 
                 <SettingRow
                   label={t("advanced.threshold.label")}
-                  help={{ body: t("advanced.threshold.help"), defaultValue: "0.30" }}
+                  help={{ body: t("advanced.threshold.help"), defaultValue: "0.50" }}
                   layout="stacked"
                 >
                   {({ controlId }) => (

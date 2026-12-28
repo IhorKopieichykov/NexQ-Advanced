@@ -74,7 +74,7 @@ function cliStatus(kind: string) {
 
 const RAG_CONFIG = {
   enabled: true, embedding_model: "nomic-embed-text", ollama_url: "http://localhost:11434", batch_size: 32, chunk_size: 512, chunk_overlap: 64,
-  splitting_strategy: "recursive", top_k: 5, search_mode: "hybrid", similarity_threshold: 0.3, semantic_weight: 0.7, include_transcript: true,
+  splitting_strategy: "recursive", top_k: 5, search_mode: "hybrid", similarity_threshold: 0.5, semantic_weight: 0.7, include_transcript: true,
   embedding_dimensions: 768,
 };
 
