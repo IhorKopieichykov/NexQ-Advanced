@@ -114,7 +114,7 @@ describe("the prompt the meeting's answers get", () => {
   it("is the scenario's own, the built-in Team Meeting included", async () => {
     const b = backend();
     await useMeetingStore.getState().startMeetingFlow("Standup", "online", "team_meeting");
-    expect(b.called("set_active_scenario")[0]?.args).toEqual({ systemPrompt: getScenarioById("team_meeting")!.system_prompt });
+    expect(b.called("set_active_scenario")[0]?.args).toEqual({ scenarioId: "team_meeting", systemPrompt: getScenarioById("team_meeting")!.system_prompt });
   });
 
   it("is empty once the person empties it", async () => {

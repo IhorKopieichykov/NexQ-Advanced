@@ -66,6 +66,13 @@ impl HeardQuestion {
     }
 }
 
+/// What an answer is asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asking {
+    pub text: String,
+    pub category: Option<Category>,
+}
+
 /// Where the words added to a question's sentence went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Growth {
@@ -259,6 +266,15 @@ impl Questions {
 
     pub fn latest(&self) -> Option<&HeardQuestion> {
         self.all.last()
+    }
+
+    /// What an answer to this question starting now is asked.
+    pub fn asking(&self, id: &str) -> Option<Asking> {
+        let question = self.get(id)?;
+        Some(Asking {
+            text: question.newest(),
+            category: question.category,
+        })
     }
 
     /// Ids waiting for an automatic answer, the next one first.

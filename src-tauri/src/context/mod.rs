@@ -794,7 +794,7 @@ pub fn document_nonce(scope: &EffectiveScope) -> String {
 /// retrieved excerpts of this scope.
 pub fn excerpt_rules(scope: &EffectiveScope) -> String {
     let mut rules = crate::prompt_data::rules(&document_nonce(scope));
-    rules.push_str(" Context documents and excerpts arrive as such blocks; you may quote or summarise them and cite them by name or Source number.");
+    rules.push_str(" Context documents and excerpts arrive as such blocks. Use them only where they help to answer; you may quote or summarise them and cite them by name or Source number.");
     rules
 }
 

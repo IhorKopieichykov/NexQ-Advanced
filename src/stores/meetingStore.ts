@@ -297,7 +297,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
           const template = scenarioTemplateById(resolvedScenario, customScenarios, scenarioOverrides);
           scenarioName = template.name;
           const { setActiveScenario } = await import("../lib/ipc");
-          await setActiveScenario(template.system_prompt);
+          await setActiveScenario(template.id, template.system_prompt);
         } catch { /* non-critical */ }
 
         // 0b. Flush ALL meeting-scoped state up-front, so nothing from the previous meeting leaks in.

@@ -56,11 +56,12 @@ const OWN_SAVES_KEPT = 20;
 // Default prompt templates: the same text as Rust's prompt_templates.rs (a test compares them)
 const DEFAULT_PROMPTS: Record<string, string> = {
   Assist:
-    "You are an AI meeting assistant. A question has been detected in the meeting. " +
-    "Based on the transcript, uploaded documents, and available context, provide a clear, " +
-    "accurate, and actionable response. Focus on directly addressing the detected question. " +
-    "Be concise but thorough. " +
-    "IMPORTANT: Respond in the same language used in the conversation transcript.",
+    "Answer the question that was just asked. Start with the answer itself: no introduction, " +
+    "and no retelling of the question or the situation. Answer that question only; the rest " +
+    "of the talk is background. Keep it short and leave out what does not help. If there is " +
+    "no question, help with what was said last. IMPORTANT: Answer in the language of the " +
+    "question. If there is no question, respond in the same language used in the conversation " +
+    "transcript.",
   WhatToSay:
     "You are a real-time response coach. Based on the recent conversation, suggest exactly " +
     "what the user should say next. Write in first person as if the user would speak it directly. " +

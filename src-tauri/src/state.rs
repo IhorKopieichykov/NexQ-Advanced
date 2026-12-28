@@ -39,6 +39,8 @@ pub struct PendingRecording {
 /// The intelligence pipeline reads these instead of hardcoded prompt_templates.
 #[derive(Default)]
 pub struct ActiveScenario {
+    /// A built-in's own id, or a custom scenario's.
+    pub id: String,
     pub system_prompt: String,
     pub speaker_context: String,
 }

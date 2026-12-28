@@ -10,7 +10,7 @@ use tauri::{command, AppHandle, Emitter, Listener, Manager, State};
 use tokio::sync::{oneshot, Notify};
 
 use crate::intelligence::{GenerationGuard, IntelligenceEngine};
-use crate::pipeline::questions::list::{Growth, Questions};
+use crate::pipeline::questions::list::{Asking, Growth, Questions};
 use crate::pipeline::questions::queue::{Classified, Outbox};
 use crate::pipeline::questions::sentences::Sentence;
 use crate::state::AppState;
@@ -112,7 +112,7 @@ impl MeetingQueue {
             let started = manual.question_id.as_deref().and_then(|id| self.questions.start(id));
             // The sentence may have gone on since the click.
             if let Some(question) = &started {
-                manual.input.heard_question = Some(question.text.clone());
+                manual.input.heard_question = self.questions.asking(&question.id);
             }
             return Some(Next {
                 active: ActiveAnswer {
@@ -134,7 +134,7 @@ impl MeetingQueue {
             input: AssistInput {
                 mode: "Assist".into(),
                 request_id: Some(request_id.clone()),
-                heard_question: Some(question.text),
+                heard_question: self.questions.asking(&question.id),
                 ..Default::default()
             },
             active: ActiveAnswer {
@@ -207,8 +207,8 @@ impl LiveQuestionQueue {
     }
 
     /// The question asked last in the meeting `id`.
-    pub(crate) fn latest(&self, id: &str) -> Option<String> {
-        self.with_meeting(id, |queue| queue.questions.latest().map(|question| question.newest()))?
+    pub(crate) fn latest(&self, id: &str) -> Option<Asking> {
+        self.with_meeting(id, |queue| queue.questions.asking(&queue.questions.latest()?.id))?
     }
 
     pub(crate) fn end_meeting(&self, id: &str, state: &AppState, app: &AppHandle) {
@@ -427,8 +427,8 @@ pub(crate) async fn run_live_action(
                     return Ok(false);
                 }
                 // The card may show a question a longer one has replaced since: its words still count.
-                let clicked = input.custom_question.take();
-                input.heard_question = queue.questions.get(id).map(|question| question.text.clone()).or(clicked);
+                let clicked = input.custom_question.take().map(|text| Asking { text, category: None });
+                input.heard_question = queue.questions.asking(id).or(clicked);
             }
             let foreground_id = state
                 .intelligence
@@ -515,7 +515,7 @@ mod tests {
         let next = queue.next().unwrap();
         assert!(next.active.automatic && next.completion.is_none());
         assert_eq!(next.input.mode, "Assist");
-        assert_eq!(next.input.heard_question.as_deref(), Some("Why Rust?"));
+        assert_eq!(next.input.heard_question.unwrap().text, "Why Rust?");
         assert_eq!(next.input.request_id.as_deref(), Some(next.active.request_id.as_str()));
         // The talk is read when the answer starts, and only the user may launch sources.
         assert!(next.input.custom_question.is_none() && next.input.transcript_segments.is_none());
@@ -590,7 +590,7 @@ mod tests {
         });
         manual(&mut queue, "s1", "again");
         let next = queue.next().unwrap();
-        assert_eq!(next.input.heard_question.as_deref(), Some("Would you store it in one table?"));
+        assert_eq!(next.input.heard_question.unwrap().text, "Would you store it in one table?");
     }
 
     #[test]

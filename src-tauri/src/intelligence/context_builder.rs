@@ -7,7 +7,8 @@
 //   1. Reference Materials (RAG chunks) — controlled by `include_context`
 //   2. Meeting Transcript — controlled by `include_transcript`, windowed by caller
 //   3. Who asked — the asker's name and what workspace memory says about them (live answers only; see `asker.rs`)
-//   4. The question, once: the user's own words, or one heard from the other side (see `asked.rs`)
+//   4. The question, once: the user's own words, or one heard from the other side (see `asked.rs`),
+//      and under it what its answer must not forget (`reminder`, see `interview.rs`)
 //
 // NO hardcoded per-mode instructions. Custom actions work identically to built-in ones.
 
@@ -51,6 +52,7 @@ impl ContextBuilder {
         include_context: bool,
         include_transcript: bool,
         asker: &str,
+        reminder: Option<&str>,
     ) -> Vec<LLMMessage> {
         let mut messages: Vec<LLMMessage> = Vec::new();
 
@@ -96,6 +98,9 @@ impl ContextBuilder {
             Some(Asked::ByThem(text)) => user_parts.push(format!("## Detected Question\n{HEARD_NOTE}\n\n{text}\n")),
             None => {}
         }
+        if let Some(reminder) = reminder.filter(|_| question.is_some()) {
+            user_parts.push(format!("{reminder}\n"));
+        }
 
         let user_content = user_parts.join("\n");
         messages.push(LLMMessage {
@@ -113,7 +118,7 @@ mod tests {
 
     fn user_message(asker: &str, question: Option<Asked>) -> String {
         let messages = ContextBuilder::new().build_prompt_with_config(
-            "system", "[00:01] Them: Why this role?", question.as_ref(), "", false, true, asker,
+            "system", "[00:01] Them: Why this role?", question.as_ref(), "", false, true, asker, None,
         );
         messages[1].content.clone()
     }
@@ -149,6 +154,17 @@ mod tests {
             user_message("", by_user()),
             "## Meeting Transcript (Recent)\n[00:01] Them: Why this role?\n\n## User's Question\nWhy this role?\n"
         );
+    }
+
+    #[test]
+    fn the_reminder_is_the_last_thing_the_model_reads() {
+        let build = |question: Option<Asked>| {
+            let builder = ContextBuilder::new();
+            let messages = builder.build_prompt_with_config("system", "Them: Hi", question.as_ref(), "", false, true, "", Some("Check it."));
+            messages[1].content.clone()
+        };
+        assert!(build(by_them()).ends_with("Why this role?\n\nCheck it.\n"));
+        assert!(!build(None).contains("Check it."));
     }
 
     #[test]

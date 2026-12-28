@@ -169,6 +169,7 @@ describe("startMeetingFlow's scenario", () => {
     await useMeetingStore.getState().startMeetingFlow("Standup", "online", "custom_1");
 
     expect(calls.get("set_active_scenario")).toEqual({
+      scenarioId: "custom_1",
       systemPrompt: "Board system prompt",
     });
     expect(calls.get("update_meeting_mode")).toMatchObject({ aiScenario: "custom_1" });

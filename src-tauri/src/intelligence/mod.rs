@@ -314,6 +314,7 @@ impl IntelligenceEngine {
         include_instructions: bool,
         // The "Who asked" section body (empty: none), see `asker.rs`.
         asker: &str,
+        reminder: Option<&str>,
         llm_provider: Arc<tokio::sync::Mutex<Box<dyn crate::llm::provider::LLMProvider>>>,
         model: String,
         provider_name: String,
@@ -351,6 +352,7 @@ impl IntelligenceEngine {
             include_context,
             include_transcript,
             asker,
+            reminder,
         );
 
         // Check for cancellation before starting

@@ -6,6 +6,7 @@ use tauri::{command, AppHandle, Emitter, State};
 use crate::intelligence::action_config::{AllActionConfigs, InstructionPresets};
 use crate::intelligence::asked::Asked;
 use crate::intelligence::context_scope::{self, ResolvedScope, TranscriptWindow};
+use crate::intelligence::interview::{self, AnswerRules, Category};
 use crate::intelligence::{live_lines, selection};
 use crate::intelligence::IntelligenceEngine;
 use crate::llm::cli_agent::context::Seg;
@@ -22,6 +23,7 @@ use crate::llm::provider::{
     RagChunkInfo, StreamEndPayload, StreamStartPayload,
 };
 use crate::llm::{create_provider, ProviderConfig, ProviderType};
+use crate::pipeline::questions::list::Asking;
 use crate::pipeline::side::events::Line;
 use crate::rag;
 use crate::state::AppState;
@@ -380,10 +382,29 @@ const FOLDER_TEXT_CHARS: usize = 6_000;
 /// Most document text (characters) a small mode sends when retrieval finds nothing.
 const DOC_FALLBACK_SMALL_CHARS: usize = 6_000;
 
-/// Whether the Knowledge (documents and notes) is retrieved for a stateless answer: the pill is on,
-/// no Gemini cache already holds the documents, and the action asks for excerpts or is an answer mode.
-fn knowledge_wanted(library: bool, cache_active: bool, include_rag: bool, mode: &str) -> bool {
-    library && !cache_active && (include_rag || is_answer_mode(mode))
+/// The action whose answers the interview's rules are for.
+const ASSIST: &str = "Assist";
+
+/// The rules of an interview for this answer: only for Assist, in the running meeting, when it was
+/// started with the built-in Interview scenario. Every other answer is as its action and scenario say.
+fn interview_rules(state: &AppState, mode: &str, past_meeting_id: Option<&str>, category: Option<Category>) -> Option<AnswerRules> {
+    let live = past_meeting_id.filter(|id| !id.is_empty()).is_none();
+    let interview = state.active_scenario.read().is_ok_and(|scenario| scenario.id == interview::SCENARIO_ID);
+    (mode == ASSIST && live && interview).then(|| interview::answer_rules(category))
+}
+
+/// The action's prompt with what the interview's rules add to it.
+fn with_rules(mode: &str, action_prompt: Option<&str>, rules: Option<&AnswerRules>) -> Option<String> {
+    let Some(rules) = rules else { return action_prompt.map(str::to_string) };
+    let prompt = action_prompt.unwrap_or_else(|| crate::intelligence::prompt_templates::get_system_prompt(mode));
+    Some(format!("{prompt}\n\n{}", rules.instructions))
+}
+
+/// Whether an answer takes the Knowledge (documents, notes and folders). Assist follows its own RAG
+/// switch, and with it on the kind of the question; the other answer modes always bring it in.
+fn documents_wanted(mode: &str, include_rag: bool, rules: Option<&AnswerRules>) -> bool {
+    let switched_on = include_rag || (is_answer_mode(mode) && mode != ASSIST);
+    switched_on && rules.is_none_or(|rules| rules.documents)
 }
 
 /// The Gemini context cache a request uses, if any: only on Gemini, with the Knowledge pill on, and never with web
@@ -642,6 +663,7 @@ pub(crate) struct SessionAssist<'a> {
     /// The transcript scope the user picked (`None` = the action's default).
     pub scope: Option<&'a ResolvedScope>,
     pub task_instructions: String,
+    /// See `documents_wanted`.
     pub include_rag: bool,
     pub include_instructions: bool,
     pub include_question: bool,
@@ -766,7 +788,7 @@ pub(crate) async fn session_assist(state: &AppState, app: &AppHandle, req: Sessi
 
     // Documents over the preload cap: retrieve the relevant excerpts per request.
     let mut rag = RagRetrieval::default();
-    if record.rag_mode && !key.no_library && (req.include_rag || is_answer_mode(mode)) {
+    if record.rag_mode && !key.no_library && req.include_rag {
         let question_text = req
             .rag_question
             .or(req.custom_question)
@@ -1211,7 +1233,7 @@ pub(crate) struct AssistInput {
     pub summary_prompt: Option<String>,
     /// The meeting's question this answers; set by the answer queue.
     #[serde(skip)]
-    pub heard_question: Option<String>,
+    pub heard_question: Option<Asking>,
 }
 
 pub(crate) async fn run_assist(
@@ -1327,11 +1349,16 @@ pub(crate) async fn run_assist(
     }
     let (action_cfg, global_defaults) = action_config_snapshot;
 
-    let include_question = action_cfg.as_ref().map(|c| c.include_detected_question).unwrap_or(true);
+    // Assist is there to answer the question: its switch is gone from the settings.
+    let include_question = mode == ASSIST || action_cfg.as_ref().map(|c| c.include_detected_question).unwrap_or(true);
 
     // Without a question of its own the request is about the meeting's latest one, where the action wants it.
     let latest_question = latest_question.filter(|_| include_question && global_defaults.question_detection);
-    let question = Asked::choose(custom_question, heard_question, latest_question);
+    let heard = heard_question.or(latest_question);
+    let question = Asked::choose(custom_question, heard.as_ref().map(|heard| heard.text.clone()));
+    // Only a question from the other side has a category, and only an interview has rules for it.
+    let heard = heard.filter(|_| question.as_ref().is_some_and(|question| question.by_them().is_some()));
+    let rules = interview_rules(state, &mode, past_meeting_id.as_deref(), heard.and_then(|heard| heard.category));
 
     // Resolve per-action settings
     // Read default top-K from RagConfig (Context Strategy) — single source of truth
@@ -1342,6 +1369,9 @@ pub(crate) async fn run_assist(
     let rag_top_k = action_cfg.as_ref().and_then(|c| c.rag_top_k).unwrap_or(rag_default_top_k);
 
     let include_rag = action_cfg.as_ref().map(|c| c.include_rag_chunks).unwrap_or(true);
+    let include_rag = documents_wanted(&mode, include_rag, rules.as_ref());
+    // The action's own prompt, with what the rules add to it.
+    let action_prompt = with_rules(&mode, action_cfg.as_ref().map(|c| c.system_prompt.as_str()), rules.as_ref());
     let include_transcript = action_cfg.as_ref().map(|c| c.include_transcript).unwrap_or(true);
     // include_question already computed above
     let include_instructions = action_cfg.as_ref().map(|c| c.include_custom_instructions).unwrap_or(true);
@@ -1380,7 +1410,7 @@ pub(crate) async fn run_assist(
     if let Route::ClaudeSession(key) = &route {
         // The action's own prompt (or the mode template) and presets travel in
         // the user message; the scenario prompt is the session's system prompt.
-        let action_prompt = session_task_prompt(&mode, action_cfg.as_ref().map(|c| c.system_prompt.as_str()), scenario_summary.as_deref());
+        let action_prompt = session_task_prompt(&mode, action_prompt.as_deref(), scenario_summary.as_deref());
         let task_instructions = if include_instructions && !presets.is_empty() {
             format!("{}\n\n{}", action_prompt, presets)
         } else {
@@ -1529,7 +1559,7 @@ pub(crate) async fn run_assist(
         .read()
         .map(|s| live_scenario(past_meeting_id.as_deref(), &s.system_prompt))
         .unwrap_or_default();
-    let base_system_prompt = stateless_base_prompt(&mode, action_cfg.as_ref().map(|c| c.system_prompt.as_str()), &scenario_prompt, scenario_summary.as_deref());
+    let base_system_prompt = stateless_base_prompt(&mode, action_prompt.as_deref(), &scenario_prompt, scenario_summary.as_deref());
 
     // Append composed instructions (tone + format + length + custom text) to system prompt.
     // These are behavioral directives that belong in the system context, not as reference materials.
@@ -1557,6 +1587,8 @@ pub(crate) async fn run_assist(
     // and only for a request whose scope is the one the cache was built from.
     let enable_web_search = action_cfg.as_ref().map(|c| c.web_search).unwrap_or(false);
     let is_gemini = provider_type == Some(ProviderType::Gemini);
+    // The cache holds the documents: an answer that takes none goes without it.
+    let library = plan.library && include_rag;
     let found_cache = {
         // One lock: the name and the scope it was built for are read together.
         let fingerprint = scoped.scope.fingerprint();
@@ -1566,8 +1598,8 @@ pub(crate) async fn run_assist(
             .and_then(|slot| slot.as_ref().and_then(|c| c.name_for(&fingerprint).map(str::to_string)))
     };
     // With web search on the cache is skipped: the documents then come as plain text, not from the local index.
-    let cache_skipped = gemini_cache_skipped_for_web_search(is_gemini, plan.library, enable_web_search, found_cache.is_some());
-    let active_cache_name = gemini_cache_for_request(is_gemini, plan.library, enable_web_search, found_cache);
+    let cache_skipped = gemini_cache_skipped_for_web_search(is_gemini, library, enable_web_search, found_cache.is_some());
+    let active_cache_name = gemini_cache_for_request(is_gemini, library, enable_web_search, found_cache);
 
     let params = GenerationParams {
         temperature: Some(temperature),
@@ -1585,11 +1617,10 @@ pub(crate) async fn run_assist(
 
     // When Gemini cache is active, skip RAG entirely — no Ollama embed needed.
     // The full context is already cached on Gemini servers.
-    // Every answer mode brings in the Knowledge (small caps for Say, Short, F/U and Recap),
-    // whatever the action's own RAG switch says; with the Knowledge pill off nothing of it
-    // is looked up, retrieved, or sent.
+    // With the Knowledge pill off, or for an answer that takes no documents, nothing of the
+    // Knowledge is looked up, retrieved, or sent (small caps for Say, Short, F/U and Recap).
     let small = is_small_mode(&mode);
-    let rag_wanted = knowledge_wanted(plan.library, active_cache_name.is_some(), include_rag, &mode);
+    let rag_wanted = library && active_cache_name.is_none();
     let rag_top_k = knowledge_top_k(&mode, rag_top_k);
     // What to search for: the picked lines, else the question, else the end of the transcript.
     let question_text = rag_question.as_deref()
@@ -1613,7 +1644,7 @@ pub(crate) async fn run_assist(
     }
     // Folder text for a provider that can't read the folders itself.
     let mut folder_text = String::new();
-    if plan.library && is_answer_mode(&mode) {
+    if library && is_answer_mode(&mode) {
         let query = question_text.clone().unwrap_or_else(|| tail_chars(&transcript_text, 500));
         let limit = if small { SMALL_MODE_TOP_K } else { rag_top_k.max(3) };
         let (text, chunks) = retrieve_folder_text(state, &scoped.scope, query, limit).await;
@@ -1668,6 +1699,7 @@ pub(crate) async fn run_assist(
         rag_wanted,
         include_instructions,
         &asker,
+        rules.as_ref().and_then(|rules| rules.reminder),
         provider_arc,
         model,
         provider_name,
@@ -1865,13 +1897,15 @@ pub async fn update_action_configs(
 /// The intelligence pipeline reads these for scenario-aware prompt assembly.
 #[command]
 pub async fn set_active_scenario(
+    scenario_id: String,
     system_prompt: String,
     state: State<'_, AppState>,
 ) -> Result<(), UserError> {
     let mut scenario = state.active_scenario.write()
         .map_err(|_| UserError::busy())?;
+    scenario.id = scenario_id;
     scenario.system_prompt = system_prompt;
-    log::info!("Active scenario updated (system_prompt len={})", scenario.system_prompt.len());
+    log::info!("Active scenario updated (id={}, system_prompt len={})", scenario.id, scenario.system_prompt.len());
     Ok(())
 }
 
@@ -2063,11 +2097,6 @@ mod tests {
         assert_eq!(gemini_cache_for_request(false, true, false, found()), None);
         assert_eq!(gemini_cache_for_request(true, false, false, found()), None);
         assert_eq!(gemini_cache_for_request(true, true, false, None), None);
-        // without the cache the Knowledge is retrieved, whatever the action's own RAG switch says for an answer
-        let cache = gemini_cache_for_request(true, true, true, found());
-        assert!(knowledge_wanted(true, cache.is_some(), false, "Assist"));
-        assert!(knowledge_wanted(true, cache.is_some(), true, "custom_1"));
-        assert!(!knowledge_wanted(true, true, true, "Assist"), "with the cache the documents are in it");
     }
 
     /// With web search on the cache is skipped, but its documents are not: the answer gets what the cache would
@@ -2368,15 +2397,49 @@ mod tests {
     }
 
     #[test]
-    fn knowledge_is_retrieved_for_every_answer_mode_and_never_with_the_pill_off() {
-        for mode in ["Assist", "WhatToSay", "Shorten", "FollowUp", "Recap", "AskQuestion"] {
-            assert!(knowledge_wanted(true, false, false, mode), "{mode} brings in excerpts whatever its own switch says");
-            assert!(!knowledge_wanted(false, false, true, mode), "{mode} with the Knowledge pill off retrieves nothing");
-            assert!(!knowledge_wanted(true, true, true, mode), "{mode}: a Gemini cache already holds the documents");
+    fn assist_follows_its_rag_switch_and_the_other_answers_always_take_documents() {
+        assert!(documents_wanted("Assist", true, None));
+        assert!(!documents_wanted("Assist", false, None));
+        for mode in ["WhatToSay", "Shorten", "FollowUp", "Recap", "AskQuestion"] {
+            assert!(documents_wanted(mode, false, None), "{mode}");
         }
-        assert!(!knowledge_wanted(true, false, false, "MeetingSummary"), "a background mode follows its own switch");
-        assert!(knowledge_wanted(true, false, true, "MeetingSummary"));
-        // small caps for Say, Short, F/U and Recap
+        assert!(!documents_wanted("MeetingSummary", false, None), "a background mode follows its own switch");
+        assert!(documents_wanted("MeetingSummary", true, None));
+    }
+
+    #[test]
+    fn the_kind_of_the_question_can_only_leave_the_documents_out() {
+        let about_the_user = interview::answer_rules(Some(Category::HrBehavioral));
+        let design = interview::answer_rules(Some(Category::SystemDesign));
+        assert!(documents_wanted("Assist", true, Some(&about_the_user)));
+        assert!(!documents_wanted("Assist", true, Some(&design)));
+        assert!(!documents_wanted("Assist", false, Some(&about_the_user)));
+    }
+
+    #[test]
+    fn the_interview_has_rules_for_assist_in_the_running_meeting_alone() {
+        let state = AppState::new();
+        let rules = |mode, past| interview_rules(&state, mode, past, Some(Category::SystemDesign));
+        state.active_scenario.write().unwrap().id = "lecture".into();
+        assert_eq!(rules("Assist", None), None);
+        state.active_scenario.write().unwrap().id = interview::SCENARIO_ID.into();
+        assert_eq!(rules("Assist", None), Some(interview::answer_rules(Some(Category::SystemDesign))));
+        assert_eq!(rules("Recap", None), None);
+        assert_eq!(rules("Assist", Some("past")), None);
+    }
+
+    #[test]
+    fn the_rules_go_on_after_the_actions_prompt() {
+        let rules = interview::answer_rules(None);
+        assert_eq!(with_rules("Assist", Some(TASK), None).as_deref(), Some(TASK));
+        assert_eq!(with_rules("Assist", None, None), None);
+        assert_eq!(with_rules("Assist", Some(TASK), Some(&rules)).unwrap(), format!("{TASK}\n\n{}", rules.instructions));
+        let own = with_rules("Assist", None, Some(&rules)).unwrap();
+        assert!(own.starts_with(crate::intelligence::prompt_templates::ASSIST_PROMPT));
+    }
+
+    #[test]
+    fn small_modes_take_only_a_few_excerpts() {
         for mode in ["WhatToSay", "Shorten", "FollowUp", "Recap"] {
             assert_eq!(knowledge_top_k(mode, 8), SMALL_MODE_TOP_K, "{mode}");
         }

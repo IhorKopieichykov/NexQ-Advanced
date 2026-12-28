@@ -2,7 +2,7 @@
 //! asked. The model is told which, and gets the question once.
 
 /// Said with a question from the other side: it comes from speech recognition.
-pub const HEARD_NOTE: &str = "The other side asked this. It was heard by speech recognition, so it may be cut short or misheard: use the transcript to fill in what is missing.";
+pub const HEARD_NOTE: &str = "The other side asked this. It was heard by speech recognition, so it may be cut short or misheard. Work out silently from the transcript what they meant; do not restate or complete the question.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Asked {
@@ -13,14 +13,13 @@ pub enum Asked {
 }
 
 impl Asked {
-    /// What the request is about. The user's own words come first, then the
-    /// question the request names (`heard`). The meeting's `latest` question
-    /// stands in for them only where the caller allows it.
-    pub fn choose(typed: Option<String>, heard: Option<String>, latest: Option<String>) -> Option<Self> {
+    /// What the request is about. The user's own words come before a question
+    /// from the other side.
+    pub fn choose(typed: Option<String>, heard: Option<String>) -> Option<Self> {
         let given = |text: Option<String>| text.filter(|text| !text.trim().is_empty());
         given(typed)
             .map(Self::ByUser)
-            .or_else(|| given(heard).or_else(|| given(latest)).map(Self::ByThem))
+            .or_else(|| given(heard).map(Self::ByThem))
     }
 
     pub fn text(&self) -> &str {
@@ -49,12 +48,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_users_words_come_first_then_the_named_question_then_the_latest() {
+    fn the_users_words_come_before_the_other_sides() {
         let some = |text: &str| Some(text.to_string());
-        let by_them = |text: &str| Some(Asked::ByThem(text.into()));
-        assert_eq!(Asked::choose(some("typed"), some("card"), some("latest")), Some(Asked::ByUser("typed".into())));
-        assert_eq!(Asked::choose(some(" "), some("card"), some("latest")), by_them("card"));
-        assert_eq!(Asked::choose(None, None, some("latest")), by_them("latest"));
-        assert_eq!(Asked::choose(None, None, None), None);
+        assert_eq!(Asked::choose(some("typed"), some("card")), Some(Asked::ByUser("typed".into())));
+        assert_eq!(Asked::choose(some(" "), some("card")), Some(Asked::ByThem("card".into())));
+        assert_eq!(Asked::choose(None, some(" ")), None);
     }
 }
