@@ -122,13 +122,13 @@
       "label": "Chunk Size",
       "low": "128 · precise",
       "high": "2048 · broad",
-      "help": "How many tokens each indexed piece holds. Small pieces are more precise, large ones keep more context; changing it needs a rebuild."
+      "help": "The most tokens in one indexed piece. Documents are split by headings, projects and questions; only longer sections are cut. Changing it needs a rebuild."
     },
     "overlap": {
       "label": "Chunk Overlap",
       "low": "0 · no overlap",
       "high": "512 · max continuity",
-      "help": "Tokens repeated between neighbouring pieces so an idea is not cut at the edge. More overlap makes a bigger index; changing it needs a rebuild."
+      "help": "Tokens repeated between neighbouring pieces so an idea is not cut at the edge. Only for text without headings or questions; changing it needs a rebuild."
     },
     "threshold": {
       "label": "Similarity Threshold",

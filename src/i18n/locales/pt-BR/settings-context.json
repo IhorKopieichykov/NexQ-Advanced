@@ -125,13 +125,13 @@
       "label": "Tamanho do trecho",
       "low": "128 · preciso",
       "high": "2048 · amplo",
-      "help": "Quantos tokens cada parte indexada tem. Partes pequenas são mais precisas, grandes mantêm mais contexto; alterar exige recriar."
+      "help": "Máximo de tokens em cada parte indexada. Os documentos são divididos por títulos, projetos e perguntas; só as seções mais longas são cortadas. Alterar exige recriar."
     },
     "overlap": {
       "label": "Sobreposição de trechos",
       "low": "0 · sem sobreposição",
       "high": "512 · continuidade máxima",
-      "help": "Tokens repetidos entre partes vizinhas para que uma ideia não seja cortada na borda. Mais sobreposição deixa o índice maior; alterar exige recriar."
+      "help": "Tokens repetidos entre partes vizinhas para que uma ideia não seja cortada na borda. Só para texto sem títulos nem perguntas; alterar exige recriar."
     },
     "threshold": {
       "label": "Limite de similaridade",

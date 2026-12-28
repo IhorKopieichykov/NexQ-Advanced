@@ -15,9 +15,9 @@ pub struct RagConfig {
     pub ollama_url: String,
     /// Number of texts to embed per batch request.
     pub batch_size: usize,
-    /// Target chunk size in tokens.
+    /// Most tokens in a block of a document (its section's path comes on top).
     pub chunk_size: usize,
-    /// Overlap between consecutive chunks in tokens.
+    /// Tokens repeated between consecutive blocks; only for a text without any structure.
     pub chunk_overlap: usize,
     /// Text splitting strategy ("recursive", etc.).
     pub splitting_strategy: String,
@@ -39,7 +39,7 @@ impl Default for RagConfig {
     fn default() -> Self {
         Self {
             enabled: false,
-            embedding_model: "nomic-embed-text".to_string(),
+            embedding_model: "bge-m3".to_string(),
             ollama_url: "http://localhost:11434".to_string(),
             batch_size: 32,
             chunk_size: 512,
@@ -47,10 +47,10 @@ impl Default for RagConfig {
             splitting_strategy: "recursive".to_string(),
             top_k: 5,
             search_mode: "hybrid".to_string(),
-            similarity_threshold: 0.5,
-            semantic_weight: 0.7,
+            similarity_threshold: 0.4,
+            semantic_weight: 0.85,
             include_transcript: true,
-            embedding_dimensions: 768,
+            embedding_dimensions: 1024,
         }
     }
 }
@@ -119,7 +119,7 @@ mod persistence_tests {
         assert_eq!(partial.top_k, RagConfig::default().top_k);
 
         std::fs::write(&path, "not json").unwrap();
-        assert_eq!(RagConfig::load_or_default(&path).embedding_model, "nomic-embed-text");
+        assert_eq!(RagConfig::load_or_default(&path).embedding_model, "bge-m3");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

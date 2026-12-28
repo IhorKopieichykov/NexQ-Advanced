@@ -92,7 +92,7 @@ function makeTokenBudget(): TokenBudget {
 function makeRagConfig(): RagConfig {
   return {
     enabled: true,
-    embedding_model: 'nomic-embed-text',
+    embedding_model: 'bge-m3',
     ollama_url: 'http://localhost:11434',
     batch_size: 32,
     chunk_size: 512,
@@ -100,10 +100,10 @@ function makeRagConfig(): RagConfig {
     splitting_strategy: 'recursive',
     top_k: 5,
     search_mode: 'hybrid',
-    similarity_threshold: 0.5,
-    semantic_weight: 0.7,
+    similarity_threshold: 0.4,
+    semantic_weight: 0.85,
     include_transcript: false,
-    embedding_dimensions: 768,
+    embedding_dimensions: 1024,
   };
 }
 

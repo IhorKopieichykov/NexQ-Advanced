@@ -73,9 +73,9 @@ function cliStatus(kind: string) {
 }
 
 const RAG_CONFIG = {
-  enabled: true, embedding_model: "nomic-embed-text", ollama_url: "http://localhost:11434", batch_size: 32, chunk_size: 512, chunk_overlap: 64,
-  splitting_strategy: "recursive", top_k: 5, search_mode: "hybrid", similarity_threshold: 0.5, semantic_weight: 0.7, include_transcript: true,
-  embedding_dimensions: 768,
+  enabled: true, embedding_model: "bge-m3", ollama_url: "http://localhost:11434", batch_size: 32, chunk_size: 512, chunk_overlap: 64,
+  splitting_strategy: "recursive", top_k: 5, search_mode: "hybrid", similarity_threshold: 0.4, semantic_weight: 0.85, include_transcript: true,
+  embedding_dimensions: 1024,
 };
 
 /** Saved choices of the profile, over `SWEEP_STORE`. */
@@ -154,7 +154,7 @@ export function docsStub(cmd: string, args: Json, params: URLSearchParams): unkn
     case "get_rag_status":
       return JSON.stringify({ total_files: 3, indexed_files: 3, total_chunks: 148, total_tokens: 61_200, last_indexed_at: new Date(Date.now() - 3_600_000).toISOString() });
     case "test_ollama_embedding_connection":
-      return JSON.stringify({ connected: true, models: ["nomic-embed-text"] });
+      return JSON.stringify({ connected: true, models: ["bge-m3"] });
     case "list_opus_mt_models":
       return JSON.stringify(OPUS);
     case "get_translation_languages":

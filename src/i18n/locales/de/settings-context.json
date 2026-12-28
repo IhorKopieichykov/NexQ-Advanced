@@ -122,13 +122,13 @@
       "label": "Abschnittsgröße",
       "low": "128 · präzise",
       "high": "2048 · breit",
-      "help": "Wie viele Tokens jedes indizierte Stück enthält. Kleine Stücke sind präziser, große behalten mehr Kontext. Eine Änderung erfordert einen Neuaufbau."
+      "help": "Höchstzahl der Tokens in einem indizierten Stück. Dokumente werden nach Überschriften, Projekten und Fragen geteilt; nur längere Abschnitte werden zerschnitten. Eine Änderung erfordert einen Neuaufbau."
     },
     "overlap": {
       "label": "Abschnittsüberlappung",
       "low": "0 · keine Überlappung",
       "high": "512 · maximale Kontinuität",
-      "help": "Tokens, die zwischen benachbarten Stücken wiederholt werden, damit ein Gedanke nicht am Rand abgeschnitten wird. Mehr Überlappung macht einen größeren Index. Eine Änderung erfordert einen Neuaufbau."
+      "help": "Tokens, die zwischen benachbarten Stücken wiederholt werden, damit ein Gedanke nicht am Rand abgeschnitten wird. Nur für Text ohne Überschriften oder Fragen. Eine Änderung erfordert einen Neuaufbau."
     },
     "threshold": {
       "label": "Ähnlichkeitsschwelle",

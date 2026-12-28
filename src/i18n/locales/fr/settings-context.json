@@ -125,13 +125,13 @@
       "label": "Taille des segments",
       "low": "128 · précis",
       "high": "2048 · large",
-      "help": "Le nombre de jetons que contient chaque morceau indexé. Les petits morceaux sont plus précis, les grands gardent plus de contexte ; le modifier impose une reconstruction."
+      "help": "Le nombre maximal de jetons par morceau indexé. Les documents sont divisés par titres, projets et questions ; seules les sections plus longues sont coupées. Le modifier impose une reconstruction."
     },
     "overlap": {
       "label": "Chevauchement des segments",
       "low": "0 · aucun chevauchement",
       "high": "512 · continuité maximale",
-      "help": "Les jetons répétés entre morceaux voisins pour qu'une idée ne soit pas coupée au bord. Plus de chevauchement donne un index plus gros ; le modifier impose une reconstruction."
+      "help": "Les jetons répétés entre morceaux voisins pour qu'une idée ne soit pas coupée au bord. Uniquement pour un texte sans titres ni questions ; le modifier impose une reconstruction."
     },
     "threshold": {
       "label": "Seuil de similarité",

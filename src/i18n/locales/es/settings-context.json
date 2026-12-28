@@ -125,13 +125,13 @@
       "label": "Tamaño de fragmento",
       "low": "128 · preciso",
       "high": "2048 · amplio",
-      "help": "Cuántos tokens contiene cada pieza indexada. Las piezas pequeñas son más precisas y las grandes conservan más contexto; cambiarlo requiere reconstruir."
+      "help": "Máximo de tokens en cada pieza indexada. Los documentos se dividen por títulos, proyectos y preguntas; solo se cortan las secciones más largas. Cambiarlo requiere reconstruir."
     },
     "overlap": {
       "label": "Solapamiento de fragmentos",
       "low": "0 · sin solapamiento",
       "high": "512 · continuidad máxima",
-      "help": "Tokens que se repiten entre piezas vecinas para que una idea no se corte en el borde. Más solapamiento da un índice más grande; cambiarlo requiere reconstruir."
+      "help": "Tokens que se repiten entre piezas vecinas para que una idea no se corte en el borde. Solo para texto sin títulos ni preguntas; cambiarlo requiere reconstruir."
     },
     "threshold": {
       "label": "Umbral de similitud",

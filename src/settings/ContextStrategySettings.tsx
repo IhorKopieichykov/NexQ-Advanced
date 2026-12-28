@@ -70,10 +70,10 @@ const PRESETS = [
       top_k: 5,
       chunk_size: 512,
       chunk_overlap: 64,
-      embedding_model: "nomic-embed-text",
-      semantic_weight: 0.7,
+      embedding_model: "bge-m3",
+      semantic_weight: 0.85,
       batch_size: 32,
-      similarity_threshold: 0.5,
+      similarity_threshold: 0.4,
     },
   },
   {
@@ -84,10 +84,10 @@ const PRESETS = [
       top_k: 10,
       chunk_size: 256,
       chunk_overlap: 64,
-      embedding_model: "nomic-embed-text",
-      semantic_weight: 0.7,
+      embedding_model: "bge-m3",
+      semantic_weight: 0.85,
       batch_size: 32,
-      similarity_threshold: 0.2,
+      similarity_threshold: 0.4,
     },
   },
   {
@@ -124,7 +124,7 @@ function getActivePresetId(config: RagConfig): string | null {
 // ─── Default Config ───────────────────────────────────────────────────────────
 const DEFAULT_RAG_CONFIG: RagConfig = {
   enabled: true,
-  embedding_model: "nomic-embed-text",
+  embedding_model: "bge-m3",
   ollama_url: "http://localhost:11434",
   batch_size: 32,
   chunk_size: 512,
@@ -132,19 +132,21 @@ const DEFAULT_RAG_CONFIG: RagConfig = {
   splitting_strategy: "recursive",
   top_k: 5,
   search_mode: "hybrid",
-  similarity_threshold: 0.5,
-  semantic_weight: 0.7,
+  similarity_threshold: 0.4,
+  semantic_weight: 0.85,
   include_transcript: false, // Transcript is sent as context window, not indexed
-  embedding_dimensions: 768,
+  embedding_dimensions: 1024,
 };
 
 const MODEL_DIMS: Record<string, number> = {
+  "bge-m3": 1024,
   "nomic-embed-text": 768,
   "mxbai-embed-large": 1024,
   "all-minilm": 384,
 };
 
 const EMBEDDING_MODELS = [
+  { value: "bge-m3", label: "bge-m3 (1024d)" },
   { value: "nomic-embed-text", label: "nomic-embed-text (768d)" },
   { value: "mxbai-embed-large", label: "mxbai-embed-large (1024d)" },
   { value: "all-minilm", label: "all-minilm (384d)" },
@@ -519,11 +521,11 @@ export function ContextStrategySettings() {
             <SettingRow
               label={t("connection.embeddingModel.label")}
               description={
-                hasIndex && localConfig.embedding_model !== (ragConfig?.embedding_model ?? "nomic-embed-text") ? (
+                hasIndex && localConfig.embedding_model !== (ragConfig?.embedding_model ?? "bge-m3") ? (
                   <RebuildBadge show />
                 ) : undefined
               }
-              help={{ term: "embeddings", body: t("connection.embeddingModel.help"), defaultValue: "nomic-embed-text (768d)" }}
+              help={{ term: "embeddings", body: t("connection.embeddingModel.help"), defaultValue: "bge-m3 (1024d)" }}
             >
               <Select
                 value={localConfig.embedding_model}
@@ -774,7 +776,7 @@ export function ContextStrategySettings() {
 
                 <SettingRow
                   label={t("advanced.threshold.label")}
-                  help={{ body: t("advanced.threshold.help"), defaultValue: "0.50" }}
+                  help={{ body: t("advanced.threshold.help"), defaultValue: "0.40" }}
                   layout="stacked"
                 >
                   {({ controlId }) => (
@@ -796,7 +798,7 @@ export function ContextStrategySettings() {
                 <SettingRow
                   label={t("advanced.weight.label")}
                   description={localConfig.search_mode !== "hybrid" ? <OnlyBadge>{t("advanced.weight.only")}</OnlyBadge> : undefined}
-                  help={{ body: t("advanced.weight.help"), defaultValue: t("advanced.weight.readout", { semantic: 70, keyword: 30 }) }}
+                  help={{ body: t("advanced.weight.help"), defaultValue: t("advanced.weight.readout", { semantic: 85, keyword: 15 }) }}
                   layout="stacked"
                 >
                   {({ controlId }) => (

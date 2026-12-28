@@ -279,7 +279,7 @@ export function TestSearchDialog({ isOpen, onClose, workspaceId }: TestSearchDia
           <Tooltip content={t("context.test.searchModel")}>
             <span className="flex items-center gap-1">
               <Sparkles className="h-3 w-3" />
-              {ragConfig?.embedding_model ?? "nomic-embed-text"}
+              {ragConfig?.embedding_model ?? "bge-m3"}
             </span>
           </Tooltip>
           <span className="flex items-center gap-1">

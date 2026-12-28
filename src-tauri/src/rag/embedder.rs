@@ -70,7 +70,10 @@ pub struct PullProgress {
 /// Based on known max sequence lengths for common Ollama embedding models.
 fn model_char_limit(model: &str) -> usize {
     let m = model.to_lowercase();
-    if m.contains("all-minilm") {
+    if m.contains("bge-m3") {
+        // bge-m3: 8192 subword tokens
+        16_000
+    } else if m.contains("all-minilm") {
         // all-MiniLM-L6-v2: 256 subword tokens × ~3.5 chars/token = ~900, minus prefix slack
         800
     } else if m.contains("mxbai-embed-large") {
@@ -97,6 +100,20 @@ fn model_char_limit(model: &str) -> usize {
         // Spanish/accented text uses more BPE tokens per char than ASCII.
         800
     }
+}
+
+/// Whether the model takes the "search_query: " and "search_document: " prefixes. They are the way
+/// of nomic-embed-text; bge-m3 is trained without any.
+fn takes_prefixes(model: &str) -> bool {
+    !model.to_lowercase().contains("bge-m3")
+}
+
+/// `texts` as the model expects them, `prefix` telling what they are.
+fn with_prefix(texts: Vec<String>, prefix: &str, model: &str) -> Vec<String> {
+    if !takes_prefixes(model) {
+        return texts;
+    }
+    texts.into_iter().map(|text| format!("{prefix}: {text}")).collect()
 }
 
 /// Truncate text to at most `max_chars` **bytes**, always on a valid UTF-8 char boundary.
@@ -203,10 +220,9 @@ impl OllamaEmbedder {
         }
     }
 
-    /// Embed what is searched for, with the "search_query: " prefix, in one request.
+    /// Embed what is searched for, in one request.
     pub async fn embed_queries(&self, texts: &[String], model: &str) -> Result<Vec<Vec<f32>>, UserError> {
-        let prefixed = texts.iter().map(|text| format!("search_query: {text}")).collect();
-        let embeddings = self.embed_texts(prefixed, model).await?;
+        let embeddings = self.embed_texts(with_prefix(texts.to_vec(), "search_query", model), model).await?;
         if embeddings.len() < texts.len() {
             return Err(UserError::new("rag.embedNone"));
         }
@@ -219,17 +235,13 @@ impl OllamaEmbedder {
         self.embed_texts(Vec::new(), model).await.map(drop)
     }
 
-    /// Embed multiple document texts with the "search_document: " prefix.
+    /// Embed multiple document texts.
     pub async fn embed_documents(
         &self,
         texts: Vec<String>,
         model: &str,
     ) -> Result<Vec<Vec<f32>>, UserError> {
-        let prefixed: Vec<String> = texts
-            .into_iter()
-            .map(|t| format!("search_document: {}", t))
-            .collect();
-        self.embed_texts(prefixed, model).await
+        self.embed_texts(with_prefix(texts, "search_document", model), model).await
     }
 
     /// Test connectivity to an Ollama server and list available models.
@@ -330,5 +342,21 @@ impl OllamaEmbedder {
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bge_m3_takes_long_texts_without_prefixes() {
+        let texts = || vec!["text".to_string()];
+        for model in ["bge-m3", "bge-m3:latest"] {
+            assert_eq!(with_prefix(texts(), "search_query", model), ["text"]);
+            assert_eq!(model_char_limit(model), 16_000);
+        }
+        assert_eq!(with_prefix(texts(), "search_query", "nomic-embed-text"), ["search_query: text"]);
+        assert_eq!(with_prefix(texts(), "search_document", "all-minilm"), ["search_document: text"]);
     }
 }
