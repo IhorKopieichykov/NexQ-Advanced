@@ -175,7 +175,7 @@ impl SentenceTracker {
     }
 }
 
-fn normalized(text: &str) -> impl Iterator<Item = String> + '_ {
+pub(super) fn normalized(text: &str) -> impl Iterator<Item = String> + '_ {
     text.split(|c: char| !(c.is_alphanumeric() || matches!(c, '\'' | '’' | 'ʼ')))
         .filter(|word| !word.is_empty())
         .map(str::to_lowercase)

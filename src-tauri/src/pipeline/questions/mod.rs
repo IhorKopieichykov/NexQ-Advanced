@@ -3,6 +3,7 @@
 
 mod align;
 pub mod classifier;
+pub mod list;
 pub mod model;
 pub mod queue;
 pub mod sentences;
