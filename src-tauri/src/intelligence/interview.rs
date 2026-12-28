@@ -56,13 +56,13 @@ pub struct AnswerRules {
 /// The rules for a question. `None`: the classifier failed, or the user asks.
 pub fn answer_rules(category: Option<Category>) -> AnswerRules {
     let (about, reminder) = match category {
-        Some(Category::HrBehavioral) => (format!("{HR_BEHAVIORAL} {FACTS}\n{HR_BEHAVIORAL_POINTS}"), Some(FACTS_REMINDER)),
+        Some(Category::HrBehavioral) => (format!("{HR_BEHAVIORAL} {FACTS_OR_HINT}\n{HR_BEHAVIORAL_POINTS}"), Some(FACTS_OR_HINT_REMINDER)),
         Some(Category::TechnicalExperience) => {
             (format!("{TECHNICAL_EXPERIENCE} {FACTS}\n{TECHNICAL_EXPERIENCE_POINTS}"), Some(FACTS_REMINDER))
         }
         Some(Category::TechnicalKnowledge) => (TECHNICAL_KNOWLEDGE.into(), None),
         Some(Category::SystemDesign) => (SYSTEM_DESIGN.into(), None),
-        Some(Category::LiveCoding) => (LIVE_CODING.into(), None),
+        Some(Category::LiveCoding) => (LIVE_CODING.into(), Some(LIVE_CODING_REMINDER)),
         Some(Category::Statement | Category::Logistics | Category::SmallTalk) | None => {
             (format!("{UNKNOWN} {FACTS}\n{UNKNOWN_ELSE}"), Some(UNKNOWN_REMINDER))
         }
@@ -101,7 +101,7 @@ pub fn earlier_answers_section(answers: &[EarlierAnswer]) -> String {
     format!("{EARLIER_ANSWERS}\n\n{}", answers.join("\n\n"))
 }
 
-/// The two first lines `FACTS` lets an answer about the user begin with.
+/// The two first lines an answer about the user may begin with.
 const IN_DOCUMENTS: &str = "[From your documents]";
 const NOT_IN_DOCUMENTS: &str = "[Not in your documents]";
 
@@ -124,11 +124,22 @@ The reference materials and the user's own words in the transcript are all that 
 const FACTS_REMINDER: &str = "\
 The first line of your answer is one of two: [Not in your documents], when the facts for this answer are missing in the reference materials and the transcript, and then nothing follows; or [From your documents], and then the answer follows, in the language of the question.";
 
+/// For a question about the user as a person: without facts in the documents the
+/// model may still suggest something, and the first line tells the user which it is.
+const FACTS_OR_HINT: &str = "\
+First check: do the reference materials or the user's own words in the transcript have what this question asks for? If the question names a company, they must name the same company. What you know or think up yourself does not count.\n\
+- Missing: write [Not in your documents] on the first line, then suggest words the user could say. It is only a hint: do not make up events, projects or numbers.\n\
+- Found: write [From your documents] on the first line, then answer from there.\n\
+Both in the language of the question.";
+
+const FACTS_OR_HINT_REMINDER: &str = "\
+The first line of your answer is one of two: [Not in your documents], when the reference materials and the transcript do not have what this question asks for, even if you know it or can think it up yourself; or [From your documents], when they have it. Then come the words the user can say, in the language of the question.";
+
 const HR_BEHAVIORAL: &str = "\
 The question is about the user as a person.";
 
 const HR_BEHAVIORAL_POINTS: &str = "\
-The points are facts and examples from the user's life and work. If they ask whether the user has questions for them, no facts are needed: the points are good questions to ask.";
+The points are more words the user can say, not advice: facts, examples, or whatever the question asks for.";
 
 const TECHNICAL_EXPERIENCE: &str = "\
 The question is about the work the user has done.";
@@ -143,7 +154,10 @@ const SYSTEM_DESIGN: &str = "\
 The question is about the design of the system described in the transcript. The points are entities, components and how they are connected, each with a short reason. If they ask about one part, answer about that part only and do not describe the whole system again. Do not talk about the user's own projects.";
 
 const LIVE_CODING: &str = "\
-The question is a programming task. The first sentences say the idea of the solution. The points are the steps and the time and memory it takes. After them comes the complete code in one fenced block.";
+The question is a programming task. The first sentences say the idea of the solution. The points are the steps and the time and memory it takes. After them always comes the complete code in one fenced block: an answer without the code is not finished.";
+
+const LIVE_CODING_REMINDER: &str = "\
+Finish the answer with the complete code in one fenced block.";
 
 const UNKNOWN: &str = "\
 If the question is about the user:";
@@ -164,11 +178,20 @@ mod tests {
             let rules = answer_rules(Some(category));
             let personal = matches!(category, Category::HrBehavioral | Category::TechnicalExperience);
             assert_eq!(rules.documents, personal, "{category:?}");
-            assert_eq!(rules.reminder.is_some(), personal, "{category:?}");
+            let reminded = rules.reminder.is_some_and(|reminder| reminder.contains(NOT_IN_DOCUMENTS));
+            assert_eq!(reminded, personal, "{category:?}");
             assert_eq!(rules.instructions.contains("[Not in your documents]"), personal, "{category:?}");
             assert_eq!(rules.earlier_answers, category != Category::TechnicalKnowledge, "{category:?}");
             assert!(rules.instructions.ends_with(SHAPE), "{category:?}");
         }
+    }
+
+    /// A question about the person may get a hint without facts; one about their work never does.
+    #[test]
+    fn only_a_question_about_the_work_ends_where_the_facts_do() {
+        let instructions = |category| answer_rules(Some(category)).instructions;
+        assert!(instructions(Category::HrBehavioral).contains(FACTS_OR_HINT));
+        assert!(instructions(Category::TechnicalExperience).contains(FACTS));
     }
 
     #[test]
@@ -181,7 +204,7 @@ mod tests {
 
     #[test]
     fn the_instructions_and_the_code_agree_on_the_first_line() {
-        for text in [FACTS, FACTS_REMINDER, UNKNOWN_REMINDER] {
+        for text in [FACTS, FACTS_REMINDER, FACTS_OR_HINT, FACTS_OR_HINT_REMINDER, UNKNOWN_REMINDER] {
             assert!(text.contains(IN_DOCUMENTS) && text.contains(NOT_IN_DOCUMENTS));
         }
     }
@@ -191,6 +214,8 @@ mod tests {
         assert_eq!(kept_answer("[From your documents]\nYes, I have.").as_deref(), Some("Yes, I have."));
         assert_eq!(kept_answer("<think>Hm.</think>\n\nA queue.").as_deref(), Some("A queue."));
         assert_eq!(kept_answer("[Not in your documents]"), None);
+        // A hint is not what the user said about themselves.
+        assert_eq!(kept_answer("[Not in your documents]\nI like chess."), None);
         assert_eq!(kept_answer(" \n"), None);
     }
 
