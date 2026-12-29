@@ -61,6 +61,11 @@ impl Change {
     }
 }
 
+/// What is different in `new`, in words for the log.
+pub(crate) fn change(old: &str, new: &str) -> String {
+    Change::between(old, new).describe()
+}
+
 /// The words of `text`, each with the form it is compared by.
 fn words(text: &str) -> Vec<(String, &str)> {
     text.split_whitespace()
@@ -230,11 +235,7 @@ pub(crate) fn clock_time(epoch_ms: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    fn between(old: &str, new: &str) -> String {
-        Change::between(old, new).describe()
-    }
+    use super::{change as between, *};
 
     #[test]
     fn a_change_names_only_what_is_different() {

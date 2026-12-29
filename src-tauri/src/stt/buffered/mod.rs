@@ -3,6 +3,10 @@
 
 mod listener;
 mod smart_turn;
+mod transcriber;
+mod words;
+
+pub(crate) use crate::stt::ort_streaming::segmenter::looks_collapsed;
 
 const SAMPLE_RATE: usize = 16_000;
 
@@ -24,4 +28,8 @@ pub trait BufferedModel {
     /// The words in 16 kHz mono `audio`. `thorough` when the text is likely to
     /// stay and may take longer.
     fn recognize(&mut self, audio: &[f32], thorough: bool) -> Result<Vec<Word>, String>;
+}
+
+fn epoch_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64
 }

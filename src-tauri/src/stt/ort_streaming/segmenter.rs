@@ -153,7 +153,7 @@ pub(super) const COLLAPSE_MIN_SECS: f64 = 4.0;
 pub(super) const COLLAPSE_WORDS_PER_SEC: f64 = 0.7;
 
 /// Whether `text` is too little for `samples` of audio (see `COLLAPSE_MIN_SECS`).
-pub(super) fn looks_collapsed(text: &str, samples: usize) -> bool {
+pub(crate) fn looks_collapsed(text: &str, samples: usize) -> bool {
     let secs = samples as f64 / SAMPLE_RATE as f64;
     secs >= COLLAPSE_MIN_SECS && (text.split_whitespace().count() as f64) < secs * COLLAPSE_WORDS_PER_SEC
 }
