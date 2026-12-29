@@ -133,7 +133,7 @@ pub(super) fn run(
     encoder: &mut Session, vocab: &HashMap<i64, String>, language: &str, stop: &AtomicBool,
     audio_rx: &std::sync::mpsc::Receiver<AudioMessage>,
     result_tx: &mpsc::Sender<SttEvent>, segment: u64,
-    partials: bool,
+    cfg: SegmenterConfig,
     debug: &impl Fn(&str, &str),
 ) -> Result<(), String> {
     let input = encoder.inputs().first();
@@ -154,7 +154,6 @@ pub(super) fn run(
     ));
     debug("info", &format!("NeMo CTC: {} classes, blank {}", head.num_classes, head.blank));
     let features = Features::new(80);
-    let cfg = SegmenterConfig { partials, ..SegmenterConfig::default() };
     segment_loop_with_pass(stop, audio_rx, result_tx, segment, language, cfg, |samples, _| {
         recognize(encoder, &features, samples, vocab, &head)
     })

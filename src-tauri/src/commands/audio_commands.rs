@@ -1486,6 +1486,7 @@ async fn create_stt_provider_for_party(
                             &format!("[{}] SherpaOnnx loading model '{}' from {} (lang={})",
                                 party_role, model_id, model_dir.display(), lang));
                         let mut p = crate::stt::ort_streaming::OrtStreamingSTT::new(model_dir);
+                        p.set_log_side(party_role);
                         p.set_language(&lang);
                         p.set_app_handle(app.clone());
                         Ok(Some(Box::new(p)))
@@ -1509,6 +1510,7 @@ async fn create_stt_provider_for_party(
                         &format!("[{}] ORT loading model '{}' from {} (lang={})",
                             party_role, model_id, model_dir.display(), lang));
                     let mut p = crate::stt::ort_streaming::OrtStreamingSTT::new(model_dir);
+                    p.set_log_side(party_role);
                     p.set_language(&lang);
                     p.set_app_handle(app.clone());
                     Ok(Some(Box::new(p)))
@@ -1561,6 +1563,7 @@ async fn create_stt_provider_for_party(
                         &format!("[{}] Parakeet model from {} (lang={})",
                             party_role, model_dir.display(), lang));
                     let mut p = crate::stt::ort_streaming::OrtStreamingSTT::new(model_dir);
+                    p.set_log_side(party_role);
                     p.set_language(&lang);
                     p.set_app_handle(app.clone());
                     Ok(Some(Box::new(p)))

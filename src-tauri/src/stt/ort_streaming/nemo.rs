@@ -191,7 +191,7 @@ pub(super) fn run(
     vocab: &HashMap<i64, String>, language: &str, stop: &AtomicBool,
     audio_rx: &std::sync::mpsc::Receiver<AudioMessage>,
     result_tx: &mpsc::Sender<SttEvent>, segment: u64,
-    partials: bool,
+    cfg: SegmenterConfig,
     debug: &impl Fn(&str, &str),
 ) -> Result<(), String> {
     let metadata = encoder.metadata().map_err(|e| e.to_string())?;
@@ -206,13 +206,22 @@ pub(super) fn run(
     debug("info", "NeMo TDT: offline channel-major encoder, per-feature normalized 128-bin Slaney mel, recurrent decoder, five durations");
     let features = Features::new(128);
     let retry = retry_mode();
-    let cfg = SegmenterConfig { redecode_collapsed_partial: retry == Retry::FinalsOnly, partials, ..SegmenterConfig::default() };
+    let cfg = SegmenterConfig { redecode_collapsed_partial: retry == Retry::FinalsOnly, ..cfg };
+    let log_side = cfg.log_side.clone();
     segment_loop_with_pass(stop, audio_rx, result_tx, segment, language, cfg, |samples, final_pass| {
         crate::stt::lat_probe::timed(|| {
+            let mut first: Option<String> = None;
             recognize_robust(samples, final_pass, retry, |piece| {
                 #[cfg(test)]
                 super::segmenter::trace::count_call();
-                recognize(encoder, decoder, joiner, &features, piece, vocab, blank)
+                let text = recognize(encoder, decoder, joiner, &features, piece, vocab, blank)?;
+                match (&log_side, &first) {
+                    (Some(side), Some(first)) => {
+                        log::debug!("{side} RETRY: too few words for the audio, decoded again | \"{first}\" -> \"{text}\"");
+                    }
+                    _ => first = Some(text.clone()),
+                }
+                Ok(text)
             })
         })
     })

@@ -25,7 +25,10 @@ use crate::stt::provider::{STTProvider, STTProviderType, TranscriptResult};
 mod ctc;
 mod nemo;
 mod nemotron;
+pub(crate) mod segment_log;
 mod segmenter;
+
+use segmenter::SegmenterConfig;
 
 /// Which model layout a model directory holds: a transducer (encoder +
 /// decoder + joiner) or a single-file CTC encoder (no decoder/joiner).
@@ -157,6 +160,8 @@ pub struct OrtStreamingSTT {
     inference_thread: Option<std::thread::JoinHandle<()>>,
     segment_counter: u64,
     app_handle: Option<AppHandle>,
+    /// See `SegmenterConfig::log_side`.
+    log_side: Option<String>,
     /// Counts this provider as a live local session (decides the thread count).
     _local_session: crate::stt::local_threads::LocalSession,
     probe: Arc<ModelProbe>,
@@ -175,6 +180,7 @@ impl OrtStreamingSTT {
             inference_thread: None,
             segment_counter: 0,
             app_handle: None,
+            log_side: None,
             _local_session: crate::stt::local_threads::LocalSession::register(),
             probe: Arc::new(ModelProbe::default()),
         }
@@ -187,6 +193,11 @@ impl OrtStreamingSTT {
 
     pub fn set_app_handle(&mut self, handle: AppHandle) {
         self.app_handle = Some(handle);
+    }
+
+    /// Put every run of the model in the detailed log, as `side`'s ("You", "Them").
+    pub fn set_log_side(&mut self, side: &str) {
+        self.log_side = Some(side.to_string());
     }
 }
 
@@ -243,6 +254,7 @@ impl STTProvider for OrtStreamingSTT {
         let stop_flag = Arc::clone(&self.stop_flag);
         let seg_start = self.segment_counter;
         let app_handle = self.app_handle.clone();
+        let segmenting = SegmenterConfig { log_side: self.log_side.clone(), ..SegmenterConfig::default() };
         let threads = crate::stt::local_threads::session_threads();
         log::info!("OrtStreamingSTT: {threads} threads");
         self.probe.reset();
@@ -262,7 +274,7 @@ impl STTProvider for OrtStreamingSTT {
                     app_handle,
                     threads,
                     probe,
-                    true,
+                    segmenting,
                 );
             })?;
 
@@ -431,7 +443,7 @@ impl LiveClip {
         let thread = std::thread::Builder::new()
             .name("ort-live-clip".to_string())
             .spawn(move || {
-                inference_thread_main(discovered, short, prompt_language, thread_abort, audio_rx, result_tx, 0, None, threads, thread_probe, false);
+                inference_thread_main(discovered, short, prompt_language, thread_abort, audio_rx, result_tx, 0, None, threads, thread_probe, SegmenterConfig { partials: false, ..SegmenterConfig::default() });
             })
             .map_err(|e| format!("Could not start the speech engine: {e}"))?;
         Ok(Self { abort, audio, results, thread, probe, lines: ClipLines::default() })
@@ -572,7 +584,7 @@ pub(crate) fn transcribe_clip_results(
                 None,
                 threads,
                 thread_probe,
-                true,
+                SegmenterConfig::default(),
             );
         })
         .map_err(|e| format!("Could not start the check: {e}"))?;
@@ -980,7 +992,7 @@ fn inference_thread_main(
     app_handle: Option<AppHandle>,
     session_threads: usize,
     probe: Arc<ModelProbe>,
-    partials: bool,
+    segmenting: SegmenterConfig,
 ) {
     // Helper to emit both to Rust log and frontend dev log
     let debug = |level: &str, msg: &str| {
@@ -1034,7 +1046,7 @@ fn inference_thread_main(
             let _resident = probe.mark_loaded();
             if let Err(error) = ctc::run(
                 &mut encoder, &tokens, &language,
-                &stop_flag, &audio_rx, &result_tx, segment_counter_start, partials, &debug,
+                &stop_flag, &audio_rx, &result_tx, segment_counter_start, segmenting, &debug,
             ) {
                 debug("error", &format!("NeMo CTC inference failed: {error}"));
             }
@@ -1074,7 +1086,7 @@ fn inference_thread_main(
     if encoder.inputs().first().map(|input| input.name()) == Some("audio_signal") {
         if let Err(error) = nemo::run(
             &mut encoder, &mut decoder, &mut joiner, &tokens, &language,
-            &stop_flag, &audio_rx, &result_tx, segment_counter_start, partials, &debug,
+            &stop_flag, &audio_rx, &result_tx, segment_counter_start, segmenting, &debug,
         ) {
             debug("error", &format!("NeMo TDT inference failed: {error}"));
         }

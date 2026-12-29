@@ -82,6 +82,8 @@ struct State {
     dialogue: Dialogue,
     /// By [`Party::index`].
     said: [Tally; 2],
+    /// The unfinished sentence last logged, by [`Party::index`].
+    waiting: [String; 2],
     /// There while question detection is on and the classifier is set up.
     queue: Option<ClassificationQueue>,
 }
@@ -107,6 +109,7 @@ impl MeetingPipeline {
                 sentences: SentenceTracker::default(),
                 dialogue: Dialogue::new(setup.window),
                 said: Default::default(),
+                waiting: Default::default(),
                 queue: None,
             }),
         }
@@ -153,6 +156,13 @@ impl MeetingPipeline {
             }
         }
         let events = state.sentences.apply(turn, now_ms);
+        if log::log_enabled!(log::Level::Debug) {
+            let waiting = state.sentences.waiting(turn).unwrap_or_default().to_string();
+            if !waiting.is_empty() && waiting != state.waiting[turn.party.index()] {
+                log::debug!("{} turn {} waits for the next words: \"{waiting}\"", turn.party.label(), turn.turn_id);
+            }
+            state.waiting[turn.party.index()] = waiting;
+        }
         events
             .into_iter()
             .map(|event| {
@@ -169,6 +179,11 @@ impl MeetingPipeline {
                 let late = changed && self.outbox.revise(sentence);
                 let context = state.dialogue.before(sentence);
                 log_sentence(kind, sentence, &context, now_ms);
+                if kind == "ready" {
+                    let followed = turn.text.get(sentence.span.end..).is_some_and(|rest| rest.contains(char::is_alphanumeric));
+                    let why = if followed { "the next words appeared" } else { "the turn ended" };
+                    log::debug!("Sentence {} is ready because {why}", sentence.id);
+                }
                 if let Some(queue) = &state.queue {
                     queue.push(event.clone(), context.clone(), late);
                 }

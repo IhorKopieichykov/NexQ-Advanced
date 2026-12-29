@@ -2,10 +2,11 @@
 //! windows, question detection, the live features, speaker memory) subscribes
 //! here; the side knows nothing about them.
 
+use crate::stt::ort_streaming::segment_log::clock_time;
 use crate::stt::provider::{ProviderTurn, TranscriptResult};
 use crate::stt::segment_accumulator::AccumulatorOutput;
 
-use super::turns::{TurnEvent, TurnTracker};
+use super::turns::{TurnEvent, TurnKind, TurnTracker};
 use super::Party;
 
 /// One transcript line, whichever way it was put together.
@@ -88,7 +89,13 @@ impl SideOutput {
     /// What the provider said about the turn, as the turn events it amounts to.
     pub fn report(&mut self, report: ProviderTurn) {
         for turn in self.turns.apply(report) {
-            log::debug!("{} turn {}: {:?}", self.party.label(), turn.turn_id, turn.kind);
+            let (side, id) = (self.party.label(), turn.turn_id);
+            if turn.kind == TurnKind::Started {
+                // The same time as in the "START" line of the recognizer's segment.
+                log::debug!("{side} turn {id}: Started, speech began at {}", clock_time(turn.start_ms));
+            } else {
+                log::debug!("{side} turn {id}: {:?}", turn.kind);
+            }
             self.send(&SideEvent::Turn(turn));
         }
     }
@@ -103,7 +110,6 @@ impl SideOutput {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pipeline::side::turns::TurnKind;
     use std::sync::{Arc, Mutex};
 
     struct Recorder(Arc<Mutex<Vec<(&'static str, TurnKind)>>>, &'static str);

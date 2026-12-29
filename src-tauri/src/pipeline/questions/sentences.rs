@@ -127,6 +127,16 @@ impl SentenceTracker {
         events
     }
 
+    /// The end of the turn's text that is not a sentence yet: it waits for the
+    /// words after it. Ask after `apply` with the same event.
+    pub fn waiting<'a>(&self, event: &'a TurnEvent) -> Option<&'a str> {
+        let last = &event.text[split(&event.text).pop()?];
+        let words = self.turns.get(&event.turn_id)?;
+        let count = normalized(last).count();
+        let open = words.len() >= count && words[words.len() - count..].iter().all(|word| word.owner.is_none());
+        (count > 0 && open).then_some(last)
+    }
+
     /// The newest version of a sent sentence.
     pub fn latest(&self, id: u64) -> Option<&Sentence> {
         self.sent.iter().rev().find(|sentence| sentence.id == id)
@@ -163,6 +173,13 @@ impl SentenceTracker {
             };
             // Rewritten beyond recognition: the text that was sent stands.
             if recognized * 2 < normalized(&sentence.text).count() {
+                if sentence.text != text[span.clone()] {
+                    log::debug!(
+                        "Sentence {id} was rewritten beyond recognition, the sent text stands | \"{}\" -> \"{}\"",
+                        sentence.text,
+                        &text[span],
+                    );
+                }
                 continue;
             }
             let changed = sentence.text != text[span.clone()];
@@ -294,6 +311,19 @@ mod tests {
             apply(&mut tracker, Updated, "We have two services. How do they talk? And"),
             [ready(2, "How do they talk?")]
         );
+    }
+
+    #[test]
+    fn the_last_sentence_waits_for_the_words_after_it() {
+        let mut tracker = SentenceTracker::default();
+        let mut waiting = |kind, text: &str| {
+            let event = event(1, kind, text);
+            tracker.apply(&event, 500);
+            tracker.waiting(&event).map(str::to_string)
+        };
+        assert_eq!(waiting(Updated, "We have two services. How do they"), Some("How do they".into()));
+        assert_eq!(waiting(Updated, "We have two services. How do they talk? And"), Some("And".into()));
+        assert_eq!(waiting(Ended, "We have two services. How do they talk? And"), None);
     }
 
     #[test]
