@@ -47,6 +47,7 @@ pub mod mcp_rpc;
 pub mod meetings_mcp;
 pub mod notes_mcp;
 pub mod ort_runtime;
+pub mod sentence_split;
 pub mod state;
 pub mod stats;
 pub mod text_kit;

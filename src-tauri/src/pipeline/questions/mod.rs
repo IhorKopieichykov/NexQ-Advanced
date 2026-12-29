@@ -8,4 +8,3 @@ pub mod model;
 pub mod queue;
 pub mod sentences;
 pub mod settings;
-mod split;

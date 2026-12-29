@@ -15,7 +15,7 @@ use crate::pipeline::side::turns::{TurnEvent, TurnKind};
 use crate::pipeline::side::Party;
 
 use super::align::align;
-use super::split::split;
+use crate::sentence_split::split;
 
 /// Words added to a sent sentence that make it worth another look.
 const GROWN_BY: usize = 2;

@@ -13,7 +13,7 @@ const ABBREVIATIONS: &[&str] = &["напр.", "т. е.", "т.е.", "вул.", "�
 const SENTENCE_ENDS: &[&str] = &["б", "me"];
 
 /// The sentences of `text` in order, as trimmed byte ranges.
-pub(super) fn split(text: &str) -> Vec<Range<usize>> {
+pub fn split(text: &str) -> Vec<Range<usize>> {
     let mut sentences = Vec::new();
     let mut start = 0;
     for boundary in get_sentence_boundaries(language(text), text) {
