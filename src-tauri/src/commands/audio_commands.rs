@@ -1562,6 +1562,15 @@ async fn create_stt_provider_for_party(
                     crate::stt::emit_stt_debug(app, "info", "stt",
                         &format!("[{}] Parakeet model from {} (lang={})",
                             party_role, model_dir.display(), lang));
+                    // TDT writes punctuation and word times, which the buffered engine
+                    // works with; the CTC model has none and keeps the plain segmenter.
+                    if crate::stt::local_engines::model_discovery::discover_model_files(&model_dir).is_ok() {
+                        let load = move |threads| crate::stt::ort_streaming::load_tdt(&model_dir, threads);
+                        let mut p = crate::stt::buffered::BufferedStt::new(STTProviderType::ParakeetTdt, party_role, std::sync::Arc::new(load));
+                        p.set_language(&lang);
+                        p.set_app_handle(app.clone());
+                        return Ok(Some(Box::new(p)));
+                    }
                     let mut p = crate::stt::ort_streaming::OrtStreamingSTT::new(model_dir);
                     p.set_log_side(party_role);
                     p.set_language(&lang);
