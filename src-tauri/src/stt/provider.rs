@@ -70,16 +70,19 @@ impl ReceiveTranscripts for mpsc::Receiver<SttEvent> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProviderTurn {
     Started { text: String, start_ms: u64 },
-    Updated { text: String, start_ms: u64 },
+    /// `confirmed`: how many bytes of the text will not change any more, from a
+    /// provider that tells. Only sentences in that part are complete.
+    Updated { text: String, start_ms: u64, confirmed: Option<usize> },
     /// The speaker has probably finished; `Resumed` may withdraw it.
-    EagerEnd { text: String, start_ms: u64 },
+    EagerEnd { text: String, start_ms: u64, end_ms: Option<u64> },
     Resumed,
     Ended { text: String, start_ms: u64, end_ms: Option<u64> },
     /// The stream can't say how the open turn ended.
     Cut,
 }
 
-/// Result emitted by an STT provider for each recognition event.
+/// Result emitted by an STT provider for each recognition event. A final result
+/// is a piece of text that stays, not the end of a thought.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TranscriptResult {
     pub text: String,

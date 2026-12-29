@@ -2,6 +2,8 @@
 //! the speaker is still talking. The rules:
 //! - a sentence is ready when words follow it. Its own "?" or period is not
 //!   enough: the recognizer also puts one where the text only ends so far;
+//! - from a recognizer that tells which part of the text is confirmed, only that
+//!   part counts until the turn ends: the rest may read differently in a moment;
 //! - the turn's end (also an eager one) makes its last sentence ready;
 //! - a sent sentence the recognizer rewrites is followed word by word: it isn't
 //!   sent again, [`SentenceTracker::latest`] gives its newest text, and
@@ -71,7 +73,13 @@ impl SentenceTracker {
     /// What `event` means for the sentences, in order. Often nothing.
     pub fn apply(&mut self, event: &TurnEvent, now_ms: u64) -> Vec<SentenceEvent> {
         let ended = event.kind == TurnKind::Ended;
-        let spans = split(&event.text);
+        let finished = ended || event.kind == TurnKind::EagerEnd;
+        let mut spans = split(&event.text);
+        let last = spans.last().cloned();
+        let confirmed = event.confirmed.filter(|_| !finished);
+        if let Some(confirmed) = confirmed {
+            spans.retain(|span| span.end <= confirmed && last.as_ref() != Some(span));
+        }
         let mut words = Vec::new();
         // Each sentence with its words' place in `words`.
         let mut sentences = Vec::new();
@@ -85,8 +93,9 @@ impl SentenceTracker {
         }
 
         let previous = self.turns.remove(&event.turn_id).unwrap_or_default();
-        if words.is_empty() {
-            // An update without words says nothing about what was heard before.
+        if words.is_empty() || confirmed.is_some() && words.len() < previous.len() {
+            // An update without words says nothing about what was heard before, nor
+            // does a confirmed part that doesn't reach as far as what was sent.
             if !ended {
                 self.turns.insert(event.turn_id, previous);
             }
@@ -96,12 +105,11 @@ impl SentenceTracker {
 
         let mut events = self.follow(&event.text, &sentences, &mut words, &kept);
 
-        let finished = ended || event.kind == TurnKind::EagerEnd;
-        for (index, (span, range)) in sentences.iter().enumerate() {
+        for (span, range) in &sentences {
             if words[range.clone()].iter().any(|word| word.owner.is_some()) {
                 continue;
             }
-            let followed = index + 1 < sentences.len();
+            let followed = last.as_ref() != Some(span);
             if !(finished || followed) {
                 break;
             }
@@ -251,6 +259,7 @@ mod tests {
             text: text.into(),
             start_ms: 100,
             end_ms: None,
+            confirmed: None,
         }
     }
 
@@ -311,6 +320,26 @@ mod tests {
             apply(&mut tracker, Updated, "We have two services. How do they talk? And"),
             [ready(2, "How do they talk?")]
         );
+    }
+
+    #[test]
+    fn a_followed_sentence_waits_until_the_recognizer_confirms_it() {
+        let mut tracker = SentenceTracker::default();
+        let text = "Tell me how you store. Data between";
+        let mut updated = |confirmed| seen(tracker.apply(&TurnEvent { confirmed: Some(confirmed), ..event(1, Updated, text) }, 500));
+        assert_eq!(updated(0), []);
+        assert_eq!(updated("Tell me how you store.".len()), [ready(1, "Tell me how you store.")]);
+    }
+
+    #[test]
+    fn unconfirmed_text_does_not_touch_a_sent_sentence() {
+        let mut tracker = SentenceTracker::default();
+        let mut hear = |kind, confirmed, text: &str| seen(tracker.apply(&TurnEvent { confirmed: Some(confirmed), ..event(1, kind, text) }, 500));
+        assert_eq!(hear(EagerEnd, 0, "Move the window."), [ready(1, "Move the window.")]);
+        assert_eq!(hear(Resumed, 0, "Move the window."), []);
+        assert_eq!(hear(Updated, 0, "move the window it moves what"), []);
+        assert_eq!(hear(Updated, "Move the window. It moves.".len(), "Move the window. It moves. What"), [ready(2, "It moves.")]);
+        assert_eq!(hear(Ended, "Move the window. It moves.".len(), "Move the window. It moves. What else?"), [ready(3, "What else?")]);
     }
 
     #[test]

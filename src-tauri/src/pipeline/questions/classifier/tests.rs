@@ -79,6 +79,7 @@ fn the_context_holds_both_sides_within_the_window() {
             text: text.into(),
             start_ms: at,
             end_ms: None,
+            confirmed: None,
         };
         dialogue.apply(&event, at);
     };

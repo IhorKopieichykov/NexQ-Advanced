@@ -225,8 +225,8 @@ impl FluxTurns {
         let start_ms = timestamp_ms;
         let turn = match info.event.as_str() {
             "StartOfTurn" => Some(ProviderTurn::Started { text: text.clone(), start_ms }),
-            "Update" => Some(ProviderTurn::Updated { text: text.clone(), start_ms }),
-            "EagerEndOfTurn" => Some(ProviderTurn::EagerEnd { text: text.clone(), start_ms }),
+            "Update" => Some(ProviderTurn::Updated { text: text.clone(), start_ms, confirmed: None }),
+            "EagerEndOfTurn" => Some(ProviderTurn::EagerEnd { text: text.clone(), start_ms, end_ms: None }),
             "TurnResumed" => Some(ProviderTurn::Resumed),
             "EndOfTurn" => {
                 let end_ms = last_end.and_then(&epoch_at);

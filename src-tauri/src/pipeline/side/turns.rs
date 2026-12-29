@@ -36,6 +36,9 @@ pub struct TurnEvent {
     pub start_ms: u64,
     /// End of speech (epoch ms), when the provider tells it.
     pub end_ms: Option<u64>,
+    /// How many bytes of `text` will not change any more, when the provider
+    /// tells it (see [`ProviderTurn::Updated`]).
+    pub confirmed: Option<usize>,
 }
 
 static NEXT_TURN_ID: AtomicU64 = AtomicU64::new(1);
@@ -45,6 +48,7 @@ struct OpenTurn {
     start_ms: u64,
     text: String,
     eager: bool,
+    confirmed: Option<usize>,
 }
 
 /// One side's turns.
@@ -64,10 +68,10 @@ impl TurnTracker {
         match report {
             ProviderTurn::Started { text, start_ms } => {
                 self.cut(&mut out);
-                self.open_turn(&text, start_ms, &mut out);
+                self.open_turn(&text, start_ms, None, &mut out);
             }
-            ProviderTurn::Updated { text, start_ms } => self.update(&text, start_ms, &mut out),
-            ProviderTurn::EagerEnd { text, start_ms } => self.eager_end(&text, start_ms, &mut out),
+            ProviderTurn::Updated { text, start_ms, confirmed } => self.update(&text, start_ms, confirmed, &mut out),
+            ProviderTurn::EagerEnd { text, start_ms, end_ms } => self.eager_end(&text, start_ms, end_ms, &mut out),
             ProviderTurn::Resumed => self.resume(&mut out),
             ProviderTurn::Ended { text, start_ms, end_ms } => self.end(&text, start_ms, end_ms, &mut out),
             ProviderTurn::Cut => self.cut(&mut out),
@@ -76,10 +80,10 @@ impl TurnTracker {
     }
 
     /// Without an open turn, text starts one.
-    fn update(&mut self, text: &str, start_ms: u64, out: &mut Vec<TurnEvent>) {
+    fn update(&mut self, text: &str, start_ms: u64, confirmed: Option<usize>, out: &mut Vec<TurnEvent>) {
         let Some(turn) = self.open.as_ref() else {
             if !text.is_empty() {
-                self.open_turn(text, start_ms, out);
+                self.open_turn(text, start_ms, confirmed, out);
             }
             return;
         };
@@ -90,20 +94,23 @@ impl TurnTracker {
             }
             self.resume(out);
         }
-        self.send_text(TurnKind::Updated, text, out);
+        if let Some(turn) = self.open.as_mut() {
+            turn.confirmed = confirmed;
+        }
+        self.send_text(TurnKind::Updated, text, None, out);
     }
 
-    fn eager_end(&mut self, text: &str, start_ms: u64, out: &mut Vec<TurnEvent>) {
+    fn eager_end(&mut self, text: &str, start_ms: u64, end_ms: Option<u64>, out: &mut Vec<TurnEvent>) {
         if self.open.is_none() {
             if text.is_empty() {
                 return;
             }
-            self.open_turn(text, start_ms, out);
+            self.open_turn(text, start_ms, None, out);
         }
         if let Some(turn) = self.open.as_mut() {
             turn.eager = true;
         }
-        self.send_text(TurnKind::EagerEnd, text, out);
+        self.send_text(TurnKind::EagerEnd, text, end_ms, out);
     }
 
     /// The speaker kept talking. Does nothing without an eager end.
@@ -113,7 +120,7 @@ impl TurnTracker {
             return;
         }
         let text = turn.text.clone();
-        self.send_text(TurnKind::Resumed, &text, out);
+        self.send_text(TurnKind::Resumed, &text, None, out);
     }
 
     /// An empty `text` keeps the latest one: a heard word is better analysed
@@ -123,7 +130,7 @@ impl TurnTracker {
             if text.is_empty() {
                 return;
             }
-            self.open_turn(text, start_ms, out);
+            self.open_turn(text, start_ms, None, out);
         }
         let Some(mut turn) = self.open.take() else { return };
         if !text.is_empty() {
@@ -139,22 +146,23 @@ impl TurnTracker {
         }
     }
 
-    fn open_turn(&mut self, text: &str, start_ms: u64, out: &mut Vec<TurnEvent>) {
+    fn open_turn(&mut self, text: &str, start_ms: u64, confirmed: Option<usize>, out: &mut Vec<TurnEvent>) {
         let turn = OpenTurn {
             id: NEXT_TURN_ID.fetch_add(1, Ordering::Relaxed),
             start_ms,
             text: text.to_string(),
             eager: false,
+            confirmed,
         };
         out.push(self.event(&turn, TurnKind::Started, None));
         self.open = Some(turn);
     }
 
     /// Store the open turn's text and report it.
-    fn send_text(&mut self, kind: TurnKind, text: &str, out: &mut Vec<TurnEvent>) {
+    fn send_text(&mut self, kind: TurnKind, text: &str, end_ms: Option<u64>, out: &mut Vec<TurnEvent>) {
         let Some(mut turn) = self.open.take() else { return };
         turn.text = text.to_string();
-        out.push(self.event(&turn, kind, None));
+        out.push(self.event(&turn, kind, end_ms));
         self.open = Some(turn);
     }
 
@@ -166,6 +174,7 @@ impl TurnTracker {
             text: turn.text.clone(),
             start_ms: turn.start_ms,
             end_ms,
+            confirmed: turn.confirmed,
         }
     }
 }
@@ -179,10 +188,10 @@ mod tests {
         ProviderTurn::Started { text: text.into(), start_ms }
     }
     fn updated(text: &str, start_ms: u64) -> ProviderTurn {
-        ProviderTurn::Updated { text: text.into(), start_ms }
+        ProviderTurn::Updated { text: text.into(), start_ms, confirmed: None }
     }
     fn eager(text: &str, start_ms: u64) -> ProviderTurn {
-        ProviderTurn::EagerEnd { text: text.into(), start_ms }
+        ProviderTurn::EagerEnd { text: text.into(), start_ms, end_ms: None }
     }
     fn ended(text: &str, start_ms: u64, end_ms: Option<u64>) -> ProviderTurn {
         ProviderTurn::Ended { text: text.into(), start_ms, end_ms }

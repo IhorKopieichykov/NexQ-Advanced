@@ -231,9 +231,9 @@ impl CartesiaTurns {
                 self.turn_text = transcript.trim().to_string();
                 let text = self.turn_text.clone();
                 let turn = if matches!(event, ServerEvent::TurnEagerEnd { .. }) {
-                    ProviderTurn::EagerEnd { text, start_ms }
+                    ProviderTurn::EagerEnd { text, start_ms, end_ms: None }
                 } else {
-                    ProviderTurn::Updated { text, start_ms }
+                    ProviderTurn::Updated { text, start_ms, confirmed: None }
                 };
                 let result = (!self.turn_text.is_empty())
                     .then(|| self.result(self.turn_text.clone(), false, start_ms, None));
@@ -1751,8 +1751,8 @@ mod tests {
         let why = || "Why".to_string();
         assert_eq!(reports, [
             ProviderTurn::Started { text: String::new(), start_ms: 1_000 },
-            ProviderTurn::Updated { text: why(), start_ms: 1_000 },
-            ProviderTurn::EagerEnd { text: why(), start_ms: 1_000 },
+            ProviderTurn::Updated { text: why(), start_ms: 1_000, confirmed: None },
+            ProviderTurn::EagerEnd { text: why(), start_ms: 1_000, end_ms: None },
             ProviderTurn::Resumed,
             ProviderTurn::Ended { text: String::new(), start_ms: 1_000, end_ms: None },
         ]);

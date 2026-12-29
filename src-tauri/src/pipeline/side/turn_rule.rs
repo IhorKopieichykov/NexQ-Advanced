@@ -50,7 +50,7 @@ impl FinalResultRule {
             let end_ms = result.duration_ms.map(|duration| start_ms + duration);
             ProviderTurn::Ended { text, start_ms, end_ms }
         } else {
-            ProviderTurn::Updated { text, start_ms }
+            ProviderTurn::Updated { text, start_ms, confirmed: None }
         })
     }
 
@@ -94,7 +94,7 @@ mod tests {
         let mut rule = FinalResultRule::new(ORIGIN);
         assert_eq!(
             rule.report(&result(" What entities ", false, None)),
-            Some(ProviderTurn::Updated { text: "What entities".into(), start_ms: ORIGIN + 500 })
+            Some(ProviderTurn::Updated { text: "What entities".into(), start_ms: ORIGIN + 500, confirmed: None })
         );
         let last = TranscriptResult { duration_ms: Some(2_000), ..result("What entities?", true, None) };
         assert_eq!(

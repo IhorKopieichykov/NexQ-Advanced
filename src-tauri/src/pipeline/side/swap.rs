@@ -100,10 +100,9 @@ fn move_to_meeting_time(event: &mut SttEvent, stream_offset_ms: u64) {
         SttEvent::Transcript(result) => shift(&mut result.timestamp_ms),
         SttEvent::Turn(
             ProviderTurn::Started { start_ms, .. }
-            | ProviderTurn::Updated { start_ms, .. }
-            | ProviderTurn::EagerEnd { start_ms, .. },
+            | ProviderTurn::Updated { start_ms, .. },
         ) => shift(start_ms),
-        SttEvent::Turn(ProviderTurn::Ended { start_ms, end_ms, .. }) => {
+        SttEvent::Turn(ProviderTurn::EagerEnd { start_ms, end_ms, .. } | ProviderTurn::Ended { start_ms, end_ms, .. }) => {
             shift(start_ms);
             end_ms.iter_mut().for_each(shift);
         }

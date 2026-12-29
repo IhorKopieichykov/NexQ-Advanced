@@ -53,6 +53,7 @@ fn updated(text: &str) -> ProviderTurn {
     ProviderTurn::Updated {
         text: text.into(),
         start_ms: 1_000,
+        confirmed: None,
     }
 }
 
@@ -73,6 +74,7 @@ fn turn(party: Party, turn_id: u64, kind: TurnKind, text: &str, start_ms: u64) -
         text: text.into(),
         start_ms,
         end_ms: None,
+        confirmed: None,
     }
 }
 
