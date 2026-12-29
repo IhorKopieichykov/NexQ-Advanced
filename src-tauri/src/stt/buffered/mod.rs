@@ -1,6 +1,8 @@
 //! Live speech-to-text with a model that recognizes a whole piece of audio at a
 //! time (Parakeet TDT, Orukeet) and has no turn detection of its own.
 
+mod smart_turn;
+
 /// A word as the model wrote it, marks included. Its times are samples.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Word {

@@ -7,6 +7,7 @@ NexQ is MIT licensed ([LICENSE](LICENSE)). It includes or links the software bel
 | Component | What NexQ uses it for | License | Source |
 |-----------|-----------------------|---------|--------|
 | Silero VAD v5.1.2 | Finds speech and pauses for the local speech engines. The model file is built into NexQ, so nothing is downloaded | MIT | [snakers4/silero-vad](https://github.com/snakers4/silero-vad) |
+| Smart Turn v3.2 | Judges by the sound of the speech whether the speaker has finished, for the local speech engines. The model by Daily (Pipecat) in the ONNX INT8 export of Soniqo Speech Core, which takes plain audio. The model file is built into NexQ, so nothing is downloaded | BSD 2-Clause | [pipecat-ai/smart-turn](https://github.com/pipecat-ai/smart-turn) and the [ONNX INT8 export](https://huggingface.co/soniqo/Smart-Turn-v3.2-ONNX) |
 | 3D-Speaker CAM++ speaker model (`3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx`, ONNX export from the sherpa-onnx speaker-recognition release) | Tells voices apart for "Tell speakers apart on this PC". About 28 MB, downloaded the first time the setting is turned on and checked against a fixed checksum; it runs through the same ONNX Runtime as the speech models | Apache-2.0 | [modelscope/3D-Speaker](https://github.com/modelscope/3D-Speaker) and [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models) |
 | libopus | Encodes and decodes the Opus audio of meeting recordings. Built into NexQ through the `libopus_sys` crate | BSD 3-Clause | [opus-codec.org](https://opus-codec.org/) and [xiph/opus](https://github.com/xiph/opus) |
 | LibriSpeech speed-check clip | About 24 seconds of read English speech (two test-clean utterances joined with 0.3 s of silence, no other processing) that NexQ decodes to time a speech model on your PC. Built into NexQ. The recordings are LibriVox readings in the public domain; the corpus is by V. Panayotov, G. Chen, D. Povey and S. Khudanpur ("Librispeech: an ASR corpus based on public domain audio books", ICASSP 2015) | CC BY 4.0 | [openslr.org/12](https://www.openslr.org/12/) and [creativecommons.org/licenses/by/4.0](https://creativecommons.org/licenses/by/4.0/) |
@@ -93,6 +94,37 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+### Smart Turn v3.2 (BSD 2-Clause)
+
+Source: <https://github.com/pipecat-ai/smart-turn>, file `LICENSE`.
+
+```text
+BSD 2-Clause License
+
+Copyright (c) 2024–2025, Daily
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 ### libopus (BSD 3-Clause)
