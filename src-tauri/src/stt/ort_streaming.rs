@@ -26,7 +26,7 @@ mod ctc;
 mod nemo;
 mod nemotron;
 pub(crate) mod segment_log;
-mod segmenter;
+pub(crate) mod segmenter;
 
 use segmenter::SegmenterConfig;
 
@@ -62,6 +62,12 @@ const BLANK_THRESHOLD: usize = 75;
 /// The blank token ID used by most transducer vocabularies (token 0).
 const BLANK_ID: i64 = 0;
 
+/// The NeMo TDT model (Parakeet TDT, Orukeet) in `model_dir`, for the buffered engine.
+pub(crate) fn load_tdt(model_dir: &std::path::Path, threads: usize) -> Result<Box<dyn crate::stt::buffered::BufferedModel>, String> {
+    let files = crate::stt::local_engines::model_discovery::discover_model_files(model_dir).map_err(|e| e.to_string())?;
+    Ok(Box::new(nemo::Tdt::load(&files, threads)?))
+}
+
 /// What the inference thread reports about its model: whether the sessions are in memory,
 /// when they finished loading, and the first error. The model lives only inside the thread
 /// (it loads when a meeting starts and is dropped when the thread ends), so `is_resident`
@@ -89,7 +95,7 @@ impl ModelProbe {
         self.error.lock().ok().and_then(|e| e.clone())
     }
 
-    fn reset(&self) {
+    pub(crate) fn reset(&self) {
         self.resident.store(false, AtomicOrdering::SeqCst);
         if let Ok(mut at) = self.loaded_at.lock() {
             *at = None;
@@ -99,14 +105,14 @@ impl ModelProbe {
         }
     }
 
-    fn fail(&self, message: &str) {
+    pub(crate) fn fail(&self, message: &str) {
         if let Ok(mut error) = self.error.lock() {
             error.get_or_insert_with(|| message.to_string());
         }
     }
 
     /// The sessions are loaded; the guard marks them gone when it drops (the thread ends).
-    fn mark_loaded(self: &Arc<Self>) -> ResidentGuard {
+    pub(crate) fn mark_loaded(self: &Arc<Self>) -> ResidentGuard {
         if let Ok(mut at) = self.loaded_at.lock() {
             *at = Some(std::time::Instant::now());
         }
@@ -115,7 +121,7 @@ impl ModelProbe {
     }
 }
 
-struct ResidentGuard(Arc<ModelProbe>);
+pub(crate) struct ResidentGuard(Arc<ModelProbe>);
 
 impl Drop for ResidentGuard {
     fn drop(&mut self) {

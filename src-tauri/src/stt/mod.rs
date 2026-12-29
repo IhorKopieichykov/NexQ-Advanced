@@ -1,3 +1,5 @@
+// Live recognition with models that take a whole piece of audio (Parakeet TDT, Orukeet)
+pub mod buffered;
 pub mod gigaam;
 pub mod deepgram;
 pub mod deepgram_flux;
