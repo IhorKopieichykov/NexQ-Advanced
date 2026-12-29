@@ -25,9 +25,13 @@ use crate::stt::provider::ReceiveTranscripts;
 //     NEXQ_EVAL_INTERVAL_MS=160|320|640 [NEXQ_EVAL_LANG=ru] [NEXQ_EVAL_PACED=1] [NEXQ_EVAL_LIMIT=n]
 //     NEXQ_REQUIRE_ORT=1 cargo test --release --lib eval_gigaam_list -- --ignored --nocapture
 
+//   A recording played to a meeting's side in real time, with what the side makes of it:
+//     NEXQ_EVAL_MODEL_DIR=<folder> NEXQ_EVAL_WAV=<16 kHz mono wav> NEXQ_EVAL_OUT=<jsonl> [NEXQ_EVAL_LANG=auto]
+//     NEXQ_REQUIRE_ORT=1 cargo test --release --lib eval_side_wav -- --ignored --nocapture
+
 use crate::stt::provider::SttEvent;
 use crate::audio::{AudioChunk, AudioSource};
-use crate::stt::provider::{STTProvider, TranscriptResult};
+use crate::stt::provider::{STTProvider, STTProviderType, TranscriptResult};
 use serde_json::json;
 use std::io::Write;
 use std::path::PathBuf;
@@ -214,4 +218,98 @@ fn eval_gigaam_list() {
     )
     .unwrap();
     println!("GigaAM {interval} ms, paced={paced}: {:.0} s of audio, wall {:.1} s (x{:.3}), load {:.1} s", audio_secs, wall_secs, wall_secs / audio_secs, load_secs);
+}
+
+/// Prints the app's own log lines, for reading what the engine did.
+struct Print;
+impl log::Log for Print {
+    fn enabled(&self, metadata: &log::Metadata) -> bool {
+        metadata.target().starts_with("nexq")
+    }
+    fn log(&self, record: &log::Record) {
+        if self.enabled(record.metadata()) {
+            eprintln!("{}", record.args());
+        }
+    }
+    fn flush(&self) {}
+}
+
+/// A recording played in real time to the provider a meeting would use, through the turns and
+/// sentences made from it: when each sentence went to the classifier, when each turn ended, and the
+/// final text. Times are seconds of the recording.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a downloaded model and a recording"]
+async fn eval_side_wav() {
+    use crate::pipeline::questions::sentences::{SentenceEvent, SentenceTracker};
+    use crate::pipeline::side::{swap::SwapSignal, turns::{TurnKind, TurnTracker}, Party};
+
+    let (Some(dir), Some(wav)) = (env("NEXQ_EVAL_MODEL_DIR"), env("NEXQ_EVAL_WAV")) else {
+        return;
+    };
+    if log::set_logger(&Print).is_ok() {
+        log::set_max_level(log::LevelFilter::Debug);
+    }
+    let samples = read_wav(std::path::Path::new(&wav));
+    let load = move |threads| crate::stt::ort_streaming::load_tdt(std::path::Path::new(&dir), threads);
+    let mut provider = crate::stt::buffered::BufferedStt::new(STTProviderType::ParakeetTdt, "Them", std::sync::Arc::new(load));
+    provider.set_language(&env("NEXQ_EVAL_LANG").unwrap_or_else(|| "auto".into()));
+    let probe = provider.probe();
+
+    let signal = SwapSignal::default();
+    let (tx, mut rx) = tokio::sync::mpsc::channel(256);
+    let results = signal.attach(&tx, provider.reports_turns());
+    drop(tx);
+    provider.start_stream(results).await.expect("the stream starts");
+    while !probe.is_resident() {
+        assert!(probe.error().is_none(), "{:?}", probe.error());
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    let started = Instant::now();
+    let started_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
+    let mut out = out_file();
+    let reader = tokio::spawn(async move {
+        let (mut turns, mut sentences) = (TurnTracker::new(Party::Them), SentenceTracker::default());
+        let mut lines = Vec::new();
+        while let Some(tagged) = rx.recv().await {
+            let at = started.elapsed().as_secs_f64();
+            let report = match tagged.event {
+                SttEvent::Turn(report) => report,
+                SttEvent::Transcript(result) => {
+                    if result.is_final {
+                        lines.push(json!({"kind": "final", "at": at, "text": result.text}));
+                    }
+                    continue;
+                }
+                SttEvent::SpeakersRenumbered => continue,
+            };
+            for turn in turns.apply(report) {
+                let spoken = |ms: u64| (ms as f64 - started_ms as f64) / 1000.0;
+                if matches!(turn.kind, TurnKind::EagerEnd | TurnKind::Resumed | TurnKind::Ended) {
+                    lines.push(json!({"kind": format!("{:?}", turn.kind), "at": at, "start": spoken(turn.start_ms),
+                                      "speech_end": turn.end_ms.map(spoken), "text": turn.text}));
+                }
+                for event in sentences.apply(&turn, 0) {
+                    let (kind, sentence) = match event {
+                        SentenceEvent::Ready(sentence) => ("ready", sentence),
+                        SentenceEvent::Grown(sentence) => ("grown", sentence),
+                        SentenceEvent::Revised(sentence) => ("revised", sentence),
+                    };
+                    lines.push(json!({"kind": kind, "at": at, "id": sentence.id, "text": sentence.text}));
+                }
+            }
+        }
+        lines
+    });
+    for (i, pcm) in samples.chunks(RATE / 10).enumerate() {
+        let due = started + Duration::from_millis((i as u64 + 1) * 100);
+        tokio::time::sleep_until(tokio::time::Instant::from_std(due)).await;
+        let chunk = AudioChunk { pcm_data: pcm.to_vec(), source: AudioSource::System, timestamp_ms: 0, is_speech: true };
+        provider.feed_audio(chunk).await.unwrap();
+    }
+    provider.stop_stream().await.unwrap();
+    drop(provider);
+    for line in reader.await.unwrap() {
+        writeln!(out, "{line}").unwrap();
+    }
 }
