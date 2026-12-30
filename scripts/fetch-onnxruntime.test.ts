@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 // @ts-expect-error plain JavaScript build script
-import { ORT_VERSION, downloadRuntimeArchive, extractArchiveMember, extractionPlan, isEntryPoint } from "./fetch-onnxruntime.mjs";
+import { ORT_VERSION, WEBGPU_MEMBERS, downloadRuntimeArchive, extractArchiveMember, extractionPlan, isEntryPoint } from "./fetch-onnxruntime.mjs";
 
 const primaryUrl = "https://example.test/onnxruntime.zip";
 const fallbackUrl = "https://example.test/microsoft.ml.onnxruntime.nupkg";
@@ -89,6 +89,16 @@ describe("extractionPlan", () => {
 
   it("refuses a platform without a source", () => {
     expect(() => extractionPlan("freebsd", "primary")).toThrow(/freebsd/);
+  });
+});
+
+describe("the bundled libraries", () => {
+  it.each([["win32", "windows"], ["darwin", "macos"], ["linux", "linux"]])("bundles the WebGPU plugin on %s", (platform, config) => {
+    const { bundle } = JSON.parse(readFileSync(`src-tauri/tauri.${config}.conf.json`, "utf8"));
+    for (const member of (WEBGPU_MEMBERS as Record<string, string[]>)[platform]) {
+      const file = member.split("/").pop();
+      expect(bundle.resources[`ort/${file}`]).toBe(file);
+    }
   });
 });
 

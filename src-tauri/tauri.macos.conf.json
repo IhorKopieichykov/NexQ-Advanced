@@ -41,6 +41,7 @@
     ],
     "resources": {
       "ort/libonnxruntime.dylib": "libonnxruntime.dylib",
+      "ort/libonnxruntime_providers_webgpu.dylib": "libonnxruntime_providers_webgpu.dylib",
       "../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md"
     },
     "macOS": {

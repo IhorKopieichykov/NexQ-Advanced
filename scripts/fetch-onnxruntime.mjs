@@ -17,33 +17,38 @@
 // Microsoft.ML.OnnxRuntime package on NuGet is used instead. Both are checked
 // against a pinned SHA-256, so a wrong or tampered archive is never staged.
 //
+// Next to it goes Microsoft's WebGPU plugin (Microsoft.ML.OnnxRuntime.EP.WebGpu on NuGet, MIT),
+// which runs models on the video card through Vulkan, Direct3D 12 or Metal, whoever made the card.
+//
 // Idempotent: skips the download when the staged file already matches.
 
 import { createHash } from "crypto";
 import { execFileSync } from "child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
-import { dirname, join } from "path";
+import { basename, dirname, join } from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import { fetchWithRetry } from "./fetch-retry.mjs";
 
-// Must be >= the ONNX Runtime minor version the `ort` crate targets (ort 2.0.0-rc.12 → 1.24).
+// Must be >= the ONNX Runtime minor version the `ort` crate targets (ort 2.0.0-rc.12 → 1.24)
+// and >= 1.24.4, the oldest one the WebGPU plugin below runs with.
 // Changing it means new checksums for every archive below.
-export const ORT_VERSION = "1.24.2";
+export const ORT_VERSION = "1.24.4";
 
-const VC_RUNTIME_DLLS = ["msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll"];
+// msvcp140_atomic_wait.dll is what the WebGPU plugin needs on top of ONNX Runtime.
+const VC_RUNTIME_DLLS = ["msvcp140.dll", "msvcp140_1.dll", "msvcp140_atomic_wait.dll", "vcruntime140.dll", "vcruntime140_1.dll"];
 
 const RELEASE_URL = `https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}`;
 const NUGET_URL = `https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/${ORT_VERSION}/microsoft.ml.onnxruntime.${ORT_VERSION}.nupkg`;
 // SHA-256 of the .nupkg file itself, not of the library inside it. Cross-check it
 // against the package hash in the NuGet catalog entry for this version, and
 // recompute it whenever ORT_VERSION changes.
-const NUGET_SHA256 = "782564d3d68e87269ea1812cc94710ad06fe014faf093f01a6f89d0bd58719d3";
+const NUGET_SHA256 = "4b978d5065b85e7004b6c6f60ca494bd978fbe6836cbf0a0b52d82b61ab99638";
 
 /**
  * Where each platform's library comes from: the primary archive and the NuGet
  * fallback, each with its checksum, the one archive member to extract and the
- * archive format. macOS: Microsoft publishes arm64 only for 1.24.2 (Apple Silicon).
+ * archive format. macOS: Microsoft publishes arm64 only for 1.24.4 (Apple Silicon).
  * Linux: x86_64 (glibc). The release archive's libonnxruntime.so and .so.1 are
  * symlinks, so the versioned file is the member to extract.
  */
@@ -51,7 +56,7 @@ const SOURCES = {
   win32: {
     primary: {
       url: `${RELEASE_URL}/onnxruntime-win-x64-${ORT_VERSION}.zip`,
-      sha256: "8e3e9c826375352e29cb2614fe44f3d7a4b0ff7b8028ad7a456af9d949a7e8b0",
+      sha256: "d2319fddfb6ea4db99ccc4b60c85c517bcd855721f5daa6a06d40d7cb2ee2357",
       member: `onnxruntime-win-x64-${ORT_VERSION}/lib/onnxruntime.dll`,
       format: "zip",
     },
@@ -65,7 +70,7 @@ const SOURCES = {
   darwin: {
     primary: {
       url: `${RELEASE_URL}/onnxruntime-osx-arm64-${ORT_VERSION}.tgz`,
-      sha256: "0af4fa503e8ea285245b47ee42d0a7461b8156a81270857da0c1d4ecf858abde",
+      sha256: "93787795f47e1eee369182e43ed51b9e5da0878ab0346aecf4258979b8bba989",
       member: `onnxruntime-osx-arm64-${ORT_VERSION}/lib/libonnxruntime.${ORT_VERSION}.dylib`,
       format: "tgz",
     },
@@ -79,7 +84,7 @@ const SOURCES = {
   linux: {
     primary: {
       url: `${RELEASE_URL}/onnxruntime-linux-x64-${ORT_VERSION}.tgz`,
-      sha256: "43725474ba5663642e17684717946693850e2005efbd724ac72da278fead25e6",
+      sha256: "3a211fbea252c1e66290658f1b735b772056149f28321e71c308942cdb54b747",
       member: `onnxruntime-linux-x64-${ORT_VERSION}/lib/libonnxruntime.so.${ORT_VERSION}`,
       format: "tgz",
     },
@@ -90,6 +95,19 @@ const SOURCES = {
       format: "zip", // a .nupkg is a zip
     },
   },
+};
+
+export const WEBGPU_VERSION = "0.6.0";
+const WEBGPU_PACKAGE = {
+  url: `https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.ep.webgpu/${WEBGPU_VERSION}/microsoft.ml.onnxruntime.ep.webgpu.${WEBGPU_VERSION}.nupkg`,
+  sha256: "ec1123d85edff3dd4aa6ed40adcf55df6d69c60319f4430732d930e3db5f83e7",
+};
+
+/** The members of the WebGPU package each platform needs: the plugin, and Windows' shader compiler. */
+export const WEBGPU_MEMBERS = {
+  win32: ["runtimes/win-x64/native/onnxruntime_providers_webgpu.dll", "runtimes/win-x64/native/dxcompiler.dll"],
+  darwin: ["runtimes/osx-arm64/native/libonnxruntime_providers_webgpu.dylib"],
+  linux: ["runtimes/linux-x64/native/libonnxruntime_providers_webgpu.so"],
 };
 
 /** What to save the download as and which member of it to extract. Pure. */
@@ -106,12 +124,12 @@ export function extractionPlan(platform, source) {
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = join(root, "src-tauri", "ort");
 const stampPath = join(outDir, ".version");
+const webgpuStampPath = join(outDir, ".webgpu-version");
 
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
-const isCurrent = (fileName) =>
-  existsSync(join(outDir, fileName)) &&
-  existsSync(stampPath) &&
-  readFileSync(stampPath, "utf8").trim() === ORT_VERSION;
+const isStaged = (fileName, stamp, version) =>
+  existsSync(join(outDir, fileName)) && existsSync(stamp) && readFileSync(stamp, "utf8").trim() === version;
+const isCurrent = (fileName) => isStaged(fileName, stampPath, ORT_VERSION);
 
 function verifyChecksum(url, buf, expectedSha) {
   const actual = sha256(buf);
@@ -173,6 +191,8 @@ export function extractArchiveMember({ archivePath, destination, member, format,
     execFileSyncImpl(tar, [...formatArgs, archivePath, "-C", extractionDir, member], { stdio: "inherit" });
   }
   const extractedPath = join(extractionDir, ...member.split("/"));
+  // Not over the old file: a NexQ that runs meanwhile has it loaded.
+  rmSync(destination, { force: true });
   copyFileSync(extractedPath, destination);
 }
 
@@ -189,6 +209,28 @@ async function downloadAndExtract(platform, destination) {
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+}
+
+/** Stages the WebGPU plugin. */
+async function stageWebGpu(platform) {
+  const members = WEBGPU_MEMBERS[platform];
+  if (members.every((member) => isStaged(basename(member), webgpuStampPath, WEBGPU_VERSION))) {
+    console.log(`[fetch-onnxruntime] WebGPU plugin ${WEBGPU_VERSION} already staged`);
+    return;
+  }
+  const bytes = verifyChecksum(WEBGPU_PACKAGE.url, await downloadBytes(WEBGPU_PACKAGE.url, fetchWithRetry), WEBGPU_PACKAGE.sha256);
+  const tmp = mkdtempSync(join(tmpdir(), "nexq-webgpu-"));
+  try {
+    const archivePath = join(tmp, "webgpu.nupkg");
+    writeFileSync(archivePath, bytes);
+    for (const member of members) {
+      extractArchiveMember({ archivePath, destination: join(outDir, basename(member)), member, format: "zip", platform, extractionDir: tmp });
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+  writeFileSync(webgpuStampPath, WEBGPU_VERSION + "\n");
+  console.log(`[fetch-onnxruntime] staged WebGPU plugin ${WEBGPU_VERSION}`);
 }
 
 async function stageWindows() {
@@ -289,7 +331,9 @@ async function main() {
       await stageLinux();
     } else {
       console.log(`[fetch-onnxruntime] ${process.platform} — skipping (no bundled ONNX Runtime)`);
+      return;
     }
+    await stageWebGpu(process.platform);
   } catch (e) {
     console.error(`[fetch-onnxruntime] ${e.message}`);
     process.exitCode = 1;

@@ -8,6 +8,7 @@
     "category": "Productivity",
     "resources": {
       "ort/libonnxruntime.so": "libonnxruntime.so",
+      "ort/libonnxruntime_providers_webgpu.so": "libonnxruntime_providers_webgpu.so",
       "../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md"
     },
     "linux": {
@@ -18,7 +19,8 @@
           "libssl3t64 | libssl3"
         ],
         "recommends": [
-          "tesseract-ocr"
+          "tesseract-ocr",
+          "libvulkan1"
         ],
         "section": "utils"
       },
@@ -30,7 +32,8 @@
           "libcrypto.so.3()(64bit)"
         ],
         "recommends": [
-          "/usr/bin/tesseract"
+          "/usr/bin/tesseract",
+          "vulkan-loader"
         ]
       },
       "appimage": {

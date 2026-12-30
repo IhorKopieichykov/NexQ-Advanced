@@ -5,7 +5,10 @@
     "resources": {
       "ort/onnxruntime.dll": "onnxruntime.dll",
       "ort/msvcp140.dll": "msvcp140.dll",
+      "ort/onnxruntime_providers_webgpu.dll": "onnxruntime_providers_webgpu.dll",
+      "ort/dxcompiler.dll": "dxcompiler.dll",
       "ort/msvcp140_1.dll": "msvcp140_1.dll",
+      "ort/msvcp140_atomic_wait.dll": "msvcp140_atomic_wait.dll",
       "ort/vcruntime140.dll": "vcruntime140.dll",
       "ort/vcruntime140_1.dll": "vcruntime140_1.dll",
       "../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md"
