@@ -43,7 +43,7 @@ fn run_model(model: DiscoveredModel, worker: &Worker, partials: bool) -> Result<
     let _resident = worker.probe.mark_loaded();
     let cfg = SegmenterConfig { partials, redecode_collapsed_partial: true, ..SegmenterConfig::default() };
     segment_loop(&worker.stop, &worker.audio, &worker.results, worker.segment, &worker.language, cfg, |audio, last| {
-        Ok(buffered::text(&model.recognize(audio, last)?))
+        Ok(buffered::text(&model.recognize(audio, audio.len(), last)?))
     })
 }
 

@@ -387,7 +387,7 @@ impl<'a, R: FnMut(&[f32], bool) -> Result<String, String>> Segmenter<'a, R> {
         // Nothing new was said since the last decode: its text is the final text, unless that text is
         // a collapse (a partial gets one decode and no retry, so a collapsed one is not worth keeping).
         let reuse = match (&self.last_decode_text, self.speech_since_decode) {
-            (Some(text), false) if !(self.cfg.redecode_collapsed_partial && looks_collapsed(text.split_whitespace().count(), end)) => Some(text.clone()),
+            (Some(text), false) if !(self.cfg.redecode_collapsed_partial && looks_collapsed(text.split_whitespace().count(), end, end)) => Some(text.clone()),
             _ => None,
         };
         #[cfg(test)]
@@ -895,9 +895,9 @@ mod tests {
 
     #[test]
     fn a_short_or_wordy_partial_is_always_reused() {
-        assert!(!looks_collapsed(0, 16_000 * 3), "under 4 s is never a collapse");
-        assert!(looks_collapsed(1, 16_000 * 5));
-        assert!(!looks_collapsed(4, 16_000 * 5), "0.8 words a second is speech");
+        assert!(!looks_collapsed(0, 16_000 * 3, 16_000 * 3), "under 4 s is never a collapse");
+        assert!(looks_collapsed(1, 16_000 * 5, 16_000 * 5));
+        assert!(!looks_collapsed(4, 16_000 * 5, 16_000 * 5), "0.8 words a second is speech");
     }
 
     #[test]

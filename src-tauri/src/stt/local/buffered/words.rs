@@ -9,12 +9,12 @@ pub fn text(words: &[Word]) -> String {
     words.iter().map(|word| word.text.as_str()).collect::<Vec<_>>().join(" ")
 }
 
-/// Whether `words` is too few for `samples` of audio: the models sometimes write next to nothing
-/// for a long piece of clear speech. Read speech runs at 2 to 3 words a second, and a meeting
-/// with pauses at well over one.
-pub fn looks_collapsed(words: usize, samples: usize) -> bool {
-    let secs = samples as f64 / SAMPLE_RATE as f64;
-    secs >= 4.0 && (words as f64) < secs * 0.7
+/// Whether `words` is too few for `audio` samples of which `speech` are speech: the models
+/// sometimes write next to nothing for a long piece of clear speech, which runs at 2 to 3 words
+/// a second. The pauses don't count, or whoever speaks slowly would look like a failed run.
+pub fn looks_collapsed(words: usize, audio: usize, speech: usize) -> bool {
+    let secs = |samples: usize| samples as f64 / SAMPLE_RATE as f64;
+    secs(audio) >= 4.0 && (words as f64) < secs(speech) * 0.7
 }
 
 /// What a word is compared by: case and punctuation don't count.
@@ -64,6 +64,14 @@ pub struct SentenceEnd {
     next_start: usize,
 }
 
+impl SentenceEnd {
+    /// The first `count` words are cut off, maybe with the start of its sentence.
+    pub fn cut_before(&mut self, count: usize) {
+        self.count -= count;
+        self.sentence.drain(..self.sentence.len().saturating_sub(self.count));
+    }
+}
+
 /// The sentence ends in the words of a new run, given those of the run before.
 pub fn follow_ends(before: &[SentenceEnd], words: &[Word], now_ms: u64) -> Vec<SentenceEnd> {
     let mut start = 0;
@@ -87,9 +95,30 @@ pub fn follow_ends(before: &[SentenceEnd], words: &[Word], now_ms: u64) -> Vec<S
     sentence_ends(words).into_iter().filter(|&count| count < words.len()).map(follow).collect()
 }
 
+/// Whether the words on both sides of the place `at` are the same in both: up
+/// to three before it and the one after.
+pub fn agree_around(old: &[Word], new: &[Word], at: usize) -> bool {
+    let sides = |words: &[Word]| {
+        let count = words.iter().take_while(|word| word.start < at).count();
+        (words[..count].iter().map(plain).collect::<Vec<_>>(), words.get(count).map(plain))
+    };
+    let ((old_before, old_next), (new_before, new_next)) = (sides(old), sides(new));
+    let tail = &new_before[new_before.len().saturating_sub(3)..];
+    !tail.is_empty() && new_next.is_some() && old_next == new_next && old_before.ends_with(tail)
+}
+
+/// Whether `text` ends with a question mark.
+pub fn is_question(text: &str) -> bool {
+    without_closing(text).ends_with('?')
+}
+
+fn without_closing(text: &str) -> &str {
+    text.trim_end_matches(['"', '\'', '”', '»', ')'])
+}
+
 /// Whether `text` ends like a sentence. The semicolon is the Greek question mark.
 pub fn has_end(text: &str) -> bool {
-    text.trim_end_matches(['"', '\'', '”', '»', ')']).ends_with(['.', '?', '!', '…', ';'])
+    without_closing(text).ends_with(['.', '?', '!', '…', ';'])
 }
 
 const FRAME: usize = ms(30);
@@ -182,6 +211,35 @@ pub mod tests {
         (new[3].start, new[4].start) = (ms(800), ms(1_200));
         let ends = follow_ends(&follow_ends(&[], &old, 5), &new, 9);
         assert_eq!((ends[0].count, ends[0].seen, ends[0].same_words, ends[0].since_ms), (3, 2, false, 5));
+    }
+
+    #[test]
+    fn pauses_dont_make_slow_speech_look_like_a_failed_run() {
+        // From the stress test: "Okay." [2.5 s] "Yeah."
+        assert!(!looks_collapsed(2, ms(4_100), ms(1_100)));
+        assert!(looks_collapsed(2, ms(4_100), ms(4_100)));
+        assert!(!looks_collapsed(0, ms(3_900), ms(3_900)), "too short to tell");
+    }
+
+    #[test]
+    fn the_words_around_a_place_agree_or_not() {
+        // A word every 400 ms: 1 000 is between the third and the fourth.
+        let agree = |old: &str, new: &str| agree_around(&said(old, 0), &said(new, 0), ms(1_000));
+        assert!(agree("we sync the queue and", "We sync the queue, and then"));
+        assert!(!agree("we sync a queue", "we sync the queue"));
+        assert!(!agree("we sync the queue", "we sync the cure"));
+        assert!(!agree("we sync the", "we sync the queue"), "nothing followed it before");
+        // Far before the place anything may change.
+        let (old, new) = (said("hmm so we sync the queue", 0), said("so we sync the queue", 400));
+        assert!(agree_around(&old, &new, ms(1_800)));
+    }
+
+    #[test]
+    fn a_sentence_end_forgets_the_words_cut_off() {
+        let mut ends = follow_ends(&[], &said("While one waits another works. Then", 0), 0);
+        ends[0].cut_before(3);
+        let after = follow_ends(&ends, &said("another works. Then what", 1_200), 0);
+        assert_eq!((after[0].count, after[0].seen, after[0].same_words), (2, 2, true));
     }
 
     #[test]

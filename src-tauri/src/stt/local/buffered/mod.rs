@@ -43,9 +43,9 @@ pub struct Word {
 
 /// A model that recognizes a whole piece of audio at a time.
 pub trait BufferedModel {
-    /// The words in 16 kHz mono `audio`. `thorough` when the text is likely to
-    /// stay and may take longer.
-    fn recognize(&mut self, audio: &[f32], thorough: bool) -> Result<Vec<Word>, String>;
+    /// The words in 16 kHz mono `audio`, of which `speech` samples are speech.
+    /// `thorough` when the text is likely to stay and may take longer.
+    fn recognize(&mut self, audio: &[f32], speech: usize, thorough: bool) -> Result<Vec<Word>, String>;
 }
 
 /// Loads the model, for the given number of threads.
@@ -147,7 +147,7 @@ impl STTProvider for BufferedStt {
                 }
             };
             // The first run is slower than the rest.
-            if let Err(error) = model.recognize(&vec![0.0; ms(500)], false) {
+            if let Err(error) = model.recognize(&vec![0.0; ms(500)], 0, false) {
                 log::warn!("[{side}] The speech model's warm-up failed: {error}");
             }
             let _resident = probe.mark_loaded();

@@ -93,7 +93,7 @@ impl Ctc {
 }
 
 impl BufferedModel for Ctc {
-    fn recognize(&mut self, audio: &[f32], _thorough: bool) -> Result<Vec<Word>, String> {
+    fn recognize(&mut self, audio: &[f32], _speech: usize, _thorough: bool) -> Result<Vec<Word>, String> {
         let tokens = lat_probe::timed(|| recognize(&mut self.encoder, &self.features, audio, &self.head))?;
         Ok(words(&tokens, &self.vocab, self.head.subsampling_factor, 0, audio.len()))
     }

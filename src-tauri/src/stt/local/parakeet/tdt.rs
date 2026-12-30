@@ -172,10 +172,10 @@ impl Tdt {
 }
 
 impl BufferedModel for Tdt {
-    fn recognize(&mut self, audio: &[f32], thorough: bool) -> Result<Vec<Word>, String> {
+    fn recognize(&mut self, audio: &[f32], speech: usize, thorough: bool) -> Result<Vec<Word>, String> {
         let Self { encoder, decoder, joiner, vocab, blank, features, retry } = self;
         lat_probe::timed(|| {
-            recognize_robust(audio, thorough, *retry, |piece, quiet_secs| {
+            recognize_robust(audio, speech, thorough, *retry, |piece, quiet_secs| {
                 #[cfg(test)]
                 RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let tokens = recognize(encoder, decoder, joiner, features, piece, *blank)?;
@@ -246,12 +246,13 @@ fn framed(samples: &[f32], front_secs: f64, back_secs: f64, noise_steps: f32) ->
 /// few hundred milliseconds or framed with a short stretch of quiet usually decodes fine, so the
 /// second attempt rarely repeats the failure. Measured by NexQ on the bundled clip; see
 /// docs/user-guide/ai-providers.md. Whatever attempt wrote the most words wins.
-/// `decode` gets the audio and how much quiet (seconds) was put in front of it.
+/// `speech` is how much of the audio is speech; `decode` gets the audio and how much quiet
+/// (seconds) was put in front of it.
 fn recognize_robust(
-    samples: &[f32], final_pass: bool, retry: Retry, mut decode: impl FnMut(&[f32], f64) -> Result<Vec<Word>, String>,
+    samples: &[f32], speech: usize, final_pass: bool, retry: Retry, mut decode: impl FnMut(&[f32], f64) -> Result<Vec<Word>, String>,
 ) -> Result<Vec<Word>, String> {
     let mut best = decode(samples, 0.0)?;
-    let collapsed = |words: &[Word]| looks_collapsed(words.len(), samples.len());
+    let collapsed = |words: &[Word]| looks_collapsed(words.len(), samples.len(), speech);
     let may_retry = match retry {
         Retry::Off => false,
         Retry::Everything => true,
@@ -361,7 +362,7 @@ mod tests {
         samples: &[f32], final_pass: bool, retry: Retry, mut decode: impl FnMut(&[f32], f64) -> Result<String, String>,
     ) -> Result<String, String> {
         let said = |text: String| text.split_whitespace().map(|word| Word { text: word.into(), start: 0, end: 0 }).collect();
-        super::recognize_robust(samples, final_pass, retry, |piece, quiet| decode(piece, quiet).map(said))
+        super::recognize_robust(samples, samples.len(), final_pass, retry, |piece, quiet| decode(piece, quiet).map(said))
             .map(|words| crate::stt::local::buffered::text(&words))
     }
 
