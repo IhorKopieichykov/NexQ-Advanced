@@ -62,10 +62,12 @@ const BLANK_THRESHOLD: usize = 75;
 /// The blank token ID used by most transducer vocabularies (token 0).
 const BLANK_ID: i64 = 0;
 
-/// The NeMo TDT model (Parakeet TDT, Orukeet) in `model_dir`, for the buffered engine.
-pub(crate) fn load_tdt(model_dir: &std::path::Path, threads: usize) -> Result<Box<dyn crate::stt::buffered::BufferedModel>, String> {
-    let files = crate::stt::local_engines::model_discovery::discover_model_files(model_dir).map_err(|e| e.to_string())?;
-    Ok(Box::new(nemo::Tdt::load(&files, threads)?))
+/// The NeMo model in `model_dir` (Parakeet TDT, Orukeet, Parakeet CTC), for the buffered engine.
+pub(crate) fn load_nemo(model_dir: &std::path::Path, threads: usize) -> Result<Box<dyn crate::stt::buffered::BufferedModel>, String> {
+    Ok(match discover(model_dir)? {
+        DiscoveredModel::Transducer(files) => Box::new(nemo::Tdt::load(&files, threads)?),
+        DiscoveredModel::Ctc(files) => Box::new(ctc::Ctc::load(&files, threads)?),
+    })
 }
 
 /// What the inference thread reports about its model: whether the sessions are in memory,
@@ -166,8 +168,6 @@ pub struct OrtStreamingSTT {
     inference_thread: Option<std::thread::JoinHandle<()>>,
     segment_counter: u64,
     app_handle: Option<AppHandle>,
-    /// See `SegmenterConfig::log_side`.
-    log_side: Option<String>,
     /// Counts this provider as a live local session (decides the thread count).
     _local_session: crate::stt::local_threads::LocalSession,
     probe: Arc<ModelProbe>,
@@ -186,7 +186,6 @@ impl OrtStreamingSTT {
             inference_thread: None,
             segment_counter: 0,
             app_handle: None,
-            log_side: None,
             _local_session: crate::stt::local_threads::LocalSession::register(),
             probe: Arc::new(ModelProbe::default()),
         }
@@ -199,11 +198,6 @@ impl OrtStreamingSTT {
 
     pub fn set_app_handle(&mut self, handle: AppHandle) {
         self.app_handle = Some(handle);
-    }
-
-    /// Put every run of the model in the detailed log, as `side`'s ("You", "Them").
-    pub fn set_log_side(&mut self, side: &str) {
-        self.log_side = Some(side.to_string());
     }
 }
 
@@ -260,7 +254,7 @@ impl STTProvider for OrtStreamingSTT {
         let stop_flag = Arc::clone(&self.stop_flag);
         let seg_start = self.segment_counter;
         let app_handle = self.app_handle.clone();
-        let segmenting = SegmenterConfig { log_side: self.log_side.clone(), ..SegmenterConfig::default() };
+        let segmenting = SegmenterConfig::default();
         let threads = crate::stt::local_threads::session_threads();
         log::info!("OrtStreamingSTT: {threads} threads");
         self.probe.reset();

@@ -8,9 +8,11 @@
 // decoder implements against the same model family.
 
 use crate::stt::provider::SttEvent;
-use super::nemo::Features;
-use super::segmenter::{argmax, decode_tokens, segment_loop_with_pass, SegmenterConfig};
+use super::nemo::{token_text, words, Features};
+use super::segmenter::{argmax, segment_loop_with_pass, SegmenterConfig};
 use super::AudioMessage;
+use crate::stt::buffered::{BufferedModel, Word};
+use crate::stt::local_engines::model_discovery::OfflineModelFiles;
 use ort::session::Session;
 use ort::value::{TensorRef, ValueType};
 use std::collections::HashMap;
@@ -21,14 +23,15 @@ use tokio::sync::mpsc;
 /// the blank, collapse a token repeated on consecutive frames into one.
 /// Mirrors sherpa-onnx's own offline-ctc-greedy-search-decoder.cc.
 /// `num_classes` is the per-frame width: real tokens plus the blank class.
-fn greedy_decode(log_probs: &[f32], valid_frames: usize, num_classes: usize, blank: usize) -> Vec<i64> {
+/// Each token comes with the frame it starts at.
+fn greedy_decode(log_probs: &[f32], valid_frames: usize, num_classes: usize, blank: usize) -> Vec<(i64, usize)> {
     let mut tokens = Vec::new();
     let mut prev: i64 = -1;
     for t in 0..valid_frames {
         let frame = &log_probs[t * num_classes..(t + 1) * num_classes];
         let id = argmax(frame) as i64;
         if id != blank as i64 && id != prev {
-            tokens.push(id);
+            tokens.push((id, t));
         }
         prev = id;
     }
@@ -60,11 +63,10 @@ struct CtcHead {
 }
 
 fn recognize(
-    encoder: &mut Session, features: &Features, samples: &[f32],
-    vocab: &HashMap<i64, String>, head: &CtcHead,
-) -> Result<String, String> {
+    encoder: &mut Session, features: &Features, samples: &[f32], head: &CtcHead,
+) -> Result<Vec<(i64, usize)>, String> {
     let (frames, mel) = features.extract(samples, head.normalize);
-    if frames == 0 { return Ok(String::new()); }
+    if frames == 0 { return Ok(Vec::new()); }
     let lengths = [frames as i64];
     let feature_tensor = TensorRef::from_array_view(([1, mel.len() / frames, frames], &mel[..])).map_err(|e| e.to_string())?;
     let length_tensor = TensorRef::from_array_view(([1], &lengths[..])).map_err(|e| e.to_string())?;
@@ -75,8 +77,31 @@ fn recognize(
     }
     let num_frames = shape[1] as usize;
     let valid = encoded_frames(frames, head.subsampling_factor).min(num_frames);
-    let tokens = greedy_decode(data, valid, head.num_classes, head.blank);
-    Ok(decode_tokens(&tokens, vocab))
+    Ok(greedy_decode(data, valid, head.num_classes, head.blank))
+}
+
+/// A NeMo CTC model (Parakeet CTC 110M) for the buffered engine.
+pub(super) struct Ctc {
+    encoder: Session,
+    vocab: HashMap<i64, String>,
+    head: CtcHead,
+    features: Features,
+}
+
+impl Ctc {
+    pub(super) fn load(files: &OfflineModelFiles, threads: usize) -> Result<Self, String> {
+        let vocab = super::load_tokens(&files.tokens)?;
+        let encoder = super::load_ort_session_with_threads(&files.model, threads)?;
+        let head = read_head(&encoder, &vocab)?;
+        Ok(Self { encoder, vocab, head, features: Features::new(80) })
+    }
+}
+
+impl BufferedModel for Ctc {
+    fn recognize(&mut self, audio: &[f32], _thorough: bool) -> Result<Vec<Word>, String> {
+        let tokens = recognize(&mut self.encoder, &self.features, audio, &self.head)?;
+        Ok(words(&tokens, &self.vocab, self.head.subsampling_factor, 0, audio.len()))
+    }
 }
 
 /// How many frames the encoder makes of `frames` feature frames. The last one, which may
@@ -133,6 +158,21 @@ fn check_contract(
     })
 }
 
+/// What the model says about itself, checked by [`check_contract`].
+fn read_head(encoder: &Session, vocab: &HashMap<i64, String>) -> Result<CtcHead, String> {
+    let input = encoder.inputs().first();
+    let static_classes = encoder.outputs().first().and_then(|output| static_dim(output.dtype(), 2));
+    let metadata = encoder.metadata().map_err(|e| e.to_string())?;
+    check_contract(
+        input.map(|input| input.name()),
+        input.and_then(|input| static_dim(input.dtype(), 1)),
+        static_classes,
+        metadata.custom("subsampling_factor").as_deref(),
+        metadata.custom("normalize_type").as_deref(),
+        vocab,
+    )
+}
+
 // Every argument is a separate input; a parameter struct would only restate them.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn run(
@@ -142,18 +182,7 @@ pub(super) fn run(
     cfg: SegmenterConfig,
     debug: &impl Fn(&str, &str),
 ) -> Result<(), String> {
-    let input = encoder.inputs().first();
-    let static_classes = encoder.outputs().first().and_then(|output| static_dim(output.dtype(), 2));
-    let metadata = encoder.metadata().map_err(|e| e.to_string())?;
-    let head = check_contract(
-        input.map(|input| input.name()),
-        input.and_then(|input| static_dim(input.dtype(), 1)),
-        static_classes,
-        metadata.custom("subsampling_factor").as_deref(),
-        metadata.custom("normalize_type").as_deref(),
-        vocab,
-    )?;
-    drop(metadata);
+    let head = read_head(encoder, vocab)?;
     debug("info", &format!(
         "NeMo CTC: offline 80-bin Slaney mel encoder, subsampling {}, normalize={}",
         head.subsampling_factor, head.normalize
@@ -161,7 +190,7 @@ pub(super) fn run(
     debug("info", &format!("NeMo CTC: {} classes, blank {}", head.num_classes, head.blank));
     let features = Features::new(80);
     segment_loop_with_pass(stop, audio_rx, result_tx, segment, language, cfg, |samples, _| {
-        recognize(encoder, &features, samples, vocab, &head)
+        Ok(token_text(&recognize(encoder, &features, samples, &head)?, vocab))
     })
 }
 
@@ -180,7 +209,7 @@ mod tests {
             frame[id] = 10.0;
             log_probs.extend(frame);
         }
-        assert_eq!(greedy_decode(&log_probs, 7, vocab_size + 1, blank), vec![1, 2, 1]);
+        assert_eq!(greedy_decode(&log_probs, 7, vocab_size + 1, blank), vec![(1, 0), (2, 3), (1, 6)]);
     }
 
     #[test]
@@ -200,7 +229,7 @@ mod tests {
             frame[id] = 10.0;
             log_probs.extend(frame);
         }
-        assert_eq!(greedy_decode(&log_probs, 3, vocab_size + 1, blank), vec![0, 0]);
+        assert_eq!(greedy_decode(&log_probs, 3, vocab_size + 1, blank), vec![(0, 0), (0, 2)]);
     }
 
     #[test]
@@ -276,6 +305,6 @@ mod tests {
             frame[id] = 10.0;
             log_probs.extend(frame);
         }
-        assert_eq!(greedy_decode(&log_probs, 3, 1025, 1024), vec![1023, 5]);
+        assert_eq!(greedy_decode(&log_probs, 3, 1025, 1024), vec![(1023, 0), (5, 2)]);
     }
 }

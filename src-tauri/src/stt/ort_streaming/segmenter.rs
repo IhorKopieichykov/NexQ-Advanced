@@ -11,7 +11,6 @@
 // and the final decode, or a reuse of the last partial, replaces it.
 
 use crate::stt::provider::SttEvent;
-use super::segment_log::{Run, SegmentLog, Source};
 use super::{AudioMessage, TranscriptResult, SAMPLE_RATE};
 use crate::stt::vad::{self, Vad, WINDOW};
 use std::collections::HashMap;
@@ -62,8 +61,6 @@ pub(super) struct SegmenterConfig {
     /// Decode a growing segment to show it as an interim line. Off for audio nobody is reading
     /// while it is heard (a voice note): each segment is then decoded once, when it ends.
     pub partials: bool,
-    /// Whose speech it is ("You", "Them"), for the detailed log. `None` keeps it out of there.
-    pub log_side: Option<String>,
 }
 
 impl Default for SegmenterConfig {
@@ -83,7 +80,6 @@ impl Default for SegmenterConfig {
             partial_max_silence_ms: 200,
             redecode_collapsed_partial: false,
             partials: true,
-            log_side: None,
         }
     }
 }
@@ -92,11 +88,6 @@ impl Default for SegmenterConfig {
 const IDLE_FLUSH: Duration = Duration::from_millis(800);
 /// How long one wait for audio lasts before the stop flag and idle time are checked.
 const POLL: Duration = Duration::from_millis(100);
-
-/// How long `samples` of audio last, in ms.
-fn audio_ms(samples: usize) -> u64 {
-    samples as u64 * 1000 / SAMPLE_RATE as u64
-}
 
 pub(super) fn argmax(values: &[f32]) -> usize {
     values.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map(|x| x.0).unwrap_or(0)
@@ -250,7 +241,6 @@ struct Segmenter<'a, R: FnMut(&[f32], bool) -> Result<String, String>> {
     last_decode_text: Option<String>,
     /// The last partial sent, so an unchanged one is not sent again.
     shown_partial: Option<String>,
-    log: SegmentLog,
 }
 
 impl<'a, R: FnMut(&[f32], bool) -> Result<String, String>> Segmenter<'a, R> {
@@ -259,7 +249,6 @@ impl<'a, R: FnMut(&[f32], bool) -> Result<String, String>> Segmenter<'a, R> {
         language: &str, segment: u64, clock: Box<dyn Fn() -> u64 + 'a>,
     ) -> Self {
         Self {
-            log: SegmentLog::new(cfg.log_side.clone()),
             cfg, vad, recognize, result_tx, clock, segment,
             language: crate::stt::provider::reported_language(language),
             carry: Vec::with_capacity(WINDOW),
@@ -329,14 +318,13 @@ impl<'a, R: FnMut(&[f32], bool) -> Result<String, String>> Segmenter<'a, R> {
             if self.speech_samples < ms(self.cfg.min_speech_ms) {
                 self.discard();
             } else if self.buf.len() >= ms(self.cfg.min_segment_ms) {
-                self.finalize(false, end_ms, &format!("a pause of {pause} ms"))?;
+                self.finalize(false, end_ms)?;
             }
         } else if self.buf.len() >= ms(self.cfg.max_segment_ms) {
             // A hard cut; speech that is still going on continues in the next segment.
-            let max = self.cfg.max_segment_ms;
-            self.finalize(speech, end_ms, &format!("the limit of {max} ms"))?;
+            self.finalize(speech, end_ms)?;
         } else if self.partial_due() {
-            self.partial(end_ms)?;
+            self.partial()?;
         }
         Ok(())
     }
@@ -352,12 +340,10 @@ impl<'a, R: FnMut(&[f32], bool) -> Result<String, String>> Segmenter<'a, R> {
         self.last_decode_text = None;
         self.shown_partial = None;
         self.segment_start_ms = end_ms.saturating_sub(self.buf.len() as u64 * 1000 / SAMPLE_RATE as u64);
-        self.log.start(self.segment_start_ms);
     }
 
     /// Drops a segment that never had enough speech, keeping the pre-roll.
     fn discard(&mut self) {
-        self.log.discard(audio_ms(self.speech_samples));
         #[cfg(test)]
         trace::push(trace::Entry {
             kind: "discard",
@@ -395,22 +381,13 @@ impl<'a, R: FnMut(&[f32], bool) -> Result<String, String>> Segmenter<'a, R> {
 
     /// Decodes the buffer, timing it. `final_pass` tells the recognizer this text becomes the final
     /// line (it may spend more effort), as against a partial that the next decode replaces.
-    /// `end_ms` is when the newest audio was captured.
-    fn decode(&mut self, end: usize, final_pass: bool, end_ms: u64) -> Result<String, String> {
-        let behind_ms = epoch_ms().saturating_sub(end_ms);
+    fn decode(&mut self, end: usize, final_pass: bool) -> Result<String, String> {
         let started = (self.clock)();
         #[cfg(test)]
         let calls_before = trace::calls();
         let text = (self.recognize)(&self.buf[..end], final_pass);
         self.last_decode_ms = (self.clock)().saturating_sub(started);
         self.speech_since_decode = false;
-        self.log.run(Run {
-            final_pass,
-            audio_ms: audio_ms(end),
-            took_ms: self.last_decode_ms,
-            behind_ms,
-            text: text.as_deref().map_err(String::as_str),
-        });
         #[cfg(test)]
         trace::push(trace::Entry {
             kind: if final_pass { "decode_final" } else { "decode_partial" },
@@ -426,19 +403,17 @@ impl<'a, R: FnMut(&[f32], bool) -> Result<String, String>> Segmenter<'a, R> {
     }
 
     /// Decodes the growing segment and shows the text as an interim line.
-    fn partial(&mut self, end_ms: u64) -> Result<(), String> {
+    fn partial(&mut self) -> Result<(), String> {
         self.last_partial_at = Some(self.fed_ms());
         // A failed partial is skipped; the final decode reports a real failure.
-        let Ok(text) = self.decode(self.buf.len(), false, end_ms) else { return Ok(()); };
+        let Ok(text) = self.decode(self.buf.len(), false) else { return Ok(()); };
         self.last_decode_text = Some(text.clone());
         self.last_partial_empty = text.is_empty();
         if !text.is_empty() && self.shown_partial.as_deref() != Some(text.as_str()) {
             self.shown_partial = Some(text.clone());
             let duration = self.buf.len() as u64 * 1000 / SAMPLE_RATE as u64;
             // Interim lines are replaced by the next one: a full channel just drops this one.
-            if self.result_tx.try_send(self.result(text, false, duration).into()).is_err() {
-                self.log.not_shown();
-            }
+            let _ = self.result_tx.try_send(self.result(text, false, duration).into());
         }
         Ok(())
     }
@@ -453,8 +428,8 @@ impl<'a, R: FnMut(&[f32], bool) -> Result<String, String>> Segmenter<'a, R> {
     }
 
     /// Ends the current segment. `continues` starts the next one right away
-    /// (a hard cut in the middle of speech). `why` is for the log.
-    fn finalize(&mut self, continues: bool, end_ms: u64, why: &str) -> Result<(), String> {
+    /// (a hard cut in the middle of speech).
+    fn finalize(&mut self, continues: bool, end_ms: u64) -> Result<(), String> {
         // Long silence at the end is not decoded; a short tail helps the decoder find the end.
         let tail = ms(self.cfg.tail_keep_ms);
         let end = self.buf.len() - self.silence_run.saturating_sub(tail).min(self.buf.len());
@@ -467,16 +442,16 @@ impl<'a, R: FnMut(&[f32], bool) -> Result<String, String>> Segmenter<'a, R> {
         };
         #[cfg(test)]
         let fresh = reuse.is_none();
-        let (text, source) = match reuse {
-            Some(text) => (text, Source::Reused),
+        let text = match reuse {
+            Some(text) => text,
             None => {
                 let words = |t: &str| t.split_whitespace().count();
                 // Redoing a collapsed partial: the decode that was shown stays the fallback.
                 let earlier = self.last_decode_text.clone().filter(|_| self.cfg.redecode_collapsed_partial && !self.speech_since_decode);
-                match (self.decode(end, true, end_ms), earlier) {
-                    (Ok(text), Some(earlier)) if words(&earlier) > words(&text) => (earlier, Source::Earlier),
-                    (Ok(text), _) => (text, Source::LastRun),
-                    (Err(_), Some(earlier)) => (earlier, Source::Earlier),
+                match (self.decode(end, true), earlier) {
+                    (Ok(text), Some(earlier)) if words(&earlier) > words(&text) => earlier,
+                    (Ok(text), _) => text,
+                    (Err(_), Some(earlier)) => earlier,
                     (Err(e), None) => return Err(e),
                 }
             }
@@ -493,7 +468,6 @@ impl<'a, R: FnMut(&[f32], bool) -> Result<String, String>> Segmenter<'a, R> {
             text_chars: text.chars().count(),
             ..Default::default()
         });
-        self.log.close(why, duration, audio_ms(self.speech_samples), source, &text);
         if text.is_empty() {
             if self.shown_partial.is_some() {
                 // The partial turned out to be noise: take it off the screen.
@@ -514,11 +488,11 @@ impl<'a, R: FnMut(&[f32], bool) -> Result<String, String>> Segmenter<'a, R> {
         Ok(())
     }
 
-    /// Finishes what is buffered (idle flush, stop, closed channel). `why` is for the log.
-    fn flush(&mut self, end_ms: u64, why: &str) -> Result<(), String> {
+    /// Finishes what is buffered (idle flush, stop, closed channel).
+    fn flush(&mut self, end_ms: u64) -> Result<(), String> {
         if self.in_segment {
             if self.speech_samples >= ms(self.cfg.min_speech_ms) {
-                self.finalize(false, end_ms, why)?;
+                self.finalize(false, end_ms)?;
             } else {
                 self.discard();
             }
@@ -537,7 +511,7 @@ impl<'a, R: FnMut(&[f32], bool) -> Result<String, String>> Segmenter<'a, R> {
             }
         }
         self.carry.clear();
-        self.flush(end_ms, "the recognizer was stopped")
+        self.flush(end_ms)
     }
 }
 
@@ -597,7 +571,7 @@ fn run_segments<'a>(
                 segmenter.feed(&pcm, arrived_ms)?;
             }
             Ok(AudioMessage::Sync) => {
-                segmenter.flush(epoch_ms(), "the clip ended")?;
+                segmenter.flush(epoch_ms())?;
                 let _ = result_tx.blocking_send(super::synced().into());
             }
             Ok(AudioMessage::Stop) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
@@ -608,7 +582,7 @@ fn run_segments<'a>(
                     return segmenter.finish(epoch_ms());
                 }
                 if received.elapsed() >= IDLE_FLUSH {
-                    segmenter.flush(epoch_ms(), "no more audio came")?;
+                    segmenter.flush(epoch_ms())?;
                 }
             }
         }
@@ -675,42 +649,6 @@ mod tests {
         let mut results = Vec::new();
         while let Ok(result) = rx.try_transcript() { results.push(result); }
         results
-    }
-
-    /// The detailed log of `audio` heard by a recognizer that answers with `texts` in turn.
-    fn logged(audio: &[i16], texts: &[&str]) -> Vec<String> {
-        let (tx, _rx) = mpsc::channel(64);
-        let cfg = SegmenterConfig { log_side: Some("Them".into()), ..SegmenterConfig::default() };
-        let mut texts = texts.iter();
-        let recognize = |_: &[f32], _: bool| Ok(texts.next().expect("one more run than expected").to_string());
-        let mut s = Segmenter::new(Box::new(AmplitudeVad), cfg, recognize, &tx, "en", 0, Box::new(|| 0));
-        feed_all(&mut s, audio);
-        std::mem::take(&mut s.log.lines)
-    }
-
-    #[test]
-    fn the_log_shows_every_run_also_those_that_changed_nothing() {
-        let lines = logged(&[speech(2_100), silence(800)].concat(), &["Seven.", "Seven.", "", "7. What is", "7. What is it?"]);
-        let runs: Vec<&str> = lines.iter().filter(|l| l.contains(" #")).map(|l| l.split(" | ").next().unwrap()).collect();
-        assert_eq!(runs, [
-            "Them seg 1 #1 NEW",
-            "Them seg 1 #2 SAME",
-            "Them seg 1 #3 EMPTY",
-            "Them seg 1 #4 CHANGED \"Seven.\" -> \"7. What is\"",
-            "Them seg 1 #5 ADDED +\"it?\"",
-        ], "{lines:#?}");
-        assert!(lines[0].starts_with("Them seg 1 START at "));
-        let close = lines.last().unwrap();
-        assert!(close.starts_with("Them seg 1 CLOSE: a pause of 600 ms | "), "{close}");
-        assert!(close.contains("5 runs: 3 changed, 1 same, 1 empty, 0 failed"), "{close}");
-        assert!(close.ends_with("the last run, reused: nothing new was said | \"7. What is it?\""), "{close}");
-    }
-
-    #[test]
-    fn the_log_shows_speech_too_short_to_be_recognized() {
-        let lines = logged(&[speech(100), silence(1_000)].concat(), &[]);
-        assert_eq!(lines.len(), 2, "{lines:#?}");
-        assert!(lines[1].starts_with("Them seg 1 DROPPED as noise: only "), "{}", lines[1]);
     }
 
     #[test]

@@ -250,7 +250,7 @@ async fn eval_side_wav() {
         log::set_max_level(log::LevelFilter::Debug);
     }
     let samples = read_wav(std::path::Path::new(&wav));
-    let load = move |threads| crate::stt::ort_streaming::load_tdt(std::path::Path::new(&dir), threads);
+    let load = move |threads| crate::stt::ort_streaming::load_nemo(std::path::Path::new(&dir), threads);
     let mut provider = crate::stt::buffered::BufferedStt::new(STTProviderType::ParakeetTdt, "Them", std::sync::Arc::new(load));
     provider.set_language(&env("NEXQ_EVAL_LANG").unwrap_or_else(|| "auto".into()));
     let probe = provider.probe();

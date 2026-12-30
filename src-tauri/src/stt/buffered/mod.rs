@@ -1,5 +1,5 @@
 //! Live speech-to-text with a model that recognizes a whole piece of audio at a
-//! time (Parakeet TDT, Orukeet) and has no turn detection of its own.
+//! time (Parakeet TDT and CTC, Orukeet) and has no turn detection of its own.
 //!
 //! Two threads per side: the [`listener`] follows speech, pauses and the end of
 //! the turn and never waits for the model; the [`transcriber`] recognizes the

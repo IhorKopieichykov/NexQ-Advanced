@@ -187,7 +187,7 @@ fn recognize(
     Ok(tokens)
 }
 
-fn token_text(tokens: &[(i64, usize)], vocab: &HashMap<i64, String>) -> String {
+pub(super) fn token_text(tokens: &[(i64, usize)], vocab: &HashMap<i64, String>) -> String {
     decode_tokens(&tokens.iter().map(|(id, _)| *id).collect::<Vec<_>>(), vocab)
 }
 
@@ -219,21 +219,12 @@ pub(super) fn run(
     let features = Features::new(128);
     let retry = retry_mode();
     let cfg = SegmenterConfig { redecode_collapsed_partial: retry == Retry::FinalsOnly, ..cfg };
-    let log_side = cfg.log_side.clone();
     segment_loop_with_pass(stop, audio_rx, result_tx, segment, language, cfg, |samples, final_pass| {
         crate::stt::lat_probe::timed(|| {
-            let mut first: Option<String> = None;
             recognize_robust(samples, final_pass, retry, |piece, _| {
                 #[cfg(test)]
                 super::segmenter::trace::count_call();
-                let text = token_text(&recognize(encoder, decoder, joiner, &features, piece, blank)?, vocab);
-                match (&log_side, &first) {
-                    (Some(side), Some(first)) => {
-                        log::debug!("{side} RETRY: too few words for the audio, decoded again | \"{first}\" -> \"{text}\"");
-                    }
-                    _ => first = Some(text.clone()),
-                }
-                Ok(text)
+                Ok(token_text(&recognize(encoder, decoder, joiner, &features, piece, blank)?, vocab))
             })
         })
     })
@@ -277,22 +268,22 @@ impl BufferedModel for Tdt {
         let written = recognize_robust(audio, thorough, RETRY, |piece, quiet_secs| {
             let tokens = recognize(encoder, decoder, joiner, features, piece, *blank)?;
             let shift = (quiet_secs * super::SAMPLE_RATE as f64) as usize;
-            Ok(Written { text: token_text(&tokens, vocab), words: words(&tokens, vocab, shift, audio.len()) })
+            Ok(Written { text: token_text(&tokens, vocab), words: words(&tokens, vocab, SUBSAMPLING, shift, audio.len()) })
         })?;
         Ok(written.words)
     }
 }
 
-/// Samples per encoder frame: 10 ms features, subsampled by eight.
-const FRAME: usize = 1_280;
+/// How many 10 ms feature frames make one encoder frame of a TDT model.
+const SUBSAMPLING: usize = 8;
 
-/// Puts tokens together into words. `shift` samples of quiet were in front of the
-/// audio, which is `length` long.
-fn words(tokens: &[(i64, usize)], vocab: &HashMap<i64, String>, shift: usize, length: usize) -> Vec<Word> {
+/// Puts tokens together into words. An encoder frame is `subsampling` feature frames;
+/// `shift` samples of quiet were in front of the audio, which is `length` long.
+pub(super) fn words(tokens: &[(i64, usize)], vocab: &HashMap<i64, String>, subsampling: usize, shift: usize, length: usize) -> Vec<Word> {
     let mut words: Vec<Word> = Vec::new();
     for (id, frame) in tokens {
         let Some(piece) = vocab.get(id).filter(|piece| !piece.starts_with('<')) else { continue };
-        let at = |frame: usize| (frame * FRAME).saturating_sub(shift).min(length);
+        let at = |frame: usize| (frame * subsampling * 160).saturating_sub(shift).min(length);
         for (i, part) in piece.split('▁').enumerate() {
             if i > 0 || words.is_empty() {
                 words.push(Word { text: String::new(), start: at(*frame), end: at(*frame + 1) });
@@ -474,7 +465,8 @@ mod tests {
         let vocab: HashMap<i64, String> =
             ["<blk>", "▁At", "▁Soft", "Blues", ".", "▁", "5"].iter().enumerate().map(|(i, piece)| (i as i64, piece.to_string())).collect();
         let tokens = [(1, 2), (2, 4), (3, 6), (4, 20), (5, 22), (6, 23)];
-        let words = words(&tokens, &vocab, FRAME, 100 * FRAME);
+        const FRAME: usize = SUBSAMPLING * 160;
+        let words = words(&tokens, &vocab, SUBSAMPLING, FRAME, 100 * FRAME);
         let seen: Vec<_> = words.iter().map(|word| (word.text.as_str(), word.start / FRAME, word.end / FRAME)).collect();
         assert_eq!(seen, [("At", 1, 2), ("SoftBlues.", 3, 6), ("5", 21, 23)]);
         let text = words.iter().map(|word| word.text.as_str()).collect::<Vec<_>>().join(" ");

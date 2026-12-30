@@ -1486,7 +1486,6 @@ async fn create_stt_provider_for_party(
                             &format!("[{}] SherpaOnnx loading model '{}' from {} (lang={})",
                                 party_role, model_id, model_dir.display(), lang));
                         let mut p = crate::stt::ort_streaming::OrtStreamingSTT::new(model_dir);
-                        p.set_log_side(party_role);
                         p.set_language(&lang);
                         p.set_app_handle(app.clone());
                         Ok(Some(Box::new(p)))
@@ -1510,7 +1509,6 @@ async fn create_stt_provider_for_party(
                         &format!("[{}] ORT loading model '{}' from {} (lang={})",
                             party_role, model_id, model_dir.display(), lang));
                     let mut p = crate::stt::ort_streaming::OrtStreamingSTT::new(model_dir);
-                    p.set_log_side(party_role);
                     p.set_language(&lang);
                     p.set_app_handle(app.clone());
                     Ok(Some(Box::new(p)))
@@ -1547,8 +1545,7 @@ async fn create_stt_provider_for_party(
                 .or_else(|_| find_any_downloaded_model(state, "parakeet_tdt"));
             match model_result {
                 Ok(model_dir) => {
-                    // OrtStreamingSTT discovers the layout itself at start_stream
-                    // time: transducer (encoder/decoder/joiner, e.g. 0.6B v3) or
+                    // The layout is discovered when the model loads: transducer (encoder/decoder/joiner, e.g. 0.6B v3) or
                     // a single-file CTC encoder (e.g. 110M) — both run natively,
                     // no external sherpa-onnx-offline program needed.
                     let lang = stt_language.clone();
@@ -1562,17 +1559,8 @@ async fn create_stt_provider_for_party(
                     crate::stt::emit_stt_debug(app, "info", "stt",
                         &format!("[{}] Parakeet model from {} (lang={})",
                             party_role, model_dir.display(), lang));
-                    // TDT writes punctuation and word times, which the buffered engine
-                    // works with; the CTC model has none and keeps the plain segmenter.
-                    if crate::stt::local_engines::model_discovery::discover_model_files(&model_dir).is_ok() {
-                        let load = move |threads| crate::stt::ort_streaming::load_tdt(&model_dir, threads);
-                        let mut p = crate::stt::buffered::BufferedStt::new(STTProviderType::ParakeetTdt, party_role, std::sync::Arc::new(load));
-                        p.set_language(&lang);
-                        p.set_app_handle(app.clone());
-                        return Ok(Some(Box::new(p)));
-                    }
-                    let mut p = crate::stt::ort_streaming::OrtStreamingSTT::new(model_dir);
-                    p.set_log_side(party_role);
+                    let load = move |threads| crate::stt::ort_streaming::load_nemo(&model_dir, threads);
+                    let mut p = crate::stt::buffered::BufferedStt::new(STTProviderType::ParakeetTdt, party_role, std::sync::Arc::new(load));
                     p.set_language(&lang);
                     p.set_app_handle(app.clone());
                     Ok(Some(Box::new(p)))

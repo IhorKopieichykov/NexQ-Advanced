@@ -1,16 +1,12 @@
-//! What the recognizer did with every segment, for the detailed log: when the
-//! segment started, each run of the model with the text it gave and how that
-//! differs from the run before, and why the segment closed. A run whose text
-//! is the same or empty goes nowhere else, so only this log shows it.
-//!
-//! The lines hold what people said: they are written at debug level only.
+//! Pieces of the detailed speech log: how a run of a model differs from the one
+//! before, and times as the log writes them.
 
 use chrono::TimeZone;
 
-/// How a run's text compares to the last text of its segment.
+/// How a run's text compares to that of the run before.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Change {
-    /// The segment's first text.
+    /// The first text.
     New,
     Same,
     /// Only punctuation or letter case.
@@ -78,153 +74,6 @@ fn join(words: &[(String, &str)]) -> String {
     words.iter().map(|(_, word)| *word).collect::<Vec<_>>().join(" ")
 }
 
-/// One run of the model over the segment so far.
-pub(super) struct Run<'a> {
-    /// Its text becomes the segment's final one.
-    pub final_pass: bool,
-    pub audio_ms: u64,
-    pub took_ms: u64,
-    /// How old the newest audio was when the run started.
-    pub behind_ms: u64,
-    pub text: Result<&'a str, &'a str>,
-}
-
-/// Where a segment's final text came from.
-pub(super) enum Source {
-    LastRun,
-    /// Nothing was said since the last run, so there was no other.
-    Reused,
-    /// The last run failed or wrote less than the one before.
-    Earlier,
-}
-
-#[derive(Default)]
-struct Tally {
-    runs: u32,
-    changed: u32,
-    same: u32,
-    empty: u32,
-    failed: u32,
-}
-
-pub(super) struct SegmentLog {
-    /// Whose speech it is; `None` logs nothing (clips and voice notes).
-    side: Option<String>,
-    /// Counts every segment, also those without text.
-    number: u64,
-    tally: Tally,
-    text: String,
-    #[cfg(test)]
-    pub lines: Vec<String>,
-}
-
-impl SegmentLog {
-    pub(super) fn new(side: Option<String>) -> Self {
-        Self {
-            side,
-            number: 0,
-            tally: Tally::default(),
-            text: String::new(),
-            #[cfg(test)]
-            lines: Vec::new(),
-        }
-    }
-
-    fn on(&self) -> bool {
-        self.side.is_some() && (cfg!(test) || log::log_enabled!(log::Level::Debug))
-    }
-
-    fn write(&mut self, what: String) {
-        let line = format!("{} seg {} {what}", self.side.as_deref().unwrap_or_default(), self.number);
-        log::debug!("{line}");
-        #[cfg(test)]
-        self.lines.push(line);
-    }
-
-    /// `start_ms` is also the start of the turn made from the segment.
-    pub(super) fn start(&mut self, start_ms: u64) {
-        self.number += 1;
-        self.tally = Tally::default();
-        self.text.clear();
-        if self.on() {
-            self.write(format!("START at {}", clock_time(start_ms)));
-        }
-    }
-
-    pub(super) fn run(&mut self, run: Run<'_>) {
-        if !self.on() {
-            return;
-        }
-        self.tally.runs += 1;
-        let what = match run.text {
-            Err(error) => {
-                self.tally.failed += 1;
-                format!("FAILED {error}")
-            }
-            Ok(text) => {
-                let change = Change::between(&self.text, text);
-                match change {
-                    Change::Same => self.tally.same += 1,
-                    Change::Empty => self.tally.empty += 1,
-                    _ => self.tally.changed += 1,
-                }
-                if !text.is_empty() {
-                    self.text = text.to_string();
-                }
-                change.describe()
-            }
-        };
-        let mut line = format!(
-            "#{}{} {what} | audio {}, took {} ms, {} ms behind",
-            self.tally.runs,
-            if run.final_pass { " FINAL" } else { "" },
-            seconds(run.audio_ms),
-            run.took_ms,
-            run.behind_ms,
-        );
-        if let Some(text) = run.text.ok().filter(|text| !text.is_empty()) {
-            line.push_str(&format!(" | \"{text}\""));
-        }
-        self.write(line);
-    }
-
-    /// The run's text didn't reach the screen: the reader of the results is behind.
-    pub(super) fn not_shown(&mut self) {
-        if self.on() {
-            self.write(format!("#{} NOT SHOWN: the result queue is full", self.tally.runs));
-        }
-    }
-
-    pub(super) fn close(&mut self, why: &str, audio_ms: u64, speech_ms: u64, source: Source, text: &str) {
-        if !self.on() {
-            return;
-        }
-        let Tally { runs, changed, same, empty, failed } = self.tally;
-        let source = match source {
-            Source::LastRun => "the last run",
-            Source::Reused => "the last run, reused: nothing new was said",
-            Source::Earlier => "an earlier run: the last one was worse",
-        };
-        let text = if text.is_empty() { "no text".to_string() } else { format!("\"{text}\"") };
-        self.write(format!(
-            "CLOSE: {why} | audio {}, speech {} | {runs} runs: {changed} changed, {same} same, {empty} empty, {failed} failed | final from {source} | {text}",
-            seconds(audio_ms),
-            seconds(speech_ms),
-        ));
-    }
-
-    /// Too little speech: never became text.
-    pub(super) fn discard(&mut self, speech_ms: u64) {
-        if self.on() {
-            self.write(format!("DROPPED as noise: only {speech_ms} ms of speech"));
-        }
-    }
-}
-
-fn seconds(ms: u64) -> String {
-    format!("{:.1} s", ms as f64 / 1000.0)
-}
-
 /// Epoch ms as the log's own local time.
 pub(crate) fn clock_time(epoch_ms: u64) -> String {
     match chrono::Local.timestamp_millis_opt(epoch_ms as i64) {
@@ -235,7 +84,7 @@ pub(crate) fn clock_time(epoch_ms: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{change as between, *};
+    use super::change as between;
 
     #[test]
     fn a_change_names_only_what_is_different() {
@@ -253,13 +102,5 @@ mod tests {
     fn a_repeated_word_is_not_counted_from_both_ends() {
         assert_eq!(between("okay", "okay okay"), "ADDED +\"okay\"");
         assert_eq!(between("okay okay", "okay"), "CHANGED \"okay\" -> \"\"");
-    }
-
-    #[test]
-    fn without_a_side_nothing_is_written() {
-        let mut log = SegmentLog::new(None);
-        log.start(0);
-        log.discard(10);
-        assert!(log.lines.is_empty());
     }
 }
