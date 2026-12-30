@@ -105,7 +105,7 @@ impl CredentialManager {
     /// True when `provider` names a key only the backend may read (after the
     /// same normalization every read applies, so look-alike spellings match).
     pub fn is_backend_only(provider: &str) -> bool {
-        Self::matches_reserved(provider, crate::stt::azure_mai_streaming::ID)
+        Self::matches_reserved(provider, crate::stt::cloud::azure_mai_streaming::ID)
             || Self::matches_reserved(provider, crate::net::PASSWORD_KEY)
             || Self::matches_reserved(provider, crate::export_file::FOLDER_KEY)
             || crate::calendar::is_feed_key(provider)
@@ -160,12 +160,12 @@ mod backend_only_tests {
         assert!(CredentialManager::is_backend_only("networ\u{212A}_proxy"));
         assert!(CredentialManager::is_proxy_password("networ\u{212A}_proxy"));
         assert!(CredentialManager::is_backend_only(
-            &crate::stt::azure_mai_streaming::ID.to_uppercase()
+            &crate::stt::cloud::azure_mai_streaming::ID.to_uppercase()
         ));
         // U+017F LATIN SMALL LETTER LONG S upper-cases to 'S', which a
         // case-insensitive Windows lookup treats as the stored 's'.
         assert!(CredentialManager::is_backend_only(
-            &crate::stt::azure_mai_streaming::ID.replace('s', "\u{17F}")
+            &crate::stt::cloud::azure_mai_streaming::ID.replace('s', "\u{17F}")
         ));
         assert!(!CredentialManager::is_backend_only("deepgram"));
     }
@@ -186,7 +186,7 @@ mod backend_only_tests {
         }
         assert!(!CredentialManager::is_write_protected("deepgram"));
         // the MAI key stays writable by its own settings
-        assert!(!CredentialManager::is_write_protected(crate::stt::azure_mai_streaming::ID));
+        assert!(!CredentialManager::is_write_protected(crate::stt::cloud::azure_mai_streaming::ID));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Compares the SHA-256 pinned for every speech model in
-// src-tauri/src/stt/local_engines/model_registry.rs with what the host says the file is now:
+// src-tauri/src/stt/local/downloads/model_registry.rs with what the host says the file is now:
 // GitHub's `digest` of the release asset, or Hugging Face's `x-linked-etag` (the LFS SHA-256).
 // Release assets and `resolve/main` links are mutable: sherpa-onnx replaced the Parakeet TDT 0.6B
 // v3 archive on 2026-12-14 and every download failed its checksum until NexQ pinned the new one.

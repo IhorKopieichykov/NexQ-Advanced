@@ -780,7 +780,7 @@ fn settle(
             .ok_or_else(|| UserError::new("voiceNote.noLocalModel"))?,
     };
     // Flux only listens live; a recording goes to Deepgram's Nova-3 instead.
-    if choice.id == providers::DEEPGRAM && choice.model.as_deref().is_some_and(crate::stt::deepgram_flux::is_flux_model) {
+    if choice.id == providers::DEEPGRAM && choice.model.as_deref().is_some_and(crate::stt::cloud::deepgram::flux::is_flux_model) {
         choice.model = Some("nova-3".to_string());
     }
     let provider = providers::resolve(inventory, &choice, language, vocabulary)?;

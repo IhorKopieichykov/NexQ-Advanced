@@ -16,7 +16,7 @@ use super::cloud::{DeepgramRequest, WhisperRequest};
 use super::transcribe::FileProvider;
 use super::ProviderChoice;
 use crate::state::AppState;
-use crate::stt::sherpa_offline::OfflineModelType;
+use crate::stt::local::sherpa_offline::OfflineModelType;
 use crate::user_error::UserError;
 
 pub const DEEPGRAM: &str = "deepgram";
@@ -105,8 +105,8 @@ fn has(key: &Option<String>) -> bool {
 
 fn custom_endpoint(setting: &OpenAiSetting) -> Option<String> {
     let base = setting.base_url.as_deref().map(str::trim).filter(|b| !b.is_empty())?;
-    let (resolved, _) = crate::stt::whisper_api::resolve_endpoint(Some(base), None).ok()?;
-    (!resolved.eq_ignore_ascii_case(crate::stt::whisper_api::DEFAULT_BASE_URL)).then_some(resolved)
+    let (resolved, _) = crate::stt::cloud::whisper_api::resolve_endpoint(Some(base), None).ok()?;
+    (!resolved.eq_ignore_ascii_case(crate::stt::cloud::whisper_api::DEFAULT_BASE_URL)).then_some(resolved)
 }
 
 /// The host of a URL, for a label ("your Whisper server at 192.168.1.5").
@@ -150,7 +150,7 @@ pub fn local_supports(engine: &str, model_id: &str, language: &str) -> Result<()
     if code == "auto" || code.is_empty() {
         return Ok(());
     }
-    let Some(info) = crate::stt::local_engines::model_registry::get_model(engine, model_id).and_then(|m| m.info.as_ref()) else {
+    let Some(info) = crate::stt::local::downloads::model_registry::get_model(engine, model_id).and_then(|m| m.info.as_ref()) else {
         return Ok(());
     };
     // Empty means English only (the picker reads it the same way).
@@ -217,11 +217,11 @@ pub fn coded_options(inv: &Inventory, language: &str) -> Vec<CodedOption> {
     match custom_endpoint(&inv.openai) {
         Some(base) => {
             let host = host_of(&base);
-            let model = inv.openai.model.clone().filter(|m| !m.trim().is_empty()).unwrap_or_else(|| crate::stt::whisper_api::DEFAULT_MODEL.to_string());
+            let model = inv.openai.model.clone().filter(|m| !m.trim().is_empty()).unwrap_or_else(|| crate::stt::cloud::whisper_api::DEFAULT_MODEL.to_string());
             out.push(cloud_option(OPENAI, Some(model.clone()), format!("Whisper server {host} ({model})"), UserError::new("import.detailSentTo").with("service", host.as_str()), false, true, UserError::new("import.needKey").with("service", host.as_str())));
         }
         None => {
-            let model = inv.openai.model.clone().filter(|m| !m.trim().is_empty()).unwrap_or_else(|| crate::stt::whisper_api::DEFAULT_MODEL.to_string());
+            let model = inv.openai.model.clone().filter(|m| !m.trim().is_empty()).unwrap_or_else(|| crate::stt::cloud::whisper_api::DEFAULT_MODEL.to_string());
             out.push(cloud_option(OPENAI, Some(model.clone()), format!("OpenAI ({model})"), UserError::new("import.detailSentTo").with("service", "OpenAI"), false, has(&inv.openai.openai_key), UserError::new("import.needKey").with("service", "OpenAI")));
         }
     }
@@ -262,7 +262,7 @@ fn size_note(bytes: u64) -> UserError {
 }
 
 fn is_offline_model(m: &LocalModel) -> bool {
-    m.engine == SHERPA && crate::stt::local_engines::model_discovery::discover_offline_model_files(&m.path).is_ok()
+    m.engine == SHERPA && crate::stt::local::downloads::model_discovery::discover_offline_model_files(&m.path).is_ok()
 }
 
 fn cloud_option(id: &str, model: Option<String>, label: String, detail: UserError, diarizes: bool, available: bool, reason: UserError) -> CodedOption {
@@ -321,7 +321,7 @@ fn takes_files(engine: &str) -> bool {
 
 /// The inventory of this app: stored keys, the Deepgram and Groq models in use, downloaded models.
 pub fn inventory(state: &AppState) -> Inventory {
-    use crate::stt::whisper_api::{BASE_URL_CREDENTIAL_KEY, CUSTOM_KEY_CREDENTIAL_KEY, MODEL_CREDENTIAL_KEY, OPENAI_KEY_CREDENTIAL_KEY};
+    use crate::stt::cloud::whisper_api::{BASE_URL_CREDENTIAL_KEY, CUSTOM_KEY_CREDENTIAL_KEY, MODEL_CREDENTIAL_KEY, OPENAI_KEY_CREDENTIAL_KEY};
     let key = |name: &str| state.credentials.as_ref().and_then(|c| c.lock().ok()).and_then(|c| c.get_key(name).ok().flatten());
     let deepgram_model = state.stt.as_ref().and_then(|s| s.lock().ok().map(|r| r.deepgram_config.model.clone())).unwrap_or_default();
     let groq_model = state.shared_groq_config.read().map(|g| g.model.clone()).unwrap_or_default();
@@ -347,7 +347,7 @@ pub fn inventory(state: &AppState) -> Inventory {
                 }
             }
         }
-        sherpa_binary = crate::stt::sherpa_offline::find_offline_binary(manager.models_dir());
+        sherpa_binary = crate::stt::local::sherpa_offline::find_offline_binary(manager.models_dir());
     }
     Inventory {
         deepgram_key: key("deepgram"),
@@ -390,7 +390,7 @@ pub fn resolve(inv: &Inventory, choice: &ProviderChoice, language: &str, vocabul
         }
         OPENAI => {
             let custom = custom_endpoint(&inv.openai);
-            let (base_url, default_model) = crate::stt::whisper_api::resolve_endpoint(inv.openai.base_url.as_deref(), inv.openai.model.as_deref())?;
+            let (base_url, default_model) = crate::stt::cloud::whisper_api::resolve_endpoint(inv.openai.base_url.as_deref(), inv.openai.model.as_deref())?;
             // The OpenAI key goes only to OpenAI's own address, a custom server gets only its own key.
             let (service, api_key) = match &custom {
                 Some(base) => (format!("Whisper server {}", host_of(base)), inv.openai.custom_key.clone().unwrap_or_default()),
@@ -419,7 +419,7 @@ pub fn resolve(inv: &Inventory, choice: &ProviderChoice, language: &str, vocabul
                 WHISPER_CPP => FileProvider::WhisperCpp { model_path: model.path.clone() },
                 SHERPA if is_offline_model(model) => {
                     let binary = inv.sherpa_binary.clone().ok_or_else(|| UserError::new("import.needOfflineProgram"))?;
-                    let files = crate::stt::local_engines::model_discovery::discover_offline_model_files(&model.path).map_err(|e| UserError::new("model.filesUnreadable").with_error("reason", &e))?;
+                    let files = crate::stt::local::downloads::model_discovery::discover_offline_model_files(&model.path).map_err(|e| UserError::new("model.filesUnreadable").with_error("reason", &e))?;
                     let model_type = if model.model_id.contains("sense-voice") { OfflineModelType::SenseVoice } else { OfflineModelType::NemoCtc };
                     FileProvider::SherpaOffline { binary, model: files.model, tokens: files.tokens, model_type }
                 }
@@ -529,7 +529,7 @@ mod tests {
 
     #[test]
     fn import_honours_the_languages_of_every_registry_model() {
-        use crate::stt::local_engines::model_registry::{get_engines, get_models_for_engine};
+        use crate::stt::local::downloads::model_registry::{get_engines, get_models_for_engine};
         let mut checked = 0;
         for engine in get_engines() {
             for model in get_models_for_engine(engine.engine) {

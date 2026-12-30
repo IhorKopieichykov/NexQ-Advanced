@@ -9,7 +9,7 @@ use tauri::{command, State};
 
 use crate::state::AppState;
 use crate::user_error::UserError;
-use crate::stt::local_engines::model_registry::{get_model, SPEAKER_ENGINE, SPEAKER_MODEL_ID};
+use crate::stt::local::downloads::model_registry::{get_model, SPEAKER_ENGINE, SPEAKER_MODEL_ID};
 
 /// What the setting shows about the speaker model.
 #[derive(Debug, Serialize)]

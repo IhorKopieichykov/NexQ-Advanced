@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use super::chunking::{wav_bytes, Span};
 use super::{Check, FileSegment};
 use crate::jobs::engine::JobError;
-use crate::stt::ort_streaming::LiveClip;
+use crate::stt::local::ort_streaming::LiveClip;
 use crate::user_error::UserError;
 
 /// A pause fed after each stretch of speech so the engine closes the line
@@ -135,7 +135,7 @@ fn whisper_lines(state: &mut whisper_rs::WhisperState, samples: &[i16], language
         if segment.no_speech_probability() > 0.8 {
             continue;
         }
-        let text = segment.to_str().map(crate::stt::whisper_cpp::clean_whisper_text).unwrap_or_default();
+        let text = segment.to_str().map(crate::stt::local::whisper_cpp::clean_whisper_text).unwrap_or_default();
         if text.is_empty() {
             continue;
         }
@@ -248,14 +248,14 @@ pub fn sherpa_offline(
     binary: &Path,
     model: &Path,
     tokens: &Path,
-    model_type: crate::stt::sherpa_offline::OfflineModelType,
+    model_type: crate::stt::local::sherpa_offline::OfflineModelType,
     language: &str,
     samples: &[i16],
     spans: &[Span],
     check: Check<'_>,
     progress: &(dyn Fn(f64) + Sync),
 ) -> Result<Vec<FileSegment>, JobError> {
-    use crate::stt::sherpa_offline::{offline_args, parse_offline_text};
+    use crate::stt::local::sherpa_offline::{offline_args, parse_offline_text};
     let working_dir = binary.parent().unwrap_or(binary).to_path_buf();
     let temp = TempAudio::new().map_err(|e| JobError::Failed(UserError::because("import.tempFailed", e)))?;
     let mut lines = Vec::new();

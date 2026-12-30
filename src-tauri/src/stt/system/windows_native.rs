@@ -330,7 +330,7 @@ fn emit_thread_status(app_handle: &Option<tauri::AppHandle>, party: &str, status
             _ => "info",
         };
         let debug_msg = message.unwrap_or_else(|| format!("windows_native [{}]: {}", party, status));
-        super::emit_stt_debug(handle, level, "win-stt", &debug_msg);
+        crate::stt::emit_stt_debug(handle, level, "win-stt", &debug_msg);
     }
 }
 
@@ -339,9 +339,9 @@ fn emit_thread_status(app_handle: &Option<tauri::AppHandle>, party: &str, status
 #[cfg(target_os = "windows")]
 fn emit_thread_error(app_handle: &Option<tauri::AppHandle>, party: &str, error: &crate::user_error::UserError) {
     if let Some(ref handle) = app_handle {
-        let event = super::status_json("windows_native", party, "error", error);
+        let event = crate::stt::status_json("windows_native", party, "error", error);
         let _ = tauri::Emitter::emit(handle, "stt_connection_status", &event);
-        super::emit_stt_debug(handle, "error", "win-stt", &error.message);
+        crate::stt::emit_stt_debug(handle, "error", "win-stt", &error.message);
     }
 }
 

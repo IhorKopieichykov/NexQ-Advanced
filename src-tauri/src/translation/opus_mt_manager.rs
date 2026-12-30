@@ -11,7 +11,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
 use super::opus_mt_registry::{self, OpusMtModelDefinition};
-use crate::stt::local_engines::downloader::DownloadProgress;
+use crate::stt::local::downloads::downloader::DownloadProgress;
 use crate::user_error::UserError;
 
 /// Manages OPUS-MT model downloads, storage, and activation.

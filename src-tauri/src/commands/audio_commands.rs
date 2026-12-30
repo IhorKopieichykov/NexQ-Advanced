@@ -832,7 +832,7 @@ pub async fn start_capture_per_party(
 
     let mai_active = [(&you_side, &you), (&them_side, &them)]
         .iter()
-        .any(|(side, config)| side.has_provider() && config.stt_provider == crate::stt::azure_mai_streaming::ID);
+        .any(|(side, config)| side.has_provider() && config.stt_provider == crate::stt::cloud::azure_mai_streaming::ID);
     let (drain_tx, transcript_drain) = TranscriptDrain::new(mai_active);
 
     // Unique session prefix to avoid segment ID collisions across mid-meeting restarts.
@@ -862,7 +862,7 @@ pub async fn start_capture_per_party(
     let engine_names = them_side.has_provider()
         && them.stt_provider == "deepgram"
         && dg.diarize
-        && !crate::stt::deepgram_flux::is_flux_model(&dg.model);
+        && !crate::stt::cloud::deepgram::flux::is_flux_model(&dg.model);
     let local_diarizer = if them_side.has_provider() {
         crate::diarize::session::start_for_meeting(&app, skip_you_stt, engine_names)
     } else {
@@ -1294,7 +1294,7 @@ async fn create_stt_provider_for_party(
                     }
                     let lang = stt_language.clone();
                     let whisper_config = state.whisper_config.clone();
-                    let mut p = crate::stt::whisper_cpp::WhisperCppSTT::new(model_path, whisper_config);
+                    let mut p = crate::stt::local::whisper_cpp::WhisperCppSTT::new(model_path, whisper_config);
                     p.set_language(&lang);
                     p.set_vocabulary(vocabulary());
                     Ok(Some(Box::new(p)))
@@ -1310,7 +1310,7 @@ async fn create_stt_provider_for_party(
             }
         }
         STTProviderType::WindowsNative => {
-            use crate::stt::windows_native::WindowsNativeSTT;
+            use crate::stt::system::windows_native::WindowsNativeSTT;
             let lang = stt_language.clone();
             let mut provider = if config.is_input_device {
                 // IPolicyConfig already overrides system default to the selected device,
@@ -1333,8 +1333,8 @@ async fn create_stt_provider_for_party(
             // Keyterms: the ones typed in the Deepgram settings, then the vocabulary (first 100).
             dg_config.keyterms = crate::vocabulary::deepgram_keyterms(&dg_config.model, &dg_config.keyterms, &vocabulary());
             let mut p = match key.as_deref() {
-                Some(k) => crate::stt::deepgram::DeepgramSTT::with_api_key(k),
-                None => crate::stt::deepgram::DeepgramSTT::new(),
+                Some(k) => crate::stt::cloud::deepgram::DeepgramSTT::with_api_key(k),
+                None => crate::stt::cloud::deepgram::DeepgramSTT::new(),
             };
             p.set_language(&lang);
             p.set_config(dg_config);
@@ -1344,7 +1344,7 @@ async fn create_stt_provider_for_party(
         }
         STTProviderType::WhisperApi => {
             let lang = stt_language.clone();
-            let mut p = crate::stt::whisper_api::WhisperApiSTT::from_store(
+            let mut p = crate::stt::cloud::whisper_api::WhisperApiSTT::from_store(
                 |k| get_credential_key(state, k),
                 &lang,
             );
@@ -1361,16 +1361,16 @@ async fn create_stt_provider_for_party(
                 if key.is_some() { "present" } else { "MISSING" },
                 if region.is_some() { "present" } else { "MISSING" });
             let mut p = match (key.as_deref(), region.as_deref()) {
-                (Some(k), Some(r)) => crate::stt::azure_speech::AzureSpeechSTT::with_config(k, r),
-                _ => crate::stt::azure_speech::AzureSpeechSTT::new(),
+                (Some(k), Some(r)) => crate::stt::cloud::azure_speech::AzureSpeechSTT::with_config(k, r),
+                _ => crate::stt::cloud::azure_speech::AzureSpeechSTT::new(),
             };
             p.set_language(&lang);
             Ok(Some(Box::new(p)))
         }
         STTProviderType::AzureMaiStreaming => {
-            let key = get_credential_key(state, crate::stt::azure_mai_streaming::ID)
+            let key = get_credential_key(state, crate::stt::cloud::azure_mai_streaming::ID)
                 .unwrap_or_default();
-            let region = get_credential_key(state, crate::stt::azure_mai_streaming::REGION_KEY)
+            let region = get_credential_key(state, crate::stt::cloud::azure_mai_streaming::REGION_KEY)
                 .unwrap_or_default();
             log::info!(
                 "Azure MAI key for '{}': {}, region: {}",
@@ -1378,7 +1378,7 @@ async fn create_stt_provider_for_party(
                 if key.is_empty() { "MISSING" } else { "present" },
                 if region.is_empty() { "MISSING" } else { "present" }
             );
-            let mut p = crate::stt::azure_mai_streaming::AzureMaiSTT::new(
+            let mut p = crate::stt::cloud::azure_mai_streaming::AzureMaiSTT::new(
                 app.clone(),
                 key,
                 region,
@@ -1392,8 +1392,8 @@ async fn create_stt_provider_for_party(
             let key = get_credential_key(state, "groq_whisper");
             log::info!("Groq key for '{}': {}", party_role, if key.is_some() { "present" } else { "MISSING" });
             let mut p = match key.as_deref() {
-                Some(k) => crate::stt::groq_whisper::GroqWhisperSTT::with_api_key(k),
-                None => crate::stt::groq_whisper::GroqWhisperSTT::new(),
+                Some(k) => crate::stt::cloud::groq_whisper::GroqWhisperSTT::with_api_key(k),
+                None => crate::stt::cloud::groq_whisper::GroqWhisperSTT::new(),
             };
             p.set_language(&lang);
             if let Some(own) = config.own_language() {
@@ -1413,8 +1413,8 @@ async fn create_stt_provider_for_party(
             let key = get_credential_key(state, "cartesia");
             log::info!("Cartesia key for '{}': {}", party_role, if key.is_some() { "present" } else { "MISSING" });
             let mut p = match key.as_deref() {
-                Some(k) => crate::stt::cartesia::CartesiaSTT::with_api_key(k),
-                None => crate::stt::cartesia::CartesiaSTT::new(),
+                Some(k) => crate::stt::cloud::cartesia::CartesiaSTT::with_api_key(k),
+                None => crate::stt::cloud::cartesia::CartesiaSTT::new(),
             };
             p.set_language(&lang);
             p.set_app_handle(app.clone());
@@ -1422,10 +1422,10 @@ async fn create_stt_provider_for_party(
             Ok(Some(Box::new(p)))
         }
         STTProviderType::GigaAm => {
-            let mut p = crate::stt::gigaam::GigaAmSTT::with_context_ms(
-                config.gigaam_context_ms.unwrap_or(crate::stt::gigaam::DEFAULT_CONTEXT_MS),
+            let mut p = crate::stt::local::streaming::gigaam::GigaAmSTT::with_context_ms(
+                config.gigaam_context_ms.unwrap_or(crate::stt::local::streaming::gigaam::DEFAULT_CONTEXT_MS),
             );
-            let dir = get_local_model_path(state, "gigaam", crate::stt::local_engines::model_registry::GIGAAM_MODEL_ID)
+            let dir = get_local_model_path(state, "gigaam", crate::stt::local::downloads::model_registry::GIGAAM_MODEL_ID)
                 .map_err(|_| UserError::new("stt.gigaamNotInstalled").with("side", party_role))?;
             p.set_model_dir(dir);
             p.set_language(&stt_language);
@@ -1448,7 +1448,7 @@ async fn create_stt_provider_for_party(
                     let lang = stt_language.clone();
                     // Check if this is a non-transducer model (SenseVoice, etc.)
                     // by trying offline discovery first.
-                    let offline_files = crate::stt::local_engines::model_discovery::discover_offline_model_files(&model_dir);
+                    let offline_files = crate::stt::local::downloads::model_discovery::discover_offline_model_files(&model_dir);
                     if let Ok(offline) = offline_files {
                         // Non-transducer model → use the sherpa-onnx offline program
                         let binary = find_offline_binary_for_state(state);
@@ -1459,11 +1459,11 @@ async fn create_stt_provider_for_party(
                                         party_role, model_id, model_dir.display(), lang));
                                 // Detect model type from model_id
                                 let model_type = if model_id.contains("sense-voice") {
-                                    crate::stt::sherpa_offline::OfflineModelType::SenseVoice
+                                    crate::stt::local::sherpa_offline::OfflineModelType::SenseVoice
                                 } else {
-                                    crate::stt::sherpa_offline::OfflineModelType::NemoCtc
+                                    crate::stt::local::sherpa_offline::OfflineModelType::NemoCtc
                                 };
-                                let mut p = crate::stt::sherpa_offline::SherpaOfflineSTT::new(
+                                let mut p = crate::stt::local::sherpa_offline::SherpaOfflineSTT::new(
                                     binary_path,
                                     offline.model,
                                     offline.tokens,
@@ -1485,7 +1485,7 @@ async fn create_stt_provider_for_party(
                         crate::stt::emit_stt_debug(app, "info", "stt",
                             &format!("[{}] SherpaOnnx loading model '{}' from {} (lang={})",
                                 party_role, model_id, model_dir.display(), lang));
-                        let mut p = crate::stt::ort_streaming::OrtStreamingSTT::new(model_dir);
+                        let mut p = crate::stt::local::ort_streaming::OrtStreamingSTT::new(model_dir);
                         p.set_language(&lang);
                         p.set_app_handle(app.clone());
                         Ok(Some(Box::new(p)))
@@ -1508,7 +1508,7 @@ async fn create_stt_provider_for_party(
                     crate::stt::emit_stt_debug(app, "info", "stt",
                         &format!("[{}] ORT loading model '{}' from {} (lang={})",
                             party_role, model_id, model_dir.display(), lang));
-                    let mut p = crate::stt::ort_streaming::OrtStreamingSTT::new(model_dir);
+                    let mut p = crate::stt::local::ort_streaming::OrtStreamingSTT::new(model_dir);
                     p.set_language(&lang);
                     p.set_app_handle(app.clone());
                     Ok(Some(Box::new(p)))
@@ -1552,15 +1552,15 @@ async fn create_stt_provider_for_party(
                     // Auto-detect needs the multilingual transducer: a CTC folder can't do it,
                     // even when TDT v3 was asked for but only CTC is downloaded.
                     if stt_language.eq_ignore_ascii_case("auto")
-                        && crate::stt::local_engines::model_discovery::discover_model_files(&model_dir).is_err()
+                        && crate::stt::local::downloads::model_discovery::discover_model_files(&model_dir).is_err()
                     {
                         return Err(parakeet_ctc_auto_refusal(party_role));
                     }
                     crate::stt::emit_stt_debug(app, "info", "stt",
                         &format!("[{}] Parakeet model from {} (lang={})",
                             party_role, model_dir.display(), lang));
-                    let load = move |threads| crate::stt::ort_streaming::load_nemo(&model_dir, threads);
-                    let mut p = crate::stt::buffered::BufferedStt::new(STTProviderType::ParakeetTdt, party_role, std::sync::Arc::new(load));
+                    let load = move |threads| crate::stt::local::ort_streaming::load_nemo(&model_dir, threads);
+                    let mut p = crate::stt::local::buffered::BufferedStt::new(STTProviderType::ParakeetTdt, party_role, std::sync::Arc::new(load));
                     p.set_language(&lang);
                     p.set_app_handle(app.clone());
                     Ok(Some(Box::new(p)))
@@ -1580,7 +1580,7 @@ async fn create_stt_provider_for_party(
 fn find_offline_binary_for_state(state: &AppState) -> Option<std::path::PathBuf> {
     let model_mgr = state.model_manager.as_ref()?;
     let mgr = model_mgr.lock().ok()?;
-    crate::stt::sherpa_offline::find_offline_binary(mgr.models_dir())
+    crate::stt::local::sherpa_offline::find_offline_binary(mgr.models_dir())
 }
 
 /// Dev Log message for a model whose offline program is missing.
@@ -1590,7 +1590,7 @@ fn missing_offline_binary(state: &AppState) -> String {
         .as_ref()
         .and_then(|m| m.lock().ok().map(|mgr| mgr.models_dir().to_path_buf()))
         .unwrap_or_default();
-    crate::stt::sherpa_offline::missing_binary_message(&models_dir)
+    crate::stt::local::sherpa_offline::missing_binary_message(&models_dir)
 }
 
 /// Find any downloaded model for an engine (fallback when requested model isn't available).
@@ -1904,7 +1904,7 @@ fn is_multilingual_parakeet_model(model: &str) -> bool {
 }
 
 fn resolve_parakeet_model_id(model: &str) -> String {
-    if is_parakeet_family_model(model) || crate::stt::local_engines::custom_models::is_custom_id(model) {
+    if is_parakeet_family_model(model) || crate::stt::local::downloads::custom_models::is_custom_id(model) {
         model.to_string()
     } else {
         "parakeet-tdt-0.6b-v3-int8".to_string()
@@ -1912,7 +1912,7 @@ fn resolve_parakeet_model_id(model: &str) -> String {
 }
 
 fn is_multilingual_whisper_model(model: &str) -> bool {
-    crate::stt::local_engines::custom_models::is_custom_multilingual_whisper(model)
+    crate::stt::local::downloads::custom_models::is_custom_multilingual_whisper(model)
         || matches!(
         model,
         "tiny" | "base" | "small" | "medium" | "large-v3-turbo"
@@ -1931,7 +1931,7 @@ fn get_credential_key(state: &AppState, provider: &str) -> Option<String> {
 }
 
 /// Get the current Deepgram config from the STT router.
-fn get_deepgram_config(state: &AppState) -> crate::stt::deepgram::DeepgramConfig {
+fn get_deepgram_config(state: &AppState) -> crate::stt::cloud::deepgram::DeepgramConfig {
     state
         .stt
         .as_ref()
@@ -2311,15 +2311,15 @@ mod tests {
     fn azure_mai_streaming_is_selectable_and_supports_auto_detect() {
         use crate::stt::provider::{list_available_providers, STTProviderType};
 
-        let provider = STTProviderType::from_str(crate::stt::azure_mai_streaming::ID).unwrap();
+        let provider = STTProviderType::from_str(crate::stt::cloud::azure_mai_streaming::ID).unwrap();
         assert_eq!(provider, STTProviderType::AzureMaiStreaming);
-        assert_eq!(provider.as_str(), crate::stt::azure_mai_streaming::ID);
+        assert_eq!(provider.as_str(), crate::stt::cloud::azure_mai_streaming::ID);
         assert!(supports_auto_language(&provider, ""));
         assert!(check_auto_language("auto", &provider, None, None, "Them").is_ok());
 
         let selector_entry = list_available_providers()
             .into_iter()
-            .find(|entry| entry.provider_type == crate::stt::azure_mai_streaming::ID)
+            .find(|entry| entry.provider_type == crate::stt::cloud::azure_mai_streaming::ID)
             .expect("MAI provider is advertised to the provider selector");
         assert_eq!(selector_entry.name, "Azure MAI Streaming");
         assert!(selector_entry.requires_api_key);

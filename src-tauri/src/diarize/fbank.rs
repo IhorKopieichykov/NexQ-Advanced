@@ -4,7 +4,7 @@
 //! (25 ms Povey window, 10 ms shift, DC removal, 0.97 pre-emphasis, mel
 //! triangles built in the mel domain from 20 Hz) followed by a per-utterance
 //! mean subtraction ("global-mean" in the model metadata). The ASR extractor
-//! in `stt::fbank` is tuned for other models (Hann window, triangles in the
+//! in `stt::local::streaming::fbank` is tuned for other models (Hann window, triangles in the
 //! linear-Hz domain), so the speaker model gets its own, with the same FFT
 //! crate. Input is 16 kHz mono in [-1, 1]; it is scaled to the int16 range
 //! first, as the model's `normalize_samples = 1` asks.

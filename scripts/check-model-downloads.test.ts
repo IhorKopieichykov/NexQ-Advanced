@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { locate, parseRegistry } from "./check-model-downloads.mjs";
 
 describe("check-model-downloads (offline parts)", () => {
-  const models = parseRegistry(readFileSync("src-tauri/src/stt/local_engines/model_registry.rs", "utf8")) as { id: string; url: string; sha256: string }[];
+  const models = parseRegistry(readFileSync("src-tauri/src/stt/local/downloads/model_registry.rs", "utf8")) as { id: string; url: string; sha256: string }[];
 
   it("reads every pinned download of the registry", () => {
     expect(models.length).toBeGreaterThanOrEqual(15);

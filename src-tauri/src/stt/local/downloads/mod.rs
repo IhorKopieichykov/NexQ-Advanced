@@ -63,7 +63,7 @@ impl ModelManager {
         if let Some(def) = get_model(engine, model_id) {
             let path = self.model_file_path(engine, def.filename);
             if engine == "gigaam" {
-                return crate::stt::gigaam::validate(&path).is_ok();
+                return crate::stt::local::streaming::gigaam::validate(&path).is_ok();
             }
             if def.is_archive {
                 // Archive models are extracted to a directory
@@ -84,7 +84,7 @@ impl ModelManager {
         let def = get_model(engine, model_id)?;
         let path = self.model_file_path(engine, def.filename);
         if engine == "gigaam" {
-            return crate::stt::gigaam::validate(&path).ok().map(|_| path);
+            return crate::stt::local::streaming::gigaam::validate(&path).ok().map(|_| path);
         }
         if def.is_archive {
             if path.is_dir() {

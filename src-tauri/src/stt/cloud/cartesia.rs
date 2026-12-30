@@ -39,7 +39,7 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 use crate::audio::AudioChunk;
-use crate::stt::deepgram::ConnectionStatusEvent;
+use crate::stt::cloud::deepgram::ConnectionStatusEvent;
 use crate::stt::provider::{STTProvider, STTProviderType, TranscriptResult};
 use crate::user_error::UserError;
 

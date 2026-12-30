@@ -24,7 +24,7 @@ use tokio::{
 };
 use uuid::Uuid;
 
-use super::provider::{reported_language, STTProvider, STTProviderType, TranscriptResult};
+use crate::stt::provider::{reported_language, STTProvider, STTProviderType, TranscriptResult};
 use crate::audio::AudioChunk;
 
 pub const ID: &str = "azure_mai_streaming";

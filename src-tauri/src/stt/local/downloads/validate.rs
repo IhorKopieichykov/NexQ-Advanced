@@ -10,7 +10,7 @@ use crate::user_error::UserError;
 
 /// ~24 s of read English speech: two LibriSpeech test-clean utterances (CC BY 4.0, read from
 /// public-domain LibriVox books), joined with 0.3 s of silence. See THIRD_PARTY_NOTICES.md.
-static CLIP_WAV: &[u8] = include_bytes!("../../../resources/speed_check_clip.wav");
+static CLIP_WAV: &[u8] = include_bytes!("../../../../resources/speed_check_clip.wav");
 
 /// Where the first utterance of the clip ends (the second starts after 0.3 s of silence).
 const FIRST_UTTERANCE_SECS: f64 = 6.625;
@@ -74,9 +74,9 @@ fn with_padding(samples: &[i16]) -> Vec<i16> {
 /// ONNX model our streaming engine runs.
 pub fn run_clip(path: &Path, samples: &[i16]) -> Result<ClipRun, String> {
     if path.is_file() {
-        crate::stt::whisper_cpp::transcribe_clip(path, "en", samples)
+        crate::stt::local::whisper_cpp::transcribe_clip(path, "en", samples)
     } else {
-        crate::stt::ort_streaming::transcribe_clip(path, "en", samples)
+        crate::stt::local::ort_streaming::transcribe_clip(path, "en", samples)
     }
 }
 

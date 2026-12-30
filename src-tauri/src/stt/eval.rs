@@ -63,8 +63,8 @@ fn eval_ort_wav() {
     };
     let lang = env("NEXQ_EVAL_LANG").unwrap_or_else(|| "en".into());
     let samples = read_wav(std::path::Path::new(&wav));
-    let _ = crate::stt::ort_streaming::take_segment_trace();
-    let run = crate::stt::ort_streaming::transcribe_clip_results(std::path::Path::new(&dir), &lang, &samples).expect("the model decodes the recording");
+    let _ = crate::stt::local::ort_streaming::take_segment_trace();
+    let run = crate::stt::local::ort_streaming::transcribe_clip_results(std::path::Path::new(&dir), &lang, &samples).expect("the model decodes the recording");
     let mut out = out_file();
     let mut finals = 0;
     let mut partials = 0;
@@ -83,7 +83,7 @@ fn eval_ort_wav() {
         }
     }
     // What the segmenter did with every segment, including the ones that decoded to nothing.
-    for entry in crate::stt::ort_streaming::take_segment_trace() {
+    for entry in crate::stt::local::ort_streaming::take_segment_trace() {
         // One decode call of the segmenter (a partial, or the decode of a final): how long it took and
         // how many model runs it made (a retry of a collapsed decode makes more than one).
         if entry.kind.starts_with("decode_") {
@@ -110,7 +110,7 @@ fn eval_ort_wav() {
         "{}",
         json!({"kind": "summary", "audio_secs": run.audio_secs, "load_secs": run.load_secs, "decode_secs": run.decode_secs,
                "rtf": run.decode_secs / run.audio_secs, "finals": finals, "partials": partials,
-               "threads": crate::stt::local_threads::session_threads()})
+               "threads": crate::stt::local::runtime::threads::session_threads()})
     )
     .unwrap();
     println!("{} finals, {} partials, {:.1} s of audio decoded in {:.1} s (RTF {:.3}, load {:.1} s)", finals, partials, run.audio_secs, run.decode_secs, run.decode_secs / run.audio_secs, run.load_secs);
@@ -170,7 +170,7 @@ fn eval_gigaam_list() {
     }
 
     let (arrivals, load_secs, wall_secs) = runtime.block_on(async {
-        let mut provider = crate::stt::gigaam::GigaAmSTT::with_context_ms(interval);
+        let mut provider = crate::stt::local::streaming::gigaam::GigaAmSTT::with_context_ms(interval);
         provider.set_model_dir(PathBuf::from(&dir));
         provider.set_language(&lang);
         let (tx, mut rx) = tokio::sync::mpsc::channel::<SttEvent>(8_192);
@@ -214,7 +214,7 @@ fn eval_gigaam_list() {
         out,
         "{}",
         json!({"kind": "summary", "interval_ms": interval, "paced": paced, "audio_secs": audio_secs, "load_secs": load_secs, "wall_secs": wall_secs,
-               "rtf": wall_secs / audio_secs, "utterances": utterances.len(), "threads": crate::stt::local_threads::session_threads()})
+               "rtf": wall_secs / audio_secs, "utterances": utterances.len(), "threads": crate::stt::local::runtime::threads::session_threads()})
     )
     .unwrap();
     println!("GigaAM {interval} ms, paced={paced}: {:.0} s of audio, wall {:.1} s (x{:.3}), load {:.1} s", audio_secs, wall_secs, wall_secs / audio_secs, load_secs);
@@ -250,8 +250,8 @@ async fn eval_side_wav() {
         log::set_max_level(log::LevelFilter::Debug);
     }
     let samples = read_wav(std::path::Path::new(&wav));
-    let load = move |threads| crate::stt::ort_streaming::load_nemo(std::path::Path::new(&dir), threads);
-    let mut provider = crate::stt::buffered::BufferedStt::new(STTProviderType::ParakeetTdt, "Them", std::sync::Arc::new(load));
+    let load = move |threads| crate::stt::local::ort_streaming::load_nemo(std::path::Path::new(&dir), threads);
+    let mut provider = crate::stt::local::buffered::BufferedStt::new(STTProviderType::ParakeetTdt, "Them", std::sync::Arc::new(load));
     provider.set_language(&env("NEXQ_EVAL_LANG").unwrap_or_else(|| "auto".into()));
     let probe = provider.probe();
 

@@ -1,35 +1,25 @@
-// Live recognition with models that take a whole piece of audio (Parakeet TDT, Orukeet)
-pub mod buffered;
-pub mod gigaam;
-pub mod deepgram;
-pub mod deepgram_flux;
-pub mod fbank;
-pub mod lat_probe;
-pub mod local_engines;
-pub mod local_threads;
+//! Speech-to-text. Everything outside works with [`provider`]: a side of a meeting
+//! gives a provider audio and gets events back, whatever recognizes the speech.
+//!
+//! - `local`: models that run on this computer, and what they need to run;
+//! - `cloud`: services that need a key;
+//! - `system`: the speech recognition the system brings.
+
+pub mod cloud;
+#[cfg(test)]
+mod eval;
+pub mod local;
 pub mod provider;
-pub mod whisper_cpp;
-pub mod windows_native;
-pub mod word_diff;
-// Sub-PRD 9: Additional providers
-pub mod azure_mai_streaming;
-pub mod azure_speech;
-pub mod cartesia;
-pub mod groq_whisper;
-pub mod whisper_api;
-// STT Engine Overhaul: New streaming providers
-pub mod sherpa_offline;
-pub mod ort_streaming;
 // Pause-based segment merging for all STT providers
 pub mod segment_accumulator;
-// Words of one Deepgram result cut into runs of one speaker
-pub mod speaker_runs;
-// Voice activity detection (Silero, adaptive energy fallback) for the local segmenters
+pub mod system;
+// Voice activity detection (Silero, adaptive energy fallback)
 pub mod vad;
-#[cfg(test)]
-mod eval_harness;
 
+use cloud::{azure_speech, cartesia, deepgram, groq_whisper, whisper_api};
+use local::streaming::gigaam;
 use provider::{STTProvider, STTProviderType};
+use system::windows_native;
 use crate::user_error::UserError;
 
 /// The error a provider returned as a `UserError`: the one it boxed (a coded message of the

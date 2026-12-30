@@ -842,7 +842,7 @@ export interface PublishedWer {
   source_url: string;
 }
 
-/** Mirrors `ModelInfo` in src-tauri/src/stt/local_engines/model_registry.rs. */
+/** Mirrors `ModelInfo` in src-tauri/src/stt/local/downloads/model_registry.rs. */
 export interface LocalSTTModelDetails {
   license: string;
   license_url: string;
@@ -860,7 +860,7 @@ export interface LocalSTTModelDetails {
   benchmarks?: PublishedWer[];
 }
 
-/** What "Check speed on this PC" found. Mirrors `SpeedCheck` in stt/local_engines/validate.rs. */
+/** What "Check speed on this PC" found. Mirrors `SpeedCheck` in stt/local/downloads/validate.rs. */
 export interface SpeedCheckResult {
   engine: string;
   model_id: string;

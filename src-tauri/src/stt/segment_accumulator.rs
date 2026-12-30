@@ -21,7 +21,7 @@
 // - the paragraph already spans MAX_PARAGRAPH_MS (so long monologues still
 //   get fresh timestamps).
 
-use super::provider::TranscriptResult;
+use crate::stt::provider::TranscriptResult;
 
 /// A paragraph that already spans this long ends at the next final.
 pub const MAX_PARAGRAPH_MS: u64 = 60_000;

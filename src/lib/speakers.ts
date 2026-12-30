@@ -3,7 +3,7 @@
 // It replaces two switches that did not agree: `diarizationEnabled` (a frontend-only flag) and
 // Deepgram's `diarize`. `deepgramConfig.diarize` stays on the wire because the backend reads it, but it
 // is derived from this setting and never edited on its own. The backend only applies it to Them and the
-// Room, never to You (stt/deepgram.rs `diarize_active`).
+// Room, never to You (stt/cloud/deepgram/mod.rs `diarize_active`).
 import type { DeepgramConfig, MeetingAudioConfig, SpeakersSetting } from "./types";
 
 /** Off until the person turns it on: telling speakers apart is opt-in. */

@@ -457,7 +457,7 @@ static ORT_STREAMING_MODELS: &[ModelDefinition] = &[
         }),
     },
     // Nemotron streaming (NVIDIA): cache-aware FastConformer RNN-T run by our own ONNX Runtime
-    // code (stt/ort_streaming/nemotron.rs), with partial text every 560 ms chunk. The archives
+    // code (stt/local/streaming/nemotron.rs), with partial text every 560 ms chunk. The archives
     // are the sherpa-onnx int8 exports (k2-fsa/sherpa-onnx, release tag `asr-models`).
     ModelDefinition {
         engine: "ort_streaming",

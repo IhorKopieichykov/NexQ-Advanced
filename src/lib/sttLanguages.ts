@@ -138,7 +138,7 @@ export function isMultilingualNemotron(model?: string | null): boolean {
 /**
  * Languages (two-letter codes) Nemotron 3.5 ASR Streaming transcribes: its 19 transcription-ready
  * and 13 broad-coverage locales. Mirrors NEMOTRON_ML_LANGUAGES in
- * src-tauri/src/stt/local_engines/model_registry.rs.
+ * src-tauri/src/stt/local/downloads/model_registry.rs.
  */
 export const NEMOTRON_35_LANGUAGES = [
   "en", "es", "fr", "it", "pt", "nl", "de", "tr", "ru", "ar", "hi", "ja", "ko", "vi", "uk",
@@ -250,7 +250,7 @@ const PARAKEET_V3_LANGUAGES = [
 
 /**
  * The languages Deepgram's Flux Multilingual (v1.5) takes.
- * One list for both sides: `MULTI_LANGUAGES` in src-tauri/src/stt/deepgram_flux.rs is
+ * One list for both sides: `MULTI_LANGUAGES` in src-tauri/src/stt/cloud/deepgram/flux.rs is
  * checked against autoDetectCases.json by a Rust test.
  */
 export const FLUX_MULTI_LANGUAGES: string[] = cases.fluxMultiLanguages;
@@ -384,7 +384,7 @@ export function sideLanguageHint(
   }
 }
 
-/** Languages Cartesia ink-preview transcribes; `SUPPORTED_LANGUAGES` in src-tauri/src/stt/cartesia.rs. */
+/** Languages Cartesia ink-preview transcribes; `SUPPORTED_LANGUAGES` in src-tauri/src/stt/cloud/cartesia.rs. */
 const CARTESIA_LANGUAGES = [
   "ar", "bn", "bg", "yue", "cs", "da", "nl", "en", "fi", "fr", "ka",
   "de", "el", "gu", "he", "hi", "hu", "id", "it", "ja", "kn", "ko",

@@ -1,8 +1,8 @@
 use crate::stt::provider::SttEvent;
 use super::segmenter::{argmax, decode_tokens, looks_collapsed, segment_loop_with_pass, SegmenterConfig};
 use super::AudioMessage;
-use crate::stt::buffered::{BufferedModel, Word};
-use crate::stt::local_engines::model_discovery::ModelFiles;
+use crate::stt::local::buffered::{BufferedModel, Word};
+use crate::stt::local::downloads::model_discovery::ModelFiles;
 use ort::session::Session;
 use ort::value::{DynValue, Tensor, TensorRef, ValueType};
 use rustfft::{num_complex::Complex, FftPlanner};
@@ -220,7 +220,7 @@ pub(super) fn run(
     let retry = retry_mode();
     let cfg = SegmenterConfig { redecode_collapsed_partial: retry == Retry::FinalsOnly, ..cfg };
     segment_loop_with_pass(stop, audio_rx, result_tx, segment, language, cfg, |samples, final_pass| {
-        crate::stt::lat_probe::timed(|| {
+        crate::stt::local::runtime::lat_probe::timed(|| {
             recognize_robust(samples, final_pass, retry, |piece, _| {
                 #[cfg(test)]
                 super::segmenter::trace::count_call();
@@ -407,7 +407,7 @@ mod tests {
             .split(',')
             .filter_map(|v| v.trim().parse().ok())
             .collect();
-        let files = crate::stt::local_engines::model_discovery::discover_model_files(&dir).unwrap();
+        let files = crate::stt::local::downloads::model_discovery::discover_model_files(&dir).unwrap();
         crate::ort_runtime::ensure_loaded().unwrap();
         let mut encoder = super::super::load_ort_session_with_threads(&files.encoder, 4).unwrap();
         let mut decoder = super::super::load_ort_session_with_threads(&files.decoder, 4).unwrap();

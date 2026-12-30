@@ -289,7 +289,7 @@ pub fn run() {
     store_guard::refresh_backups(&data_dir, std::time::SystemTime::now());
 
     tauri::Builder::default()
-        .manage(stt::azure_mai_streaming::MaiBridge::default())
+        .manage(stt::cloud::azure_mai_streaming::MaiBridge::default())
         // Must be first: a second launch forwards to this process and exits,
         // preventing duplicate tray icons.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
@@ -363,7 +363,7 @@ pub fn run() {
 
             // -- Initialize ModelManager --
             let models_dir = app_data_dir.join("models");
-            let model_mgr = stt::local_engines::ModelManager::new(models_dir);
+            let model_mgr = stt::local::downloads::ModelManager::new(models_dir);
             app_state.model_manager = Some(Arc::new(Mutex::new(model_mgr)));
             log::info!("Model manager initialized");
 
@@ -872,11 +872,11 @@ pub fn run() {
             audio_commands::ensure_ipolicy_override,
             // == COMMANDS: stt ==
             stt_commands::set_stt_provider,
-            stt::azure_mai_streaming::azure_mai_register,
-            stt::azure_mai_streaming::azure_mai_read,
-            stt::azure_mai_streaming::azure_mai_event,
-            stt::azure_mai_streaming::azure_mai_token,
-            stt::azure_mai_streaming::test_azure_mai_connection,
+            stt::cloud::azure_mai_streaming::azure_mai_register,
+            stt::cloud::azure_mai_streaming::azure_mai_read,
+            stt::cloud::azure_mai_streaming::azure_mai_event,
+            stt::cloud::azure_mai_streaming::azure_mai_token,
+            stt::cloud::azure_mai_streaming::test_azure_mai_connection,
             stt_commands::set_stt_language,
             stt_commands::test_stt_connection,
             stt_commands::get_available_stt_providers,

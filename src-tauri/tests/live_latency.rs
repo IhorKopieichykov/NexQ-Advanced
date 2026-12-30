@@ -132,19 +132,19 @@ fn make_provider(engine: &str) -> Box<dyn STTProvider> {
     match engine {
         "parakeet" => {
             let dir = std::env::var("NEXQ_LAT_PARAKEET").expect("NEXQ_LAT_PARAKEET");
-            let mut p = nexq_lib::stt::ort_streaming::OrtStreamingSTT::new(dir.into());
+            let mut p = nexq_lib::stt::local::ort_streaming::OrtStreamingSTT::new(dir.into());
             p.set_language("en");
             Box::new(p)
         }
         "nemotron" => {
             let dir = std::env::var("NEXQ_LAT_NEMOTRON").expect("NEXQ_LAT_NEMOTRON");
-            let mut p = nexq_lib::stt::ort_streaming::OrtStreamingSTT::new(dir.into());
+            let mut p = nexq_lib::stt::local::ort_streaming::OrtStreamingSTT::new(dir.into());
             p.set_language("en");
             Box::new(p)
         }
         "whisper" => {
             let f = std::env::var("NEXQ_LAT_WHISPER").expect("NEXQ_LAT_WHISPER");
-            let mut p = nexq_lib::stt::whisper_cpp::WhisperCppSTT::new(f.into(), Arc::new(RwLock::new(DualPassConfig::default())));
+            let mut p = nexq_lib::stt::local::whisper_cpp::WhisperCppSTT::new(f.into(), Arc::new(RwLock::new(DualPassConfig::default())));
             p.set_language("en");
             p.set_vocabulary(Vec::new());
             Box::new(p)
@@ -181,7 +181,7 @@ fn live_latency_both_sides_local() {
     let mask = usize::from_str_radix(&std::env::var("NEXQ_LAT_AFFINITY").unwrap_or("55".into()), 16).unwrap();
     pin(mask);
     cap(mask);
-    nexq_lib::stt::lat_probe::enable();
+    nexq_lib::stt::local::runtime::lat_probe::enable();
     let engines = std::env::var("NEXQ_LAT_ENGINES").unwrap_or("parakeet,parakeet".into());
     let eng: Vec<&str> = engines.split(',').collect();
     let you_pcm = read_wav(&std::env::var("NEXQ_LAT_YOU").expect("NEXQ_LAT_YOU"));
@@ -311,7 +311,7 @@ fn live_latency_both_sides_local() {
     padded.extend(vec![0i16; 16000 * 3]);
     feed_all(&mut sides, &[&padded, &padded], &[0, 0], &mut None, &mut None);
     std::thread::sleep(Duration::from_secs(3));
-    let before: std::collections::HashMap<_, _> = nexq_lib::stt::lat_probe::snapshot();
+    let before: std::collections::HashMap<_, _> = nexq_lib::stt::local::runtime::lat_probe::snapshot();
     for s in &sides { s.events.lock().unwrap().clear(); s.label_wait.lock().unwrap().clear(); }
 
     // Measured run.
@@ -419,7 +419,7 @@ fn live_latency_both_sides_local() {
     std::thread::sleep(Duration::from_secs(5));
     let wall = wall0.elapsed().as_secs_f64();
     let cpu = proc_cpu_secs() - cpu0;
-    let after = nexq_lib::stt::lat_probe::snapshot();
+    let after = nexq_lib::stt::local::runtime::lat_probe::snapshot();
 
     let mut lag_s = lag.clone();
     println!("FEEDER tick lag ms: p50={:.2} p95={:.2} max={:.2}", pct(&mut lag_s, 0.5), pct(&mut lag_s, 0.95), lag.iter().cloned().fold(0.0, f64::max));

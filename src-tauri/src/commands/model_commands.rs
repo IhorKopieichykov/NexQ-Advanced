@@ -9,7 +9,7 @@ use tauri_plugin_store::StoreExt;
 
 use crate::idle_unload::IdleTimeout;
 use crate::state::AppState;
-use crate::stt::local_engines::{custom_models, validate};
+use crate::stt::local::downloads::{custom_models, validate};
 
 /// Where the frontend keeps its settings.
 const STORE_FILE: &str = "config.json";

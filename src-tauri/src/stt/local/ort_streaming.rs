@@ -33,15 +33,15 @@ use segmenter::SegmenterConfig;
 /// Which model layout a model directory holds: a transducer (encoder +
 /// decoder + joiner) or a single-file CTC encoder (no decoder/joiner).
 enum DiscoveredModel {
-    Transducer(crate::stt::local_engines::model_discovery::ModelFiles),
-    Ctc(crate::stt::local_engines::model_discovery::OfflineModelFiles),
+    Transducer(crate::stt::local::downloads::model_discovery::ModelFiles),
+    Ctc(crate::stt::local::downloads::model_discovery::OfflineModelFiles),
 }
 
 fn discover(model_dir: &std::path::Path) -> Result<DiscoveredModel, String> {
-    match crate::stt::local_engines::model_discovery::discover_model_files(model_dir) {
+    match crate::stt::local::downloads::model_discovery::discover_model_files(model_dir) {
         Ok(files) => Ok(DiscoveredModel::Transducer(files)),
         Err(transducer_err) => {
-            crate::stt::local_engines::model_discovery::discover_offline_model_files(model_dir)
+            crate::stt::local::downloads::model_discovery::discover_offline_model_files(model_dir)
                 .map(DiscoveredModel::Ctc)
                 .map_err(|ctc_err| format!("{transducer_err}; {ctc_err}"))
         }
@@ -63,7 +63,7 @@ const BLANK_THRESHOLD: usize = 75;
 const BLANK_ID: i64 = 0;
 
 /// The NeMo model in `model_dir` (Parakeet TDT, Orukeet, Parakeet CTC), for the buffered engine.
-pub(crate) fn load_nemo(model_dir: &std::path::Path, threads: usize) -> Result<Box<dyn crate::stt::buffered::BufferedModel>, String> {
+pub(crate) fn load_nemo(model_dir: &std::path::Path, threads: usize) -> Result<Box<dyn crate::stt::local::buffered::BufferedModel>, String> {
     Ok(match discover(model_dir)? {
         DiscoveredModel::Transducer(files) => Box::new(nemo::Tdt::load(&files, threads)?),
         DiscoveredModel::Ctc(files) => Box::new(ctc::Ctc::load(&files, threads)?),
@@ -169,7 +169,7 @@ pub struct OrtStreamingSTT {
     segment_counter: u64,
     app_handle: Option<AppHandle>,
     /// Counts this provider as a live local session (decides the thread count).
-    _local_session: crate::stt::local_threads::LocalSession,
+    _local_session: crate::stt::local::runtime::threads::LocalSession,
     probe: Arc<ModelProbe>,
 }
 
@@ -186,7 +186,7 @@ impl OrtStreamingSTT {
             inference_thread: None,
             segment_counter: 0,
             app_handle: None,
-            _local_session: crate::stt::local_threads::LocalSession::register(),
+            _local_session: crate::stt::local::runtime::threads::LocalSession::register(),
             probe: Arc::new(ModelProbe::default()),
         }
     }
@@ -255,13 +255,13 @@ impl STTProvider for OrtStreamingSTT {
         let seg_start = self.segment_counter;
         let app_handle = self.app_handle.clone();
         let segmenting = SegmenterConfig::default();
-        let threads = crate::stt::local_threads::session_threads();
+        let threads = crate::stt::local::runtime::threads::session_threads();
         log::info!("OrtStreamingSTT: {threads} threads");
         self.probe.reset();
         let probe = Arc::clone(&self.probe);
 
         let thread = std::thread::Builder::new()
-            .name(format!("ort-stt-inference-{}", crate::stt::lat_probe::tag()))
+            .name(format!("ort-stt-inference-{}", crate::stt::local::runtime::lat_probe::tag()))
             .spawn(move || {
                 inference_thread_main(
                     discovered,
@@ -358,11 +358,11 @@ pub fn transcribe_clip(
     model_dir: &std::path::Path,
     language: &str,
     samples: &[i16],
-) -> Result<super::local_engines::validate::ClipRun, String> {
+) -> Result<crate::stt::local::downloads::validate::ClipRun, String> {
     let run = transcribe_clip_results(model_dir, language, samples)?;
     let mut lines = ClipLines::default();
     run.results.iter().for_each(|result| lines.take(result));
-    Ok(super::local_engines::validate::ClipRun {
+    Ok(crate::stt::local::downloads::validate::ClipRun {
         text: lines.finish().join(" "),
         load_secs: run.load_secs,
         decode_secs: run.decode_secs,
@@ -437,7 +437,7 @@ impl LiveClip {
         let probe = Arc::new(ModelProbe::default());
         let thread_probe = Arc::clone(&probe);
         let thread_abort = Arc::clone(&abort);
-        let threads = crate::stt::local_threads::session_threads();
+        let threads = crate::stt::local::runtime::threads::session_threads();
         let short = language.split('-').next().unwrap_or(language).to_string();
         let prompt_language = language.to_string();
         let thread = std::thread::Builder::new()
@@ -567,7 +567,7 @@ pub(crate) fn transcribe_clip_results(
 
     let probe = Arc::new(ModelProbe::default());
     let thread_probe = Arc::clone(&probe);
-    let threads = crate::stt::local_threads::session_threads();
+    let threads = crate::stt::local::runtime::threads::session_threads();
     let language = language.to_string();
     let started = std::time::Instant::now();
     let thread = std::thread::Builder::new()
@@ -1138,7 +1138,7 @@ fn inference_thread_main(
 
     // Initialize Fbank feature extractor with the model's expected feature dimension
     let feature_dim = state_mgr.feature_dim;
-    let mut fbank = crate::stt::fbank::FbankExtractor::with_num_mels(feature_dim);
+    let mut fbank = crate::stt::local::streaming::fbank::FbankExtractor::with_num_mels(feature_dim);
 
     // Buffer for accumulating Fbank frames until we have enough for one encoder call
     let mut feature_buffer: Vec<Vec<f32>> = Vec::new();
@@ -1921,7 +1921,7 @@ mod live_tests {
 #[cfg(test)]
 mod residency_tests {
     use super::*;
-    use crate::stt::local_engines::custom_models::test_support::*;
+    use crate::stt::local::downloads::custom_models::test_support::*;
 
     /// The text of `struct <name> { ... }` in a source file.
     fn struct_body<'a>(source: &'a str, header: &str) -> &'a str {
@@ -1958,7 +1958,7 @@ mod residency_tests {
         for forbidden in ["Session", "Tensor", "EncoderStateManager"] {
             assert!(!provider.contains(forbidden), "OrtStreamingSTT holds {forbidden}");
         }
-        let whisper = include_str!("whisper_cpp.rs");
+        let whisper = include_str!("whisper_cpp/mod.rs");
         let provider = struct_body(whisper, "pub struct WhisperCppSTT {");
         for forbidden in ["WhisperContext", "WhisperState"] {
             assert!(!provider.contains(forbidden), "WhisperCppSTT holds {forbidden}");
@@ -2015,7 +2015,7 @@ mod residency_tests {
     #[test]
     #[ignore = "needs a downloaded model and the ONNX Runtime DLL"]
     fn a_real_model_passes_the_import_check_and_gets_a_speed() {
-        use crate::stt::local_engines::validate;
+        use crate::stt::local::downloads::validate;
         let dir = PathBuf::from(std::env::var("NEXQ_NEMOTRON_DIR").expect("set NEXQ_NEMOTRON_DIR"));
         let run = validate::check_decodes(&dir).expect("decodes the validation clip");
         println!("import check text: {}", run.text);

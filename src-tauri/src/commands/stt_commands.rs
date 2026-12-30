@@ -93,7 +93,7 @@ pub async fn test_stt_connection(app: AppHandle, provider: String) -> Result<boo
     if provider_type == STTProviderType::GigaAm {
         let manager = state.model_manager.as_ref().ok_or_else(UserError::not_ready)?;
         let manager = manager.lock().map_err(|_| UserError::busy())?;
-        return Ok(manager.is_model_downloaded("gigaam", crate::stt::local_engines::model_registry::GIGAAM_MODEL_ID));
+        return Ok(manager.is_model_downloaded("gigaam", crate::stt::local::downloads::model_registry::GIGAAM_MODEL_ID));
     }
 
     // MAI's test opens a short-lived SDK bridge session. Read its credentials
@@ -101,7 +101,7 @@ pub async fn test_stt_connection(app: AppHandle, provider: String) -> Result<boo
     // across the asynchronous SDK probe.
     if provider_type == STTProviderType::AzureMaiStreaming {
         let (key, region) = get_azure_mai_credentials(&state)?;
-        return crate::stt::azure_mai_streaming::test_azure_mai_connection(app, key, region).await;
+        return crate::stt::cloud::azure_mai_streaming::test_azure_mai_connection(app, key, region).await;
     }
 
     // Initialize STTRouter if needed
@@ -174,7 +174,7 @@ fn load_whisper_api_credentials(
     router: &mut crate::stt::STTRouter,
     cred: &crate::credentials::CredentialManager,
 ) {
-    use crate::stt::whisper_api as w;
+    use crate::stt::cloud::whisper_api as w;
     let get = |key: &str| {
         cred.get_key(key)
             .ok()
@@ -200,11 +200,11 @@ fn get_azure_mai_credentials(state: &AppState) -> Result<(String, String), UserE
         .lock()
         .map_err(|_| UserError::busy())?;
     let key = credentials
-        .get_key(crate::stt::azure_mai_streaming::ID)
+        .get_key(crate::stt::cloud::azure_mai_streaming::ID)
         .map_err(|e| UserError::because("credentials.readFailed", e))?
         .ok_or_else(|| UserError::new("stt.maiKeyMissing"))?;
     let region = credentials
-        .get_key(crate::stt::azure_mai_streaming::REGION_KEY)
+        .get_key(crate::stt::cloud::azure_mai_streaming::REGION_KEY)
         .map_err(|e| UserError::because("credentials.readFailed", e))?
         .ok_or_else(|| UserError::new("stt.maiRegionMissing"))?;
     Ok((key, region))
@@ -275,7 +275,7 @@ fn ensure_stt_initialized(_app: &AppHandle, state: &AppState) -> Result<(), User
 /// The config takes effect on the next Deepgram connection (not mid-stream).
 #[command]
 pub async fn update_deepgram_config(app: AppHandle, config_json: String) -> Result<(), UserError> {
-    let config: crate::stt::deepgram::DeepgramConfig = serde_json::from_str(&config_json)
+    let config: crate::stt::cloud::deepgram::DeepgramConfig = serde_json::from_str(&config_json)
         .map_err(UserError::internal)?;
 
     let state = app.state::<AppState>();
@@ -294,7 +294,7 @@ pub async fn update_deepgram_config(app: AppHandle, config_json: String) -> Resu
 /// on each API call, so settings changes apply to the very next batch.
 #[command]
 pub async fn update_groq_config(app: AppHandle, config_json: String) -> Result<(), UserError> {
-    let config: crate::stt::groq_whisper::GroqConfig = serde_json::from_str(&config_json)
+    let config: crate::stt::cloud::groq_whisper::GroqConfig = serde_json::from_str(&config_json)
         .map_err(UserError::internal)?;
 
     let state = app.state::<AppState>();
@@ -384,7 +384,7 @@ pub async fn get_pause_threshold(app: AppHandle) -> Result<u64, UserError> {
 #[command]
 pub async fn estimate_deepgram_cost(duration_minutes: f32) -> Result<String, UserError> {
     let streams = 2u32; // typically You + Them
-    let (cost, rate) = crate::stt::deepgram::estimate_cost(duration_minutes, streams);
+    let (cost, rate) = crate::stt::cloud::deepgram::estimate_cost(duration_minutes, streams);
     let result = serde_json::json!({
         "cost_usd": (cost * 100.0).round() / 100.0,
         "streams": streams,

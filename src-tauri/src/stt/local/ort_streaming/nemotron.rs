@@ -805,7 +805,7 @@ impl<'a, D: ChunkDecoder> Streamer<'a, D> {
         let features = channel_major(&self.pending[..self.window * self.dim], self.window, self.dim);
         let dec = &mut self.dec;
         let window = self.window;
-        let new = crate::stt::lat_probe::timed(|| dec.decode_window(&features, window))?;
+        let new = crate::stt::local::runtime::lat_probe::timed(|| dec.decode_window(&features, window))?;
         self.tokens.extend(new);
         self.pending.drain(..self.shift * self.dim);
         Ok(())

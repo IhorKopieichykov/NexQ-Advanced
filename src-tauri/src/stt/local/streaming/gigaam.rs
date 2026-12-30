@@ -1,6 +1,6 @@
 // Stateful GigaAM v4 streaming RNN-T, matching the model's stream_test.py.
 use crate::stt::provider::SttEvent;
-use super::provider::{STTProvider, STTProviderType, TranscriptResult};
+use crate::stt::provider::{STTProvider, STTProviderType, TranscriptResult};
 use crate::audio::AudioChunk;
 use crate::user_error::UserError;
 use async_trait::async_trait;
@@ -138,7 +138,7 @@ impl Stream {
         let frontend = load(&dir.join("frontend.onnx"), 1)?;
         let encoder = load(
             &dir.join("step.onnx"),
-            crate::stt::local_threads::session_threads(),
+            crate::stt::local::runtime::threads::session_threads(),
         )?;
         let mut decoder = load(&dir.join("decoder.onnx"), 1)?;
         let joint = load(&dir.join("joint.onnx"), 1)?;
@@ -341,13 +341,13 @@ impl Stream {
 // A token also proves that the model is still hearing speech, even if the VAD
 // is uncertain (for example with a quiet microphone).
 struct Endpoint {
-    vad: Box<dyn super::vad::Vad>,
+    vad: Box<dyn crate::stt::vad::Vad>,
     pending: Vec<f32>,
     silence: usize,
 }
 
 impl Endpoint {
-    fn new(vad: Box<dyn super::vad::Vad>) -> Self {
+    fn new(vad: Box<dyn crate::stt::vad::Vad>) -> Self {
         Self {
             vad,
             pending: Vec::new(),
@@ -359,12 +359,12 @@ impl Endpoint {
         self.pending
             .extend(audio.iter().map(|&s| s as f32 / 32768.0));
         let mut consumed = 0;
-        while self.pending.len() - consumed >= super::vad::WINDOW {
-            let end = consumed + super::vad::WINDOW;
+        while self.pending.len() - consumed >= crate::stt::vad::WINDOW {
+            let end = consumed + crate::stt::vad::WINDOW;
             if self.vad.push_window(&self.pending[consumed..end]) {
                 self.silence = 0;
             } else {
-                self.silence = self.silence.saturating_add(super::vad::WINDOW);
+                self.silence = self.silence.saturating_add(crate::stt::vad::WINDOW);
             }
             consumed = end;
         }
@@ -407,7 +407,7 @@ pub struct GigaAmSTT {
     /// Chunks dropped because the model was behind, in this stream.
     dropped_chunks: u64,
     thread: Option<thread::JoinHandle<()>>,
-    _local_session: crate::stt::local_threads::LocalSession,
+    _local_session: crate::stt::local::runtime::threads::LocalSession,
 }
 impl Default for GigaAmSTT {
     fn default() -> Self {
@@ -428,7 +428,7 @@ impl GigaAmSTT {
             tx: None,
             dropped_chunks: 0,
             thread: None,
-            _local_session: crate::stt::local_threads::LocalSession::register(),
+            _local_session: crate::stt::local::runtime::threads::LocalSession::register(),
         }
     }
     pub fn set_model_dir(&mut self, dir: PathBuf) {
@@ -450,7 +450,7 @@ impl STTProvider for GigaAmSTT {
         let dir = self.model_dir.clone();
         context_frames(self.context_ms)?;
         let context_ms = self.context_ms;
-        let language = super::provider::reported_language(&self.language);
+        let language = crate::stt::provider::reported_language(&self.language);
         validate(&dir)?;
         let (tx, rx) = std_mpsc::sync_channel::<AudioChunk>(AUDIO_QUEUE_CHUNKS);
         let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
@@ -468,7 +468,7 @@ impl STTProvider for GigaAmSTT {
                     }
                 };
                 let mut start = 0;
-                let detector = super::vad::create();
+                let detector = crate::stt::vad::create();
                 log::info!("GigaAM endpointing uses {} VAD", detector.name());
                 let mut endpoint = Endpoint::new(detector);
                 let mut last_text = String::new();
@@ -589,7 +589,7 @@ mod endpoint_tests {
     use super::*;
 
     struct NoSpeech;
-    impl super::super::vad::Vad for NoSpeech {
+    impl crate::stt::vad::Vad for NoSpeech {
         fn push_window(&mut self, _: &[f32]) -> bool {
             false
         }
@@ -604,17 +604,17 @@ mod endpoint_tests {
         let mut provider = GigaAmSTT::new();
         provider.set_language("en-GB");
         assert_eq!(
-            super::super::provider::reported_language(&provider.language).as_deref(),
+            crate::stt::provider::reported_language(&provider.language).as_deref(),
             Some("en")
         );
         provider.set_language("ru-RU");
         assert_eq!(
-            super::super::provider::reported_language(&provider.language).as_deref(),
+            crate::stt::provider::reported_language(&provider.language).as_deref(),
             Some("ru")
         );
         provider.set_language("auto");
         assert_eq!(
-            super::super::provider::reported_language(&provider.language),
+            crate::stt::provider::reported_language(&provider.language),
             None
         );
     }
@@ -629,7 +629,7 @@ mod endpoint_tests {
             return;
         };
         let dir = PathBuf::from(dir);
-        let clip = crate::stt::local_engines::validate::speed_clip();
+        let clip = crate::stt::local::downloads::validate::speed_clip();
         let seconds = clip.len() as f64 / 16_000.0;
         for ms in [160, 320, 640] {
             let mut stream = Stream::new(&dir, ms).expect("the model loads");

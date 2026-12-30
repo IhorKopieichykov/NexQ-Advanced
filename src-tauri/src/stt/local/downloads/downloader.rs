@@ -223,7 +223,7 @@ pub fn extract_gigaam(archive_path: &Path, model_dir: &Path) -> Result<std::path
             std::io::copy(&mut entry, &mut output).map_err(|e| install_failed(&e))?;
         }
         if seen.len() != expected.len() { return Err(UserError::new("model.packageUnexpected")); }
-        crate::stt::gigaam::validate(&staging).map_err(|e| UserError::because("model.filesUnreadable", e))?;
+        crate::stt::local::streaming::gigaam::validate(&staging).map_err(|e| UserError::because("model.filesUnreadable", e))?;
         // A folder left by an earlier, incomplete install would block the rename.
         if model_dir.exists() {
             fs::remove_dir_all(model_dir).map_err(|e| install_failed(&e))?;
@@ -265,7 +265,7 @@ mod tests {
         assert!(!dest.exists());
         write_archive(&["frontend.onnx", "step.onnx", "decoder.onnx", "joint.onnx", "pieces.txt"]);
         assert_eq!(extract_gigaam(&archive, &dest).unwrap(), dest);
-        assert!(crate::stt::gigaam::validate(&dest).is_ok());
+        assert!(crate::stt::local::streaming::gigaam::validate(&dest).is_ok());
         std::fs::remove_dir_all(root).unwrap();
     }
 

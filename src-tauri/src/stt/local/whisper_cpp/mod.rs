@@ -15,6 +15,8 @@
 //   - Aggressive stop: drop channels immediately, don't block on pending tasks
 //   - Queue limit: drop stale fast passes if inference falls behind
 
+mod word_diff;
+
 use crate::stt::provider::SttEvent;
 use async_trait::async_trait;
 use std::collections::BinaryHeap;
@@ -28,7 +30,6 @@ use tokio::sync::mpsc;
 use crate::audio::AudioChunk;
 use crate::stt::provider::{DualPassConfig, STTProvider, STTProviderType, TranscriptResult};
 use crate::stt::vad::SpeechTracker;
-use crate::stt::word_diff;
 
 const SAMPLE_RATE: u32 = 16000;
 
@@ -281,7 +282,7 @@ pub struct WhisperCppSTT {
     // Feedback channel
     feedback_rx: Option<std::sync::Mutex<std::sync::mpsc::Receiver<FastPassFeedback>>>,
     /// Counts this provider as a live local session (decides the thread count).
-    _local_session: crate::stt::local_threads::LocalSession,
+    _local_session: crate::stt::local::runtime::threads::LocalSession,
 }
 
 impl WhisperCppSTT {
@@ -309,7 +310,7 @@ impl WhisperCppSTT {
             inference_tx: None,
             inference_thread: None,
             feedback_rx: None,
-            _local_session: crate::stt::local_threads::LocalSession::register(),
+            _local_session: crate::stt::local::runtime::threads::LocalSession::register(),
         }
     }
 
@@ -403,10 +404,10 @@ impl STTProvider for WhisperCppSTT {
         let stop_flag = Arc::clone(&self.stop_flag);
         let tx = result_tx.clone();
         let outstanding = Arc::clone(&self.passes_outstanding);
-        let threads = crate::stt::local_threads::session_threads() as i32;
+        let threads = crate::stt::local::runtime::threads::session_threads() as i32;
         log::info!("WhisperCppSTT: {threads} threads");
 
-        let thread = std::thread::Builder::new().name(format!("whisper-inf-{}", crate::stt::lat_probe::tag())).spawn(move || {
+        let thread = std::thread::Builder::new().name(format!("whisper-inf-{}", crate::stt::local::runtime::lat_probe::tag())).spawn(move || {
             use whisper_rs::{
                 FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters,
             };
@@ -467,7 +468,7 @@ impl STTProvider for WhisperCppSTT {
                     params.set_initial_prompt(&initial_prompt);
                 }
 
-                match crate::stt::lat_probe::timed(|| state.full(params, samples)) {
+                match crate::stt::local::runtime::lat_probe::timed(|| state.full(params, samples)) {
                     Ok(()) => {
                         let n = state.full_n_segments();
                         let mut text = String::new();
@@ -892,7 +893,7 @@ pub fn transcribe_clip(
     model_path: &std::path::Path,
     language: &str,
     samples: &[i16],
-) -> Result<super::local_engines::validate::ClipRun, String> {
+) -> Result<crate::stt::local::downloads::validate::ClipRun, String> {
     use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
     let started = Instant::now();
@@ -922,7 +923,7 @@ pub fn transcribe_clip(
         }
     }
     let finished = Instant::now();
-    Ok(super::local_engines::validate::ClipRun {
+    Ok(crate::stt::local::downloads::validate::ClipRun {
         text: clean_whisper_text(&text),
         load_secs: loaded.duration_since(started).as_secs_f64(),
         decode_secs: finished.duration_since(loaded).as_secs_f64(),
@@ -971,7 +972,7 @@ mod tests {
     #[test]
     #[ignore = "needs a downloaded ggml model"]
     fn a_real_ggml_file_passes_the_import_check_and_gets_a_speed() {
-        use crate::stt::local_engines::{custom_models, validate};
+        use crate::stt::local::downloads::{custom_models, validate};
         let path = std::path::PathBuf::from(std::env::var("NEXQ_WHISPER_BIN").expect("set NEXQ_WHISPER_BIN"));
         assert_eq!(custom_models::detect_layout(&path).unwrap(), custom_models::ModelLayout::WhisperMultilingual);
         let run = validate::check_decodes(&path).expect("decodes the validation clip");

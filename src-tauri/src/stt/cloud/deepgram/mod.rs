@@ -15,6 +15,10 @@
 // - Graceful close via {"type":"CloseStream"} message
 // - Improved API key validation error messages
 
+pub mod flux;
+// Words of one result cut into runs of one speaker
+pub mod speaker_runs;
+
 use crate::stt::provider::{ProviderTurn, SttEvent};
 use async_trait::async_trait;
 use futures::stream::SplitSink;
@@ -30,9 +34,9 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 use crate::audio::AudioChunk;
-use crate::stt::deepgram_flux::{self, FluxMessage, FluxTurns};
+use flux::{FluxMessage, FluxTurns};
 use crate::stt::provider::{diarized_speaker_id, STTProviderType, STTProvider, TranscriptResult};
-use crate::stt::speaker_runs::{speaker_runs, words_make_transcript, WordSpeaker};
+use crate::stt::cloud::deepgram::speaker_runs::{speaker_runs, words_make_transcript, WordSpeaker};
 
 /// All configurable Deepgram streaming parameters.
 /// Serialized to/from JSON for the IPC boundary. A saved config can lack fields (an older or
@@ -415,14 +419,14 @@ impl DeepgramSTT {
 
     /// Flux models (turn detection, /v2/listen) take their own URL, messages and audio handling.
     fn is_flux(&self) -> bool {
-        deepgram_flux::is_flux_model(&self.config.model)
+        flux::is_flux_model(&self.config.model)
     }
 
     /// Build the Deepgram WebSocket URL from the current config.
     fn build_ws_url(&self) -> String {
         if self.is_flux() {
             let base = self.url_override.as_deref().unwrap_or("wss://api.deepgram.com/v2/listen");
-            return deepgram_flux::ws_url(base, &self.config, &self.language);
+            return flux::ws_url(base, &self.config, &self.language);
         }
         let mut params = vec![
             "encoding=linear16".to_string(),
@@ -803,12 +807,12 @@ impl DeepgramSTT {
             // gaps are filled with silence instead (Deepgram's clock keeps
             // pace with real time, and the timeline knows about it).
             let flux = flux_timeline.is_some();
-            let mut gap_check = tokio::time::interval(deepgram_flux::GAP_CHECK_INTERVAL);
+            let mut gap_check = tokio::time::interval(flux::GAP_CHECK_INTERVAL);
             gap_check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             let mut last_sent = Instant::now();
             let mut silence_samples: usize = 0;
             // Flux gets 80 ms frames; Nova gets audio as it comes.
-            let mut frames = deepgram_flux::FrameBatcher::default();
+            let mut frames = flux::FrameBatcher::default();
 
             loop {
                 if stop_flag.load(Ordering::SeqCst) {
@@ -854,7 +858,7 @@ impl DeepgramSTT {
                     _ = gap_check.tick(), if flux => {
                         // Audio paused: what's held goes out first, then silence fills the gap.
                         let held = frames.take_if_paused(Instant::now());
-                        let samples = if held.is_some() { 0 } else { deepgram_flux::silence_samples_for(last_sent.elapsed()) };
+                        let samples = if held.is_some() { 0 } else { flux::silence_samples_for(last_sent.elapsed()) };
                         if held.is_none() && samples == 0 {
                             continue;
                         }
@@ -1278,7 +1282,7 @@ impl DeepgramSTT {
             let outcome = self.reconnect_task.take().and_then(|t| tokio::task::unconstrained(t).now_or_never());
             let failed = match outcome {
                 Some(Ok(Ok((_, connected_at))))
-                    if self.is_flux() && connected_at.elapsed() > deepgram_flux::UNUSED_CONNECTION_MAX =>
+                    if self.is_flux() && connected_at.elapsed() > flux::UNUSED_CONNECTION_MAX =>
                 {
                     // No audio came for a while (idle loopback), so Deepgram
                     // may have closed it: connect again now.
@@ -2645,7 +2649,7 @@ mod tests {
         provider.start_stream(result_tx).await.unwrap();
         provider.set_muted(true);
         provider.set_muted(false);
-        tokio::time::sleep(deepgram_flux::UNUSED_CONNECTION_MAX + Duration::from_millis(300)).await;
+        tokio::time::sleep(flux::UNUSED_CONNECTION_MAX + Duration::from_millis(300)).await;
         assert_eq!(server.sessions.load(Ordering::SeqCst), 2);
 
         provider.feed_audio(chunk(9, epoch_now_ms())).await.unwrap();

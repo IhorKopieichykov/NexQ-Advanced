@@ -47,7 +47,7 @@ pub async fn get_vocabulary_usage(workspace_id: Option<String>, state: State<'_,
         .as_ref()
         .and_then(|stt| stt.lock().ok().map(|r| (r.deepgram_config.model.clone(), r.deepgram_config.keyterms.clone())))
         .unwrap_or_else(|| {
-            let d = crate::stt::deepgram::DeepgramConfig::default();
+            let d = crate::stt::cloud::deepgram::DeepgramConfig::default();
             (d.model, d.keyterms)
         });
     let groq_prompt = state.shared_groq_config.read().map(|c| c.prompt.clone()).unwrap_or_default();

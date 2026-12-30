@@ -208,7 +208,7 @@ impl STTProviderType {
             STTProviderType::Deepgram => "deepgram",
             STTProviderType::WhisperApi => "whisper_api",
             STTProviderType::AzureSpeech => "azure_speech",
-            STTProviderType::AzureMaiStreaming => super::azure_mai_streaming::ID,
+            STTProviderType::AzureMaiStreaming => super::cloud::azure_mai_streaming::ID,
             STTProviderType::GroqWhisper => "groq_whisper",
             STTProviderType::WebSpeech => "web_speech",
             STTProviderType::WhisperCpp => "whisper_cpp",
@@ -229,7 +229,7 @@ impl STTProviderType {
             "deepgram" => Some(STTProviderType::Deepgram),
             "whisper_api" => Some(STTProviderType::WhisperApi),
             "azure_speech" => Some(STTProviderType::AzureSpeech),
-            super::azure_mai_streaming::ID => Some(STTProviderType::AzureMaiStreaming),
+            super::cloud::azure_mai_streaming::ID => Some(STTProviderType::AzureMaiStreaming),
             "groq_whisper" => Some(STTProviderType::GroqWhisper),
             "web_speech" => Some(STTProviderType::WebSpeech),
             "sherpa_onnx" => Some(STTProviderType::SherpaOnnx),
@@ -442,7 +442,7 @@ pub fn list_available_providers() -> Vec<STTProviderInfo> {
             ],
         },
         STTProviderInfo {
-            provider_type: super::azure_mai_streaming::ID.to_string(),
+            provider_type: super::cloud::azure_mai_streaming::ID.to_string(),
             name: "Azure MAI Streaming".to_string(),
             requires_api_key: true,
             is_local: false,
@@ -481,7 +481,7 @@ pub fn list_available_providers() -> Vec<STTProviderInfo> {
             name: "Cartesia".to_string(),
             requires_api_key: true,
             is_local: false,
-            supported_languages: crate::stt::cartesia::SUPPORTED_LANGUAGES
+            supported_languages: crate::stt::cloud::cartesia::SUPPORTED_LANGUAGES
                 .iter()
                 .map(|l| l.to_string())
                 .collect(),

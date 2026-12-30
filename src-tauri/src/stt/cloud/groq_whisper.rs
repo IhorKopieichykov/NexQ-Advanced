@@ -269,7 +269,7 @@ impl GroqWhisperSTT {
             _ => log::info!("GroqWhisperSTT[{}]: {}", self.party, msg),
         }
         if let Some(ref handle) = self.app_handle {
-            super::emit_stt_debug(handle, level, "groq", msg);
+            crate::stt::emit_stt_debug(handle, level, "groq", msg);
         }
     }
 
@@ -338,7 +338,7 @@ impl GroqWhisperSTT {
         let wav_size_kb = wav_data.len() / 1024;
 
         if let Some(handle) = app_handle {
-            super::emit_stt_debug(
+            crate::stt::emit_stt_debug(
                 handle,
                 "info",
                 "groq",
@@ -400,7 +400,7 @@ impl GroqWhisperSTT {
                                 if !text.is_empty() {
                                     if let Some(handle) = app_handle {
                                         let preview = preview(&text, 80);
-                                        super::emit_stt_debug(
+                                        crate::stt::emit_stt_debug(
                                             handle,
                                             "info",
                                             "groq",
@@ -414,7 +414,7 @@ impl GroqWhisperSTT {
                                 }
                             }
                             if let Some(handle) = app_handle {
-                                super::emit_stt_debug(
+                                crate::stt::emit_stt_debug(
                                     handle,
                                     "info",
                                     "groq",
@@ -425,7 +425,7 @@ impl GroqWhisperSTT {
                         Err(e) => {
                             log::error!("GroqWhisperSTT: Failed to parse response: {}", e);
                             if let Some(handle) = app_handle {
-                                super::emit_stt_debug(
+                                crate::stt::emit_stt_debug(
                                     handle,
                                     "error",
                                     "groq",
@@ -444,7 +444,7 @@ impl GroqWhisperSTT {
                     );
                     if let Some(handle) = app_handle {
                         let short = preview(&body, 120);
-                        super::emit_stt_debug(
+                        crate::stt::emit_stt_debug(
                             handle,
                             "error",
                             "groq",
@@ -456,7 +456,7 @@ impl GroqWhisperSTT {
             Err(e) => {
                 log::error!("GroqWhisperSTT: Request failed: {}", e);
                 if let Some(handle) = app_handle {
-                    super::emit_stt_debug(
+                    crate::stt::emit_stt_debug(
                         handle,
                         "error",
                         "groq",
@@ -569,7 +569,7 @@ impl STTProvider for GroqWhisperSTT {
                             utt_text.clear();
 
                             if let Some(ref handle) = app_handle {
-                                super::emit_stt_debug(
+                                crate::stt::emit_stt_debug(
                                     handle,
                                     "info",
                                     "groq",
@@ -728,7 +728,7 @@ impl STTProvider for GroqWhisperSTT {
                     Some(t) => {
                         // Hallucination detected — treat as silence
                         if let Some(ref handle) = app_handle {
-                            super::emit_stt_debug(
+                            crate::stt::emit_stt_debug(
                                 handle,
                                 "info",
                                 "groq",

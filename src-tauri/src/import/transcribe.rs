@@ -11,7 +11,7 @@ use super::cloud::{self, DeepgramRequest, WhisperRequest};
 use super::local;
 use super::{Check, FileSegment};
 use crate::jobs::engine::JobError;
-use crate::stt::sherpa_offline::OfflineModelType;
+use crate::stt::local::sherpa_offline::OfflineModelType;
 use crate::user_error::UserError;
 
 /// A provider, ready to take a file.
@@ -76,7 +76,7 @@ pub fn transcribe(
         }
         FileProvider::Onnx { model_dir } => {
             let spans = spans_of(samples, check)?;
-            let engine = crate::stt::ort_streaming::LiveClip::start(model_dir, language, Arc::new(AtomicBool::new(false)))
+            let engine = crate::stt::local::ort_streaming::LiveClip::start(model_dir, language, Arc::new(AtomicBool::new(false)))
                 .map_err(|e| JobError::Failed(UserError::because("import.modelStartFailed", e)))?;
             let lines = local::drive_streaming(Box::new(engine), samples, &spans, local::STALL, check, progress)?;
             Ok(Transcribed { lines, diarized: false })

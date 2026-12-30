@@ -168,7 +168,7 @@ fn a_model_that_cannot_start_fails_with_its_reason() {
 
 #[test]
 fn the_offline_program_is_called_with_flags_for_its_model_and_the_text_is_read_back() {
-    use crate::stt::sherpa_offline::{offline_args, parse_offline_text, OfflineModelType};
+    use crate::stt::local::sherpa_offline::{offline_args, parse_offline_text, OfflineModelType};
     let args = offline_args(OfflineModelType::SenseVoice, Path::new("C:/m/model.int8.onnx"), Path::new("C:/m/tokens.txt"), "ja-JP", Path::new("C:/t/piece.wav"));
     assert_eq!(&args[..2], ["--sense-voice-model", "C:/m/model.int8.onnx"]);
     assert!(args.windows(2).any(|w| w == ["--sense-voice-language", "ja"]));

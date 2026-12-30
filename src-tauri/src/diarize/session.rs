@@ -20,7 +20,7 @@ use crate::state::AppState;
 use crate::transcript::lines::Touched;
 use crate::transcript::people::{Hint, Voice};
 use crate::transcript::Transcript;
-use crate::stt::local_engines::model_registry::{SPEAKER_ENGINE, SPEAKER_MODEL_ID};
+use crate::stt::local::downloads::model_registry::{SPEAKER_ENGINE, SPEAKER_MODEL_ID};
 
 /// A meeting's id and its speaker worker.
 pub type MeetingDiarizer = (String, Arc<LiveDiarizer>);

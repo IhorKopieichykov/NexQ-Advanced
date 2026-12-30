@@ -8,7 +8,7 @@ use std::ops::Range;
 use super::listener::Cue;
 use super::words::{self, Seam};
 use super::{ms, BufferedModel, Word, SAMPLE_RATE};
-use crate::stt::ort_streaming::segment_log::{change, clock_time};
+use crate::stt::local::ort_streaming::segment_log::{change, clock_time};
 use crate::stt::provider::{ProviderTurn, SttEvent, TranscriptResult};
 use crate::stt::vad::WINDOW;
 

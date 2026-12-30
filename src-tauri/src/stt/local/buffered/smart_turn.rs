@@ -10,7 +10,7 @@ pub const WINDOW: usize = 8 * 16_000;
 /// Probability from which the turn counts as finished.
 pub const FINISHED: f32 = 0.5;
 
-static MODEL: &[u8] = include_bytes!("../../../resources/smart_turn_v3_2_int8.onnx");
+static MODEL: &[u8] = include_bytes!("../../../../resources/smart_turn_v3_2_int8.onnx");
 
 pub trait TurnEnd: Send {
     /// The probability that whoever says `turn` (16 kHz mono) has finished.
@@ -64,7 +64,7 @@ mod tests {
             }
             Err(e) => panic!("{e}"),
         };
-        let mut clip = hound::WavReader::new(&include_bytes!("../../../resources/speed_check_clip.wav")[..]).unwrap();
+        let mut clip = hound::WavReader::new(&include_bytes!("../../../../resources/speed_check_clip.wav")[..]).unwrap();
         let audio: Vec<f32> = clip.samples::<i16>().map(|s| s.unwrap() as f32 / 32768.0).collect();
         let whole = model.finished(&audio).unwrap();
         let half = model.finished(&audio[..audio.len() - 16_000 * 3]).unwrap();

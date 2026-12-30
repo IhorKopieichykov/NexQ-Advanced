@@ -17,8 +17,8 @@ use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 
-use super::deepgram::{encode_query_value, DeepgramConfig};
-use super::provider::{ProviderTurn, TranscriptResult};
+use crate::stt::cloud::deepgram::{encode_query_value, DeepgramConfig};
+use crate::stt::provider::{ProviderTurn, TranscriptResult};
 
 /// Flux turn thresholds: Deepgram's Low-Latency profile.
 pub const EAGER_EOT_THRESHOLD: &str = "0.4";
@@ -328,7 +328,7 @@ mod tests {
     #[test]
     fn multilingual_languages_match_the_shared_table() {
         let table: serde_json::Value =
-            serde_json::from_str(include_str!("../../../src/lib/autoDetectCases.json")).unwrap();
+            serde_json::from_str(include_str!("../../../../../src/lib/autoDetectCases.json")).unwrap();
         let shared: Vec<&str> = table["fluxMultiLanguages"]
             .as_array()
             .unwrap()
