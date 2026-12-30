@@ -36,7 +36,7 @@ If you had keyterms saved in the Deepgram settings, NexQ moved them to the top o
 
 ## What is used now
 
-The top of the page, **Used now**, says what each side of a meeting does with the list, for the engines you have chosen. For example "Them: Deepgram Nova-3: 37 keyterms (first 100)" or "You: Parakeet can't use a word list". In a meeting in person only the room is transcribed, so that side is called Room and You is not transcribed.
+The top of the page, **Used now**, says what each side of a meeting does with the list, for the engines you have chosen. For example "Them: Deepgram Flux Multilingual: 37 keyterms (first 100)" or "You: Parakeet can't use a word list". In a meeting in person only the room is transcribed, so that side is called Room and You is not transcribed.
 
 ## Which providers use it
 
@@ -44,12 +44,8 @@ Under **All providers** on the page (it starts folded) is the full table of what
 
 | Provider | What it gets | Limit |
 |----------|--------------|-------|
-| **Deepgram** (Nova-3 and Flux) | Sent as keyterms | The first 100 terms of the merged list |
-| **Groq Whisper** and **OpenAI-compatible Whisper** | Sent as the prompt | About 224 tokens, so a long list is cut. Your **Extra prompt (optional)** text in the Groq settings stays and comes first, then the list |
-| **Local Whisper** (whisper.cpp) | Sent as the starting prompt | About 224 tokens |
+| **Deepgram** | Sent as keyterms | The first 100 terms of the merged list |
 | **AI answers, summaries and chat** | A short spelling reference in the instructions | About 800 characters |
-
-Deepgram only takes keyterms on Nova-3 and Flux. If your Deepgram model is another one, the page says so. Choose Nova-3 or Flux in **STT Providers** to use the list.
 
 If Deepgram refuses the list during a meeting, NexQ shows a notice once: "Deepgram didn't accept your vocabulary; this meeting runs without it". The meeting keeps transcribing, just without your terms.
 
@@ -57,12 +53,8 @@ If Deepgram refuses the list during a meeting, NexQ shows a notice once: "Deepgr
 
 These can't use a list, so adding terms changes nothing for them. The page lists them too, so you don't wonder:
 
-- **Azure Speech**: its speech-to-text web API has no phrase list
-- **Azure MAI Transcribe**: it takes no phrase list
 - **Cartesia**: it takes no word list
-- **Local streaming models** (Zipformer, Nemotron, Parakeet and Sherpa): they can't be given words to favour
-- **Web Speech**: the browser's speech engine takes no list here
-- **Windows Speech**: the Windows engine takes no list here
+- **Parakeet**: local models can't be given words to favour
 
 The AI still gets your list for answers and summaries, whatever speech provider you use. So a name can be misheard in the transcript and still be spelled right in a summary.
 

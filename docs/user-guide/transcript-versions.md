@@ -24,7 +24,7 @@ Each version in the panel shows its name, **In use** if it is the one the meetin
 **Transcribe again**, at the top of the panel, sends the saved recording through speech-to-text once more, in the background. The result is a new version. The transcript in use does not change until you switch.
 
 1. Pick the **Language** of the meeting.
-2. Under **Transcribe with**, pick an engine. The list is the same as when you [add a recording](import-recordings.md#who-transcribes-it): Deepgram, Groq, OpenAI or your own Whisper server, and the models downloaded to this PC. Each row says whether the audio stays on this PC or is sent away.
+2. Under **Transcribe with**, pick an engine. The list is the same as when you [add a recording](import-recordings.md#who-transcribes-it): Deepgram and the Parakeet models on this PC. Each row says whether the audio stays on this PC or is sent away.
 3. Click **Transcribe again**.
 
 The panel shows the job while it runs ("Transcribing again"), and the new version appears when it is done. One meeting can have one such job at a time.

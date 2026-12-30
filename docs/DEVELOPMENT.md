@@ -9,7 +9,7 @@ Everything you need to build, run, test and debug NexQ locally. For how the code
 - [Node.js](https://nodejs.org/) 20 or newer
 - [Rust](https://rustup.rs/) stable (MSVC toolchain) and the Visual Studio C++ build tools
 - [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (preinstalled on Windows 11)
-- CMake, Ninja and LLVM, required to compile whisper.cpp:
+- CMake, Ninja and LLVM, required to compile libopus:
   ```powershell
   winget install --silent Kitware.CMake Ninja-build.Ninja LLVM.LLVM
   ```
@@ -58,7 +58,7 @@ npm install
 npx tauri dev
 ```
 
-`npx tauri dev` runs the `beforeDevCommand` from `src-tauri/tauri.conf.json`: it stages ONNX Runtime with `scripts/fetch-onnxruntime.mjs` (downloaded once into `src-tauri/ort/`, checksum-verified, skipped when already present), starts Vite on port 5173, then compiles and launches the Rust app. The first build compiles whisper.cpp and takes several minutes; later builds are incremental.
+`npx tauri dev` runs the `beforeDevCommand` from `src-tauri/tauri.conf.json`: it stages ONNX Runtime with `scripts/fetch-onnxruntime.mjs` (downloaded once into `src-tauri/ort/`, checksum-verified, skipped when already present), starts Vite on port 5173, then compiles and launches the Rust app. The first build takes several minutes; later builds are incremental.
 
 Development builds, release builds, and CI use the same staging script. On Windows x64, Apple Silicon and Linux x86_64, it tries the pinned GitHub release archive first. If that download fails, it uses the same version of the official [Microsoft.ML.OnnxRuntime package on NuGet](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime). Each archive has its own pinned SHA-256 checksum, which the script checks before extracting the runtime.
 
@@ -115,8 +115,6 @@ Deleting `nexq.db` (with the app closed) gives you a clean database; migrations 
 
 - **Two windows, two consoles.** The launcher and overlay each have their own JavaScript context and store instances. If state looks stale in one window, check that the relevant event is emitted and handled in both.
 - **IPC shape bugs are silent.** If a field arrives as `undefined`, compare the Rust struct (including `serde` renames) with `src/lib/types.ts`.
-- **whisper.cpp build flags are cached.** `whisper-rs-sys` does not rebuild when the `GGML_*` variables in `src-tauri/.cargo/config.toml` change. Run `cargo clean -p whisper-rs-sys` in `src-tauri/` after editing them (CI uses a cache key prefix for the same reason), and also after installing or removing Ninja, which changes the CMake generator the env scripts pick.
-- **ONNX Runtime problems.** Local ONNX engines (Parakeet TDT, ORT Streaming) load the runtime staged in `src-tauri/ort/`. If loading fails, delete that folder and rerun `node scripts/fetch-onnxruntime.mjs`.
-- **Web Speech hot-swap.** Do not recreate `SpeechRecognition` mid-session; stop it cleanly before switching providers or devices.
+- **ONNX Runtime problems.** Parakeet loads the runtime staged in `src-tauri/ort/`. If loading fails, delete that folder and rerun `node scripts/fetch-onnxruntime.mjs`.
 - **Claude CLI provider.** Requires the `claude` CLI installed and logged in with a subscription account. See the [Claude subscription guide](user-guide/claude-subscription.md) and the code in `src-tauri/src/llm/cli_agent/`.
 - **Rust debugging.** The backend is a normal Rust binary: attach a debugger such as CodeLLDB (VS Code) or the Visual Studio debugger to the running `nexq` process from a dev build.

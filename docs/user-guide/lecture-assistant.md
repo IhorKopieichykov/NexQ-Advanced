@@ -16,9 +16,9 @@ NexQ can transcribe lectures in real-time, automatically detect topics and extra
 
 Open Settings (`Ctrl+,`) > Speech-to-Text:
 
-- **Web Speech API**: recommended for lectures. It is free, handles long sessions well (2+ hours), and provides continuous real-time transcription without session limits.
-- **Groq**: better accuracy than Web Speech API, free tier available. Good for shorter lectures or when precision matters.
-- **Deepgram**: highest accuracy for real-time streaming. Best when you need reliable transcription of technical content.
+- **Parakeet TDT**: recommended for lectures. It is free, works offline and has no session limits or cost per hour.
+- **Cartesia**: online, 44 languages. Billed for every second of audio, so a long lecture adds up.
+- **Deepgram Flux**: online, more than 50 languages. A good choice for a language Parakeet doesn't cover, and it favours the technical terms in your [Vocabulary](vocabulary.md).
 
 ### 2. Choose Your LLM Provider
 
@@ -112,7 +112,7 @@ Suggested export filenames preserve your meeting title's Unicode text, including
 
 ## Tips
 
-- **For long lectures (2+ hours)**, use Web Speech API. It handles extended sessions without session timeouts or API cost concerns.
+- **For long lectures (2+ hours)**, use Parakeet. It runs on your PC, without session timeouts or API costs.
 - **Bookmark liberally.** It is easier to review too many bookmarks than to miss something important. You can always delete irrelevant ones later.
 - **Load course materials via RAG.** Before the lecture, load your syllabus, textbook excerpts, or previous lecture notes into the Library of a [workspace](workspaces.md) for the course. The AI can then reference these when answering your questions. After a few lectures, the [workspace chat](workspace-chat.md) can answer across all of them. See [Using Context Intelligence (RAG)](rag-context.md).
 - **Review the same day.** Transcripts are most useful when reviewed while the content is fresh. Use the AI summarization to create condensed study notes.

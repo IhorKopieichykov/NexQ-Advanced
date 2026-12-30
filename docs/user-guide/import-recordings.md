@@ -28,16 +28,14 @@ The longest recording is **6 hours**. There is no limit on the file's size, only
 
 ## Who transcribes it
 
-The dialog lists every engine that can take a file. Services that only work live, such as Web Speech, Windows speech, Azure and Cartesia, are not listed.
+The dialog lists every engine that can take a file. Cartesia works live only, so it is not listed.
 
 | Engine | Where the audio goes | Speakers |
 |---|---|---|
-| **Deepgram** (nova-3 unless you chose another model in Settings) | Sent to Deepgram | Told apart: "Speaker 1", "Speaker 2" |
-| **Groq** Whisper | Sent to Groq | One speaker at first (see below) |
-| **OpenAI** Whisper, or your own Whisper-compatible server | Sent to OpenAI, or to your server | One speaker at first (see below) |
-| **A model on this PC**: Whisper (whisper.cpp), Parakeet, the ORT streaming models, sherpa-onnx | Stays on this PC | One speaker at first (see below) |
+| **Deepgram** (always Nova-3) | Sent to Deepgram | Told apart: "Speaker 1", "Speaker 2" |
+| **A model on this PC**: any Parakeet model you downloaded or added | Stays on this PC | One speaker at first (see below) |
 
-Each row says whether it keeps the audio on this PC or sends it away, and a note under the list says it again once you pick a cloud engine. A cloud engine needs its key in Settings, a local one needs its model downloaded. A row that can't be used says why, for example **Add a Deepgram key in Settings**. A local model that does not cover the language you chose is dimmed too ("Doesn't cover French (English only)"). Some sherpa-onnx models, such as SenseVoice, also need the offline speech program, which you download in Settings.
+Each row says whether it keeps the audio on this PC or sends it away, and a note under the list says it again once you pick a cloud engine. A cloud engine needs its key in Settings, a local one needs its model downloaded. A row that can't be used says why, for example **Add a Deepgram key in Settings**. A local model that does not cover the language you chose is dimmed too ("Doesn't cover French (English only)").
 
 NexQ suggests one for you: the engine you use for "Them" in Settings > Audio when it can take a file, otherwise the best model downloaded to this PC, otherwise the first cloud engine that is set up. Your last choice is remembered. The names and terms in your [vocabulary](vocabulary.md) are passed on to the engines that take them.
 
@@ -64,7 +62,7 @@ An engine on this PC uses the processor heavily, so it **waits while a meeting i
 
 ## Privacy
 
-With a local engine the recording never leaves your PC. With a cloud engine the whole recording is sent to that service to be transcribed (Deepgram gets it in one piece; Groq and OpenAI get it in pieces under 20 MB). Check that you have the right to send it, and tell the people on it if they would expect to be told.
+With a local engine the recording never leaves your PC. With Deepgram the whole recording is sent to Deepgram in one piece. Check that you have the right to send it, and tell the people on it if they would expect to be told.
 
 ## Next Steps
 

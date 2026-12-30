@@ -48,7 +48,7 @@ Things to know:
 - Proxy auto-config scripts (PAC and WPAD) are not supported. Choose **Manual** and enter the proxy address
 - Local apps such as Ollama and LM Studio never use the proxy
 - The proxy applies to what NexQ itself sends: AI, speech and translation services, the subscription tools it starts, and the update download
-- Three things run inside the app's web view and follow the Windows proxy setting only, whatever you choose here: **Web Speech**, **Azure MAI Streaming** and the "what's new" notes in the update dialog. If those fail behind a proxy, set the proxy in Windows (Settings > Network & internet > Proxy)
+- One thing runs inside the app's web view and follows the Windows proxy setting only, whatever you choose here: the "what's new" notes in the update dialog. If they fail behind a proxy, set the proxy in Windows (Settings > Network & internet > Proxy)
 
 ### Write a summary after each meeting
 
@@ -132,48 +132,32 @@ Rules:
 
 NexQ uses a two-party audio model: **"You"** (microphone) and **"Them"** (system audio) each have independent STT providers, devices, and mute controls. See the [AI Providers Guide](ai-providers.md) for a detailed comparison of all STT providers and help choosing the right one.
 
-**How the tab works.** Pick an engine from the three groups: **On this computer** (free, offline after a download), **Built-in** (free and no key, but your microphone audio goes online) and **Cloud** (needs an API key). The tab opens on the engine you use for "You"; "Them" is set in Settings > Audio & Devices. Hover (or Tab to) the small **i** beside any engine, setting or switch to read what it does, the trade-off and its default. Below the engine picker you will see, for the engine you picked:
+**How the tab works.** Pick an engine from the two groups: **On this computer** (Parakeet TDT: free, offline after a download) and **Cloud** (Deepgram and Cartesia: they need an API key). The tab opens on the engine you use for "You"; "Them" is set in Settings > Audio & Devices. Hover (or Tab to) the small **i** beside any engine, setting or switch to read what it does, the trade-off and its default. Below the engine picker you will see, for the engine you picked:
 
-- **API key.** Saved in Windows Credential Manager. **Save & Test** checks the key and saves it only if the check passes; **Clear** deletes it. Whisper API also has an **Endpoint** and a **Model** for your own OpenAI-compatible server, and then the key is optional.
-- **Deepgram and Groq cards.** A **Preset** row (it shows **Custom** once you change a setting), the model, and the settings. Deepgram shows its models as cards, each with a tier badge, what it is good for and its price per minute; pick one to use it. Its rows are one flat list. Groq has an **Advanced Settings** bar for the rarely needed options. Deepgram's speaker labels are one setting for every engine, on the Speakers & People page (the **Open Speakers & People** button on the card takes you there), and its keyterms come from your [Vocabulary](vocabulary.md).
-- **New Line Pause Duration.** How long a silence starts a new transcript line. It is shared by every engine; Whisper.cpp also has its own **Transcription Tuning** timings.
+- **API key.** Saved in Windows Credential Manager. **Save & Test** checks the key and saves it only if the check passes; **Clear** deletes it.
+- **Deepgram card.** The model (**Flux Multilingual** or **Flux**, each with its price per minute) and two switches: **Numerals** and **Profanity Filter**. Speaker labels are one setting for every engine, on the Speakers & People page (the **Open Speakers & People** button takes you there), and the keyterms come from your [Vocabulary](vocabulary.md).
+- **New Line Pause Duration.** How long a silence starts a new transcript line. It is shared by every engine.
 - **Transcription language.** Shared by both sides unless one has its own language in Audio & Devices. The tab warns when the engine cannot detect or transcribe the language you picked.
 - **Test connection.** For engines that need no key. It checks that the engine can start and, for local engines, that a model is downloaded.
 
-### Web Speech API (Built-in)
+### Parakeet TDT (local)
 
-- **Setup**: None: works out of the box
+- **Setup**: Download a model from its list in Settings > STT Providers, then click **Activate**
 - **Requires API Key**: No
-- **Runs Locally**: No (your mic audio goes to the browser's cloud speech service)
-- **Best For**: Quick start, low resource usage
-- **Limitations**: Requires an active internet connection on some systems; accuracy varies by browser engine
+- **Runs Locally**: Yes
+- **Best For**: Private and offline use, for "You" and "Them"
+- **Models**: Parakeet TDT 0.6B v3 (default, 25 European languages), Orukeet (the same languages), Parakeet CTC 110M (English, for an older PC)
+- **Note**: It uses your processor during a meeting. Until a model is downloaded, the side shows "Needs setup" and a meeting won't start on it
 
 ### Deepgram
 
 - **Setup**: Create an account at [deepgram.com](https://deepgram.com) and generate an API key
 - **Requires API Key**: Yes
 - **Runs Locally**: No (cloud)
-- **Best For**: High-accuracy real-time transcription
-- **Models**: nova-3 (recommended), nova-2, nova, enhanced, base; Flux and Flux Multilingual for Auto-Answer
-- **Flux**: tells NexQ when a speaker has finished, so Auto-Answer replies at once. It doesn't tell speakers apart. Quiet time counts toward Deepgram usage; muted time doesn't, since muting closes the stream
-- **Configuration Options** (Flux uses only numerals, the profanity filter and key terms):
-  - Smart formatting, punctuation, numerals
-  - Endpointing threshold (silence detection)
-  - Diarization, profanity filter
-  - Custom key terms
-
-### Groq Whisper
-
-- **Setup**: Create an account at [groq.com](https://groq.com) and generate an API key
-- **Requires API Key**: Yes
-- **Runs Locally**: No (cloud)
-- **Best For**: Fast Whisper inference at low cost
-- **Models**: whisper-large-v3, whisper-large-v3-turbo
-- **Configuration Options**:
-  - Language (auto-detect or specify ISO 639-1 code)
-  - Temperature (0.0 to 1.0)
-  - Batch segment duration
-  - Response format, timestamp granularity
+- **Best For**: Real-time transcription in more than 50 languages
+- **Models**: Flux Multilingual (default) and Flux (English). Both tell NexQ when a speaker has finished. Recordings and voice notes always use Nova-3
+- **Configuration Options**: Numerals, profanity filter
+- **Cost**: Quiet time counts toward Deepgram usage; muted time doesn't, since muting closes the stream
 
 ### Cartesia
 
@@ -181,45 +165,20 @@ NexQ uses a two-party audio model: **"You"** (microphone) and **"Them"** (system
 - **Requires API Key**: Yes
 - **Runs Locally**: No (cloud)
 - **Best For**: Real-time transcription where each line ends when the speaker finishes a thought
-- **Model**: ink-2. Cartesia decides where each turn ends and detects the language on its own, so there is nothing to configure
-- **Languages**: English, French, Hindi, Japanese, Spanish. Settings warns when the selected language isn't one of them
-- **Cost**: Billed per second of audio while a channel is unmuted, silence included (about 3 credits per second for each channel that uses Cartesia). Muted time isn't billed: muting closes the stream
-
-### Azure MAI Streaming (public preview)
-
-- **Provider ID**: `azure_mai_streaming` (a separate provider from `azure_speech`)
-- **Model**: `mai-transcribe-2-streaming`
-- **SDK**: Official Microsoft Azure Speech SDK for JavaScript, bundled with NexQ; no separate runtime or SDK installation is needed
-- **Setup**: Use a Speech resource key and its matching region. The model is available in `swedencentral`, `centralus`, `eastus2`, and `southeastasia`
-- **Live results**: Interim transcript updates while speaking, followed by Azure final results
-- **Languages**: Multilingual auto-detection by default, or choose a supported explicit locale per side
-- **Diarization**: Not supported. NexQ keeps "You" and "Them" on separate audio channels, but Azure does not label multiple speakers within one channel
-- **Existing Azure Speech**: Remains a separate REST-based provider that submits short audio batches; it is not this streaming model
-
-See [Choosing AI Providers](ai-providers.md#azure-mai-streaming-public-preview) for portal setup, the exact setup steps, and a live verification checklist.
-
-### Local engines (Sherpa-ONNX, ORT Streaming, Parakeet TDT, Whisper.cpp)
-
-- **Setup**: Download a model from Settings > STT Providers (each local engine has its own model list)
-- **Requires API Key**: No
-- **Runs Locally**: Yes
-- **Best For**: Offline use, privacy-sensitive environments
-- **Live engines**: Parakeet TDT and the other ORT streaming models (Sherpa-ONNX and ORT Streaming) are the local engines built for live use, for "You" and "Them" in Settings > Audio & Devices. Whisper.cpp can also be picked, with limits (next line)
-- **Whisper.cpp**: It listens for speech, writes a quick first pass about every second and refines it when you pause, but it is not the live engine. **Tiny** says "May keep up on fast PCs". **Base**, **Small**, **Medium**, **Large v3 Turbo** and **Distil Large v3** (every Whisper model except Tiny) are marked **Files only on most PCs** ("Too slow for live on most PCs"), because the build uses plain CPU instructions and they decode slower than people speak. They read a finished recording well. They stay selectable for live use, in case your PC is fast, and **Check speed on this PC** (below) tells you. Parakeet is much faster for live use. Download a model first; until then the side shows "Needs setup" and a meeting won't start on it. NexQ never switches a side to another engine for you, so a saved choice stays as you made it
-- **Not offered**: Qwen3-ASR. It can't stream live on a CPU, so it isn't in the lists
-- **Note**: Local models require significant CPU/RAM. Smaller models are faster but less accurate; larger ones are more accurate but slower.
+- **Model**: Ink preview. There is nothing to configure. A preview model may change without notice
+- **Languages**: 44, Russian and Ukrainian among them. Settings warns when the selected language isn't one of them
+- **Cost**: Billed per second of audio while a channel is unmuted, silence included. Muted time isn't billed: muting closes the stream
 
 ### Managing local models
 
 The model lists in **Settings > STT Providers** have a few tools for choosing and keeping models.
 
-**Live and Files only.** A **Live** model shows text as you speak. A **Files only** model reads a finished recording and can't follow a meeting, so a live picker dims it and says why. It still works for [adding a recording](import-recordings.md) and for [transcribing a meeting again](transcript-versions.md). Each model also lists its memory per side, the languages it covers, its licence, and the published accuracy (word error rate, with the dataset and a link to the source) when there is one.
+Each model lists its memory per side, the languages it covers, its licence, and the published accuracy (word error rate, with the dataset and a link to the source) when there is one.
 
 **Sort and filter.** Above the list:
 
-- **Sort**: **Recommended** (the default: models that keep up live first, then accuracy counted twice as much as speed), **Accuracy** (the rating, then the lowest published error rate), **Speed**, **Size** or **Name**.
+- **Sort**: **Recommended** (the default: accuracy counted twice as much as speed), **Accuracy** (the rating, then the lowest published error rate), **Speed**, **Size** or **Name**.
 - **Language**: **Any**, **Multilingual**, or one language.
-- **Use**: **Live and Files only**, **Live**, or **Files only**.
 - **Downloaded only**.
 
 When a filter is on, the list says how many models are shown and offers **Clear filters**. Your choices are remembered.
@@ -228,27 +187,16 @@ When a filter is on, the list says how many models are shown and offers **Clear 
 
 - **Keeps up live**: it decoded at no more than half the audio's length, which leaves room for a copy on each side.
 - **Too slow for live here**.
-- **Files only**, with how much faster or slower than real time it reads a recording.
 
-The numbers come with it, as the real-time factor (RTF, decode time over audio time: below 1 is faster than real time) and the seconds measured. It is not available during a meeting, since the check uses the processor at full speed, and only one check or import runs at a time. SenseVoice runs through a separate program and can't be checked this way. **Check again** repeats it.
+The numbers come with it, as the real-time factor (RTF, decode time over audio time: below 1 is faster than real time) and the seconds measured. It is not available during a meeting, since the check uses the processor at full speed, and only one check or import runs at a time. **Check again** repeats it.
 
-**Add your own model.** Two buttons above the list:
-
-- **Add model file...** takes a whisper.cpp ggml `.bin` file (for example `ggml-small.bin`). A GGUF file is refused.
-- **Add model folder...** takes a folder with an ONNX model: a streaming zipformer, a NeMo CTC or TDT export, or a Nemotron streaming export.
+**Add your own model.** **Add model folder...** above the list takes a folder with an ONNX model in the layout Parakeet uses: a NeMo CTC or TDT export.
 
 NexQ first looks at what the file says it is, without loading it, and then runs the model on a sample of about 7 seconds of English speech. A model that loads but writes nothing is refused, with the reason. Only a model that passes is copied into NexQ's models folder, so the original can stay where it is. This can take a minute. It isn't available during a meeting.
 
-An added model shows **Yours**. Whisper, zipformer and Nemotron models are **Live**: press **Activate** to use one in meetings. NeMo CTC and TDT models are **Files only**. NexQ may not know which languages a model you added covers, and says so.
+An added model shows **Yours**. Press **Activate** to use it in meetings. NexQ may not know which languages a model you added covers, and says so.
 
 **Free models after a while.** At the bottom of the list, **Free models kept in memory between meetings after** takes **5 minutes**, **10 minutes** (the default), **30 minutes** or **Never**. The speech models of a meeting are always freed when the meeting ends. This setting is for models that stay loaded between meetings, such as the translation model. Nothing is freed during a meeting, or while a speed check or the test of an added model runs.
-
-### Windows Native Speech
-
-- **Setup**: Turn on "Online speech recognition" in Windows Settings > Privacy & security > Speech
-- **Requires API Key**: No
-- **Runs Locally**: No (dictation uses Microsoft's online speech service)
-- **Best For**: No-key fallback for your mic on Windows
 
 ## Main LLM Providers
 

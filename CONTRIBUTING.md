@@ -45,7 +45,7 @@ For larger changes (a new provider, a new window, a database migration, or anyth
 | Node.js | 20+ | 20+ | 20+ |
 | Rust | stable via [rustup](https://rustup.rs/) | stable via rustup | stable via rustup |
 | Platform SDK | [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) (preinstalled on Windows 11) and the MSVC build tools | Xcode Command Line Tools: `xcode-select --install` | WebKitGTK 4.1, PipeWire and D-Bus development packages ([list](docs/DEVELOPMENT.md#linux-x86_64)) |
-| Native build tools | CMake, Ninja and LLVM (needed by whisper.cpp) | CMake: `brew install cmake` | CMake and clang |
+| Native build tools | CMake, Ninja and LLVM (needed by libopus) | CMake: `brew install cmake` | CMake and clang |
 
 On Windows, install the native tools with:
 
@@ -66,7 +66,7 @@ npm install
 npx tauri dev
 ```
 
-`npx tauri dev` stages ONNX Runtime (`scripts/fetch-onnxruntime.mjs`), starts the Vite dev server on port 5173, compiles the Rust backend and opens the app. Frontend changes hot-reload; Rust changes trigger a rebuild. The first Rust build takes a while because whisper.cpp is compiled from source.
+`npx tauri dev` stages ONNX Runtime (`scripts/fetch-onnxruntime.mjs`), starts the Vite dev server on port 5173, compiles the Rust backend and opens the app. Frontend changes hot-reload; Rust changes trigger a rebuild. The first Rust build takes a while.
 
 On macOS without Ninja, run `source scripts/macos-env.sh` once per shell before `npx tauri dev` (it switches CMake to Makefiles). `./build-mac.sh` builds the `.app` and `.dmg` and installs to `/Applications`; run `./build-mac.sh --help` for options.
 
@@ -150,7 +150,6 @@ Please include before/after screenshots for any visual change. The full design c
 ### Known pitfalls
 
 - **Two-party audio:** "You" (mic) and "Them" (system audio) are independent streams with separate STT providers, mute controls and levels. Changes must handle both.
-- **Web Speech hot-swap:** recreating `SpeechRecognition` mid-session breaks the browser API. Stop cleanly before switching.
 - **RAG is async:** indexing reports progress via `rag_index_progress` events and must never block the UI thread.
 - **Platform code:** gate OS-specific Rust with `#[cfg(target_os = "...")]` and keep Windows, macOS and Linux compiling.
 
@@ -205,7 +204,7 @@ A breaking change uses `feat!:` or a `BREAKING CHANGE:` footer and triggers a ma
 Common scopes: `stt`, `llm`, `claude`, `audio`, `overlay`, `launcher`, `settings`, `intelligence`, `rag`, `context`, `calllog`, `translation`, `meetings`, `db`, `updater`, `tray`, `ui`, `macos`, `linux`, `build`.
 
 ```
-feat(stt): add Deepgram Nova-3 provider
+feat(stt): add Cartesia provider
 fix(overlay): window position not persisting between sessions
 perf(player): cache waveform layer and cap peaks
 docs: add macOS build steps to DEVELOPMENT.md

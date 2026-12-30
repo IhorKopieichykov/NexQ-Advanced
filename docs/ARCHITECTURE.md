@@ -7,7 +7,7 @@ This document explains how NexQ is put together, for contributors who want to fi
 NexQ is a [Tauri 2](https://v2.tauri.app/) desktop app made of two processes:
 
 - **Rust backend** (`src-tauri/src/`, tokio async runtime): audio capture, speech-to-text, LLM streaming, prompt assembly, RAG, translation, SQLite, credentials, tray and updater.
-- **React frontend** (`src/`, React 18 + TypeScript + Vite, rendered in WebView2 on Windows and WKWebView on macOS): all UI, state in Zustand stores, Web Speech, and the launcher-side Azure MAI Speech SDK bridge.
+- **React frontend** (`src/`, React 18 + TypeScript + Vite, rendered in WebView2 on Windows and WKWebView on macOS): all UI and the state in Zustand stores.
 
 They talk over Tauri IPC: the frontend **invokes commands** and the backend **emits events**.
 
@@ -48,12 +48,10 @@ flowchart LR
   CAP --> STTR[STT router]
   STTR --> ACC[segment accumulator]
   ACC --> TR[live transcript: lines and speakers]
-  WS[Web Speech in WebView] -- "push_transcript" --> TR
   TR -- "transcript_changed" --> FE[Windows: transcript as shown]
   FE -- "edit_live_transcript" --> TR
   TR --> SQL[(SQLite)]
   ACC --> BUF[intelligence transcript buffer]
-  WS -- "push_transcript" --> BUF
   BUF --> QD[question detector] -- "question_detected" --> FE
   FE -- "generate_assist" --> PB[prompt assembly + context / RAG]
   BUF --> PB
@@ -61,7 +59,7 @@ flowchart LR
 ```
 
 1. **Audio capture** (`src-tauri/src/audio/`). Two independent parties: the microphone ("You", `mic_capture.rs`) and system output ("Them", `system_capture.rs`, a cpal loopback stream; WASAPI on Windows). Audio is resampled (`resampler.rs`), gated by voice activity detection (`vad.rs`), optionally recorded to WAV (`recorder.rs`) and measured for level meters (`audio_level` events). Each party has its own mute flag in `AppState`; muting stops STT but not recording or levels. Each side runs on its own thread (`capture_supervisor.rs`) that owns its stream and reopens it, on the chosen device or else the default one, when cpal reports the device lost or changed; it reports `audio_capture_status` events (and `audio_capture_stopped` once every side has stopped) and never touches the recorder, STT or the other side.
-2. **Speech-to-text** (`src-tauri/src/stt/`). Providers implement the `STTProvider` trait (`provider.rs`) and are created per party by `factory.rs`; `catalog.rs` holds what is known about the providers and their models. Local engines (Whisper.cpp, Sherpa-ONNX, ORT Streaming, GigaAM, Parakeet TDT) live in `stt/local/`, cloud engines (Deepgram, Groq Whisper, Whisper API, Azure Speech, Azure MAI, Cartesia) in `stt/cloud/` and Windows Speech in `stt/system/`; model downloads are handled by `stt/local/downloads/`. In a meeting the Parakeet models (`local/parakeet/`) run through `local/buffered/`, described below. Voice notes and imports use the same models with the plain segmenter (`local/clips.rs`). ORT Streaming (`local/streaming/`) also runs the Nemotron streaming models (`local/streaming/nemotron.rs`): cache-aware FastConformer RNN-T chunks of 560 ms, with a partial line after every chunk and a final at each Silero VAD pause. The existing **Azure Speech** provider (`azure_speech`) remains a REST implementation that submits roughly five-second audio batches. **Azure MAI Streaming** (`azure_mai_streaming`) is a separate provider using Microsoft's official Azure Speech SDK for JavaScript and the `mai-transcribe-2-streaming` model. Its SDK runs in NexQ's launcher WebView; Rust retains audio capture and transcript ownership and streams PCM through a bounded IPC bridge. The Speech resource key stays in Rust, with only a short-lived token passed to the SDK. The provider returns live interim updates and Azure final results, but does not provide diarization. **Web Speech** is another frontend exception: it runs in `src/hooks/useSpeechRecognition.ts` and sends results to the backend with the `push_transcript` command.
+2. **Speech-to-text** (`src-tauri/src/stt/`). Providers implement the `STTProvider` trait (`provider.rs`) and are created per party by `factory.rs`; `catalog.rs` holds what is known about the providers and their models. Parakeet TDT lives in `stt/local/`, Deepgram and Cartesia in `stt/cloud/`; model downloads are handled by `stt/local/downloads/`. Every provider sends the same events (`SttEvent`): a transcript line, interim or final, and the state of the speaker's turn. Deepgram Flux and Cartesia report turns themselves; for Parakeet (`local/parakeet/`) `local/buffered/`, described below, works them out. Recordings (`src-tauri/src/import/`) and voice notes (`src-tauri/src/voice_note/`) don't use the meeting providers: they run Parakeet with the plain segmenter (`local/clips.rs`) or send the file to Deepgram's Nova-3.
 
    In a meeting `local/buffered/` recognizes the open turn again and again, so the model can still correct itself. Silero VAD finds speech and pauses, Parakeet writes the text, Smart Turn judges by the sound whether the speaker has finished, and `transcriber.rs` decides:
 
@@ -160,5 +158,5 @@ The app data directory is `%APPDATA%\com.nexq.app` on Windows, `~/Library/Applic
 ## Adding things
 
 - **A new command:** see [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-tauri-command).
-- **A new STT provider:** add a variant to `STTProviderType` in `stt/provider.rs` (and its string id), implement `STTProvider` in `stt/local/`, `stt/cloud/` or `stt/system/`, create it in `stt/factory.rs`, describe it in `stt/catalog.rs`, mirror the type in `src/lib/types.ts`, and add it to the STT settings UI.
+- **A new STT provider:** add a variant to `STTProviderType` in `stt/provider.rs` (and its string id), implement `STTProvider` in `stt/local/` or `stt/cloud/`, create it in `stt/factory.rs`, describe it in `stt/catalog.rs`, mirror the type in `src/lib/types.ts`, and add it to the STT settings UI.
 - **A new LLM provider:** add a variant in `llm/mod.rs`, implement the provider trait from `llm/provider.rs` (or reuse `openai_compat.rs` if the API is OpenAI-compatible), mirror the type in `types.ts`, and add settings UI.

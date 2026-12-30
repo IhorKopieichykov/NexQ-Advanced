@@ -142,9 +142,8 @@ During the meeting, the **Them** card in **Settings > Audio & Devices** shows th
 
 Audio capture and speech recognition are separate. Choose a provider for **each** party:
 
-- **Local Parakeet TDT:** download the model once, then select it for both "You" and "Them". It consumes each selected native audio stream without an API key.
-- **Cloud providers:** configure their API key before starting capture.
-- **Web Speech:** depends on the embedded browser's speech service and may return `service-not-allowed` on macOS. It is not a replacement for selected-output capture.
+- **Parakeet TDT:** download the model once, then select it for both "You" and "Them". It needs no API key.
+- **Deepgram and Cartesia:** add their API key before you start.
 
 Parakeet shows words as you speak and may still correct them. In a meeting, a sentence becomes final once the next one has begun or the speaker has finished. Long sentences take longer to process, and an active level meter does not imply an immediate transcript.
 
@@ -154,23 +153,16 @@ Each card in **Settings > Audio & Devices** has a **Language** menu. It starts o
 
 ## Speakers
 
-**Settings > Speakers & People** (in the Meeting group, right after Calendar) has a **Speakers** card with the switch **Tell speakers apart** (off by default). A second switch under it, [Recognize people I've named](#recognize-people), is off by default too. It names the people on the other side of a call, or in the room at an in-person meeting, as **Speaker 1**, **Speaker 2** and so on. Your own voice is always **You**. There is no second speaker switch in the speech settings: this one drives both ways of doing it.
+**Settings > Speakers & People** (in the Meeting group, right after Calendar) has a **Speakers** card with the switch **Tell speakers apart** (off by default). A second switch under it, [Recognize people I've named](#recognize-people), is off by default too. It names the people on the other side of a call, or in the room at an in-person meeting, as **Speaker 1**, **Speaker 2** and so on. Your own voice is always **You**. It works the same with every speech engine.
 
-Under the switch, **How** picks who does the work:
+A 28 MB voice model on your PC tells the voices apart, whichever speech engine writes the words. A line under the switch says what happens for "Them" now: **Them: this PC**, or **Needs the 28 MB voice model** with a **Download** button. Turning the switch on downloads the model once. If NexQ cannot check whether the voice model is on your PC, the line says so and a **Try again** button asks again (it downloads nothing).
 
-- **Best available**: Deepgram does it when "Them" (or the Room) uses Deepgram Nova. For every other engine, including Deepgram Flux, Groq and the local engines, NexQ's own voice model on this PC does it.
-- **Only on this PC**: never asks an online service; the voice model on this PC does it for every engine.
+A setup with no saved speech engine (a new install, or an old one that never picked) starts on this PC: Parakeet on both sides, shown as **Needs setup** until you download the model or pick another engine. NexQ never starts on an online engine you did not choose.
 
-When Deepgram does it, a line is cut where its speaker changes. As in an imported recording, a single word or a phrase under half a second inside someone's sentence stays in their line. During a meeting, up to three words given to someone else in the middle of a sentence also go back into that line once the first person goes on.
-
-A line under it says what happens for "Them" now, for example **Them: Deepgram tells speakers apart**, **Them: this PC**, or **Needs the 28 MB voice model** with a **Download** button. Turning the switch on for a side this PC handles downloads the model once. During a meeting only one of the two names the lines of a side. When Deepgram does and the voice model is also on this PC, NexQ listens for the voices meanwhile and checks Deepgram's speakers once, right after the meeting: a line that sounds like someone else in the meeting moves to that person, and a speaker made only of other people's words disappears. A line you gave to someone yourself stays, and so does every name you typed. With only one voice on that side nothing is checked. Switching to an engine whose speakers are told apart another way during the meeting starts the speaker numbers again: nothing is checked then, and no voice from that meeting is learned for the other side. If NexQ cannot check whether the voice model is on your PC, the line says so and a **Try again** button asks again (it downloads nothing).
-
-A setup with no saved speech engine (a new install, or an old one that never picked) starts on this PC: Parakeet on both sides, shown as **Needs setup** until you download the model or pick another engine. NexQ never starts on Web Speech or an online engine you did not choose.
-
-The voice model is CAM++ (Apache-2.0, trained on VoxCeleb) and costs about 4% of one core. It runs on your PC: no audio leaves it. It cannot be used with Web Speech or Windows speech, which listen outside NexQ; the line says so.
+The voice model is CAM++ (Apache-2.0, trained on VoxCeleb) and costs about 4% of one core. It runs on your PC: no audio leaves it.
 
 - Rename a speaker on a transcript line. The name sticks for the whole meeting.
-- If one line is under the wrong person, click its speaker label (or right-click the line and choose **Change speaker**) and click the right person. NexQ then asks what to move: **Only this line** or **All lines of Speaker 2**. All lines includes what that person says later, so when every line of "Speaker 2" is really Alice, one step fixes them all. Typing the name of someone who is already in the meeting and pressing **Rename everywhere** (or Enter) moves all lines too, instead of making two people with one name. To move just one line, also to a new person, type the name and press **Only this line**. **Undo** puts the detected speaker back on that line, and **Undo for all lines** takes the whole move back. If you change the speech engine or its language during the meeting, or the connection to Deepgram drops, speaker numbers can start again: lines already moved stay where they are, but new lines are no longer moved. The saved meeting and the AI use the person you chose. Lines of **You** and **Room** cannot be changed.
+- If one line is under the wrong person, click its speaker label (or right-click the line and choose **Change speaker**) and click the right person. NexQ then asks what to move: **Only this line** or **All lines of Speaker 2**. All lines includes what that person says later, so when every line of "Speaker 2" is really Alice, one step fixes them all. Typing the name of someone who is already in the meeting and pressing **Rename everywhere** (or Enter) moves all lines too, instead of making two people with one name. To move just one line, also to a new person, type the name and press **Only this line**. **Undo** puts the detected speaker back on that line, and **Undo for all lines** takes the whole move back. The saved meeting and the AI use the person you chose. Lines of **You** and **Room** cannot be changed.
 - When the meeting ends, NexQ looks at the whole meeting once more and joins speakers it first told apart by mistake. A speaker you renamed is never joined to another.
 - Two people talking at once, very short answers ("yes", "right") and similar voices are the hard cases: expect a line now and then under the wrong speaker.
 - Your own microphone ("You") is never analysed in an online meeting. In an in-person meeting everyone is on the room microphone, so every voice is, and the engine used is the one set for "Them" (shown as Room).
@@ -192,13 +184,13 @@ Either way:
 - A recording from a call is read on the other side's track only. A mixed recording, or one with everyone on one track, is read whole, and an in-person meeting is read from the room.
 - A meeting recorded live with a speech engine on this PC has line times that are only close to the audio. NexQ works out where each line was said and gives it a speaker only when one voice clearly covers that stretch. A line it can't place stays as it was.
 - One voice found means nothing is changed and no version is made.
-- A meeting that already has speakers from its speech service, for example Deepgram, keeps them: the automatic run leaves it alone, and **Recognize people** only works out their voices, without changing the transcript.
+- A meeting that already has speakers, for example a recording transcribed by Deepgram, keeps them: the automatic run leaves it alone, and **Recognize people** only works out their voices, without changing the transcript.
 - When it starts by itself with **Recognize people I've named** on, the voices in the new version are stored and matched with the people you know, with the same rules as for a live meeting (a close match names the speaker, a fair one shows **John?**, a name you typed is never changed).
 - To change who said a line yourself, click the speaker's name on a line from the other side (or right-click the line and choose **Change speaker**), then click the right person of this meeting. NexQ asks what to give them: **Only this line** or **All lines of Speaker 2 (9)**, with the number of lines. A line with no speaker at all offers **All lines without a speaker (97)**, so a meeting transcribed again with an engine that does not tell speakers apart can be fixed in one step, as long as the meeting already has a person with lines to give them to. If no line has a speaker at all (for example when speaker detection is off), there is nobody to choose and **Change speaker** is not offered. The change is saved beside the original line like any other edit, so the words you edited stay, and **Undo** or **Restore all edits** takes it back. A speaker left with no lines drops out of the transcript and the **Speakers** tab, and the numbers there follow the lines. **Recognize people** leaves these lines where you put them. Lines of **You** cannot be changed, and it is not offered while **Show original** is on. To rename the person instead, use **Rename Speaker 2** in the same box.
 
 ### Recognize people
 
-Under the **Tell speakers apart** switch there is a second one, **Recognize people I've named** (off by default). With it on, NexQ remembers the voice of each person you name, so later meetings name that person for you. It needs the voice model on this PC (Settings shows **Needs the 28 MB voice model** and a **Download** button until it is there) and an engine NexQ listens to, so it is unavailable with Web Speech or Windows speech. It also works when Deepgram Nova names the lines: during the meeting the voice model then only listens for voices.
+Under the **Tell speakers apart** switch there is a second one, **Recognize people I've named** (off by default). With it on, NexQ remembers the voice of each person you name, so later meetings name that person for you. It needs the voice model on this PC (Settings shows **Needs the 28 MB voice model** and a **Download** button until it is there).
 
 How it works:
 
@@ -331,7 +323,7 @@ To remove old recordings automatically, see [Keeping recordings and transcripts]
 
 - Check that your system is not entering sleep mode during the meeting (Windows Settings > System > Power & Sleep)
 - For USB audio devices, disable USB selective suspend in Power Options
-- Web Speech API handles long sessions best: consider switching to it for extended meetings
+- Parakeet runs on this PC, so a long meeting has no session limit and no cost per hour
 - If the issue persists, end and restart the meeting to reinitialize audio capture
 
 ## Noise and Audio Quality

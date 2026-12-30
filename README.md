@@ -66,7 +66,7 @@ It transcribes both sides of a call live and answers from your own notes, with l
 - **Answers in the moment.** Questions are caught as they are asked. The answer streams in on its own with Auto-Answer, or when you press a key, grounded in your notes, slides or other files.
 - **A workspace for each piece of work.** Keep a client's meetings, files, notes and memory together and apart from everything else. Ask across all of it afterwards, with sources.
 - **Yours to run.** Free, MIT licensed, no account and no usage caps. No bot joins your call. Use fully offline engines or the cloud providers you pick.
-- **Bring your own models.** 13 speech-to-text engines and 11 LLM providers, including your existing Claude or ChatGPT subscription.
+- **Bring your own models.** Local or cloud speech-to-text and 11 LLM providers, including your existing Claude or ChatGPT subscription.
 - **Private notes while you present.** Hide from screen share (off by default) leaves the overlay out of screen shares and recordings, and off the taskbar or Dock. See [Use it responsibly](#use-it-responsibly).
 
 ## What's new in 3.0
@@ -115,7 +115,7 @@ Earlier releases:
 
 The first launch opens a short setup. You can skip it; everything below is also in Settings.
 
-1. **Set up speech-to-text.** In Settings → STT Providers, download the Parakeet model (local, free) or add a Deepgram or Groq key. Then in Settings → Audio & Devices, choose an engine for each side. A fresh install starts local: Parakeet on your PC for both sides, so nothing is sent online until you choose an online engine. The **Free** preset needs no key, but your mic goes through Web Speech.
+1. **Set up speech-to-text.** In Settings → STT Providers, download the Parakeet model (local, free) or add a Deepgram or Cartesia key. Then in Settings → Audio & Devices, choose an engine for each side. A fresh install starts local: Parakeet on your PC for both sides, so nothing is sent online until you choose an online engine.
 2. **Pick an LLM** in Settings → Main LLM Providers. [Ollama](https://ollama.com) is found automatically, cloud providers need a key, and Claude or Codex can use your subscription.
 3. **Optional:** you start with one workspace, **General**. Add your resume, notes or a folder of notes in its **Library**, or make a workspace for a client or a course with **+** next to **Workspaces**.
 4. **Press** <kbd>Ctrl</kbd>+<kbd>M</kbd>. It starts a meeting in your default workspace, and **Start meeting** in the launcher lets you pick the workspace first. NexQ captures system audio, so it works with Zoom, Teams, Meet, Discord or anything that plays sound.
@@ -157,7 +157,7 @@ How-to: [Workspaces for clients and projects](https://getnexq.com/guides/workspa
 
 ### Your AI
 
-- 13 speech-to-text engines, 11 LLM providers and 5 translation providers. Run everything on your PC, or use your own keys.
+- 3 speech-to-text engines, 11 LLM providers and 5 translation providers. Run everything on your PC, or use your own keys.
 - Use your **Claude** or **ChatGPT (Codex)** subscription with no API key (beta), including personal sources: notes folders and MCP servers.
 - Thinking control per provider, and an AI Call Log with every prompt, latency and token count.
 - **Your language.** NexQ's screens are in English, German, Spanish, French, Brazilian Portuguese, Simplified Chinese, Japanese and Russian. The seven translations are marked Preview. Pick one in **Settings > General > Language**, and add your own by following [Adding a language](docs/contributing-translations.md).
@@ -239,12 +239,12 @@ Audio is captured on your machine. What leaves it depends on the engines you pic
 
 | | Runs on your device | Cloud |
 |---|---|---|
-| **Speech-to-text (13)** | Parakeet TDT, Sherpa-ONNX, ORT Streaming, GigaAM (Russian and English), Whisper.cpp (Files only on most PCs, except Tiny) | Deepgram, Groq Whisper, Whisper API, Azure Speech, Azure MAI Streaming (public preview), Cartesia, Web Speech (no key, mic only), Windows Speech (no key, Windows, mic only) |
+| **Speech-to-text (3)** | Parakeet TDT (three models, one of them Orukeet) | Deepgram Flux (Nova-3 for recordings), Cartesia |
 | **LLM (11)** | Ollama, LM Studio | OpenAI, Anthropic, Google Gemini, Groq, OpenRouter, any custom endpoint, and, with no API key (beta): Claude through your Pro or Max plan (Claude Code CLI), Codex through your ChatGPT plan, and OpenCode with the accounts and keys you already gave it (Windows only) |
 | **Translation (5)** | OPUS-MT (offline) | DeepL, Google, Microsoft, or any LLM you configured |
 
 <div align="center">
-  <img src="docs/images/engines.png" alt="Speech engine settings in three groups: On this computer, Built-in (audio goes online) and Cloud" width="640">
+  <img src="docs/images/engines.png" alt="Speech engine settings in two groups: On this computer and Cloud" width="640">
   <br>
   <sub>The app says where each engine sends your audio.</sub>
 </div>
@@ -401,7 +401,6 @@ NexQ is free and open source, with no paid version. If it helps you, you can hel
 NexQ stands on the shoulders of
 [Tauri](https://tauri.app/),
 [React](https://react.dev/),
-[whisper.cpp](https://github.com/ggml-org/whisper.cpp) and [whisper-rs](https://github.com/tazz4843/whisper-rs),
 [ONNX Runtime](https://onnxruntime.ai/) and the [`ort`](https://github.com/pykeio/ort) crate,
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx),
 [cpal](https://github.com/RustAudio/cpal),

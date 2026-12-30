@@ -17,9 +17,9 @@ NexQ can act as your real-time interview copilot: transcribing both sides of the
 
 Open Settings (`Ctrl+,`) > Speech-to-Text and configure providers for both channels:
 
-- **Web Speech API**: zero setup, free, good for English. Best for getting started quickly.
-- **Deepgram**: higher accuracy, real-time streaming. Requires an API key from [deepgram.com](https://deepgram.com).
-- **Groq**: very fast, free tier available. Requires an API key from [groq.com](https://groq.com).
+- **Parakeet TDT**: runs on your PC, free, no key, 25 European languages. The best place to start.
+- **Deepgram Flux**: online, more than 50 languages. Requires an API key from [deepgram.com](https://deepgram.com).
+- **Cartesia**: online, 44 languages. Requires an API key from [play.cartesia.ai](https://play.cartesia.ai/keys).
 
 Set the "You" channel (mic) and the "Them" channel (system audio) independently. For interviews, using the same provider for both channels works well.
 
@@ -83,7 +83,7 @@ When you have named the person who asked, the card says so above the question, f
 
 When you click a question card, or Auto-Answer answers it, the answer knows who asked too. NexQ adds a line such as `Asked by: Alice` next to the question. If your workspace [memory](memory.md) has a fact that names that person (for example "Alice Chen is the CFO"), up to three of those facts ride along as `About Alice:`, so the answer can fit their role. A name is matched as whole words, ignoring case, and only the name and those facts are sent: never a voice signature or anything else about the person. A meeting kept out of AI is handled as before, and an answer about a finished meeting, about lines you picked, or to a question you typed yourself carries no asker. With an online AI provider the name and those facts go to it like the rest of the live prompt.
 
-For the fastest automatic answers, transcribe the interviewer with Cartesia or Deepgram Flux. Both tell NexQ when the interviewer has finished, so the answer starts right away instead of after 1.5 seconds of quiet. If the interviewer keeps going after a pause, NexQ drops the answer it started and answers the complete question. Press `Space`, or click a question or an action, at any time to get your own answer instead.
+NexQ starts an automatic answer when the interviewer has finished. Deepgram Flux and Cartesia report that themselves; with Parakeet, a small model on your PC judges it from the sound. If the interviewer keeps going after a pause, NexQ drops the answer it started and answers the complete question. Press `Space`, or click a question or an action, at any time to get your own answer instead.
 
 ### Ask about lines you pick
 

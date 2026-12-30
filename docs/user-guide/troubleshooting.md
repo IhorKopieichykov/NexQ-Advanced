@@ -89,38 +89,14 @@ If a side stays silent after you reconnected the device, pick the device again i
 **Solution**:
 
 1. **Update NexQ**: versions before v2.26.1 couldn't decode the Parakeet TDT 0.6B v3 model, so it heard audio but returned no text. Update from Settings > About.
-2. **Don't use Windows Speech for "Them"**: Windows Speech only listens to your default microphone. It can't transcribe audio playing on your computer (Zoom, Teams, YouTube). Use Parakeet TDT, Deepgram or Groq for the other side.
+2. **Check the model**: for Parakeet, open Settings > STT Providers and make sure a model is downloaded and active. **Check speed on this PC** shows whether it keeps up
 3. **Check provider config**: Open Settings > STT and verify your provider is correctly configured
 4. **Test connection**: Click **Test Connection** to verify the STT provider is reachable
-5. **Check API key**: For cloud providers (Deepgram, Groq, Cartesia, Azure Speech, and Azure MAI Streaming), ensure your API key is valid and belongs to the configured resource
+5. **Check API key**: For cloud providers (Deepgram and Cartesia), make sure your API key is valid: **Save & Test** checks it
 6. **Check internet connection**: Cloud STT providers require a stable internet connection. If your connection is intermittent, transcription may fail silently
-7. **Try Web Speech API**: Switch to Web Speech API temporarily to verify audio is reaching the STT pipeline. If Web Speech works but your chosen provider does not, the issue is with the provider configuration
+7. **Try another engine**: switch that side to a different provider for a moment. If it writes text, the problem is in the first provider's setup; if not, check the audio source
 8. **Check the Dev Log**: press `Ctrl+Shift+L` in the meeting window for STT errors, or send your log (see [Collecting logs](#collecting-logs-for-a-bug-report))
 9. See the [AI Providers Guide](ai-providers.md) for provider-specific setup instructions
-
-### Azure MAI Streaming
-
-**Problem**: **Save & Test** fails, Azure reports an authentication or model-availability error, or live text does not appear.
-
-**Solution**:
-
-- **Authentication failure / 401 / 403**: Re-enter a key from the Speech resource's **Keys and Endpoint** page. Make sure the configured region identifier exactly matches that resource; keys and regions must match.
-- **Model unavailable**: Create the Speech resource in a supported Azure MAI Streaming region: `swedencentral`, `centralus`, `eastus2`, or `southeastasia`. Other Azure Speech regions do not imply this preview model is available there.
-- **No transcript, but audio meters move**: In **Settings > Audio & Devices**, confirm Azure MAI Streaming is selected on the side you're testing. Check that the side's language is **Auto-detect** or a locale supported by the model. Test "You" and "Them" separately to isolate the capture path.
-- **Network / connection failure**: NexQ retries temporary failures automatically while the channel is active. Speech during an outage is not replayed to Azure after reconnecting. Check internet access and whether a VPN, proxy, TLS inspection, or firewall blocks the Speech SDK's secure connection (including WebSockets over outbound port 443). On a managed network, ask IT to allow the Azure Speech service endpoints; Microsoft's [Speech SDK troubleshooting guide](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/troubleshooting) has current diagnostics.
-- **Interim text appears, but a final result does not**: Interims are provisional updates, not confirmed transcript segments. Check the Dev Log for SDK/service errors and verify that the test speech is in a supported language. The feature is in public preview, so availability and behavior can change.
-
-For a practical check, start a test meeting, speak on each configured side, verify that interim words update while speaking, then check that Azure final results settle into the transcript. This provider does not diarize speakers; multiple people on one side will not receive Azure speaker labels. See [Azure MAI Streaming setup](ai-providers.md#azure-mai-streaming-public-preview).
-
-### Web Speech API Stops Working
-
-**Problem**: Web Speech API transcription stops mid-meeting or becomes unresponsive.
-
-**Solution**:
-
-- Web Speech API has session limits in some browser engines. Ending and restarting the meeting resets the session
-- Do not switch STT providers mid-session without stopping first: hot-swapping the Web Speech API breaks the browser recognition session
-- Ensure you have an active internet connection (Web Speech API may require it depending on the system)
 
 ### Cartesia Problems
 
@@ -128,34 +104,21 @@ For a practical check, start a test meeting, speak on each configured side, veri
 
 **Solution**:
 
-- **Language**: Cartesia transcribes only English, French, Hindi, Japanese and Spanish. For other languages, choose a different provider. Settings > STT shows a warning when the selected language isn't supported
+- **Language**: Cartesia covers 44 languages. Settings > STT shows a warning when the selected language is not one of them; choose a different provider for it
 - **Reconnecting**: if the connection drops, NexQ reconnects on its own (after 1, 2, 4 and 8 seconds, then every 15 seconds) and keeps the sentence in progress. Speech while offline isn't transcribed
 - **"Cartesia refused the API key or account"**: NexQ stops retrying. Check the key in Settings > STT and your credit balance at [play.cartesia.ai](https://play.cartesia.ai/usage)
 - **Credits**: Cartesia bills every second of audio it receives while a channel is unmuted, including silence. One unmuted channel uses about 10,800 credits per hour; Cartesia on both "You" and "Them" uses about 21,600. Muting a channel closes its Cartesia stream, so muted time costs nothing; unmuting reconnects in a fraction of a second and keeps your first words. In in-person meetings the room mic is transcribed as "Them", so NexQ doesn't start a "You" provider at all, and "You" uses no credits
 
-### Custom Whisper Endpoint
+### Parakeet Is Slow or Inaccurate
 
-**Problem**: Whisper API with your own server fails the test, or transcription stops during a meeting.
-
-**Solution**: Save & Test shows the server's own message. Common ones:
-
-- **"Couldn't reach ... Is the server running?"**: the server isn't running, or the address or port is wrong. Open the same address in a browser (for example `http://127.0.0.1:8000/docs`) to check
-- **"The server answered 404"**: usually the URL is missing `/v1`, or the server has no `/v1/audio/transcriptions` route. Use the base URL that ends in `/v1`, not the full transcription path
-- **"The server answered 400" or "model not found"**: the **Model** name doesn't match a model the server has. Use the exact name it lists
-- **"This server needs an API key"**: enter the key your server expects in "API key for this server". Your OpenAI key is never sent to a custom server
-- **Ollama and LM Studio** don't do speech-to-text, so they can't be used here. Use a server built for transcription, such as faster-whisper-server (Speaches)
-- **Fails mid-meeting**: NexQ shows the error once and clears it when the next segment succeeds. Whisper API sends audio in batches of about 5 seconds, so a slow server delays text; a request that takes more than 30 seconds is dropped
-
-### Local Whisper Model Slow or Inaccurate
-
-**Problem**: Local Whisper transcription has high latency or poor accuracy.
+**Problem**: Parakeet falls behind the conversation or gets many words wrong.
 
 **Solution**:
 
-- **Use a larger model** for better accuracy (large-v3 > medium > small > base > tiny)
-- **Use a smaller model** for lower latency if accuracy is acceptable
-- For live meetings, switch to Parakeet TDT 0.6B v3 (local and fast) before going to the cloud. Every Whisper model except Tiny is marked **Files only on most PCs**: it can lag in a live call even though you can still pick it. **Check speed on this PC** under the model shows whether yours keeps up
-- Switch to a cloud provider (Deepgram, Groq) for the best balance of speed and accuracy
+- Click **Check speed on this PC** under the model in Settings > STT Providers. If it says **Too slow for live here**, use Parakeet CTC 110M for English, or a cloud provider
+- Check that the transcription language is one the model covers. Parakeet CTC 110M is English only
+- Try **Orukeet**: it misses fewer words in meetings with several people
+- Switch to Deepgram Flux or Cartesia if your PC can't keep up
 - Close other CPU-intensive applications to free resources for the model
 
 ## LLM Issues
@@ -195,7 +158,7 @@ For a practical check, start a test meeting, speak on each configured side, veri
 3. **Check your internet connection.** Cloud providers require a stable connection. Slow or intermittent connections cause delayed responses.
 4. **Reduce the context window.** In Settings, reduce the amount of transcript data sent to the LLM. Less input means faster responses.
 5. **Close other resource-intensive applications.** Local LLMs compete with other apps for CPU/RAM.
-6. **Automatic answers start 1.5 seconds after the question?** That's the quiet wait for engines that can end a line mid-sentence. Transcribe the other party with Cartesia or Deepgram Flux (Settings > STT Providers): both say when the speaker has finished, so Auto-Answer starts at once. With Flux, quiet time counts toward Deepgram usage, since NexQ streams silence to it; muted time doesn't.
+6. **Automatic answers start late?** NexQ waits until the other side has finished. With Parakeet it waits longer when the last sentence sounds unfinished: up to 4 seconds of silence. To get an answer at once, press `Space`.
 
 ## Workspaces, Chat and Live Helpers
 
@@ -331,7 +294,7 @@ On Linux an app can't hide its own window from a screen share: the desktop decid
 
 **Solution**:
 
-- **Local Whisper STT** is the most common cause. Switch to a cloud STT provider (Web Speech API, Deepgram, or Groq) to reduce CPU usage significantly
+- **Local speech-to-text** uses the processor all through a meeting. Switch to Parakeet CTC 110M (English) or a cloud provider (Deepgram or Cartesia) to reduce CPU usage
 - **Local LLM** (Ollama with large models) can also be CPU-intensive during generation. Consider using a cloud LLM provider for lower resource usage
 - Close the AI Call Log sidebar if you do not need real-time call debugging
 - Reduce the context window duration in Settings to send less transcript data to the LLM
