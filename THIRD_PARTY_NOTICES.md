@@ -9,6 +9,7 @@ NexQ is MIT licensed ([LICENSE](LICENSE)). It includes or links the software bel
 | Silero VAD v5.1.2 | Finds speech and pauses for the local speech engines. The model file is built into NexQ, so nothing is downloaded | MIT | [snakers4/silero-vad](https://github.com/snakers4/silero-vad) |
 | Smart Turn v3.2 | Judges by the sound of the speech whether the speaker has finished, for the local speech engines. The model by Daily (Pipecat) in the ONNX INT8 export of Soniqo Speech Core, which takes plain audio. The model file is built into NexQ, so nothing is downloaded | BSD 2-Clause | [pipecat-ai/smart-turn](https://github.com/pipecat-ai/smart-turn) and the [ONNX INT8 export](https://huggingface.co/soniqo/Smart-Turn-v3.2-ONNX) |
 | 3D-Speaker CAM++ speaker model (`3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx`, ONNX export from the sherpa-onnx speaker-recognition release) | Tells voices apart for "Tell speakers apart on this PC". About 28 MB, downloaded the first time the setting is turned on and checked against a fixed checksum; it runs through the same ONNX Runtime as the speech models | Apache-2.0 | [modelscope/3D-Speaker](https://github.com/modelscope/3D-Speaker) and [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models) |
+| ONNX Runtime WebGPU plugin 0.6.0 (`Microsoft.ML.OnnxRuntime.EP.WebGpu`) | Runs speech models on the video card. NexQ ships the plugin library unchanged and, on Windows, the shader compiler `dxcompiler.dll` from the same package | MIT; the software inside it (Dawn and others) is listed in its [ThirdPartyNotices.txt](https://github.com/microsoft/onnxruntime/blob/plugin-ep-webgpu/v0.6.0/ThirdPartyNotices.txt) | [microsoft/onnxruntime](https://github.com/microsoft/onnxruntime) and the [NuGet package](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime.EP.WebGpu/0.6.0) |
 | libopus | Encodes and decodes the Opus audio of meeting recordings. Built into NexQ through the `libopus_sys` crate | BSD 3-Clause | [opus-codec.org](https://opus-codec.org/) and [xiph/opus](https://github.com/xiph/opus) |
 | LibriSpeech speed-check clip | About 24 seconds of read English speech (two test-clean utterances joined with 0.3 s of silence, no other processing) that NexQ decodes to time a speech model on your PC. Built into NexQ. The recordings are LibriVox readings in the public domain; the corpus is by V. Panayotov, G. Chen, D. Povey and S. Khudanpur ("Librispeech: an ASR corpus based on public domain audio books", ICASSP 2015) | CC BY 4.0 | [openslr.org/12](https://www.openslr.org/12/) and [creativecommons.org/licenses/by/4.0](https://creativecommons.org/licenses/by/4.0/) |
 
@@ -19,6 +20,9 @@ These are not part of the app. NexQ downloads each one only when you ask for it 
 | Model | What NexQ uses it for | License | Source |
 |-------|-----------------------|---------|--------|
 | Orukeet v0.1.0 (INT8) | Transcription of 25 European languages on your PC (about 464 MB). A fine-tune of NVIDIA Parakeet TDT 0.6B v3 by Oruk, which asks that its license and the attribution to NVIDIA are kept (both are in the archive) | CC BY-SA 4.0 | [oruk/orukeet](https://huggingface.co/oruk/orukeet) and [creativecommons.org/licenses/by-sa/4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| TranscribePsy2 0.6B (INT8, video card) | Transcription of 25 European languages on your video card (about 676 MB). A fine-tune of NVIDIA Parakeet TDT 0.6B v3 (CC BY 4.0) by Tether Data, S.A. de C.V. (Tether AI Research), converted to ONNX and quantized by konstbet. The data and models it was trained with are credited in the [ATTRIBUTIONS.md](https://huggingface.co/konstbet/transcribepsy2-0.6b-onnx/blob/main/ATTRIBUTIONS.md) of the export | Apache-2.0 | [qvac/TranscribePsy2-0.6B](https://huggingface.co/qvac/TranscribePsy2-0.6B), the [ONNX export](https://huggingface.co/konstbet/transcribepsy2-0.6b-onnx) and [nvidia/parakeet-tdt-0.6b-v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) |
+| Parakeet Ultra 0.6B (INT8, video card) | Transcription of 25 European languages on your video card (about 637 MB). Moondream's further training of NVIDIA Parakeet TDT 0.6B v3, converted to ONNX and quantized by Olicorne | CC BY 4.0 | [moondream/parakeet-ultra](https://huggingface.co/moondream/parakeet-ultra), the [ONNX export](https://huggingface.co/Olicorne/parakeet-tdt-0.6b-v3-ultra-onnx), [nvidia/parakeet-tdt-0.6b-v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) and [creativecommons.org/licenses/by/4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Parakeet TDT 0.6B v3 (INT8, video card) | Transcription of 25 European languages on your video card (about 637 MB). By NVIDIA, converted to ONNX and quantized by Olicorne | CC BY 4.0 | [nvidia/parakeet-tdt-0.6b-v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), the [ONNX export](https://huggingface.co/Olicorne/parakeet-tdt-0.6b-v3-optimized-onnx) and [creativecommons.org/licenses/by/4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 ## Rust crates added in 3.2.0
 
@@ -59,7 +63,7 @@ The Linux build adds the Rust crates below, and its AppImage carries system libr
 | `hkdf`, `hmac`, `num`, `num-bigint`, `num-iter`, `num-rational` | Encrypt the key exchange with the Secret Service (used by `dbus-secret-service`) | MIT or Apache-2.0 | [RustCrypto/KDFs](https://github.com/RustCrypto/KDFs), [RustCrypto/MACs](https://github.com/RustCrypto/MACs) and [rust-num/num](https://github.com/rust-num/num) |
 | `system-deps`, `cfg-expr`, `target-lexicon`, `annotate-snippets`, `anstyle`, `unicode-width`, `cookie-factory` | Build-time helpers that find the PipeWire libraries and read their headers (used by `pipewire-sys` and `libspa-sys`) | MIT or Apache-2.0 | [gdesmott/system-deps](https://github.com/gdesmott/system-deps) and the crates' own pages on crates.io |
 
-The AppImage is built with `linuxdeploy`, which copies the shared libraries NexQ is linked against into the file, so it runs on systems that don't have them. Which ones it copies depends on the system it was built on; they can include the following. They keep their own licenses and NexQ does not change them: WebKitGTK (LGPL-2.1 and BSD), GTK 3, GLib and librsvg (LGPL-2.1 or later), libayatana-appindicator (LGPL-3.0), libdbus (AFL-2.1 or GPL-2.0 or later) and libpipewire (MIT). The ONNX Runtime library NexQ ships with every build (MIT) is in the AppImage, the `.deb` and the `.rpm` alike. The `.deb` and `.rpm` packages carry no other system library: they ask your system for PipeWire and D-Bus (`libpipewire-0.3-0` and `libdbus-1-3`, or `pipewire-libs` and `dbus-libs`). The source code of the LGPL libraries is available from your distribution and from each project: [webkitgtk.org](https://webkitgtk.org/), [gtk.org](https://www.gtk.org/) and [gitlab.gnome.org](https://gitlab.gnome.org/GNOME).
+The AppImage is built with `linuxdeploy`, which copies the shared libraries NexQ is linked against into the file, so it runs on systems that don't have them. Which ones it copies depends on the system it was built on; they can include the following. They keep their own licenses and NexQ does not change them: WebKitGTK (LGPL-2.1 and BSD), GTK 3, GLib and librsvg (LGPL-2.1 or later), libayatana-appindicator (LGPL-3.0), libdbus (AFL-2.1 or GPL-2.0 or later) and libpipewire (MIT). The ONNX Runtime library and its WebGPU plugin, which NexQ ships with every build (MIT), are in the AppImage, the `.deb` and the `.rpm` alike. The `.deb` and `.rpm` packages carry no other system library: they ask your system for PipeWire and D-Bus (`libpipewire-0.3-0` and `libdbus-1-3`, or `pipewire-libs` and `dbus-libs`). The source code of the LGPL libraries is available from your distribution and from each project: [webkitgtk.org](https://webkitgtk.org/), [gtk.org](https://www.gtk.org/) and [gitlab.gnome.org](https://gitlab.gnome.org/GNOME).
 
 ## License texts
 
@@ -124,6 +128,34 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
 CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### ONNX Runtime WebGPU plugin 0.6.0 (MIT)
+
+Source: <https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime.EP.WebGpu/0.6.0>, file `LICENSE`.
+
+```text
+MIT License
+
+Copyright (c) Microsoft Corporation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ### libopus (BSD 3-Clause)
