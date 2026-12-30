@@ -13,7 +13,7 @@ fn tone(secs: f64, amplitude: f64) -> Vec<i16> {
 }
 
 fn dg(base: &str) -> DeepgramRequest {
-    DeepgramRequest { base_url: base.to_string(), api_key: "test-key".into(), model: "nova-3".into(), language: "en-US".into(), keyterms: vec!["NexQ".into(), "Kubernetes".into()] }
+    DeepgramRequest { base_url: base.to_string(), api_key: "test-key".into(), language: "en-US".into(), keyterms: vec!["NexQ".into(), "Kubernetes".into()] }
 }
 
 fn whisper_req(base: &str) -> WhisperRequest {
@@ -49,13 +49,10 @@ fn the_deepgram_address_asks_for_diarization_utterances_and_the_keyterms() {
 }
 
 #[test]
-fn automatic_language_is_multi_on_nova_3_and_detected_on_older_models() {
+fn automatic_language_is_deepgrams_multilingual_mode() {
     let mut req = dg("https://x");
     req.language = "auto".into();
     assert!(req.url().contains("language=multi"), "{}", req.url());
-    req.model = "nova-2".into();
-    let url = req.url();
-    assert!(url.contains("detect_language=true") && !url.contains("language=multi"), "{url}");
     req.language = "fr-FR".into();
     assert!(req.url().contains("language=fr"), "{}", req.url());
 }

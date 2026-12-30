@@ -83,12 +83,14 @@ fn unreachable(service: &str, error: &reqwest::Error) -> UserError {
 // Deepgram
 // ---------------------------------------------------------------------------
 
+/// The model a recording goes to. Not the one of the meetings: Flux only listens live.
+pub const DEEPGRAM_MODEL: &str = "nova-3";
+
 #[derive(Debug, Clone)]
 pub struct DeepgramRequest {
     /// `https://api.deepgram.com` (a test server in tests).
     pub base_url: String,
     pub api_key: String,
-    pub model: String,
     /// "en-US", "fr", or "auto".
     pub language: String,
     /// Names and terms to get right (already limited to what the model takes).
@@ -99,17 +101,13 @@ impl DeepgramRequest {
     pub fn url(&self) -> String {
         use crate::stt::cloud::deepgram::{deepgram_language_parameter, encode_query_value};
         let mut params = vec![
-            format!("model={}", encode_query_value(&self.model)),
+            format!("model={DEEPGRAM_MODEL}"),
             "punctuate=true".to_string(),
             "smart_format=true".to_string(),
             "diarize=true".to_string(),
             "utterances=true".to_string(),
+            format!("language={}", encode_query_value(&deepgram_language_parameter(DEEPGRAM_MODEL, &self.language))),
         ];
-        if self.language.trim().eq_ignore_ascii_case("auto") && !matches!(self.model.as_str(), "nova-3" | "nova-3-general") {
-            params.push("detect_language=true".to_string());
-        } else {
-            params.push(format!("language={}", encode_query_value(&deepgram_language_parameter(&self.model, &self.language))));
-        }
         for term in &self.keyterms {
             params.push(format!("keyterm={}", encode_query_value(term)));
         }

@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use super::cloud::{DeepgramRequest, WhisperRequest};
+use super::cloud::{DeepgramRequest, WhisperRequest, DEEPGRAM_MODEL};
 use super::transcribe::FileProvider;
 use super::ProviderChoice;
 use crate::state::AppState;
@@ -52,7 +52,6 @@ pub struct OpenAiSetting {
 #[derive(Debug, Clone, Default)]
 pub struct Inventory {
     pub deepgram_key: Option<String>,
-    pub deepgram_model: String,
     pub groq_key: Option<String>,
     pub groq_model: String,
     pub openai: OpenAiSetting,
@@ -202,11 +201,10 @@ pub fn coded_options(inv: &Inventory, language: &str) -> Vec<CodedOption> {
     let mut out = Vec::new();
 
     // Cloud
-    let dg_model = if inv.deepgram_model.is_empty() { "nova-3" } else { inv.deepgram_model.as_str() };
     out.push(cloud_option(
         DEEPGRAM,
-        Some(dg_model.to_string()),
-        format!("Deepgram ({dg_model})"),
+        Some(DEEPGRAM_MODEL.to_string()),
+        format!("Deepgram ({DEEPGRAM_MODEL})"),
         UserError::new("import.detailDeepgram").with("service", "Deepgram"),
         true,
         has(&inv.deepgram_key),
@@ -319,11 +317,10 @@ fn takes_files(engine: &str) -> bool {
     matches!(engine, WHISPER_CPP | PARAKEET | ORT | SHERPA)
 }
 
-/// The inventory of this app: stored keys, the Deepgram and Groq models in use, downloaded models.
+/// The inventory of this app: stored keys, the Groq model in use, downloaded models.
 pub fn inventory(state: &AppState) -> Inventory {
     use crate::stt::cloud::whisper_api::{BASE_URL_CREDENTIAL_KEY, CUSTOM_KEY_CREDENTIAL_KEY, MODEL_CREDENTIAL_KEY, OPENAI_KEY_CREDENTIAL_KEY};
     let key = |name: &str| state.credentials.as_ref().and_then(|c| c.lock().ok()).and_then(|c| c.get_key(name).ok().flatten());
-    let deepgram_model = state.stt.as_ref().and_then(|s| s.lock().ok().map(|r| r.deepgram_config.model.clone())).unwrap_or_default();
     let groq_model = state.shared_groq_config.read().map(|g| g.model.clone()).unwrap_or_default();
 
     let mut local_models = Vec::new();
@@ -351,7 +348,6 @@ pub fn inventory(state: &AppState) -> Inventory {
     }
     Inventory {
         deepgram_key: key("deepgram"),
-        deepgram_model,
         groq_key: key("groq_whisper"),
         groq_model,
         openai: OpenAiSetting { base_url: key(BASE_URL_CREDENTIAL_KEY), model: key(MODEL_CREDENTIAL_KEY), openai_key: key(OPENAI_KEY_CREDENTIAL_KEY), custom_key: key(CUSTOM_KEY_CREDENTIAL_KEY) },
@@ -371,9 +367,8 @@ pub fn resolve(inv: &Inventory, choice: &ProviderChoice, language: &str, vocabul
     match choice.id.as_str() {
         DEEPGRAM => {
             let api_key = inv.deepgram_key.clone().filter(|k| !k.trim().is_empty()).ok_or_else(|| UserError::new("import.needKey").with("service", "Deepgram"))?;
-            let model = choice.model.clone().filter(|m| !m.is_empty()).or_else(|| Some(inv.deepgram_model.clone()).filter(|m| !m.is_empty())).unwrap_or_else(|| "nova-3".to_string());
-            let keyterms = crate::vocabulary::deepgram_keyterms(&model, &[], vocabulary);
-            Ok(FileProvider::Deepgram(DeepgramRequest { base_url: "https://api.deepgram.com".to_string(), api_key, model, language: language.to_string(), keyterms }))
+            let keyterms = crate::vocabulary::deepgram_keyterms(DEEPGRAM_MODEL, &[], vocabulary);
+            Ok(FileProvider::Deepgram(DeepgramRequest { base_url: "https://api.deepgram.com".to_string(), api_key, language: language.to_string(), keyterms }))
         }
         GROQ => {
             let api_key = inv.groq_key.clone().filter(|k| !k.trim().is_empty()).ok_or_else(|| UserError::new("import.needKey").with("service", "Groq"))?;
@@ -439,7 +434,7 @@ mod tests {
     }
 
     fn inv() -> Inventory {
-        Inventory { deepgram_model: "nova-3".into(), groq_model: "whisper-large-v3-turbo".into(), ..Default::default() }
+        Inventory { groq_model: "whisper-large-v3-turbo".into(), ..Default::default() }
     }
 
     fn default_of(options: &[ImportProviderOption]) -> Option<(String, Option<String>)> {
@@ -608,12 +603,8 @@ mod tests {
         let vocabulary = vec!["NexQ".to_string(), "Kubernetes".to_string()];
         let choice = ProviderChoice { id: DEEPGRAM.into(), model: Some("nova-3".into()) };
         let FileProvider::Deepgram(req) = resolve(&inventory, &choice, "en-US", &vocabulary).unwrap() else { panic!() };
-        assert_eq!((req.api_key.as_str(), req.model.as_str(), req.language.as_str()), ("dg", "nova-3", "en-US"));
+        assert_eq!((req.api_key.as_str(), req.language.as_str()), ("dg", "en-US"));
         assert_eq!(req.keyterms, vocabulary);
-        // An older model takes no keyterms.
-        let older = ProviderChoice { id: DEEPGRAM.into(), model: Some("nova-2".into()) };
-        let FileProvider::Deepgram(req) = resolve(&inventory, &older, "en-US", &vocabulary).unwrap() else { panic!() };
-        assert!(req.keyterms.is_empty());
         assert!(resolve(&inv(), &choice, "en-US", &[]).unwrap_err().message.contains("Deepgram key"));
     }
 

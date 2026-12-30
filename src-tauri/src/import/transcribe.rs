@@ -121,7 +121,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn deepgram_is_called_once_and_its_speakers_are_kept() {
         let mock = serve(|_, _| Reply::json(200, r#"{"results":{"utterances":[{"start":0.0,"end":1.0,"transcript":"Hi","speaker":0},{"start":1.0,"end":2.0,"transcript":"Hello","speaker":1}]}}"#)).await;
-        let provider = FileProvider::Deepgram(DeepgramRequest { base_url: mock.base.clone(), api_key: "k".into(), model: "nova-3".into(), language: "en-US".into(), keyterms: vec![] });
+        let provider = FileProvider::Deepgram(DeepgramRequest { base_url: mock.base.clone(), api_key: "k".into(), language: "en-US".into(), keyterms: vec![] });
         assert!(provider.sends_audio_away() && provider.tells_speakers_apart());
         let out = run(provider, tone(2.0)).await.unwrap();
         // The upload is Ogg Opus, far smaller than the WAV of the same audio.

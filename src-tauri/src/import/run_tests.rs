@@ -45,7 +45,7 @@ impl ImportHost for FakeHost {
     fn provider(&self, choice: &ProviderChoice, language: &str, vocabulary: &[String]) -> Result<FileProvider, UserError> {
         let base = self.mock.clone().ok_or_else(|| UserError::new("import.needKey").with("service", "Deepgram"))?;
         match choice.id.as_str() {
-            "deepgram" => Ok(FileProvider::Deepgram(DeepgramRequest { base_url: base, api_key: "k".into(), model: "nova-3".into(), language: language.into(), keyterms: vocabulary.to_vec() })),
+            "deepgram" => Ok(FileProvider::Deepgram(DeepgramRequest { base_url: base, api_key: "k".into(), language: language.into(), keyterms: vocabulary.to_vec() })),
             _ => Ok(FileProvider::Whisper(WhisperRequest {
                 service: "Groq".into(),
                 base_url: format!("{base}/v1"),

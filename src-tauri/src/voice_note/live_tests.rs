@@ -150,7 +150,7 @@ fn an_upload_encoded_while_recording_is_the_one_made_after() {
 #[test]
 fn nothing_is_sent_to_a_service_before_save_and_vocabulary_matters_only_to_whisper() {
     use crate::import::cloud::{DeepgramRequest, WhisperRequest};
-    let deepgram = FileProvider::Deepgram(DeepgramRequest { base_url: "u".into(), api_key: "k".into(), model: "nova-3".into(), language: "en".into(), keyterms: vec![] });
+    let deepgram = FileProvider::Deepgram(DeepgramRequest { base_url: "u".into(), api_key: "k".into(), language: "en".into(), keyterms: vec![] });
     let groq = FileProvider::Whisper(WhisperRequest {
         service: "Groq".into(),
         base_url: "u".into(),

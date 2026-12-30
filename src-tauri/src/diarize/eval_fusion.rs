@@ -603,7 +603,6 @@ mod real {
         let request = DeepgramRequest {
             base_url: "https://api.deepgram.com".to_string(),
             api_key: key.clone().unwrap_or_default(),
-            model: "nova-3".to_string(),
             language: "en-US".to_string(),
             keyterms: Vec::new(),
         };

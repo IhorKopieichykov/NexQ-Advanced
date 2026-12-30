@@ -761,7 +761,7 @@ fn settle(
 ) -> Result<(FileProvider, NoteEngine), UserError> {
     use crate::import::providers;
     let options = providers::coded_options(inventory, language);
-    let mut choice = match chosen.filter(|c| !c.id.is_empty()) {
+    let choice = match chosen.filter(|c| !c.id.is_empty()) {
         Some(chosen) if chosen.id == BEST_LOCAL => best_local(inventory, &options).ok_or_else(|| UserError::new("voiceNote.noModelOnPc"))?,
         Some(chosen) => {
             let found = options
@@ -779,10 +779,6 @@ fn settle(
             .or_else(|| best_local(inventory, &options))
             .ok_or_else(|| UserError::new("voiceNote.noLocalModel"))?,
     };
-    // Flux only listens live; a recording goes to Deepgram's Nova-3 instead.
-    if choice.id == providers::DEEPGRAM && choice.model.as_deref().is_some_and(crate::stt::cloud::deepgram::flux::is_flux_model) {
-        choice.model = Some("nova-3".to_string());
-    }
     let provider = providers::resolve(inventory, &choice, language, vocabulary)?;
     let name = match &provider {
         FileProvider::Deepgram(_) => "Deepgram".to_string(),
@@ -946,7 +942,6 @@ mod tests {
         Inventory {
             deepgram_key: keys.then(|| "dg".to_string()),
             groq_key: keys.then(|| "gq".to_string()),
-            deepgram_model: "nova-3".into(),
             local_models,
             ..Default::default()
         }
@@ -999,26 +994,10 @@ mod tests {
     #[test]
     fn a_chosen_service_survives_a_change_of_its_model() {
         let mut inventory = pc(true, vec![]);
-        inventory.deepgram_model = "nova-2".into();
         inventory.groq_model = "whisper-large-v3".into();
-        for (id, saved) in [(DEEPGRAM, "nova-3"), (GROQ, "whisper-large-v3-turbo")] {
-            let (provider, _) = settle(&inventory, Some(&choice(id, Some(saved))), None, "en-US", &[]).unwrap_or_else(|e| panic!("{id}: {}", e.code));
-            let model = match provider {
-                FileProvider::Deepgram(request) => request.model,
-                FileProvider::Whisper(request) => request.model,
-                _ => panic!("{id}"),
-            };
-            assert_eq!(model, if id == DEEPGRAM { "nova-2" } else { "whisper-large-v3" });
-        }
-    }
-
-    #[test]
-    fn a_flux_meeting_model_is_heard_by_nova_3() {
-        let mut inventory = pc(true, vec![]);
-        inventory.deepgram_model = "flux-general-en".into();
-        let (provider, _) = settle(&inventory, None, Some(&choice(DEEPGRAM, None)), "en-US", &[]).unwrap();
-        let FileProvider::Deepgram(request) = provider else { panic!("Deepgram") };
-        assert_eq!(request.model, "nova-3");
+        let (provider, _) = settle(&inventory, Some(&choice(GROQ, Some("whisper-large-v3-turbo"))), None, "en-US", &[]).unwrap();
+        let FileProvider::Whisper(request) = provider else { panic!("Groq") };
+        assert_eq!(request.model, "whisper-large-v3");
     }
 
     fn note() -> Note {
