@@ -119,18 +119,8 @@
       "help": "Какая модель Deepgram расшифровывает вашу речь. Обе замечают, что спикер закончил.",
       "default": "Flux Multilingual",
       "desc": {
-        "nova-3": "Лучшая точность, новейшая модель",
         "flux-general-en": "Знает, когда спикер закончил, поэтому автоответ приходит сразу (английский)",
-        "flux-general-multi": "Определение конца реплики на 55 языках",
-        "nova-2": "Отличная точность, широко используется",
-        "nova": "Предыдущее поколение",
-        "enhanced": "Высокая точность, консервативная",
-        "base": "Самая быстрая и экономичная",
-        "whisper-large": "OpenAI Whisper large",
-        "whisper-medium": "OpenAI Whisper medium",
-        "whisper-small": "OpenAI Whisper small",
-        "whisper-tiny": "Самая маленькая и быстрая Whisper",
-        "whisper-base": "OpenAI Whisper base"
+        "flux-general-multi": "Определение конца реплики на 55 языках"
       }
     },
     "flux": {

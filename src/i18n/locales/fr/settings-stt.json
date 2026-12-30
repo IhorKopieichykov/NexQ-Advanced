@@ -118,18 +118,8 @@
       "help": "Le modèle Deepgram qui vous transcrit. Les deux repèrent quand un intervenant a fini.",
       "default": "Flux Multilingual",
       "desc": {
-        "nova-3": "Meilleure précision, dernier modèle",
         "flux-general-en": "Repère la fin de parole d'un intervenant, la réponse automatique répond donc aussitôt (anglais)",
-        "flux-general-multi": "Détection des tours de parole dans 55 langues",
-        "nova-2": "Excellente précision, très utilisé",
-        "nova": "Génération précédente",
-        "enhanced": "Haute précision, prudent",
-        "base": "Le plus rapide, le plus économique",
-        "whisper-large": "OpenAI Whisper large",
-        "whisper-medium": "OpenAI Whisper medium",
-        "whisper-small": "OpenAI Whisper small",
-        "whisper-tiny": "Le plus petit et le plus rapide des Whisper",
-        "whisper-base": "OpenAI Whisper base"
+        "flux-general-multi": "Détection des tours de parole dans 55 langues"
       }
     },
     "flux": {

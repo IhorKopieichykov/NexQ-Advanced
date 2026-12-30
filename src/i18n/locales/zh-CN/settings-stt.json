@@ -116,18 +116,8 @@
       "help": "用哪个 Deepgram 模型转录你的声音。两者都能察觉说话人何时说完。",
       "default": "Flux Multilingual",
       "desc": {
-        "nova-3": "准确度最高，最新模型",
         "flux-general-en": "能判断说话人何时说完，因此“自动回答”会立即回复（英语）",
-        "flux-general-multi": "支持 55 种语言的话轮检测",
-        "nova-2": "准确度很高，应用广泛",
-        "nova": "上一代",
-        "enhanced": "高准确度，较保守",
-        "base": "最快，最经济",
-        "whisper-large": "OpenAI Whisper large",
-        "whisper-medium": "OpenAI Whisper medium",
-        "whisper-small": "OpenAI Whisper small",
-        "whisper-tiny": "最小、最快的 Whisper",
-        "whisper-base": "OpenAI Whisper base"
+        "flux-general-multi": "支持 55 种语言的话轮检测"
       }
     },
     "flux": {

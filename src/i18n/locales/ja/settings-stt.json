@@ -116,18 +116,8 @@
       "help": "自分の音声を文字起こしするDeepgramのモデルです。どちらも、話者が話し終えたことを検知します。",
       "default": "Flux Multilingual",
       "desc": {
-        "nova-3": "最高の精度、最新モデル",
         "flux-general-en": "話者が話し終えたことを認識するため、自動回答がすぐに返信します（英語）",
-        "flux-general-multi": "10言語でのターン検出",
-        "nova-2": "高い精度で、広く使われています",
-        "nova": "前の世代",
-        "enhanced": "高精度で、堅実です",
-        "base": "最速で、最も経済的です",
-        "whisper-large": "OpenAI Whisper large",
-        "whisper-medium": "OpenAI Whisper medium",
-        "whisper-small": "OpenAI Whisper small",
-        "whisper-tiny": "最小で最速のWhisper",
-        "whisper-base": "OpenAI Whisper base"
+        "flux-general-multi": "10言語でのターン検出"
       }
     },
     "flux": {

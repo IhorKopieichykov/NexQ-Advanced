@@ -29,14 +29,7 @@
     "languageDefault": "与上方相同",
     "languageLabel": "{{side}}：语言",
     "overrideTitle": "设备覆盖已生效。",
-    "overrideBody": "{{engine}} 始终使用系统默认麦克风。会议期间，系统默认设备会临时切换为所选设备，并在会议结束时恢复。",
-    "gigaamInterval": "处理间隔",
-    "gigaamIntervalHelp": "GigaAM 每一步读取多少音频。步长越短，文字更新得越早；步长越长，更新越少。实际延迟还取决于此电脑的速度。会议期间更改会重新启动音频采集。",
-    "gigaamIntervalDefault": "160 ms",
-    "gigaamIntervalLabel": "{{side}}：GigaAM 处理间隔",
-    "gigaamInterval160": "160 ms（更新最快）",
-    "gigaamInterval320": "320 ms",
-    "gigaamInterval640": "640 ms（更新最少）"
+    "overrideBody": "{{engine}} 始终使用系统默认麦克风。会议期间，系统默认设备会临时切换为所选设备，并在会议结束时恢复。"
   },
   "device": {
     "loading": "正在加载…",

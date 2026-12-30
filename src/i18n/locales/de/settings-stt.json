@@ -117,18 +117,8 @@
       "help": "Welches Deepgram-Modell Sie transkribiert. Beide bemerken, wenn jemand fertig gesprochen hat.",
       "default": "Flux Multilingual",
       "desc": {
-        "nova-3": "Beste Genauigkeit, neuestes Modell",
         "flux-general-en": "Erkennt, wann jemand fertig ist, sodass die Automatische Antwort sofort reagiert (Englisch)",
-        "flux-general-multi": "Redeende-Erkennung in 55 Sprachen",
-        "nova-2": "Sehr genau, weit verbreitet",
-        "nova": "Vorherige Generation",
-        "enhanced": "Hohe Genauigkeit, konservativ",
-        "base": "Am schnellsten, am sparsamsten",
-        "whisper-large": "OpenAI Whisper large",
-        "whisper-medium": "OpenAI Whisper medium",
-        "whisper-small": "OpenAI Whisper small",
-        "whisper-tiny": "Kleinstes, schnellstes Whisper",
-        "whisper-base": "OpenAI Whisper base"
+        "flux-general-multi": "Redeende-Erkennung in 55 Sprachen"
       }
     },
     "flux": {

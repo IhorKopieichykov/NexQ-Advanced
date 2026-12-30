@@ -117,18 +117,8 @@
       "help": "Which Deepgram model transcribes you. Both notice when a speaker is done.",
       "default": "Flux Multilingual",
       "desc": {
-        "nova-3": "Best accuracy, latest model",
         "flux-general-en": "Knows when a speaker is done, so Auto-Answer replies at once (English)",
-        "flux-general-multi": "Turn detection in 55 languages",
-        "nova-2": "Great accuracy, widely used",
-        "nova": "Previous generation",
-        "enhanced": "High accuracy, conservative",
-        "base": "Fastest, most economical",
-        "whisper-large": "OpenAI Whisper large",
-        "whisper-medium": "OpenAI Whisper medium",
-        "whisper-small": "OpenAI Whisper small",
-        "whisper-tiny": "Smallest, fastest Whisper",
-        "whisper-base": "OpenAI Whisper base"
+        "flux-general-multi": "Turn detection in 55 languages"
       }
     },
     "flux": {

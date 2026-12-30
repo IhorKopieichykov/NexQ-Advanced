@@ -118,18 +118,8 @@
       "help": "Qual modelo do Deepgram transcreve você. Os dois percebem quando alguém terminou de falar.",
       "default": "Flux Multilingual",
       "desc": {
-        "nova-3": "Melhor precisão, modelo mais recente",
         "flux-general-en": "Sabe quando alguém terminou de falar, então a Resposta automática responde na hora (inglês)",
-        "flux-general-multi": "Detecção de turno em 55 idiomas",
-        "nova-2": "Ótima precisão, muito usado",
-        "nova": "Geração anterior",
-        "enhanced": "Alta precisão, conservador",
-        "base": "Mais rápido, mais econômico",
-        "whisper-large": "Whisper large da OpenAI",
-        "whisper-medium": "Whisper medium da OpenAI",
-        "whisper-small": "Whisper small da OpenAI",
-        "whisper-tiny": "O Whisper menor e mais rápido",
-        "whisper-base": "Whisper base da OpenAI"
+        "flux-general-multi": "Detecção de turno em 55 idiomas"
       }
     },
     "flux": {
