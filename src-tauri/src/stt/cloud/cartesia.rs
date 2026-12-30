@@ -1828,7 +1828,7 @@ mod tests {
         assert_eq!(STTProviderType::from_str("cartesia"), Some(STTProviderType::Cartesia));
         assert_eq!(STTProviderType::Cartesia.as_str(), "cartesia");
         assert_eq!(CartesiaSTT::new().provider_type(), STTProviderType::Cartesia);
-        let info = crate::stt::provider::list_available_providers()
+        let info = crate::stt::catalog::list_available_providers()
             .into_iter()
             .find(|p| p.provider_type == "cartesia")
             .expect("listed");

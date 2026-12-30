@@ -5,9 +5,11 @@
 //! - `cloud`: services that need a key;
 //! - `system`: the speech recognition the system brings.
 
+pub mod catalog;
 pub mod cloud;
 #[cfg(test)]
 mod eval;
+pub mod factory;
 pub mod local;
 pub mod provider;
 pub mod system;
@@ -313,7 +315,7 @@ impl STTRouter {
             STTProviderType::GigaAm => gigaam::GigaAmSTT::new().test_connection().await.map_err(|e| user_error_of(e.as_ref())),
             STTProviderType::SherpaOnnx | STTProviderType::OrtStreaming | STTProviderType::ParakeetTdt => {
                 // Local engines — always "available" if a model is downloaded.
-                // Model availability is checked at capture time in create_stt_provider_for_party.
+                // Model availability is checked at capture time in factory::create.
                 Ok(true)
             }
         }

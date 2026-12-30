@@ -2,7 +2,8 @@ use tauri::{command, AppHandle, Manager};
 
 use crate::user_error::UserError;
 use crate::state::AppState;
-use crate::stt::provider::{self, STTProviderType};
+use crate::stt::catalog;
+use crate::stt::provider::STTProviderType;
 
 /// Switch the active STT provider.
 ///
@@ -250,7 +251,7 @@ pub async fn update_whisper_dual_pass_config(
 /// List available STT providers with their metadata.
 #[command]
 pub async fn get_available_stt_providers() -> Result<String, UserError> {
-    let providers = provider::list_available_providers();
+    let providers = catalog::list_available_providers();
     serde_json::to_string(&providers)
         .map_err(UserError::internal)
 }
