@@ -1,7 +1,7 @@
 //! `ClaudeSession`: one persistent, hidden `claude.exe` process speaking
 //! `stream-json`, with turns serialized FIFO.
 //!
-//! Three dedicated threads own the pipes (same shape as `stt/sherpa_sidecar.rs`):
+//! Three dedicated threads own the pipes:
 //! a stdin writer fed by a channel, a stdout reader that parses JSONL into a
 //! tokio channel of [`AgentEvent`]s, and a stderr reader that logs lines (and
 //! keeps a short tail for crash reasons).
