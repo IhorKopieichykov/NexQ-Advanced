@@ -16,7 +16,7 @@ const ASK_AFTER: usize = ms(200);
 /// Also the pause that ends a turn when the detector doesn't work.
 pub const CLOSE_AFTER: usize = ms(600);
 /// Silence that ends any turn, also one that seems unfinished.
-const GIVE_UP_AFTER: usize = ms(5_000);
+const GIVE_UP_AFTER: usize = ms(4_000);
 /// Speech a turn needs; anything shorter is noise.
 pub const MIN_SPEECH: usize = ms(200);
 /// Audio kept from before the VAD noticed speech, so a word's start isn't cut.
@@ -233,7 +233,7 @@ pub mod tests {
                 cue(2784, "Pause"),
                 cue(2784, "verdict 0.9"),
                 cue(3168, "MayEnd"),
-                cue(2560 + 5_024, "end: the text has no end, but nothing more was said"),
+                cue(2560 + 4_000, "end: the text has no end, but nothing more was said"),
             ]
         );
     }
@@ -276,9 +276,9 @@ pub mod tests {
     }
 
     #[test]
-    fn an_unfinished_turn_ends_after_five_seconds_of_silence() {
+    fn an_unfinished_turn_ends_after_four_seconds_of_silence() {
         let cues = play(Some(vec![Ok(0.1)]), &[(true, 960), (false, 6_400)]);
-        assert_eq!(cues.last().unwrap(), &cue(960 + 5_024, "end: unfinished, but nothing more was said"));
+        assert_eq!(cues.last().unwrap(), &cue(960 + 4_000, "end: unfinished, but nothing more was said"));
     }
 
     #[test]

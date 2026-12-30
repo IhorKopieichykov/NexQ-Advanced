@@ -26,7 +26,8 @@ use crate::stt::vad::WINDOW;
 
 /// Speech a turn needs before it is recognized for the first time.
 const FIRST_RUN_AFTER: usize = ms(300);
-/// New audio between two runs.
+/// New audio between two runs. With 500 ms sentences came no sooner, and the runs that
+/// confirm one heard too little new speech to take back a wrong period.
 const RUN_EVERY: usize = ms(600);
 /// The same after a run that wrote nothing: the first words are a moment away.
 const EMPTY_RETRY: usize = ms(150);
