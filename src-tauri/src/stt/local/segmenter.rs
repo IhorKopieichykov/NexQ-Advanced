@@ -111,7 +111,7 @@ fn eval_detector() -> Option<Box<dyn Vad>> {
 }
 
 /// What the segmenter did with each segment, recorded for the real-audio evaluation harness
-/// (`stt/eval_harness.rs`). Test builds only: an empty final sends nothing, so without this
+/// (`stt/eval.rs`). Test builds only: an empty final sends nothing, so without this
 /// a segment that decoded to nothing could not be seen from the outside.
 #[cfg(test)]
 pub(super) mod trace {

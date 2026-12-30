@@ -64,7 +64,7 @@ impl ReceiveTranscripts for mpsc::Receiver<SttEvent> {
     }
 }
 
-/// What a provider with its own turn detection (Deepgram Flux, Cartesia) says
+/// What a provider that finds the turns itself (Deepgram Flux, Cartesia, `BufferedStt`) says
 /// about the speaker's turn. It only reports; `pipeline::side::turns` keeps the
 /// turn. Texts are the whole turn so far and may be empty; times are epoch ms.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -189,12 +189,12 @@ pub enum STTProviderType {
     WebSpeech,
     /// Local Whisper.cpp engine — runs inference on a dedicated thread.
     WhisperCpp,
-    /// Sherpa-ONNX sidecar process — true streaming transducer, fully offline.
+    /// Sherpa-ONNX models: Zipformer in-process, SenseVoice through the sherpa-onnx offline program.
     SherpaOnnx,
-    /// ONNX Runtime in-process — streaming transducer loaded via ort crate.
+    /// Streaming transducers (Nemotron, Zipformer) in-process on ONNX Runtime.
     OrtStreaming,
-    /// NVIDIA Parakeet TDT — CTC/TDT architecture via ONNX Runtime.
-    /// #1 on Open ASR Leaderboard (~6% WER), native streaming.
+    /// The Parakeet models (TDT v3, Orukeet, CTC 110M) in-process on ONNX Runtime. They take a
+    /// whole piece of audio at a time; `local::buffered` runs them in a meeting.
     ParakeetTdt,
     /// Cartesia ink-preview over WebSocket, with Cartesia's own turn detection.
     Cartesia,

@@ -2,10 +2,12 @@ use crate::stt::provider::ReceiveTranscripts;
 // Real-audio evaluation harness for the local speech models (ignored tests, no data inside).
 //
 // These tests only run when someone points them at audio and a downloaded model through
-// environment variables; nothing is downloaded or committed. They drive the engines the way a
-// meeting does: the Parakeet family through the same segmenter, voice detector and 15 s cut as
-// the app (`clips::transcribe_clip_results`), and GigaAM through its own provider
-// (`GigaAmSTT`: start_stream, feed_audio, results), so the numbers are those of the real path.
+// environment variables; nothing is downloaded or committed. They drive the engines the way the
+// app does, so the numbers are those of the real path:
+// - `eval_side_wav`: the Parakeet family as in a meeting (`BufferedStt`, turns and sentences);
+// - `eval_ort_wav`: the same models as in voice notes and imports, with the plain segmenter and its
+//   15 s cut (`clips::transcribe_clip_results`);
+// - `eval_gigaam_list`: GigaAM through its own provider (`GigaAmSTT`).
 //
 // Results are written as JSON lines for a script to score (word error rate is computed outside,
 // against the reference transcripts).
