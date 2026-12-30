@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
-const REGISTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "src-tauri", "src", "stt", "local_engines", "model_registry.rs");
+const REGISTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "src-tauri", "src", "stt", "local", "downloads", "model_registry.rs");
 
 /** Every `ModelDefinition { ... }` that has a model_id, a download_url and a sha256. */
 export function parseRegistry(source) {
