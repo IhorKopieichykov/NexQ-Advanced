@@ -91,9 +91,11 @@ impl SideOutput {
         for turn in self.turns.apply(report) {
             let (side, id) = (self.party.label(), turn.turn_id);
             if turn.kind == TurnKind::Started {
+                crate::pipeline::trace::turn_started(side, turn.start_ms, id);
                 // The same time as in the "START" line of the buffered engine.
                 log::debug!("{side} turn {id}: Started, speech began at {}", clock_time(turn.start_ms));
-            } else {
+            } else if turn.kind != TurnKind::Updated {
+                // The text of an update is in the recognizer's own line.
                 log::debug!("{side} turn {id}: {:?}", turn.kind);
             }
             self.send(&SideEvent::Turn(turn));

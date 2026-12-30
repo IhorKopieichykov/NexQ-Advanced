@@ -26,6 +26,8 @@ use tokio::time::Instant;
 use crate::intelligence::interview::Category;
 use crate::pipeline::side::Party;
 
+use crate::pipeline::trace;
+
 use super::sentences::{went_on, Sentence, SentenceEvent};
 
 /// How many sentences are remembered; only judged ones are forgotten.
@@ -125,6 +127,10 @@ struct Entry {
     status: Status,
     /// The text of the last call.
     judged: String,
+    /// Since when it waits, why, and how often it was judged; for the log.
+    since: Instant,
+    why: &'static str,
+    calls: usize,
     /// The sentence this one is the rest of.
     continues: Option<u64>,
 }
@@ -136,6 +142,11 @@ struct Job {
     context: String,
     /// The other side's sentence before it.
     previous: Option<(u64, String)>,
+    waited: Duration,
+    why: &'static str,
+    call: usize,
+    /// Sentences still waiting behind it.
+    behind: usize,
 }
 
 #[derive(Default)]
@@ -164,6 +175,9 @@ impl State {
                         context,
                         status: Status::Waiting,
                         judged: String::new(),
+                        since: Instant::now(),
+                        why: "a new sentence",
+                        calls: 0,
                         continues: None,
                     },
                 );
@@ -185,17 +199,19 @@ impl State {
         entry.sentence = sentence;
         match entry.status {
             Status::Running { grown } => entry.status = Status::Running { grown: grown || more },
-            Status::Unanswered if more => self.wait_again(id),
-            Status::Answered if late => self.wait_again(id),
+            Status::Unanswered if more => self.wait_again(id, "it went on after a \"no\" or a failure"),
+            Status::Answered if late => self.wait_again(id, "it went on after its answer had started"),
             // A call still to come reads the new text.
             Status::Waiting | Status::Answered | Status::Unanswered => {}
         }
     }
 
-    fn wait_again(&mut self, id: u64) {
+    fn wait_again(&mut self, id: u64, why: &'static str) {
         if let Some(entry) = self.entries.get_mut(&id) {
             entry.status = Status::Waiting;
+            (entry.since, entry.why) = (Instant::now(), why);
             self.waiting.push_back(id);
+            log::info!("Sentence {id} is judged again: {why}, {} waiting", self.waiting.len());
         }
     }
 
@@ -207,11 +223,16 @@ impl State {
         let entry = self.entries.get_mut(&id)?;
         entry.status = Status::Running { grown: false };
         entry.judged = entry.sentence.text.clone();
+        entry.calls += 1;
         Some(Job {
             id,
             text: entry.sentence.text.clone(),
             context: entry.context.clone(),
             previous,
+            waited: entry.since.elapsed(),
+            why: entry.why,
+            call: entry.calls,
+            behind: self.waiting.len(),
         })
     }
 
@@ -231,6 +252,7 @@ impl State {
             }
             // The two contradict each other, and a missed question is the worse mistake.
             Ok(Judgement { category: Category::Statement, .. }) if job.text.ends_with('?') => {
+                log::info!("Sentence {}: \"statement\" is overruled, a sentence with a question mark is a question", job.id);
                 Verdict::Answer(None)
             }
             Ok(_) => Verdict::Skip,
@@ -241,7 +263,9 @@ impl State {
             entry.status = Status::Answered;
         } else if grown {
             entry.status = Status::Waiting;
+            (entry.since, entry.why) = (Instant::now(), "it went on during the call");
             self.waiting.push_back(job.id);
+            log::info!("Sentence {}: the verdict is dropped, it went on during the call and waits again", job.id);
             return None;
         } else {
             entry.status = Status::Unanswered;
@@ -315,7 +339,10 @@ impl ClassificationQueue {
     /// sentence; a changed one keeps the context it was queued with. `late` is
     /// what [`Outbox::revise`] said about it.
     pub fn push(&self, event: SentenceEvent, context: String, late: bool) {
-        self.shared.state().push(event, context, late);
+        let mut state = self.shared.state();
+        state.push(event, context, late);
+        trace::gauge("classifier queue", state.waiting.len());
+        drop(state);
         self.shared.changed.notify_one();
     }
 }
@@ -341,6 +368,17 @@ async fn work(
         };
         let id = job.id;
         let previous = job.previous.as_ref().map(|(_, text)| text.as_str());
+        let waited = job.waited.as_millis() as u64;
+        trace::gauge("classifier queue", job.behind);
+        trace::sample("classifier: waiting", waited);
+        log::info!(
+            "Sentence {id} goes to the classifier: call {}, because it is {}, waited {waited} ms, {} more waiting, {} context lines, previous sentence {}",
+            job.call,
+            job.why,
+            job.behind,
+            job.context.lines().count(),
+            job.previous.as_ref().map_or("none".into(), |(id, _)| id.to_string()),
+        );
         let started = Instant::now();
         let attempt = || async {
             tokio::time::timeout(timeout, classifier.classify(&job.text, &job.context, previous))
@@ -349,15 +387,21 @@ async fn work(
         };
         let mut result = attempt().await;
         if result == Err(ClassifyError::InvalidReply) {
+            log::warn!("Sentence {id}: the classifier's reply could not be read after {} ms, asking once more", started.elapsed().as_millis());
+            trace::count("classifier retries");
             result = attempt().await;
         }
-        let took = started.elapsed().as_millis();
+        let took = started.elapsed().as_millis() as u64;
+        trace::sample("classifier: calls", took);
+        trace::note(id, |times| (times.judge_waited, times.judge_took) = (Some(waited), Some(took)));
         match &result {
             Ok(judgement) => log::info!(
-                "Sentence {id}: the classifier took {took} ms: {:?}",
-                judgement.category
+                "Sentence {id}: the classifier took {took} ms: {:?}, continues the previous: {}",
+                judgement.category,
+                judgement.continues
             ),
             Err(error) => {
+                trace::count("classifier failures");
                 log::warn!(
                     "Classification of sentence {id} failed after {took} ms: {}",
                     error.kind()
@@ -382,8 +426,9 @@ fn log_verdict(classified: &Classified) {
         Verdict::Skip => "no",
         Verdict::Failed(_) => "failed",
     };
+    trace::note(sentence.id, |times| times.verdict = Some(now_ms));
     log::info!(
-        "Sentence {} verdict: {verdict}, continues {} sentences, {after} ms after it was ready",
+        "Sentence {} verdict: {verdict}, continues {} sentences, {after} ms after it was first ready",
         sentence.id,
         classified.pieces.len()
     );

@@ -130,7 +130,6 @@ impl Side {
         let results = self.signal.attach(&self.tx, provider.reports_turns());
         match provider.start_stream(results).await {
             Ok(()) => {
-                log::info!("'{label}' party STT started ({id})");
                 crate::stt::emit_stt_debug(app, "info", "stt", &format!("'{label}' STT started: {id}"));
             }
             Err(e) => {

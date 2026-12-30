@@ -380,6 +380,13 @@ impl IntelligenceEngine {
             .map(|m| m.content.clone())
             .unwrap_or_default();
 
+        log::info!(
+            "Prompt for {provider_name} / {model}: system {} chars, user {} chars, {} document chunks, {transcript_segments_count} of {transcript_segments_total} transcript lines, temperature {temperature}, at most {:?} tokens",
+            system_msg.chars().count(), user_msg.chars().count(), rag_chunks.len(), params.max_tokens
+        );
+        log::debug!("Prompt, system:\n{system_msg}");
+        log::debug!("Prompt, user:\n{user_msg}");
+
         // Emit stream start with actual prompt data
         if cancel_token.is_cancelled() {
             return Ok(None);
@@ -417,10 +424,22 @@ impl IntelligenceEngine {
             let written = written.clone();
             Arc::new(move |token: &str| written.lock().unwrap_or_else(PoisonError::into_inner).push_str(token))
         };
+        crate::pipeline::trace::stage("waiting for the provider");
         let provider_guard = llm_provider.lock().await;
+        crate::pipeline::trace::stage("model: until the first word");
+        let sent = std::time::Instant::now();
         let result = provider_guard
             .stream_completion(messages, &model, params, app_handle.clone(), Some(sink))
             .await;
+
+        match &result {
+            Ok(stats) => log::info!(
+                "Model finished after {} ms: {} prompt tokens (0: not told), {} tokens written, cut at the limit: {}",
+                stats.latency_ms, stats.prompt_tokens, stats.completion_tokens, stats.truncated
+            ),
+            Err(e) if cancel_token.is_cancelled() => log::info!("Model stopped after {} ms ({e})", sent.elapsed().as_millis()),
+            Err(e) => log::warn!("Model failed after {} ms: {e}", sent.elapsed().as_millis()),
+        }
 
         // The provider already emitted llm_stream_end / llm_stream_error for this request.
         // A cancelled stream is a normal stop: `cancel_generation` emitted the end event.

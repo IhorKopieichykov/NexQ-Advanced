@@ -90,7 +90,7 @@ impl VoiceActivityDetector {
                 if is_above_threshold {
                     self.state = SpeechState::Speech;
                     self.silence_start = None;
-                    log::debug!("VAD: Speech started (energy: {:.1})", self.smoothed_energy);
+                    log::debug!("Level meter (not the recognizer): sound started (energy: {:.1})", self.smoothed_energy);
                 }
             }
             SpeechState::Speech => {
@@ -112,7 +112,7 @@ impl VoiceActivityDetector {
                         self.silence_start = None;
                         speech_ended = true;
                         log::debug!(
-                            "VAD: Speech ended after {:.1}s silence",
+                            "Level meter (not the recognizer): sound ended after {:.1}s silence",
                             self.silence_timeout_secs
                         );
                     }

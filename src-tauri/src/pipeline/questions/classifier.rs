@@ -139,10 +139,9 @@ impl LocalClassifier {
         let own = |text: Option<&str>| text.filter(|t| !t.trim().is_empty()).map(str::to_owned);
         let prompt = own(prompt).unwrap_or_else(|| DEFAULT_PROMPT.into());
         let examples = own(examples).unwrap_or_else(|| DEFAULT_EXAMPLES.into());
-        Ok(Self {
-            model: ClassifierModel::new(config, &schema())?,
-            system: format!("{prompt}{FORMAT}\n\nExamples\n{examples}"),
-        })
+        let system = format!("{prompt}{FORMAT}\n\nExamples\n{examples}");
+        log::debug!("Classifier instructions:\n{system}");
+        Ok(Self { model: ClassifierModel::new(config, &schema())?, system })
     }
 }
 
@@ -163,7 +162,10 @@ impl Classifier for LocalClassifier {
         previous: Option<&str>,
     ) -> Result<Judgement, ClassifyError> {
         let user = message(sentence, context, previous);
-        read(&self.model.complete(&self.system, &user).await?)
+        log::debug!("Classifier request:\n{user}");
+        let reply = self.model.complete(&self.system, &user).await?;
+        log::debug!("Classifier reply: {reply}");
+        read(&reply)
     }
 }
 

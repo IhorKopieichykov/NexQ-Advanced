@@ -1047,7 +1047,6 @@ pub async fn start_capture_per_party(
                     mic_chunk_count += 1;
                     if mic_chunk_count == 1 {
                         let label = if chunk.source == AudioSource::Room { "room" } else { "mic" };
-                        log::info!("First {} audio chunk received", label);
                         crate::stt::emit_stt_debug(&app_handle, "info", "audio",
                             &format!("First {} chunk received — audio pipeline active", label));
                     }
@@ -1072,7 +1071,6 @@ pub async fn start_capture_per_party(
                 AudioSource::System | AudioSource::SystemReference => {
                     system_chunk_count += 1;
                     if system_chunk_count == 1 {
-                        log::info!("First system audio chunk received — 'Them' capture is active");
                         crate::stt::emit_stt_debug(&app_handle, "info", "audio",
                             "First system chunk received — system audio capture active");
                     }

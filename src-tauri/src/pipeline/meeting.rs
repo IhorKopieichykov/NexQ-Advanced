@@ -4,16 +4,20 @@
 //! they go to the classifier, and its verdicts to the meeting's questions. The
 //! log has their text in its verbose mode alone.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use super::questions::classifier::{Dialogue, LocalClassifier, TIMEOUT, WINDOW};
 use super::questions::model::ModelConfig;
 use super::questions::queue::{ClassificationQueue, Classifier, Outbox};
-use super::questions::sentences::{Sentence, SentenceEvent, SentenceTracker};
+use super::questions::sentences::{normalized, Sentence, SentenceEvent, SentenceTracker};
 use super::questions::settings::ClassifierSettings;
 use super::side::turns::{TurnEvent, TurnKind};
 use super::side::Party;
+use super::trace;
+use crate::sentence_split::split;
+use crate::stt::time::clock_time;
 
 /// A new or changed sentence and the talk before it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,6 +58,12 @@ impl ClassifierSetup {
                 model: settings.model.clone(),
             };
             let (prompt, examples) = (settings.prompt.as_deref(), settings.examples.as_deref());
+            log::info!(
+                "Classifier: {} in {:?}, {} s of talk as context, {} s per call, {} instructions, {} examples",
+                settings.model, settings.provider, settings.window_seconds, settings.timeout_seconds,
+                if prompt.is_some() { "the user's" } else { "default" },
+                if examples.is_some() { "the user's" } else { "default" },
+            );
             match LocalClassifier::new(config, prompt, examples) {
                 Ok(classifier) => Some(Arc::new(classifier) as Arc<dyn Classifier>),
                 Err(error) => {
@@ -84,6 +94,10 @@ struct State {
     said: [Tally; 2],
     /// The unfinished sentence last logged, by [`Party::index`].
     waiting: [String; 2],
+    /// Every text of the open turns and when it came (epoch ms), for the log.
+    versions: HashMap<u64, Vec<(u64, String)>>,
+    /// The finished turns, for the log.
+    finals: Vec<(u64, Party, String)>,
     /// There while question detection is on and the classifier is set up.
     queue: Option<ClassificationQueue>,
 }
@@ -110,6 +124,8 @@ impl MeetingPipeline {
                 dialogue: Dialogue::new(setup.window),
                 said: Default::default(),
                 waiting: Default::default(),
+                versions: HashMap::new(),
+                finals: Vec::new(),
                 queue: None,
             }),
         }
@@ -152,8 +168,12 @@ impl MeetingPipeline {
             state.said[turn.party.index()].turns += 1;
             if let Some(end_ms) = turn.end_ms {
                 let after = now_ms.saturating_sub(end_ms);
-                log::info!("Turn {} was recognized {after} ms after the speech ended", turn.turn_id);
+                log::info!("{} turn {} closed {after} ms after its last speech, the silence that closes a turn included", turn.party.label(), turn.turn_id);
             }
+        }
+        let versions = state.versions.entry(turn.turn_id).or_default();
+        if !turn.text.is_empty() && versions.last().is_none_or(|(_, text)| *text != turn.text) {
+            versions.push((now_ms, turn.text.clone()));
         }
         let events = state.sentences.apply(turn, now_ms);
         if log::log_enabled!(log::Level::Debug) {
@@ -163,7 +183,7 @@ impl MeetingPipeline {
             }
             state.waiting[turn.party.index()] = waiting;
         }
-        events
+        let heard = events
             .into_iter()
             .map(|event| {
                 let (kind, sentence) = match &event {
@@ -179,9 +199,14 @@ impl MeetingPipeline {
                 let late = changed && self.outbox.revise(sentence);
                 let context = state.dialogue.before(sentence);
                 log_sentence(kind, sentence, &context, now_ms);
+                log_times(kind, sentence, state.versions.get(&turn.turn_id), now_ms);
                 if kind == "ready" {
                     let followed = turn.text.get(sentence.span.end..).is_some_and(|rest| rest.contains(char::is_alphanumeric));
-                    let why = if followed { "the next words appeared" } else { "the turn ended" };
+                    let why = match turn.kind {
+                        _ if followed => "it is settled and the next words appeared",
+                        TurnKind::EagerEnd => "the speaker has probably finished; the turn is still open",
+                        _ => "the turn ended",
+                    };
                     log::debug!("Sentence {} is ready because {why}", sentence.id);
                 }
                 if let Some(queue) = &state.queue {
@@ -189,12 +214,27 @@ impl MeetingPipeline {
                 }
                 Heard { event, context }
             })
-            .collect()
+            .collect();
+        if turn.kind == TurnKind::Ended {
+            let versions = state.versions.remove(&turn.turn_id).unwrap_or_default();
+            if let Some((_, text)) = versions.last() {
+                state.finals.push((turn.start_ms, turn.party, text.clone()));
+            }
+            log_versions(turn, &versions);
+            trace::turn_ended(turn.party.label(), turn.start_ms);
+        }
+        heard
     }
 
     /// The meeting is over: stop classifying and sum it up.
     fn close(&self) {
         self.set_detection(false);
+        let mut finals = std::mem::take(&mut self.state().finals);
+        finals.sort_by_key(|(start_ms, ..)| *start_ms);
+        log::debug!("Meeting {}: FINAL TRANSCRIPT, {} turns", self.meeting_id, finals.len());
+        for (start_ms, party, text) in finals {
+            log::debug!("FINAL {} {}: {text}", clock_time(start_ms), party.label());
+        }
         let [you, them] = self.state().said;
         log::info!(
             "Meeting {}: pipeline removed. You: {} turns, {} sentences; Them: {} turns, {} sentences",
@@ -214,6 +254,66 @@ fn log_sentence(kind: &str, sentence: &Sentence, context: &str, now_ms: u64) {
         context.lines().count()
     );
     log::debug!("Sentence {} text: {}", sentence.id, sentence.text);
+}
+
+/// When the sentence was said, first read as it does now, and was handed on.
+fn log_times(kind: &str, sentence: &Sentence, versions: Option<&Vec<(u64, String)>>, now_ms: u64) {
+    let spoken = trace::spoken_at(sentence.party.label(), sentence.turn_start_ms, sentence.span.end).or(sentence.spoken_ms);
+    let words: Vec<String> = normalized(&sentence.text).collect();
+    let whole = |text: &str| split(text).into_iter().any(|span| normalized(&text[span]).eq(words.iter().cloned()));
+    let seen = versions.into_iter().flatten().find(|(_, text)| whole(text)).map_or(now_ms, |(at, _)| *at);
+    if kind == "ready" {
+        trace::note(sentence.id, |times| (times.spoken, times.ready) = (spoken, Some(now_ms)));
+        if let Some(spoken) = spoken {
+            trace::sample("sentence: speech end to whole text", seen.saturating_sub(spoken));
+            trace::sample("sentence: speech end to ready", now_ms.saturating_sub(spoken));
+        }
+        trace::sample("sentence: whole text to ready", now_ms.saturating_sub(seen));
+    }
+    let after = |at: u64| spoken.map_or("unknown".to_string(), |spoken| at.saturating_sub(spoken).to_string());
+    log::info!(
+        "Sentence {} times: speech ended at {} | the text was whole {} ms after that, at {} | {kind} {} ms after the speech, {} ms after the whole text",
+        sentence.id,
+        spoken.map_or("unknown".into(), clock_time),
+        after(seen),
+        clock_time(seen),
+        after(now_ms),
+        now_ms.saturating_sub(seen),
+    );
+}
+
+/// The turn's final text, and for each of its sentences how it read on the way.
+fn log_versions(turn: &TurnEvent, versions: &[(u64, String)]) {
+    if !log::log_enabled!(log::Level::Debug) || !crate::logging::verbose() {
+        return;
+    }
+    let Some((_, last)) = versions.last() else { return };
+    let (side, id) = (turn.party.label(), turn.turn_id);
+    log::debug!("{side} turn {id} FINAL after {} versions: \"{last}\"", versions.len());
+    let spans = split(last);
+    for (index, span) in spans.iter().enumerate() {
+        let words: Vec<String> = normalized(&last[span.clone()]).collect();
+        let mut history: Vec<(u64, &str)> = Vec::new();
+        for (at, text) in versions {
+            let alike = split(text)
+                .into_iter()
+                .map(|part| {
+                    let same = normalized(&text[part.clone()]).filter(|word| words.contains(word)).count();
+                    (same, usize::MAX - part.start.abs_diff(span.start), part)
+                })
+                .max_by_key(|(same, near, _)| (*same, *near));
+            let Some((same, _, part)) = alike else { continue };
+            // Something else was there before this sentence.
+            let count = normalized(&text[part.clone()]).count();
+            if same * 2 >= count.max(1) && history.last().is_none_or(|(_, before)| *before != &text[part.clone()]) {
+                history.push((*at, &text[part]));
+            }
+        }
+        log::debug!("{side} turn {id} sentence {}/{}: {} versions", index + 1, spans.len(), history.len());
+        for (at, text) in history {
+            log::debug!("    {} \"{text}\"", clock_time(at));
+        }
+    }
 }
 
 /// The running meeting's pipeline, if a meeting runs.

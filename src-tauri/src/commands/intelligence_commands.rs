@@ -1629,6 +1629,12 @@ pub(crate) async fn run_assist(
         .filter(|q| !q.is_empty())
         .or(question.as_ref().map(Asked::text))
         .map(str::to_string);
+    if !rag_wanted {
+        log::info!(
+            "RAG is skipped for this answer: {}",
+            if active_cache_name.is_some() { "the documents are in the Gemini cache" } else { "documents are off, or this kind of question takes none" }
+        );
+    }
     let mut rag = if rag_wanted && !cache_skipped {
         retrieve_rag(state, question_text.as_deref(), &transcript_text, rag_top_k, &scoped.scope, live_owner(&scope)).await.unwrap_or_else(|e| {
             log::warn!("RAG search failed: {e}");
@@ -1637,6 +1643,7 @@ pub(crate) async fn run_assist(
     } else {
         RagRetrieval::default()
     };
+    crate::pipeline::trace::stage("prompt");
     // Not searched (no index yet, Ollama unreachable), or the Gemini cache skipped for web search (its
     // documents come as text, the old index is not searched): include the attached documents directly so
     // the AI still has the meeting context. A search that found nothing adds nothing.

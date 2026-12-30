@@ -8,7 +8,7 @@
 //! - macOS: `~/Library/Logs/com.nexq.app/nexq.log`
 //!
 //! The file rotates at `MAX_FILE_BYTES`, keeping `KEPT_FILES` older files, so
-//! logs never take more than ~20 MB. Lines are scrubbed of anything that looks
+//! logs never take more than ~320 MB. Lines are scrubbed of anything that looks
 //! like an API key or bearer token before they are written.
 
 use std::fs::{self, File, OpenOptions};
@@ -22,7 +22,7 @@ use std::time::Duration;
 use log::{Level, LevelFilter, Log, Metadata, Record};
 
 pub const LOG_FILE: &str = "nexq.log";
-const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 const KEPT_FILES: usize = 4;
 const CHANNEL_CAPACITY: usize = 8192;
 /// Our own crate's targets; dependencies only log warnings and errors.
@@ -298,11 +298,12 @@ fn writer_loop(rx: Receiver<Msg>) {
 
 fn session_header() -> String {
     format!(
-        "\n===== NexQ v{} started {} | {} {} =====\n",
+        "\n===== NexQ v{} started {} | {} {} | {} build =====\n",
         env!("CARGO_PKG_VERSION"),
         chrono::Local::now().format("%Y-%m-%d %H:%M:%S %:z"),
         std::env::consts::OS,
         std::env::consts::ARCH,
+        if cfg!(debug_assertions) { "debug" } else { "release" },
     )
 }
 

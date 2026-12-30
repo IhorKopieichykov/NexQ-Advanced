@@ -219,7 +219,7 @@ pub(super) fn went_on(old: &str, new: &str) -> bool {
     align(&old, &new).iter().filter(|origin| origin.is_none()).count() >= GROWN_BY
 }
 
-pub(super) fn normalized(text: &str) -> impl Iterator<Item = String> + '_ {
+pub(crate) fn normalized(text: &str) -> impl Iterator<Item = String> + '_ {
     text.split(|c: char| !(c.is_alphanumeric() || matches!(c, '\'' | '’' | 'ʼ')))
         .filter(|word| !word.is_empty())
         .map(str::to_lowercase)

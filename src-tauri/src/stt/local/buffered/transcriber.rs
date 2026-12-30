@@ -9,6 +9,7 @@ use super::listener::Cue;
 use super::words::{self, Seam};
 use super::change::change;
 use super::{BufferedModel, Word};
+use crate::pipeline::trace;
 use crate::stt::provider::{ProviderTurn, SttEvent, TranscriptResult};
 use crate::stt::time::{clock_time, epoch_ms, ms, SAMPLE_RATE};
 use crate::stt::vad::WINDOW;
@@ -33,6 +34,11 @@ struct Turn {
     speech_end: usize,
     /// The text whose audio is gone: it stays as it is.
     confirmed: String,
+    /// Where each confirmed word ends in it, and when it was said (epoch ms), for the log.
+    said: Vec<(usize, u64)>,
+    /// Runs since the last cut, and since when a sentence end has been held back.
+    runs: usize,
+    held_since: Option<u64>,
     /// The words of the last run.
     open: Vec<Word>,
     seam: Option<Seam>,
@@ -62,6 +68,24 @@ impl Turn {
         let open = words::text(&self.open);
         let space = if self.confirmed.is_empty() || open.is_empty() { "" } else { " " };
         format!("{}{space}{open}", self.confirmed)
+    }
+
+    /// Where each word of [`Self::text`] ends, and when it was said.
+    fn word_ends(&self) -> Vec<(usize, u64)> {
+        let mut ends = self.said.clone();
+        let space = usize::from(!self.confirmed.is_empty() && !self.open.is_empty());
+        ends.extend(self.ends_from(self.confirmed.len() + space, &self.open));
+        ends
+    }
+
+    /// The same for `words` that start at the byte `at`.
+    fn ends_from(&self, mut at: usize, words: &[Word]) -> Vec<(usize, u64)> {
+        let end = |word: &Word| {
+            let end = at + word.text.len();
+            at = end + 1;
+            (end, self.epoch_ms(word.end))
+        };
+        words.iter().map(end).collect()
     }
 
     fn run_due(&self) -> bool {
@@ -112,6 +136,9 @@ impl<'a> Transcriber<'a> {
                 speech: 0,
                 speech_end: 0,
                 confirmed: String::new(),
+                said: Vec::new(),
+                runs: 0,
+                held_since: None,
                 open: Vec::new(),
                 seam: None,
                 unfinished: Vec::new(),
@@ -138,12 +165,13 @@ impl<'a> Transcriber<'a> {
             }
             Cue::Pause => {
                 turn.rest_due = turn.spoke_since_run;
-                self.log("PAUSE");
             }
             Cue::Verdict { probability, took_ms } => {
                 let finished = probability >= super::smart_turn::FINISHED;
                 turn.finished = Some(finished);
-                self.log(&format!("DETECTOR: {} ({probability:.2}), took {took_ms} ms", if finished { "finished" } else { "not finished" }));
+                trace::sample("smart turn", took_ms);
+                let verdict = if finished { "finished" } else { "not finished" };
+                self.log_event(&format!("PAUSE, the turn detector says {verdict} ({probability:.2}), it took {took_ms} ms"));
             }
             Cue::Resume { silence } => {
                 if turn.finished.take() == Some(false) {
@@ -153,7 +181,7 @@ impl<'a> Transcriber<'a> {
                 if std::mem::take(&mut turn.eager) {
                     (self.send)(ProviderTurn::Resumed.into());
                 }
-                self.log(&format!("RESUMED after {} ms of silence", silence / ms(1)));
+                self.log_event(&format!("RESUMED after {} ms of silence", silence / ms(1)));
             }
             Cue::End(why) => self.end(why),
             Cue::Discard => {
@@ -175,8 +203,9 @@ impl<'a> Transcriber<'a> {
         if turn.finished == Some(true) && !turn.eager && !turn.spoke_since_run && !turn.text().is_empty() {
             turn.eager = true;
             let report = ProviderTurn::EagerEnd { text: turn.text(), start_ms: turn.start_ms, end_ms: Some(turn.epoch_ms(turn.speech_end)) };
+            trace::heard(&self.side, turn.start_ms, turn.word_ends());
             (self.send)(report.into());
-            self.log("PROBABLY OVER: the last sentence is ready");
+            self.log("PROBABLY OVER: the last sentence goes on, the turn stays open");
         }
     }
 
@@ -189,8 +218,10 @@ impl<'a> Transcriber<'a> {
         let behind = epoch_ms().saturating_sub(turn.epoch_ms(turn.at()));
         let started = std::time::Instant::now();
         let result = self.model.recognize(&turn.audio, thorough);
-        let took = started.elapsed().as_millis();
-        let what = format!("RUN{} | audio {:.1} s, took {took} ms, {behind} ms behind", if thorough { " of the rest" } else { "" }, seconds(turn.audio.len()));
+        let took = started.elapsed().as_millis() as u64;
+        turn.runs += 1;
+        trace::sample(format!("stt run ({})", self.side), took);
+        let what = format!("RUN{} | audio {:.1} s, took {took} ms, the text is {} ms old", if thorough { " of the rest" } else { "" }, seconds(turn.audio.len()), behind + took);
         let mut new = match result {
             Ok(words) => words,
             Err(error) => {
@@ -228,7 +259,17 @@ impl<'a> Transcriber<'a> {
             let cut = words::cut_between(&turn.audio, turn.base, &turn.open[end - 1], &turn.open[end]);
             self.confirm(end, cut, "the same twice");
         } else if !ends.is_empty() {
-            self.log("WAITING: the sentence ends at a pause where the speaker hadn't finished");
+            let held: Vec<String> = ends.iter().map(|&end| format!("\"{}\"", turn.open[end - 1].text)).collect();
+            let now = epoch_ms();
+            let since = turn.held_since.unwrap_or(now);
+            if let Some(turn) = &mut self.turn {
+                turn.held_since = Some(since);
+            }
+            self.log(&format!(
+                "WAITING for {} ms: a settled sentence ends (after {}) at a pause where the speaker hadn't finished",
+                now.saturating_sub(since),
+                held.join(", ")
+            ));
         }
         let Some(turn) = &self.turn else { return };
         if turn.audio.len() < MAX_BUFFER {
@@ -261,7 +302,10 @@ impl<'a> Transcriber<'a> {
         turn.audio.drain(..cut - turn.base);
         let from = std::mem::replace(&mut turn.base, cut);
         let line = format!(
-            "CONFIRMED, {why} | cut at {:.2} s, buffer {:.1} -> {:.1} s | \"{}\"",
+            "CONFIRMED, {why} | {} ms after its last word, {} runs, held back {} ms | cut at {:.2} s, buffer {:.1} -> {:.1} s | \"{}\"",
+            words.last().map_or(0, |word| epoch_ms().saturating_sub(turn.epoch_ms(word.end))),
+            std::mem::take(&mut turn.runs),
+            turn.held_since.take().map_or(0, |since| epoch_ms().saturating_sub(since)),
             seconds(cut),
             seconds(was),
             seconds(turn.audio.len()),
@@ -285,6 +329,8 @@ impl<'a> Transcriber<'a> {
         if !turn.confirmed.is_empty() {
             turn.confirmed.push(' ');
         }
+        let said = turn.ends_from(turn.confirmed.len(), words);
+        turn.said.extend(said);
         turn.confirmed.push_str(&text);
         let line = line(text, true, turn.epoch_ms(from), last.end.saturating_sub(from), self.segments, &self.language);
         self.segments += 1;
@@ -299,6 +345,7 @@ impl<'a> Transcriber<'a> {
             return;
         }
         turn.reported = now.clone();
+        trace::heard(&self.side, turn.start_ms, turn.word_ends());
         (self.send)(ProviderTurn::Updated { text: now.0, start_ms: turn.start_ms, confirmed: Some(now.1) }.into());
         let open = words::text(&turn.open);
         if !open.is_empty() && open != turn.shown {
@@ -321,6 +368,9 @@ impl<'a> Transcriber<'a> {
         let started = !turn.reported.0.is_empty() || !text.is_empty();
         self.finish_line(&open, base);
         if started {
+            if let Some(turn) = &self.turn {
+                trace::heard(&self.side, start_ms, turn.said.clone());
+            }
             (self.send)(ProviderTurn::Ended { text: text.clone(), start_ms, end_ms: Some(end_ms) }.into());
         }
         self.log(&format!("END: {why} | \"{text}\""));
@@ -332,7 +382,23 @@ impl<'a> Transcriber<'a> {
     fn log(&self, what: &str) {
         let Some(turn) = &self.turn else { return };
         let since = epoch_ms().saturating_sub(turn.epoch_ms(turn.speech_end));
-        log::debug!("{} speech {}: {what} | {since} ms after speech", self.side, turn.number);
+        log::debug!("{}: {what} | {since} ms after speech", self.name(turn));
+    }
+
+    /// The same for something the listener noticed: it is told here only once the
+    /// running recognition is done, so the line says when it really happened.
+    fn log_event(&self, what: &str) {
+        let Some(turn) = &self.turn else { return };
+        let at = turn.epoch_ms(turn.at());
+        let late = epoch_ms().saturating_sub(at);
+        log::debug!("{}: {what} | happened at {}, seen here {late} ms later", self.name(turn), clock_time(at));
+    }
+
+    fn name(&self, turn: &Turn) -> String {
+        match trace::turn_id(&self.side, turn.start_ms) {
+            Some(id) => format!("{} speech {} (turn {id})", self.side, turn.number),
+            None => format!("{} speech {}", self.side, turn.number),
+        }
     }
 }
 

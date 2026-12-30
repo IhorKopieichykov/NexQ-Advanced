@@ -742,13 +742,27 @@ pub async fn save_meeting_ai_interactions(
         .map_err(UserError::db_write)
 }
 
+/// What the meeting works with, for the log.
+fn log_setup(state: &AppState, switches: &GlobalDefaults) {
+    if let Some(llm) = state.llm.as_ref().and_then(|llm| llm.lock().ok()) {
+        log::info!("Answers: model {:?} of {:?}", llm.active_model(), llm.active_provider_type());
+    }
+    if let Some(rag) = state.rag.as_ref().and_then(|rag| rag.lock().ok()) {
+        log::info!("Documents: {:?}", rag.config());
+    }
+    log::info!("Question detection {}, Auto-Answer {}", switches.question_detection, switches.auto_answer());
+}
+
 /// Makes `meeting` the running one, with everything that lives as long as it
 /// does. One still open is replaced.
 fn open_live_meeting(state: &AppState, app: &AppHandle, meeting: LiveMeeting, place: Place, setup: ClassifierSetup, switches: &GlobalDefaults) {
+    log_setup(state, switches);
     let Ok(mut live) = state.live_meeting.lock() else { return };
     if let Some(previous) = live.as_ref() {
+        crate::pipeline::trace::finish(&previous.id);
         state.live_questions.end_meeting(&previous.id, state, app);
     }
+    crate::pipeline::trace::start(&meeting.id);
     let outbox = state.live_questions.start_meeting(&meeting.id, switches.auto_answer(), app);
     state.live_pipeline.start(&meeting.id, setup, switches.question_detection, outbox);
     let transcript = state.live_transcript.start(&meeting.id, place, to_windows(app));
@@ -762,6 +776,7 @@ fn close_live_meeting(state: &AppState, app: &AppHandle, meeting_id: &str) {
     if live.as_ref().is_some_and(|m| m.id == meeting_id) {
         state.live_questions.end_meeting(meeting_id, state, app);
         state.live_pipeline.end(meeting_id);
+        crate::pipeline::trace::finish(meeting_id);
         state.live_transcript.end(meeting_id);
         *live = None;
     }

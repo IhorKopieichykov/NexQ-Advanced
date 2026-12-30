@@ -4,3 +4,4 @@
 pub mod meeting;
 pub mod questions;
 pub mod side;
+pub mod trace;

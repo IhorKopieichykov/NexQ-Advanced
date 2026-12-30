@@ -14,6 +14,9 @@ pub mod transcript_indexer;
 #[cfg(test)]
 mod isolation_tests;
 
+use std::time::Instant;
+
+use crate::pipeline::trace;
 use std::sync::{Arc, Mutex};
 use config::RagConfig;
 use embedder::OllamaEmbedder;
@@ -250,22 +253,36 @@ impl RagManager {
             return Err(UserError::new("rag.searchModeUnknown").with("mode", config.search_mode.as_str()));
         }
         let texts = query::search_texts(question, talk);
+        let began = Instant::now();
+        let elapsed = |from: Instant| from.elapsed().as_millis() as u64;
+        trace::stage("rag: index check");
         let indexed = {
             let guard = db.lock().map_err(|_| UserError::busy())?;
             rag_db::has_chunks(guard.connection(), files).map_err(UserError::db_read)?
         };
+        let checked = elapsed(began);
         if !indexed {
+            log::info!("RAG: nothing is indexed for these files, no search");
             return Ok(None);
         }
         if texts.is_empty() {
+            log::info!("RAG: neither a question nor talk to search for");
             return Ok(Some(Found::default()));
         }
 
+        for (index, text) in texts.iter().enumerate() {
+            log::debug!("RAG search text {}: {text}", index + 1);
+        }
+        let at = Instant::now();
+        trace::stage("rag: embedding");
         let vectors = if config.search_mode == "keyword" {
             Vec::new()
         } else {
-            OllamaEmbedder::new(&config.ollama_url).embed_queries(&texts, &config.embedding_model).await?
+            OllamaEmbedder::new(&config.ollama_url).embed_queries(&texts, &config.embedding_model).await.inspect_err(|error| {
+                log::warn!("RAG: the embedding failed after {} ms: {error}", elapsed(at));
+            })?
         };
+        let embedding = elapsed(at);
         let searched: Vec<SearchText> = texts
             .iter()
             .enumerate()
@@ -276,10 +293,25 @@ impl RagManager {
             })
             .collect();
 
+        let at = Instant::now();
+        trace::stage("rag: waiting for the database");
         let guard = db.lock().map_err(|_| UserError::busy())?;
+        let waited = elapsed(at);
         let conn = guard.connection();
+        let at = Instant::now();
+        trace::stage("rag: loading vectors");
         let stored = if vectors.is_empty() { Vec::new() } else { load_embeddings(conn, files)? };
-        search::search(conn, &searched, config, &stored, files).map(Some).map_err(UserError::db_read)
+        let loading = elapsed(at);
+        let at = Instant::now();
+        trace::stage("rag: search");
+        let found = search::search(conn, &searched, config, &stored, files).map_err(UserError::db_read)?;
+        log::info!(
+            "RAG took {} ms: index check {checked}, embedding {embedding}, waiting for the database {waited}, loading {} vectors {loading}, search {} | {} mode, top {}: {} chunks found, {} left out as not relevant",
+            elapsed(began), stored.len(), elapsed(at), config.search_mode, config.top_k, found.chunks.len(), found.cut
+        );
+        trace::sample("rag: whole search", elapsed(began));
+        trace::sample("rag: embedding", embedding);
+        Ok(Some(found))
     }
 
     /// Get the current RAG index status (chunk counts, file counts, etc.).

@@ -260,8 +260,15 @@ fn recognize_robust(
     if !may_retry || !collapsed(&best) {
         return Ok(best);
     }
+    log::debug!("Parakeet wrote only {} words for {:.1} s of audio: trying again with quiet around it", best.len(), samples.len() as f64 / SAMPLE_RATE as f64);
     for (front, back, noise) in RETRY_FRAMINGS {
+        let started = std::time::Instant::now();
         let Ok(words) = decode(&framed(samples, front, back, noise), front) else { continue };
+        crate::pipeline::trace::sample("stt second tries", started.elapsed().as_millis() as u64);
+        log::debug!(
+            "Parakeet's second try took {} ms and wrote {} words: \"{}\"",
+            started.elapsed().as_millis(), words.len(), crate::stt::local::buffered::text(&words)
+        );
         // A real recovery writes a sentence; one or two words could be the model making something up.
         if words.len() >= 3 && words.len() > best.len() {
             best = words;

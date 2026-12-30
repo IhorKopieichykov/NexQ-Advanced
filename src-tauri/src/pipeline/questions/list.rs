@@ -134,6 +134,7 @@ impl Questions {
             self.all.iter().any(|question| question.pieces.iter().any(holds))
         };
         if known.is_none() && part_of_another() {
+            log::info!("Question {id}: not added, it is already part of another question");
             return false;
         }
         let pieces = classified.pieces.iter().chain([&sentence]);
@@ -159,6 +160,7 @@ impl Questions {
         if let Some(started) = started {
             // Without Auto-Answer the longer question is the user's to ask.
             if !queue || !went_on(&started.text, &question.text) {
+                log::info!("Question {id}: stays as it is, its answer has started and nothing noticeable was added (or Auto-Answer is off)");
                 return false;
             }
             // It has an answer: a later "no" must not take it away.
@@ -171,7 +173,24 @@ impl Questions {
         }
         let took_place = self.replace_pieces(&id);
         if queue && (known.is_none() || again) && !took_place {
-            self.waiting.push_back(id);
+            self.waiting.push_back(id.clone());
+        }
+        if let Some(question) = self.get(&id) {
+            let how = match (known, again) {
+                (None, _) => "added",
+                (Some(_), true) => "asked again, it went on after its answer had started",
+                (Some(_), false) => "changed",
+            };
+            let pieces: Vec<String> = question.pieces.iter().map(|piece| piece.sentence.to_string()).collect();
+            log::info!(
+                "Question {id} {how}: category {:?}{}, sentences {}, {} | waiting now: {:?}",
+                question.category,
+                if question.unsure { " (the classifier failed)" } else { "" },
+                pieces.join("+"),
+                if took_place { "in the place of its first piece" } else if queue { "at the end of the queue" } else { "Auto-Answer is off" },
+                self.waiting
+            );
+            log::debug!("Question {id} text: {}", question.text);
         }
         true
     }
@@ -216,6 +235,7 @@ impl Questions {
         if !self.all.iter().any(taken_back) {
             return false;
         }
+        log::info!("Question {id} withdrawn: a later look says it is none");
         self.remove(id);
         true
     }
@@ -241,6 +261,7 @@ impl Questions {
                     waits = true;
                 }
             }
+            log::info!("Question {piece} replaced: it is a part of question {id}");
             self.remove(&piece);
         }
         waits

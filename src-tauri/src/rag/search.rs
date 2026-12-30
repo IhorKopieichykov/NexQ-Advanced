@@ -89,6 +89,7 @@ pub fn search(
         return Ok(Found::default());
     };
     let Search { all, mut picked, cut, best } = search_one(conn, first, config, embeddings, files)?;
+    let mut why: HashMap<String, &'static str> = HashMap::new();
     for text in others {
         let found = search_one(conn, text, config, embeddings, files)?;
         let helps = match (best, found.best) {
@@ -96,20 +97,38 @@ pub fn search(
             // Words alone don't tell which text is closer.
             _ => picked.is_empty(),
         };
+        log::debug!(
+            "RAG: the question with the talk is {} (best similarity {:?}, the question alone {best:?})",
+            if helps { "used too" } else { "not used, it is no closer to the documents" }, found.best
+        );
         if helps {
             let new = found.picked.into_iter().filter(|new| picked.iter().all(|old| old.chunk_id != new.chunk_id));
-            let new = new.take(TALK_PLACES).collect();
+            let new: Vec<Ranked> = new.take(TALK_PLACES).collect();
+            why.extend(new.iter().map(|chunk| (chunk.chunk_id.clone(), "found with the talk")));
             put_in(&mut picked, new, config.top_k);
         }
     }
     if first.is_question && best.is_some() && config.search_mode == "hybrid" {
+        let before: HashSet<String> = picked.iter().map(|chunk| chunk.chunk_id.clone()).collect();
         add_sections_with_names(conn, first.text, config, &all, &mut picked, files)?;
+        for chunk in picked.iter().filter(|chunk| !before.contains(&chunk.chunk_id)) {
+            why.insert(chunk.chunk_id.clone(), "another section with a name from the question");
+        }
+        for gone in before.iter().filter(|id| picked.iter().all(|chunk| chunk.chunk_id != **id)) {
+            log::debug!("RAG: chunk {gone} gave its place to a section with a name from the question");
+        }
     }
 
     let mut chunks = Vec::new();
     for ranked in picked {
         match get_chunk_detail(conn, &ranked.chunk_id) {
-            Ok((text, source_file, chunk_index, source_type)) => chunks.push(ScoredChunk {
+            Ok((text, source_file, chunk_index, source_type)) => {
+                log::debug!(
+                    "RAG PICKED {}. {source_file} #{chunk_index}, relevance {:.3}, score {:.4}, because: {}\n{text}",
+                    chunks.len() + 1, ranked.relevance, ranked.score,
+                    why.get(&ranked.chunk_id).copied().unwrap_or("among the best and over the cutoff")
+                );
+                chunks.push(ScoredChunk {
                 chunk_id: ranked.chunk_id,
                 text,
                 score: ranked.score,
@@ -117,7 +136,8 @@ pub fn search(
                 source_file,
                 chunk_index,
                 source_type,
-            }),
+                });
+            }
             Err(e) => log::warn!("Failed to get chunk detail for {}: {}", ranked.chunk_id, e),
         }
     }
@@ -205,6 +225,7 @@ fn search_one(
             .into_iter()
             .map(|(chunk_id, score)| Ranked { chunk_id, score, relevance: if best > 0.0 { score / best } else { 0.0 } })
             .collect();
+        log_ranking(conn, query, &all, config.top_k, threshold);
         let (picked, cut) = keep_relevant(all.clone(), threshold);
         return Ok(Search { all, picked, cut, best: None });
     };
@@ -231,8 +252,28 @@ fn search_one(
             })
             .collect()
     };
+    log_ranking(conn, query, &all, config.top_k, cutoff);
     let (picked, cut) = keep_relevant(all.iter().take(config.top_k).cloned().collect(), cutoff);
     Ok(Search { all, picked, cut, best })
+}
+
+/// How the best chunks did, with the places right after them, for the log.
+fn log_ranking(conn: &Connection, query: &SearchText, all: &[Ranked], top_k: usize, cutoff: f64) {
+    if !log::log_enabled!(log::Level::Debug) || !crate::logging::verbose() {
+        return;
+    }
+    let what = if query.is_question { "the question alone" } else { "the question with the talk, or the talk" };
+    log::debug!("RAG ranking for {what}: {} chunks compared, relevance cutoff {cutoff:.3}", all.len());
+    for (place, chunk) in all.iter().take(top_k * 2).enumerate() {
+        let decision = match chunk.relevance {
+            _ if place >= top_k => "out: not among the best",
+            relevance if relevance > 0.0 && relevance >= cutoff => "in",
+            _ => "out: below the cutoff",
+        };
+        let (text, file, index, _) = get_chunk_detail(conn, &chunk.chunk_id).unwrap_or_default();
+        let start: String = text.chars().take(120).collect::<String>().replace('\n', " ");
+        log::debug!("    {}. {decision} | {file} #{index}, relevance {:.3}, score {:.4} | {start}", place + 1, chunk.relevance, chunk.score);
+    }
 }
 
 fn keep_relevant(mut ranked: Vec<Ranked>, cutoff: f64) -> (Vec<Ranked>, usize) {
