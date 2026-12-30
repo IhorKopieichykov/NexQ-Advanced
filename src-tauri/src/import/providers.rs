@@ -289,7 +289,7 @@ pub fn resolve(inv: &Inventory, choice: &ProviderChoice, language: &str, vocabul
     match choice.id.as_str() {
         DEEPGRAM => {
             let api_key = inv.deepgram_key.clone().filter(|k| !k.trim().is_empty()).ok_or_else(|| UserError::new("import.needKey").with("service", "Deepgram"))?;
-            let keyterms = crate::vocabulary::deepgram_keyterms(DEEPGRAM_MODEL, &[], vocabulary);
+            let keyterms = crate::vocabulary::deepgram_keyterms(&[], vocabulary);
             Ok(FileProvider::Deepgram(DeepgramRequest { base_url: "https://api.deepgram.com".to_string(), api_key, language: language.to_string(), keyterms }))
         }
         PARAKEET => {

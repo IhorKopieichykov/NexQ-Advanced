@@ -2,7 +2,6 @@
 
 use std::sync::{Arc, Mutex, Weak};
 
-use crate::diarize::live::LiveDiarizer;
 use crate::intelligence::IntelligenceEngine;
 use crate::pipeline::meeting::MeetingPipeline;
 use crate::transcript::live::MeetingTranscript;
@@ -76,19 +75,6 @@ impl SideSubscriber for LiveFeatures {
         }
         if let Some(runtime) = crate::live_runtime::global() {
             runtime.feed_current(party.label(), &line.text, line.timestamp_ms);
-        }
-    }
-}
-
-/// Lets speaker memory learn the provider's speaker tag of each final.
-pub struct TagLearner(pub Arc<LiveDiarizer>);
-
-impl SideSubscriber for TagLearner {
-    fn receive(&mut self, _: Party, event: &SideEvent<'_>) {
-        let SideEvent::Heard(result) = event else { return };
-        if let (true, Some(tag)) = (result.is_final, result.speaker_tag.as_deref()) {
-            let (start, end) = crate::diarize::live::line_window(result);
-            self.0.note_line(tag, start, end);
         }
     }
 }

@@ -24,8 +24,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Serialize;
 
 use super::cluster::normalize;
-use super::fusion::tag_for_cluster;
-use super::memory::{speaker_key, tag_by_overlap, Span};
+use super::tags::tag_for_cluster;
+use super::memory::speaker_key;
 use super::pipeline::LabelledUtterance;
 use super::voiceprint::{self, Band, PersonPrints, Thresholds, MIN_CLIP_SECONDS, MIN_SPEAKER_SECONDS};
 
@@ -35,11 +35,6 @@ pub const CHECK_EVERY_SECONDS: f32 = 10.0;
 pub const FLIP_MARGIN: f32 = 0.05;
 /// Checks in a row that must agree before a shown name changes.
 pub const FLIP_CHECKS: u32 = 2;
-/// Utterances waiting for the line that says who spoke them (Deepgram naming): the oldest go first past this.
-const MAX_PENDING: usize = 400;
-/// A waiting utterance that no line covers this long after it ended is dropped.
-const PENDING_GIVE_UP_MS: u64 = 4_000;
-
 /// A person the user has named, as the live matcher needs to know them.
 #[derive(Debug, Clone)]
 pub struct LivePerson {
@@ -142,41 +137,26 @@ impl Speaker {
     }
 }
 
-struct Pending {
-    start_ms: u64,
-    end_ms: u64,
-    seconds: f32,
-    embedding: Vec<f32>,
-}
-
 /// The live matcher of one meeting.
 pub struct LiveNames {
     in_person: bool,
-    /// Deepgram names the lines: utterances are given to speakers by the tag of the line they lie in.
-    by_tags: bool,
     thresholds: Thresholds,
     people: Vec<LivePerson>,
     people_loaded: bool,
     speakers: BTreeMap<String, Speaker>,
-    pending: Vec<Pending>,
-    spans: Vec<Span>,
     confirmed: BTreeMap<String, String>,
     rejected: BTreeSet<(String, String)>,
     typed: BTreeSet<String>,
 }
 
 impl LiveNames {
-    /// `by_tags`: the lines carry Deepgram's tags (embed-only mode), else the local clusters name the speakers.
-    pub fn new(in_person: bool, by_tags: bool) -> Self {
+    pub fn new(in_person: bool) -> Self {
         Self {
             in_person,
-            by_tags,
             thresholds: Thresholds::shipped(),
             people: Vec::new(),
             people_loaded: false,
             speakers: BTreeMap::new(),
-            pending: Vec::new(),
-            spans: Vec::new(),
             confirmed: BTreeMap::new(),
             rejected: BTreeSet::new(),
             typed: BTreeSet::new(),
@@ -203,56 +183,12 @@ impl LiveNames {
         if u.seconds < MIN_CLIP_SECONDS {
             return;
         }
-        if self.by_tags {
-            if self.pending.len() >= MAX_PENDING {
-                self.pending.remove(0);
-            }
-            self.pending.push(Pending { start_ms: u.start_ms, end_ms: u.end_ms, seconds: u.seconds, embedding: embedding.to_vec() });
-            return;
-        }
         let Some(key) = u.speaker.and_then(|c| self.key_for_cluster(c)) else { return };
         self.speakers.entry(key).or_default().add(embedding, u.seconds);
     }
 
-    /// A final line of the remote side carries Deepgram's `tag` over `[start_ms, end_ms]`.
-    pub fn add_line(&mut self, tag: &str, start_ms: u64, end_ms: u64) {
-        if !self.by_tags {
-            return;
-        }
-        self.spans.push(Span { start_ms, end_ms, tag: tag.to_string() });
-        if self.spans.len() > 600 {
-            self.spans.drain(..100);
-        }
-    }
-
-    /// Gives the waiting utterances to the speakers whose line they lie in (Deepgram naming).
-    fn resolve_pending(&mut self) {
-        if self.pending.is_empty() {
-            return;
-        }
-        let latest = self.spans.iter().map(|s| s.end_ms).max();
-        let mut keep = Vec::new();
-        for p in std::mem::take(&mut self.pending) {
-            let Some(latest) = latest else {
-                keep.push(p);
-                continue;
-            };
-            if latest < p.end_ms {
-                keep.push(p); // the line it lies in has not arrived
-                continue;
-            }
-            match tag_by_overlap(p.start_ms, p.end_ms, &self.spans).and_then(|tag| speaker_key(&tag, self.in_person)) {
-                Some(key) => self.speakers.entry(key).or_default().add(&p.embedding, p.seconds),
-                None if latest > p.end_ms + PENDING_GIVE_UP_MS => {}
-                None => keep.push(p),
-            }
-        }
-        self.pending = keep;
-    }
-
     /// Whether some speaker has enough new speech for a check.
-    pub fn due(&mut self) -> bool {
-        self.resolve_pending();
+    pub fn due(&self) -> bool {
         self.speakers.values().any(Speaker::due)
     }
 
@@ -275,7 +211,6 @@ impl LiveNames {
 
     /// Checks the speakers that are due and returns what changed on screen.
     pub fn evaluate(&mut self) -> Vec<LiveEvent> {
-        self.resolve_pending();
         if !self.speakers.values().any(Speaker::due) {
             return Vec::new();
         }

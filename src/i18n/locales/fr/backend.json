@@ -710,7 +710,6 @@
     "cartesiaKeyRefused": "Cartesia a refusé la clé d'API ou le compte. Vérifiez-les dans Paramètres, Fournisseurs STT.",
     "connectFailed": "Impossible de se connecter à {{provider}} : {{reason}}",
     "connectionTestFailed": "Le test de connexion a échoué : {{reason}}",
-    "keepAliveFailed": "La connexion au service de reconnaissance vocale a été interrompue.",
     "keyMissing": "Ajoutez votre clé d'API {{provider}} dans Paramètres, Fournisseurs STT.",
     "keyRejected": "{{provider}} a rejeté la clé d'API. Vérifiez-la dans Paramètres, Fournisseurs STT.",
     "notReady": "La reconnaissance vocale n'est pas prête. Redémarrez NexQ, puis réessayez.",

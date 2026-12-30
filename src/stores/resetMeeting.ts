@@ -8,7 +8,6 @@
 // Anything that is per-meeting (not user config) belongs here. The mock for
 // `meetingStore` itself is handled by the callers (they set activeMeeting etc.).
 
-import { chooseSpeakerMethod, methodNamesSpeakers } from "../lib/speakerMethod";
 import { useConfigStore } from "./configStore";
 
 export async function resetMeetingScopedStores(): Promise<void> {
@@ -65,20 +64,8 @@ export async function resetMeetingScopedStores(): Promise<void> {
   useAudioPlayerStore.getState().reset();
 }
 
-/**
- * Whether the people in a room will be told apart: when the Room's engine (or this PC) can, else it is a single
- * Room. Only the room microphone is transcribed, and it is the Them side's engine, so that engine decides
- * (never the You engine).
- */
+/** Whether the people in a room will be told apart: with the voice model on this PC, else it is a single Room. */
 export function roomVoicesToldApart(): boolean {
-  const config = useConfigStore.getState();
-  const roomProvider = config.meetingAudioConfig?.them?.stt_provider ?? config.sttProvider;
-  const method = chooseSpeakerMethod({
-    enabled: config.speakers.enabled,
-    localOnly: config.speakers.localOnly,
-    provider: roomProvider,
-    deepgramModel: config.deepgramConfig.model,
-    modelReady: config.speakerModelReady,
-  });
-  return methodNamesSpeakers(method);
+  const { speakers, speakerModelReady } = useConfigStore.getState();
+  return speakers.enabled && speakerModelReady;
 }

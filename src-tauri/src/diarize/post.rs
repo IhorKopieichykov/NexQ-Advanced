@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, HashSet};
 use rusqlite::{params, Connection};
 
 use super::cluster::RefineConfig;
-use super::fusion::tag_for_cluster;
+use super::tags::tag_for_cluster;
 use super::offline::label_utterances;
 use super::pipeline::LabelledUtterance;
 use crate::db::meetings::{default_remote_speaker_name, remote_speaker_id};

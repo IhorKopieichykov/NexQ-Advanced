@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DeepgramConfig, VocabularyUsage } from "../lib/types";
+import type { VocabularyUsage } from "../lib/types";
 import type * as IPC from "../lib/ipc";
 
 const ipc = vi.hoisted(() => ({ usage: vi.fn() }));
@@ -21,13 +21,11 @@ vi.mock("../lib/ipc", async (importOriginal) => ({
 import { KeytermsFromVocabularyRow } from "./KeytermsFromVocabularyRow";
 import { SpeakersLinkRow } from "./SpeakersLinkRow";
 import { onOpenSettingsTab, openSettingsTab, SPEAKERS_CARD_ID } from "./settingsNav";
-import { DEEPGRAM_PRESETS, configMatchesPreset } from "./STTSettings";
 import { expectHelpOnEveryControl } from "../test/helpCoverage";
 
 const usage = (over: Partial<VocabularyUsage> = {}): VocabularyUsage => ({
   total: 0,
   deepgram: 0,
-  deepgram_model_supported: true,
   ai: 0,
   ...over,
 });
@@ -85,12 +83,6 @@ describe("Keyterms row on the Deepgram card", () => {
     expectHelpOnEveryControl(container);
   });
 
-  it("says so when the Deepgram model takes no keyterms", async () => {
-    ipc.usage.mockResolvedValue(usage({ deepgram_model_supported: false }));
-    render(<KeytermsFromVocabularyRow />);
-    expect(await screen.findByText(/takes no keyterms/)).toBeInTheDocument();
-  });
-
   it("still shows the row when the count cannot be read", async () => {
     ipc.usage.mockRejectedValue(new Error("boom"));
     render(<KeytermsFromVocabularyRow />);
@@ -109,20 +101,5 @@ describe("Speakers link row", () => {
     stop();
     expect(seen).toEqual([["speakers", SPEAKERS_CARD_ID]]);
     expectHelpOnEveryControl(container);
-  });
-});
-
-describe("Deepgram preset matching", () => {
-  it("ignores diarize, and still sees a real difference", () => {
-    for (const preset of DEEPGRAM_PRESETS) {
-      const flipped: DeepgramConfig = { ...preset.config, diarize: !preset.config.diarize };
-      expect(configMatchesPreset(flipped, preset.config), preset.id).toBe(true);
-      expect(configMatchesPreset({ ...preset.config, endpointing: (preset.config.endpointing ?? 0) + 1 }, preset.config), preset.id).toBe(false);
-    }
-  });
-
-  it("ignores the keyterms a 3.3.0 config still carries", () => {
-    const preset = DEEPGRAM_PRESETS[0];
-    expect(configMatchesPreset({ ...preset.config, keyterms: ["Kubernetes", "NexQ"] }, preset.config)).toBe(true);
   });
 });

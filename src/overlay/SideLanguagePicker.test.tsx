@@ -39,7 +39,7 @@ describe("SideLanguagePicker", () => {
     useConfigStore.setState({
       meetingAudioConfig: baseConfig,
       sttLanguage: "en-US",
-      deepgramConfig: { ...useConfigStore.getState().deepgramConfig, model: "nova-3" },
+      deepgramConfig: { ...useConfigStore.getState().deepgramConfig, model: "flux-general-multi" },
     });
     useMeetingStore.setState({ isRecording: true, audioMode: "online" });
   });

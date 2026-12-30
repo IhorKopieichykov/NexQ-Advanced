@@ -28,7 +28,7 @@ pub fn parakeet_model(chosen: Option<&str>) -> &str {
 /// check the same table (`src/lib/autoDetectCases.json`, tested on both sides).
 pub fn detects_language(provider: &STTProviderType, model: &str) -> bool {
     match provider {
-        STTProviderType::Deepgram => matches!(model, "nova-3" | "nova-3-general" | "flux-general-multi"),
+        STTProviderType::Deepgram => model == "flux-general-multi",
         STTProviderType::Cartesia => true,
         // A Parakeet with more than one language finds out itself which it hears. The languages of a
         // model the user added are not known: they know what it is for.
@@ -44,13 +44,8 @@ pub fn detects_language(provider: &STTProviderType, model: &str) -> bool {
 /// The Deepgram model's name as the STT Providers picker shows it.
 pub fn deepgram_model_label(model: &str) -> &str {
     match model {
-        "nova-3" | "nova-3-general" => "Nova 3",
         "flux-general-en" => "Flux",
         "flux-general-multi" => "Flux Multilingual",
-        "nova-2" => "Nova 2",
-        "nova" => "Nova",
-        "enhanced" => "Enhanced",
-        "base" => "Base",
         other => other,
     }
 }

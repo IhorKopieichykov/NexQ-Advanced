@@ -174,9 +174,9 @@ describe("configStore: Deepgram and local model picks across windows", () => {
   it("a Deepgram model changed in one window reaches the other", async () => {
     const launcher = await openWindow();
     const overlay = await openWindow();
-    const next = { ...launcher.getState().deepgramConfig, model: "nova-2" };
+    const next = { ...launcher.getState().deepgramConfig, model: "flux-general-en" };
     launcher.getState().setDeepgramConfig(next);
-    await vi.waitFor(() => expect(overlay.getState().deepgramConfig.model).toBe("nova-2"));
+    await vi.waitFor(() => expect(overlay.getState().deepgramConfig.model).toBe("flux-general-en"));
   });
 
   it("the active model of an engine reaches the other window", async () => {

@@ -57,7 +57,7 @@ beforeEach(() => {
     sttLanguage: "auto",
     sttProvider: "deepgram",
     meetingAudioConfig: config,
-    deepgramConfig: { ...useConfigStore.getState().deepgramConfig, model: "nova-3" },
+    deepgramConfig: { ...useConfigStore.getState().deepgramConfig, model: "flux-general-multi" },
     verifiedCloudProviders: [],
   });
 });
@@ -86,7 +86,7 @@ it("checks the Them side too, and says nothing when both can detect the language
   useConfigStore.setState({ meetingAudioConfig: { ...config, you: { ...config.you, stt_provider: "deepgram", local_model_id: undefined } } });
   render(<STTSettings />);
   expect(screen.queryByText(/Auto-detect doesn't work/)).toBeNull();
-  expect(screen.getByText("Nova-3 can transcribe multiple languages within the same sentence.")).toBeInTheDocument();
+  expect(screen.getByText("Flux Multilingual follows a conversation that switches languages.")).toBeInTheDocument();
 });
 
 const deepgramYou: MeetingAudioConfig = { ...config, you: { ...config.you, stt_provider: "deepgram", local_model_id: undefined } };
@@ -109,13 +109,13 @@ it("judges the You provider by the language You is transcribed in", () => {
     meetingAudioConfig: { ...deepgramYou, you: { ...deepgramYou.you, language: "uk-UA" } },
   });
   render(<STTSettings />);
-  expect(screen.getByText("Flux transcribes English only. Switch to Flux Multilingual or Nova-3 for this language.")).toBeInTheDocument();
+  expect(screen.getByText("Flux transcribes English only. Switch to Flux Multilingual for this language.")).toBeInTheDocument();
 
   // Without a language of its own, the shared one counts, as before.
   cleanup();
   useConfigStore.setState({ sttLanguage: "uk-UA", meetingAudioConfig: deepgramYou });
   render(<STTSettings />);
-  expect(screen.getByText("Flux transcribes English only. Switch to Flux Multilingual or Nova-3 for this language.")).toBeInTheDocument();
+  expect(screen.getByText("Flux transcribes English only. Switch to Flux Multilingual for this language.")).toBeInTheDocument();
 });
 
 it("keeps the Cartesia line and the other provider hints", () => {
@@ -180,19 +180,19 @@ it("warns about a side that picked Auto-detect itself, though the shared languag
   const warning = screen.getByText(/Auto-detect doesn't work with Parakeet CTC 110M, used for You\./);
   expect(warning).toBeInTheDocument();
   expect(screen.getByRole("combobox", { name: /Transcription language/i })).toHaveAccessibleDescription(warning.textContent!);
-  // The Nova-3 tip belongs to the shared Auto-detect only.
-  expect(screen.queryByText(/Nova-3 can transcribe|For speech that switches/)).toBeNull();
+  // The language-switching tip belongs to the shared Auto-detect only.
+  expect(screen.queryByText(/Flux Multilingual follows|For speech that switches/)).toBeNull();
 });
 
-it("keeps the Nova-3 tip for the shared Auto-detect and drops a warning for a side that picked a language", () => {
+it("keeps the language-switching tip for the shared Auto-detect and drops a warning for a side that picked a language", () => {
   useConfigStore.setState({
     sttLanguage: "auto",
     meetingAudioConfig: { ...config, you: { ...config.you, language: "en-US" } },
   });
   render(<STTSettings />);
-  // You (Parakeet CTC) has its own language, so Auto-detect doesn't concern it; Them runs Deepgram Nova-3.
+  // You (Parakeet CTC) has its own language, so Auto-detect doesn't concern it; Them runs Deepgram Flux Multilingual.
   expect(screen.queryByText(/Auto-detect doesn't work/)).toBeNull();
-  expect(screen.getByText("For speech that switches languages mid-sentence, use Deepgram Nova-3.")).toBeInTheDocument();
+  expect(screen.getByText("For speech that switches languages mid-conversation, use Deepgram Flux Multilingual.")).toBeInTheDocument();
 });
 
 it("still reads back stored keys of the cloud providers", async () => {

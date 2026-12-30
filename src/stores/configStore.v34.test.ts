@@ -113,7 +113,7 @@ function vocabularyBackend(initial: string[], opts: { failRead?: boolean; badAns
     terms: [...initial],
     writes: [] as string[][],
     moves: 0,
-    deepgramConfigs: [] as Array<{ keyterms: string[]; diarize: boolean }>,
+    deepgramConfigs: [] as Array<{ keyterms: string[] }>,
     opts,
   };
   invoke.mockImplementation(async (cmd: string, args?: unknown) => {
@@ -146,66 +146,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-describe("speakers: migrated from the saved Deepgram diarize, and the source of deepgramConfig.diarize", () => {
-  const cases: Array<[string, () => Map<string, unknown>, boolean]> = [
-    ["v3.1.0: Them on Deepgram Nova-3 with diarize on", V310, true],
-    ["v3.3.0: Them on Deepgram Nova-3 with diarize on", V330, true],
-    [
-      "Nova-2 counts as Nova",
-      () => V330().set("deepgramConfig", deepgram({ model: "nova-2" })),
-      true,
-    ],
-    [
-      "Them on Deepgram Nova with diarize off",
-      () => V330().set("deepgramConfig", deepgram({ diarize: false })),
-      false,
-    ],
-    [
-      "Them on Deepgram Flux, which cannot tell voices apart",
-      () => V330().set("deepgramConfig", deepgram({ model: "flux-general-en" })),
-      false,
-    ],
-    [
-      "only You on Deepgram: nothing was ever diarized",
-      () => V330().set("meetingAudioConfig", audio(side("You", "deepgram", true), side("Them", "parakeet_tdt", false, "parakeet-tdt-0.6b-v3-int8"))),
-      false,
-    ],
-    [
-      "both sides local, a leftover diarize on",
-      () => V330().set("meetingAudioConfig", audio(side("You", "parakeet_tdt", true, "parakeet-tdt-0.6b-v3-int8"), side("Them", "parakeet_tdt", false, "v3"))),
-      false,
-    ],
-    [
-      "saved Deepgram config absent: the backend ran the defaults (Nova-3, diarize on)",
-      () => {
-        const m = V330();
-        m.delete("deepgramConfig");
-        return m;
-      },
-      true,
-    ],
-  ];
-
-  for (const [name, make, enabled] of cases) {
-    it(`${name} -> speakers ${enabled ? "on" : "off"}`, async () => {
-      const config = make();
-      load(config);
-      const store = await freshStore();
-      await store.getState().loadConfig();
-      expect(store.getState().speakers).toEqual({ enabled, localOnly: false, recognizePeople: false });
-      // saved once, so the next load reads it as saved
-      expect(saved.get("speakers")).toEqual({ enabled, localOnly: false, recognizePeople: false });
-      // Deepgram's diarize is derived from it, in the store and in what the backend gets
-      expect(store.getState().deepgramConfig.diarize).toBe(enabled);
-      await vi.waitFor(() => {
-        const sent = invoke.mock.calls.filter(([c]) => c === "update_deepgram_config").map(([, a]) => JSON.parse((a as { configJson: string }).configJson) as { diarize: boolean });
-        expect(sent[sent.length - 1]?.diarize).toBe(enabled);
-      });
-      // the old frontend-only flag is gone
-      expect(store.getState()).not.toHaveProperty("diarizationEnabled");
-    });
-  }
-
+describe("the audio and speakers settings of an older version", () => {
   it("never changes who is on which engine: the saved audio config loads as saved", async () => {
     for (const make of [V310, V330]) {
       const config = make();
@@ -218,49 +159,26 @@ describe("speakers: migrated from the saved Deepgram diarize, and the source of 
     }
   });
 
-  it("a saved Speakers setting is read as saved, whatever Deepgram's old diarize says", async () => {
-    const m = V330();
-    m.set("speakers", { enabled: false, localOnly: true });
-    load(m);
-    const store = await freshStore();
-    await store.getState().loadConfig();
-    expect(store.getState().speakers).toEqual({ enabled: false, localOnly: true, recognizePeople: false });
-    expect(store.getState().deepgramConfig.diarize).toBe(false);
-    expect(saved.get("deepgramConfig")).toMatchObject({ diarize: false });
+  it("speakers are read as saved, and are off when nothing was", async () => {
+    for (const [value, enabled] of [[{ enabled: true, localOnly: true }, true], [{ enabled: false }, false], [undefined, false]] as const) {
+      const m = V330();
+      if (value) m.set("speakers", value);
+      load(m);
+      const store = await freshStore();
+      await store.getState().loadConfig();
+      expect(store.getState().speakers).toEqual({ enabled, recognizePeople: false });
+    }
   });
 
-  it("the derived diarize is on only when speakers are on and not 'only on this PC'", async () => {
-    load(V330());
+  it("Deepgram Nova becomes Flux Multilingual, saved and sent to the backend", async () => {
+    vocabularyBackend([]);
+    load(V330().set("deepgramConfig", deepgram({ numerals: true })));
     const store = await freshStore();
     await store.getState().loadConfig();
-    const sent = () => invoke.mock.calls.filter(([c]) => c === "update_deepgram_config").map(([, a]) => (JSON.parse((a as { configJson: string }).configJson) as { diarize: boolean }).diarize);
-    const lastSent = () => sent()[sent().length - 1];
-
-    store.getState().setSpeakers({ localOnly: true });
-    expect(store.getState().speakers).toEqual({ enabled: true, localOnly: true, recognizePeople: false });
-    expect(store.getState().deepgramConfig.diarize).toBe(false);
-    await vi.waitFor(() => expect(lastSent()).toBe(false));
-    expect(saved.get("speakers")).toEqual({ enabled: true, localOnly: true, recognizePeople: false });
-    expect(saved.get("deepgramConfig")).toMatchObject({ diarize: false });
-
-    store.getState().setSpeakers({ localOnly: false });
-    expect(store.getState().deepgramConfig.diarize).toBe(true);
-    await vi.waitFor(() => expect(lastSent()).toBe(true));
-
-    store.getState().setSpeakers({ enabled: false });
-    expect(store.getState().deepgramConfig.diarize).toBe(false);
-    await vi.waitFor(() => expect(lastSent()).toBe(false));
-  });
-
-  it("nothing else can switch Deepgram's diarize: the Deepgram settings follow the Speakers setting", async () => {
-    const m = V330();
-    m.set("speakers", { enabled: false, localOnly: false });
-    load(m);
-    const store = await freshStore();
-    await store.getState().loadConfig();
-    store.getState().setDeepgramConfig({ ...store.getState().deepgramConfig, diarize: true });
-    expect(store.getState().deepgramConfig.diarize).toBe(false);
-    await vi.waitFor(() => expect(saved.get("deepgramConfig")).toMatchObject({ diarize: false }));
+    const flux = { model: "flux-general-multi", profanity_filter: false, numerals: true, keyterms: [] };
+    expect(store.getState().deepgramConfig).toEqual(flux);
+    expect(saved.get("deepgramConfig")).toEqual(flux);
+    await vi.waitFor(() => expect(sentConfigs()[0]).toEqual(flux));
   });
 });
 
@@ -274,7 +192,7 @@ describe("one vocabulary: the Deepgram keyterms move into the top of the global 
       await vi.waitFor(() => expect(store.getState().vocabularyMerged).toBe(true));
       expect(backend.writes).toEqual([["NexQ", "Acme Corp", "Parakeet", "Kubernetes", "Zed"]]);
       expect(store.getState().deepgramConfig.keyterms).toEqual([]);
-      expect(saved.get("deepgramConfig")).toMatchObject({ keyterms: [], model: "nova-3" });
+      expect(saved.get("deepgramConfig")).toMatchObject({ keyterms: [], model: "flux-general-multi" });
       expect(saved.get("vocabularyMerged")).toBe(true);
       expect(store.getState().vocabularyOverflow).toEqual([]);
       // the backend is sent the config without keyterms: the vocabulary carries them now
@@ -396,8 +314,7 @@ describe("a fresh install starts on this PC", () => {
     const store = await freshStore();
     await store.getState().loadConfig();
     const s = store.getState();
-    expect(s.speakers).toEqual({ enabled: false, localOnly: false, recognizePeople: false });
-    expect(s.deepgramConfig.diarize).toBe(false);
+    expect(s.speakers).toEqual({ enabled: false, recognizePeople: false });
     await vi.waitFor(() => expect(store.getState().vocabularyMerged).toBe(true));
     expect(store.getState().vocabularyOverflow).toEqual([]);
     expect(s.uiLanguage).toBe("en");
@@ -513,7 +430,7 @@ describe("stats scope and period are remembered", () => {
 // Fixes after the review of the migrations: complete configs, a move that cannot lose a keyterm, order, windows.
 // ---------------------------------------------------------------------------------------------------------------
 
-const DEEPGRAM_KEYS = ["model", "smart_format", "interim_results", "endpointing", "punctuate", "diarize", "profanity_filter", "numerals", "dictation", "vad_events", "keyterms"];
+const DEEPGRAM_KEYS = ["model", "profanity_filter", "numerals", "keyterms"];
 
 const sentConfigs = () =>
   invoke.mock.calls.filter(([c]) => c === "update_deepgram_config").map(([, a]) => JSON.parse((a as { configJson: string }).configJson) as Record<string, unknown>);
@@ -533,57 +450,15 @@ describe("a saved Deepgram config that lacks fields is completed before it is pu
       const first = sentConfigs().find(matches)!;
       expect(Object.keys(first).sort()).toEqual([...DEEPGRAM_KEYS].sort());
       expect(first.model).toBe(c.expect.model);
-      expect(first.endpointing).toBe(c.expect.endpointing);
+      expect(first.numerals).toBe(c.expect.numerals);
       expect(first.keyterms).toEqual(c.expect.keyterms);
-      // diarize is derived from Speakers (a config without the key migrates as the backend ran it: diarize on)
-      expect(first.diarize).toBe(store.getState().speakers.enabled);
       expect(Object.keys(saved.get("deepgramConfig") as object).sort()).toEqual([...DEEPGRAM_KEYS].sort());
       expect(Object.keys(store.getState().deepgramConfig).sort()).toEqual([...DEEPGRAM_KEYS].sort());
     });
   }
-
-  it("the default config has diarize off, like the default Speakers setting", async () => {
-    vocabularyBackend([]);
-    const store = await freshStore();
-    expect(store.getState().deepgramConfig.diarize).toBe(false);
-    expect(store.getState().speakers).toEqual({ enabled: false, localOnly: false, recognizePeople: false });
-  });
-
-  it("a legacy config without the key still migrates as the backend ran it (diarize on)", async () => {
-    vocabularyBackend([]);
-    const m = V330();
-    m.set("deepgramConfig", { model: "nova-3", keyterms: [] });
-    load(m);
-    const store = await freshStore();
-    await store.getState().loadConfig();
-    expect(store.getState().speakers).toEqual({ enabled: true, localOnly: false, recognizePeople: false });
-    await vi.waitFor(() => expect(sentConfigs().length).toBeGreaterThan(0));
-    expect(sentConfigs()[0].diarize).toBe(true);
-  });
 });
 
-describe("speakers: the Room and a device-only legacy config", () => {
-  it("the Room (an in-person meeting) on Deepgram Nova with diarize on -> speakers on", async () => {
-    // in an in-person meeting "them" is the Room: the one microphone in the room, the side Deepgram diarizes
-    const m = V330();
-    m.set("meetingAudioConfig", { ...audio(side("You", "parakeet_tdt", true, "parakeet-tdt-0.6b-v3-int8"), side("Them", "deepgram", true)), audio_mode: "in_person" });
-    load(m);
-    const store = await freshStore();
-    await store.getState().loadConfig();
-    expect(store.getState().speakers).toEqual({ enabled: true, localOnly: false, recognizePeople: false });
-    expect(store.getState().deepgramConfig.diarize).toBe(true);
-    expect(saved.get("speakers")).toEqual({ enabled: true, localOnly: false, recognizePeople: false });
-  });
-
-  it("a Room on a local engine with a leftover diarize on -> speakers off", async () => {
-    const m = V330();
-    m.set("meetingAudioConfig", { ...audio(side("You", "parakeet_tdt", true, "parakeet-tdt-0.6b-v3-int8"), side("Them", "parakeet_tdt", true, "parakeet-tdt-0.6b-v3-int8")), audio_mode: "in_person" });
-    load(m);
-    const store = await freshStore();
-    await store.getState().loadConfig();
-    expect(store.getState().speakers).toEqual({ enabled: false, localOnly: false, recognizePeople: false });
-  });
-
+describe("a device-only legacy config", () => {
   it("a device-only legacy config keeps its devices and starts both sides on this PC, speakers off", async () => {
     vocabularyBackend([]);
     saved.clear();
@@ -597,8 +472,7 @@ describe("speakers: the Room and a device-only legacy config", () => {
       them: { device_id: "Speakers (Realtek)", stt_provider: "parakeet_tdt" },
     });
     expect(store.getState().sttProvider).toBe("parakeet_tdt");
-    expect(store.getState().speakers).toEqual({ enabled: false, localOnly: false, recognizePeople: false });
-    expect(saved.get("speakers")).toEqual({ enabled: false, localOnly: false, recognizePeople: false });
+    expect(store.getState().speakers).toEqual({ enabled: false, recognizePeople: false });
   });
 
   it("a device-only legacy config keeps the saved top-level engine when this version has it, else starts on this PC", async () => {
@@ -767,7 +641,7 @@ describe("two windows loading at once", () => {
       expect(s.getState().sttProvider).toBe("parakeet_tdt");
       expect(s.getState().meetingAudioConfig?.you.stt_provider).toBe("parakeet_tdt");
       expect(s.getState().meetingAudioConfig?.them.stt_provider).toBe("parakeet_tdt");
-      expect(s.getState().speakers).toEqual({ enabled: false, localOnly: false, recognizePeople: false });
+      expect(s.getState().speakers).toEqual({ enabled: false, recognizePeople: false });
     }
     expect(saved.get("sttProvider")).toBe("parakeet_tdt");
     expect(saved.get("meetingAudioConfig")).toEqual(freshInstallAudioConfig());
@@ -798,9 +672,7 @@ describe("two windows loading at once", () => {
       // the list is the single-window result, whichever window moved first (the second move is a no-op)
       expect(backend.terms).toEqual(["NexQ", "Acme Corp", "Parakeet", "Kubernetes"]);
       expect((saved.get("deepgramConfig") as { keyterms: string[] }).keyterms).toEqual([]);
-      expect(saved.get("speakers")).toEqual({ enabled: true, localOnly: false, recognizePeople: false });
       for (const s of [a, b]) {
-        expect(s.getState().speakers).toEqual({ enabled: true, localOnly: false, recognizePeople: false });
         expect(s.getState().sttProvider).toBe("deepgram");
         expect(s.getState().vocabularyOverflow).toEqual([]);
         expect(s.getState().vocabularyMoved).toBe(3);

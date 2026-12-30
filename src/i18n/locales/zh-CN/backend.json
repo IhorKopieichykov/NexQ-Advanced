@@ -708,7 +708,6 @@
     "cartesiaKeyRefused": "Cartesia 拒绝了该 API 密钥或账户。请在“设置”的“STT 提供商”中检查。",
     "connectFailed": "无法连接到 {{provider}}：{{reason}}",
     "connectionTestFailed": "连接测试失败：{{reason}}",
-    "keepAliveFailed": "与语音服务的连接已断开。",
     "keyMissing": "请在“设置”的“STT 提供商”中添加你的 {{provider}} API 密钥。",
     "keyRejected": "{{provider}} 拒绝了该 API 密钥。请在“设置”的“STT 提供商”中检查。",
     "notReady": "语音转文字尚未就绪。请重启 NexQ 后重试。",

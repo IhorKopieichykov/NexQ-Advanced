@@ -18,7 +18,7 @@ fn person(id: &str, angle: f32) -> LivePerson {
 }
 
 fn names_with(people: Vec<LivePerson>) -> LiveNames {
-    let mut n = LiveNames::new(false, false);
+    let mut n = LiveNames::new(false);
     n.set_people(people);
     n
 }
@@ -214,39 +214,13 @@ fn the_users_own_voice_is_matched_in_person_and_never_in_an_online_meeting() {
     let mut online = names_with(vec![you.clone()]);
     speak(&mut online, 0, 0.0, 12.0);
     assert!(check(&mut online).is_empty(), "online, You is the mic: the remote speakers are never You");
-    let mut room = LiveNames::new(true, false);
+    let mut room = LiveNames::new(true);
     room.set_people(vec![you]);
     speak(&mut room, 2, 0.0, 12.0);
     let events = check(&mut room);
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].speaker_id, "speaker_2", "the in-person key of the diarized speaker");
     assert!(events[0].person.as_ref().unwrap().is_self);
-}
-
-#[test]
-fn with_deepgram_naming_an_utterance_belongs_to_the_tag_of_its_line() {
-    let mut n = LiveNames::new(false, true);
-    n.set_people(vec![person("alice", 0.0)]);
-    let clip = |start: u64| LabelledUtterance { start_ms: start, end_ms: start + 3_000, speaker: Some(0), new_speaker: false, embedding: Some(at(0.0)), seconds: 3.0 };
-    for i in 0..4 {
-        n.add_utterance(&clip(i * 3_000));
-    }
-    assert!(!n.due(), "no line has arrived: nobody knows who spoke");
-    n.add_line("S2", 0, 12_000);
-    assert!(n.due());
-    let events = n.evaluate();
-    assert_eq!(events[0].speaker_id, "them:S2", "Deepgram's tag names the speaker, not the local cluster");
-}
-
-#[test]
-fn an_utterance_no_line_covers_is_dropped() {
-    let mut n = LiveNames::new(false, true);
-    n.set_people(vec![person("alice", 0.0)]);
-    for i in 0..4 {
-        n.add_utterance(&LabelledUtterance { start_ms: i * 3_000, end_ms: i * 3_000 + 3_000, speaker: Some(0), new_speaker: false, embedding: Some(at(0.0)), seconds: 3.0 });
-    }
-    n.add_line("S1", 100_000, 105_000);
-    assert!(!n.due());
 }
 
 #[test]

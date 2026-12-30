@@ -708,7 +708,6 @@
     "cartesiaKeyRefused": "CartesiaがAPIキーまたはアカウントを拒否しました。設定の「STTプロバイダー」で確認してください。",
     "connectFailed": "{{provider}}に接続できませんでした。{{reason}}",
     "connectionTestFailed": "接続テストに失敗しました。{{reason}}",
-    "keepAliveFailed": "音声認識サービスとの接続が切れました。",
     "keyMissing": "設定の「STTプロバイダー」で、{{provider}}のAPIキーを入力してください。",
     "keyRejected": "{{provider}}がAPIキーを拒否しました。設定の「STTプロバイダー」で確認してください。",
     "notReady": "音声認識の準備ができていません。NexQを再起動して、もう一度お試しください。",

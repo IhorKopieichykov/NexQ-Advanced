@@ -14,7 +14,6 @@ import {
   sttLanguageOptions,
   autoDetectProblem,
   cartesiaSupportsLanguage,
-  isDeepgramNova3,
   sideLanguage,
   sideLanguageHint,
 } from "../lib/sttLanguages";
@@ -50,7 +49,6 @@ import { VoiceNoteEngineSetting } from "./VoiceNoteEngineSetting";
 import { PauseThresholdSetting } from "./PauseThresholdSetting";
 
 // The presets are tested through this module (and read by the Deepgram card).
-export { DEEPGRAM_PRESETS, configMatchesPreset } from "./SttDeepgramCard";
 
 // ── Provider definitions ──
 // Names are product names, so they are not translated; descriptions and help are in the catalog.
@@ -560,7 +558,7 @@ export function STTSettings() {
                   autoProblems.map((problem) => <p key={problem}>{problem}</p>)
                 ) : (
                   <p>
-                    {selectedProvider === "deepgram" && isDeepgramNova3(deepgramModel) ? t("language.autoNova3") : t("language.autoOther")}
+                    {selectedProvider === "deepgram" ? t("language.autoFlux") : t("language.autoOther")}
                   </p>
                 )}
               </div>

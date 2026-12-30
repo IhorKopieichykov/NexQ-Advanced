@@ -13,7 +13,6 @@
     "Ollama",
     "LM Studio",
     "OpenRouter",
-    "Whisper",
     "Parakeet",
     "Azure",
     "Google",
@@ -226,18 +225,10 @@
       "reason": "Key chords shown as typed on the keyboard (Ctrl Shift 8), not sentences."
     },
     {
-      "file": "settings/SttDeepgramCard.tsx",
+      "file": "lib/deepgramConfig.ts",
       "kind": "label",
-      "match": [
-        "Flux Multilingual",
-        "Enhanced",
-        "Base",
-        "Whisper Large",
-        "Whisper Medium",
-        "Whisper Small",
-        "Whisper Tiny"
-      ],
-      "reason": "Deepgram's own model names (Nova, Enhanced, Base, Whisper sizes); not translated."
+      "match": "Flux Multilingual",
+      "reason": "Deepgram's own model name; not translated."
     },
     {
       "file": "lib/meetingApps.ts",

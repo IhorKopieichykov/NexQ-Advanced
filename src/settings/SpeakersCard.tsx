@@ -2,11 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import { useModelDownload } from "../hooks/useModelDownload";
 import { useT } from "../i18n";
 import { forgetEveryone, getSpeakerModelStatus, listPeople } from "../lib/ipc";
-import { LOCAL_SPEAKERS_AVAILABLE, chooseSpeakerMethod, type SpeakerMethod } from "../lib/speakerMethod";
 import { useConfigStore } from "../stores/configStore";
 import { useMeetingStore } from "../stores/meetingStore";
 import { skipYouStt } from "../lib/audioMode";
-import { Button, ConfirmDialog, Segmented, SettingRow, Switch, Tooltip } from "../ui";
+import { Button, ConfirmDialog, SettingRow, Switch, Tooltip } from "../ui";
 import { showToast } from "../stores/toastStore";
 import type { SpeakerModelStatus } from "../lib/types";
 
@@ -17,12 +16,9 @@ function megabytes(bytes: number): string {
   return `${Math.round(bytes / 1_000_000)} MB`;
 }
 
-type How = "best" | "local";
-
 /**
  * Speakers & People > Speakers: the one place that decides whether voices on the other side (or in the
- * room) are told apart, and who does it. There is no second switch in the speech settings: this one
- * drives both Deepgram and the voice model on this PC.
+ * room) are told apart, by the voice model on this PC.
  */
 export function SpeakersCard() {
   const t = useT("audio");
@@ -30,8 +26,6 @@ export function SpeakersCard() {
   const setSpeakers = useConfigStore((s) => s.setSpeakers);
   const setModelReady = useConfigStore((s) => s.setSpeakerModelReady);
   const modelReady = useConfigStore((s) => s.speakerModelReady);
-  const provider = useConfigStore((s) => s.meetingAudioConfig?.them.stt_provider ?? s.sttProvider);
-  const deepgramModel = useConfigStore((s) => s.deepgramConfig.model);
   const inPerson = useMeetingStore((s) => skipYouStt(s.audioMode));
   const { downloads, startDownload, cancelDownload } = useModelDownload();
   const [model, setModel] = useState<SpeakerModelStatus | null>(null);
@@ -61,32 +55,20 @@ export function SpeakersCard() {
     if (status === "complete") refresh();
   }, [status, refresh]);
 
-  const method: SpeakerMethod = chooseSpeakerMethod({
-    enabled: speakers.enabled,
-    localOnly: speakers.localOnly,
-    provider,
-    deepgramModel,
-    modelReady,
-  });
   const side = inPerson ? t("speakers.sideRoom") : t("speakers.sideThem");
-  const how: How = speakers.localOnly ? "local" : "best";
   const size = model ? megabytes(model.size_bytes) : "";
 
   const start = () => model && void startDownload(model.engine, model.model_id);
 
   const toggle = (enabled: boolean) => {
     setSpeakers({ enabled });
-    // Turning it on for a side this PC has to handle fetches the voice model once, right away.
-    if (enabled && model && !model.downloaded && !busy) {
-      const next = chooseSpeakerMethod({ enabled, localOnly: speakers.localOnly, provider, deepgramModel, modelReady });
-      if (next.kind === "needs_model") start();
-    }
+    // Turning it on fetches the voice model once, right away.
+    if (enabled && model && !model.downloaded && !busy) start();
   };
 
-  // Remembering voices needs the voice model on this PC (also beside Deepgram, which names the lines itself).
+  // Remembering voices needs the voice model on this PC .
   // Without it the switch cannot be turned on, and says why.
   const needsModel = !modelReady;
-  const memoryBlocked = !LOCAL_SPEAKERS_AVAILABLE || needsModel;
 
   const toggleMemory = (on: boolean) => {
     setSpeakers({ recognizePeople: on });
@@ -103,36 +85,16 @@ export function SpeakersCard() {
     forgetEveryone().catch(() => showToast(t("people.failed"), "error"));
   };
 
-  const choose = (next: How) => {
-    setSpeakers({ localOnly: next === "local" });
-    if (next === "local" && model && !model.downloaded && !busy) start();
-  };
-
   let line: string | null = null;
-  switch (method.kind) {
-    case "provider":
-      line = t("speakers.statusProvider", { side });
-      break;
-    case "this_pc":
-      line = t("speakers.statusThisPc", { side });
-      break;
-    case "needs_model":
-      // No size without a status: say so and offer another try, never "Needs the  voice model".
-      if (!model) {
-        line = readFailed ? t("speakers.statusReadFailed") : null;
-        break;
-      }
-      line = busy
-        ? t("speakers.statusDownloading", { size, percent: progress && progress.percent > 0 ? `, ${Math.round(progress.percent)}%` : "" })
-        : status === "error"
-          ? t("speakers.statusFailed")
-          : t("speakers.statusNeedsModel", { size });
-      break;
-    case "unavailable":
-      line = t("speakers.statusLocalOff", { side });
-      break;
-    case "off":
-      break;
+  if (!needsModel) {
+    line = t("speakers.statusThisPc", { side });
+  } else if (!model) {
+    // No size without a status: say so and offer another try, never "Needs the  voice model".
+    line = readFailed ? t("speakers.statusReadFailed") : null;
+  } else if (busy) {
+    line = t("speakers.statusDownloading", { size, percent: progress && progress.percent > 0 ? `, ${Math.round(progress.percent)}%` : "" });
+  } else {
+    line = status === "error" ? t("speakers.statusFailed") : t("speakers.statusNeedsModel", { size });
   }
 
   return (
@@ -147,52 +109,21 @@ export function SpeakersCard() {
 
       {speakers.enabled && (
         <>
-          {LOCAL_SPEAKERS_AVAILABLE && (
-            <SettingRow
-              label={t("speakers.howLabel")}
-              layout="stacked"
-              help={{ body: t("speakers.howHelp"), defaultValue: t("speakers.best") }}
-            >
-              <Segmented<How>
-                label={t("speakers.howLabel")}
-                value={how}
-                onChange={choose}
-                options={[
-                  { value: "best", label: t("speakers.best") },
-                  { value: "local", label: t("speakers.local") },
-                ]}
-              />
-            </SettingRow>
-          )}
-
           <SettingRow
             label={t("people.switchLabel")}
             description={t("people.switchDescription")}
             help={{ body: t("people.switchHelp"), defaultValue: t("speakers.off") }}
-            disabled={memoryBlocked && !speakers.recognizePeople}
+            disabled={needsModel && !speakers.recognizePeople}
             disabledReason={
-              speakers.recognizePeople || !memoryBlocked
-                ? undefined
-                : needsModel && model
-                  ? t("people.reasonModel", { size })
-                  : undefined
+              needsModel && model && !speakers.recognizePeople ? t("people.reasonModel", { size }) : undefined
             }
           >
-            <div className="flex items-center gap-2">
-              {needsModel && method.kind !== "needs_model" && model && !busy && !speakers.recognizePeople && (
-                <Tooltip content={t("speakers.downloadHelp", { size })}>
-                  <Button size="sm" variant="quiet" onClick={start}>
-                    {status === "error" ? t("speakers.tryAgain") : t("speakers.download")}
-                  </Button>
-                </Tooltip>
-              )}
-              <Switch
-                checked={speakers.recognizePeople}
-                onChange={toggleMemory}
-                disabled={memoryBlocked && !speakers.recognizePeople}
-                aria-label={t("people.switchLabel")}
-              />
-            </div>
+            <Switch
+              checked={speakers.recognizePeople}
+              onChange={toggleMemory}
+              disabled={needsModel && !speakers.recognizePeople}
+              aria-label={t("people.switchLabel")}
+            />
           </SettingRow>
 
           {line && (
@@ -200,21 +131,21 @@ export function SpeakersCard() {
               <p role="status" data-testid="speakers-status" className="ui-meta text-muted-foreground">
                 {line}
               </p>
-              {method.kind === "needs_model" && model && !busy && (
+              {needsModel && model && !busy && (
                 <Tooltip content={t("speakers.downloadHelp", { size })}>
                   <Button size="sm" variant="quiet" onClick={start}>
                     {status === "error" ? t("speakers.tryAgain") : t("speakers.download")}
                   </Button>
                 </Tooltip>
               )}
-              {method.kind === "needs_model" && !model && readFailed && (
+              {needsModel && !model && readFailed && (
                 <Tooltip content={t("speakers.retryHelp")}>
                   <Button size="sm" variant="quiet" onClick={refresh}>
                     {t("speakers.tryAgain")}
                   </Button>
                 </Tooltip>
               )}
-              {method.kind === "needs_model" && model && busy && (
+              {needsModel && model && busy && (
                 <Tooltip content={t("speakers.cancelHelp")}>
                   <Button size="sm" variant="ghost" onClick={() => void cancelDownload(model.engine, model.model_id)}>
                     {t("speakers.cancel")}
@@ -224,11 +155,9 @@ export function SpeakersCard() {
             </div>
           )}
 
-          {LOCAL_SPEAKERS_AVAILABLE && (
-            <p className="ui-meta pb-2 text-muted-foreground" data-testid="speakers-model">
-              {t("speakers.modelLine", MODEL_FACTS)}
-            </p>
-          )}
+          <p className="ui-meta pb-2 text-muted-foreground" data-testid="speakers-model">
+            {t("speakers.modelLine", MODEL_FACTS)}
+          </p>
         </>
       )}
 

@@ -83,8 +83,8 @@
     "ownNote": "{{side}}: {{language}}, definido em Áudio e dispositivos.",
     "themSet": "\"Outros\" (definido em Áudio e dispositivos)",
     "roomSet": "\"Sala\" (definido em Áudio e dispositivos)",
-    "autoNova3": "O Nova-3 consegue transcrever vários idiomas na mesma frase.",
-    "autoOther": "Para falas que trocam de idioma no meio da frase, use o Deepgram Nova-3.",
+    "autoFlux": "O Flux Multilingual acompanha uma conversa que troca de idioma.",
+    "autoOther": "Para conversas que trocam de idioma, use o Deepgram Flux Multilingual.",
     "cartesia": "O Cartesia recebe o idioma escolhido e, com a detecção automática, o identifica sozinho."
   },
   "connection": {
@@ -112,21 +112,11 @@
   },
   "deepgram": {
     "title": "Configurações do Deepgram",
-    "custom": "Personalizado",
     "perMin": "US${{price}}/min",
-    "preset": {
-      "label": "Predefinição",
-      "help": "Aplica uma mistura pronta das configurações abaixo. Alterar qualquer uma delas depois mostra Personalizado.",
-      "default": "Padrão",
-      "custom": "Sua própria mistura das configurações abaixo."
-    },
     "model": {
       "label": "Modelo",
-      "help": "Qual modelo do Deepgram transcreve você. Modelos mais novos são mais precisos e alguns custam um pouco mais; os modelos Flux também percebem quando alguém terminou de falar.",
-      "default": "Nova 3",
-      "tier": {
-        "latest": "Recente"
-      },
+      "help": "Qual modelo do Deepgram transcreve você. Os dois percebem quando alguém terminou de falar.",
+      "default": "Flux Multilingual",
       "desc": {
         "nova-3": "Melhor precisão, modelo mais recente",
         "flux-general-en": "Sabe quando alguém terminou de falar, então a Resposta automática responde na hora (inglês)",
@@ -144,47 +134,7 @@
     },
     "flux": {
       "main": "O Flux avisa o NexQ quando cada pessoa terminou de falar, então a Resposta automática responde na hora em vez de esperar 1,5 s, e pode começar quando a fala provavelmente terminou.",
-      "caveat": "Ele não distingue falantes. O NexQ envia silêncio a ele, então o tempo em silêncio conta no uso do Deepgram. O tempo silenciado não conta: silenciar fecha o stream."
-    },
-    "smartFormat": {
-      "label": "Formatação inteligente",
-      "description": "Formata datas, horas e números e adiciona quebras de parágrafo",
-      "help": "Organiza a transcrição: datas, horas, números e parágrafos. Fica mais legível e pode adicionar um pequeno atraso.",
-      "default": "Desativada"
-    },
-    "interim": {
-      "label": "Resultados intermediários",
-      "description": "Mostra transcrições parciais enquanto você fala (sensação de menor latência)",
-      "help": "Mostra as palavras enquanto alguém ainda está falando e depois as consolida. Desative para ver só as frases concluídas.",
-      "default": "Ativados"
-    },
-    "punctuate": {
-      "label": "Pontuação",
-      "description": "Adiciona pontuação e maiúsculas à transcrição",
-      "help": "Adiciona pontuação e letras maiúsculas. Desative para ter só as palavras, que aparecem um pouco mais rápido.",
-      "default": "Ativada"
-    },
-    "vad": {
-      "label": "Eventos de VAD",
-      "description": "Emite eventos quando a fala começa e termina (melhora a detecção de fim de frase)",
-      "help": "Deixa o Deepgram avisar o NexQ quando a fala começa e para, o que ajuda a achar o fim de uma frase.",
-      "default": "Ativados"
-    },
-    "endpointing": {
-      "label": "Detecção de fim de frase",
-      "description": "Quanto tempo de pausa encerra uma frase",
-      "help": "Quanto silêncio o Deepgram espera antes de tratar as palavras como uma frase concluída. Menor responde mais rápido, mas pode cortar as pessoas no meio do raciocínio.",
-      "default": "Ativada, 300 ms",
-      "off": "Desativada, vale a detecção de fim de frase padrão do servidor",
-      "threshold": {
-        "label": "Limite de silêncio",
-        "description": "Devolve a transcrição quando esta quantidade de silêncio é detectada. De 10 a 999 ms dá os melhores resultados.",
-        "help": "A duração da pausa que encerra uma frase. Menor é mais rápido e pode dividir frases; maior espera mais e as mantém inteiras.",
-        "default": "300 ms",
-        "fast": "10 ms (rápido)",
-        "slow": "2000 ms (lento)",
-        "ms": "{{value}} ms"
-      }
+      "caveat": "O NexQ envia silêncio a ele, então o tempo em silêncio conta no uso do Deepgram. O tempo silenciado não conta: silenciar fecha o stream."
     },
     "numerals": {
       "label": "Numerais",
@@ -197,34 +147,6 @@
       "description": "Remove palavrões da transcrição",
       "help": "Mascara palavrões na transcrição. Ative se o texto for compartilhado ou mostrado a outras pessoas.",
       "default": "Desativado"
-    },
-    "dictation": {
-      "label": "Ditado",
-      "description": "Formata comandos de pontuação falados (\"ponto\" → \".\")",
-      "help": "Transforma pontuação falada, como \"vírgula\", no próprio sinal. Deixe desativado, a menos que você dite assim.",
-      "default": "Desativado"
-    },
-    "presets": {
-      "default": {
-        "label": "Padrão",
-        "description": "Configurações equilibradas para a maioria das reuniões"
-      },
-      "low_latency": {
-        "label": "Baixa latência",
-        "description": "Resposta mais rápida, pós-processamento mínimo"
-      },
-      "high_accuracy": {
-        "label": "Alta precisão",
-        "description": "Melhor qualidade de transcrição, formatação inteligente"
-      },
-      "meeting_mode": {
-        "label": "Reunião",
-        "description": "Detecção de falantes, saída formatada"
-      },
-      "economy": {
-        "label": "Econômica",
-        "description": "Modelo Nova 2, custo menor"
-      }
     }
   },
   "voiceNote": {

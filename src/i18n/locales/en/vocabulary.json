@@ -18,17 +18,15 @@
   "used": {
     "deepgram_one": "{{engine}}: {{count}} keyterm (first {{max}}).",
     "deepgram_other": "{{engine}}: {{count}} keyterms (first {{max}}).",
-    "deepgramNoList": "{{engine}} has no keyterms. Choose Nova-3 or Flux in STT Providers.",
     "noList": "{{engine}} can't use a word list.",
     "notTranscribed": "Not transcribed in a meeting in person."
   },
   "providers": {
     "heading": "All providers",
     "intro": "What each provider takes from the list (terms first in the list are used first).",
-    "deepgramName": "Deepgram (Nova-3 and Flux)",
+    "deepgramName": "Deepgram",
     "deepgramDetail": "Uses the first {{max}}.",
     "deepgramDetailCount": "Uses the first {{max}}: {{n}} of your {{total}}.",
-    "deepgramNoList": "Your Deepgram model has no keyterms. Choose Nova-3 or Flux in STT Providers.",
     "aiName": "AI answers, summaries and chat",
     "unsupported": "Not supported",
     "cartesia": "Cartesia",
@@ -126,7 +124,6 @@
     "from_one": "Keyterms come from your Vocabulary: {{count}} sent (first {{max}}).",
     "from_other": "Keyterms come from your Vocabulary: {{count}} sent (first {{max}}).",
     "fromLoading": "Keyterms come from your Vocabulary (first {{max}}).",
-    "noModel": "This Deepgram model takes no keyterms. Nova-3 and Flux do. They come from your Vocabulary.",
     "edit": "Edit vocabulary",
     "editHelp": "Opens Settings, Vocabulary, where the list lives."
   }

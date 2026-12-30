@@ -40,7 +40,7 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 use crate::audio::AudioChunk;
-use crate::stt::cloud::deepgram::ConnectionStatusEvent;
+use crate::stt::cloud::ConnectionStatusEvent;
 use crate::stt::provider::{STTProvider, STTProviderType, TranscriptResult};
 use crate::user_error::UserError;
 
@@ -756,10 +756,6 @@ impl STTProvider for CartesiaSTT {
 
     fn provider_type(&self) -> STTProviderType {
         STTProviderType::Cartesia
-    }
-
-    fn reports_turns(&self) -> bool {
-        true
     }
 
     async fn start_stream(

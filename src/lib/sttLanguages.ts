@@ -1,5 +1,5 @@
 import type { STTProviderType } from "./types";
-import cases from "./autoDetectCases.json";
+import { deepgramModelLabel } from "./deepgramConfig";
 import i18n, { SOURCE_LANGUAGE, intlLocale } from "../i18n";
 
 export const AUTO_STT_LANGUAGE = "auto";
@@ -89,10 +89,6 @@ export function sideLanguage(
   return own || sharedLanguage;
 }
 
-export function isDeepgramNova3(model?: string | null): boolean {
-  return model === "nova-3" || model === "nova-3-general";
-}
-
 /**
  * Whether a provider (and its model) can detect the spoken language itself.
  * Mirrors `detects_language` in src-tauri/src/stt/catalog.rs,
@@ -105,10 +101,10 @@ export function supportsSTTAutoDetection(
 ): boolean {
   switch (provider) {
     case "deepgram":
-      return isDeepgramNova3(model) || model === "flux-general-multi";
+      return model === "flux-general-multi";
     case "parakeet_tdt":
-      return !model || (!model.includes("parakeet") && !model.includes("nemo") && !model.startsWith("orukeet"))
-        || model.startsWith("parakeet-tdt-0.6b-v3") || model.startsWith("orukeet");
+      // Every one but the English CTC 110M; what a model of the user's own hears, they know.
+      return !model?.includes("ctc-110m");
     case "cartesia":
       return true;
   }
@@ -137,24 +133,12 @@ export function autoDetectModelFor(side: AutoDetectSide, models: AutoDetectModel
   }
 }
 
-/** Deepgram models as the STT Providers picker names them. */
-export const DEEPGRAM_MODEL_LABELS: Record<string, string> = {
-  "nova-3": "Nova 3",
-  "nova-3-general": "Nova 3",
-  "flux-general-en": "Flux",
-  "flux-general-multi": "Flux Multilingual",
-  "nova-2": "Nova 2",
-  nova: "Nova",
-  enhanced: "Enhanced",
-  base: "Base",
-};
-
 /** What a side's provider is called in an Auto-detect message, or null when Auto-detect works for it. */
 function autoDetectProviderName(side: AutoDetectSide, models: AutoDetectModels): string | null {
   const model = autoDetectModelFor(side, models);
   if (supportsSTTAutoDetection(side.provider, model)) return null;
   if (side.provider === "parakeet_tdt") return "Parakeet CTC 110M";
-  return `Deepgram ${(model && DEEPGRAM_MODEL_LABELS[model]) || model || i18n.t("audio:autoDetect.thisModel")}`;
+  return `Deepgram ${(model && deepgramModelLabel(model)) || i18n.t("audio:autoDetect.thisModel")}`;
 }
 
 /**
@@ -187,13 +171,6 @@ const PARAKEET_V3_LANGUAGES = [
   "bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it",
   "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk",
 ];
-
-/**
- * The languages Deepgram's Flux Multilingual (v1.5) takes.
- * One list for both sides: `MULTI_LANGUAGES` in src-tauri/src/stt/cloud/deepgram/flux.rs is
- * checked against autoDetectCases.json by a Rust test.
- */
-export const FLUX_MULTI_LANGUAGES: string[] = cases.fluxMultiLanguages;
 
 const languageCode = (language: string): string => language.split("-")[0].toLowerCase();
 
@@ -238,28 +215,11 @@ export function sideLanguageHint(
         };
       }
       return null;
-    case "deepgram": {
-      // Every language in the app's list is on Deepgram's Nova-3 language page.
-      const inFluxMulti = FLUX_MULTI_LANGUAGES.includes(languageCode(language));
+    case "deepgram":
       if (model === "flux-general-en" && languageCode(language) !== "en") {
-        return {
-          tone: "warning",
-          text: inFluxMulti
-            ? i18n.t("audio:sttHint.fluxEnglishOnlyMulti")
-            : i18n.t("audio:sttHint.fluxEnglishOnly"),
-        };
-      }
-      if (model === "flux-general-multi" && !inFluxMulti) {
-        return {
-          tone: "warning",
-          text: i18n.t("audio:sttHint.fluxMultiNoCover"),
-        };
-      }
-      if (language === "vi-VN") {
-        return { tone: "info", text: i18n.t("audio:sttHint.deepgramVietnamese") };
+        return { tone: "warning", text: i18n.t("audio:sttHint.fluxEnglishOnly") };
       }
       return null;
-    }
     case "cartesia":
       return cartesiaSupportsLanguage(language)
         ? null

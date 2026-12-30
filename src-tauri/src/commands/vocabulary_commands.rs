@@ -42,13 +42,6 @@ pub async fn move_keyterms_to_vocabulary(keyterms: Vec<String>, state: State<'_,
 #[command]
 pub async fn get_vocabulary_usage(workspace_id: Option<String>, state: State<'_, AppState>) -> Result<Usage, UserError> {
     let merged = with_connection(&state, |conn| Ok(vocabulary::merged_for_home(conn, workspace_id.as_deref())))?;
-    let (model, own) = state
-        .stt
-        .as_ref()
-        .and_then(|stt| stt.lock().ok().map(|r| (r.deepgram_config.model.clone(), r.deepgram_config.keyterms.clone())))
-        .unwrap_or_else(|| {
-            let d = crate::stt::cloud::deepgram::DeepgramConfig::default();
-            (d.model, d.keyterms)
-        });
-    Ok(vocabulary::usage(&merged, &model, &own))
+    let own = state.stt.as_ref().and_then(|stt| stt.lock().ok().map(|r| r.deepgram_config.keyterms.clone())).unwrap_or_default();
+    Ok(vocabulary::usage(&merged, &own))
 }

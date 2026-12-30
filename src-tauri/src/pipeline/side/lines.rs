@@ -8,15 +8,14 @@ use tauri::{AppHandle, Manager};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
-use crate::diarize::live::{LineLabeler, LiveDiarizer};
+use crate::diarize::live::LineLabeler;
 use crate::state::AppState;
 use crate::stt::provider::{ProviderTurn, SttEvent, TranscriptResult};
 use crate::pipeline::side::segment_accumulator::{AccumulatorOutput, SegmentAccumulator};
 
 use super::events::{Line, SideOutput, SideSubscriber};
-use super::subscribers::{HeardLanguage, LiveFeatures, Pipeline, TagLearner, Tally, Transcribe};
+use super::subscribers::{HeardLanguage, LiveFeatures, Pipeline, Tally, Transcribe};
 use super::swap::{SwapSignal, Tagged};
-use super::voice_numbers::VoiceNumbers;
 use super::Party;
 
 /// How a side's lines are made.
@@ -26,16 +25,11 @@ pub struct LinesOptions {
     pub session: String,
     /// Names the speaker of each final line (local speaker detection).
     pub labeler: Option<Arc<LineLabeler>>,
-    /// Learns the provider's speaker tag of each final line.
-    pub tag_learner: Option<Arc<LiveDiarizer>>,
 }
 
 /// Who reads what a side hears.
 fn subscribers(app: &AppHandle, party: Party, options: &LinesOptions) -> Vec<Box<dyn SideSubscriber>> {
     let mut list: Vec<Box<dyn SideSubscriber>> = Vec::new();
-    if let Some(diarizer) = options.tag_learner.clone() {
-        list.push(Box::new(TagLearner(diarizer)));
-    }
     list.push(Box::new(Tally::new(party, &options.provider_id)));
     let state = app.state::<AppState>();
     list.push(Box::new(Transcribe(state.live_transcript.current())));
@@ -60,7 +54,6 @@ pub(super) enum Pumped<'a> {
 /// Turn a side's results into lines until its result channel closes.
 pub fn spawn(app: AppHandle, party: Party, mut rx: mpsc::Receiver<Tagged>, signal: Arc<SwapSignal>, options: LinesOptions) -> JoinHandle<()> {
     let pause_threshold = app.state::<AppState>().pause_threshold_ms.clone();
-    let mut numbers = VoiceNumbers::new(app.state::<AppState>().live_transcript.current());
     let mut output = SideOutput::new(party, subscribers(&app, party, &options));
     // Namespaced by side so the two sides' ids never collide.
     let prefix = format!("{}_{}", party.id_prefix(), options.session);
@@ -68,7 +61,7 @@ pub fn spawn(app: AppHandle, party: Party, mut rx: mpsc::Receiver<Tagged>, signa
     tokio::spawn(async move {
         let mut accumulator = SegmentAccumulator::new(pause_threshold.load(Ordering::Relaxed));
         let merged = |line: AccumulatorOutput| Line::merged(format!("{prefix}_{}", line.id), line);
-        pump(&mut rx, &signal, &mut accumulator, &pause_threshold, options.labeler.as_deref(), &mut numbers, |pumped| match pumped {
+        pump(&mut rx, &signal, &mut accumulator, &pause_threshold, options.labeler.as_deref(), |pumped| match pumped {
             Pumped::Heard(result) => output.heard(result),
             Pumped::Report(report) => output.report(report),
             Pumped::Line(line) => output.line(merged(line)),
@@ -95,16 +88,12 @@ pub fn spawn(app: AppHandle, party: Party, mut rx: mpsc::Receiver<Tagged>, signa
 /// so far, then goes on, and the result behind it follows at once, in order. A
 /// cloud engine streams interims constantly, so its finals keep the full wait
 /// (see `LineLabeler::ends_wait_early`).
-///
-/// Without a labeler that works, the engine's own speaker tags stand, as `numbers`
-/// counts them; the labeler's numbers hold for the whole meeting by themselves.
 pub(super) async fn pump(
     rx: &mut mpsc::Receiver<Tagged>,
     signal: &SwapSignal,
     accumulator: &mut SegmentAccumulator,
     pause_threshold: &AtomicU64,
     labeler: Option<&crate::diarize::live::LineLabeler>,
-    numbers: &mut VoiceNumbers,
     mut on: impl FnMut(Pumped<'_>),
 ) {
     let mut current = 0u32;
@@ -134,14 +123,8 @@ pub(super) async fn pump(
                         on(Pumped::Report(report));
                         continue;
                     }
-                    SttEvent::SpeakersRenumbered => {
-                        numbers.restart();
-                        continue;
-                    }
                 };
-                if labeler.is_none_or(|labeler| labeler.diarizer().is_failed()) {
-                    numbers.tag(&mut result.speaker_tag);
-                } else if let Some(labeler) = labeler {
+                if let Some(labeler) = labeler {
                     if result.is_final {
                         // A result already waiting behind ends the wait of an engine that hurries.
                         let mut hurried = labeler.ends_wait_early() && !held.is_empty();
@@ -235,7 +218,7 @@ mod tests {
             let pause = AtomicU64::new(60_000);
             let mut acc = SegmentAccumulator::new(60_000);
             let signal = SwapSignal::default();
-            pump(&mut rx, &signal, &mut acc, &pause, Some(&labeler), &mut VoiceNumbers::default(), move |pumped| {
+            pump(&mut rx, &signal, &mut acc, &pause, Some(&labeler), move |pumped| {
                 let Pumped::Heard(r) = pumped else { return };
                 seen.lock().unwrap().push((r.text.clone(), r.is_final, Instant::now()));
             })
@@ -346,7 +329,7 @@ mod tests {
         let pause = AtomicU64::new(60_000);
         let mut acc = SegmentAccumulator::new(60_000);
         let sink = out.clone();
-        pump(&mut rx, &signal, &mut acc, &pause, None, &mut VoiceNumbers::default(), only_lines(move |o: AccumulatorOutput| {
+        pump(&mut rx, &signal, &mut acc, &pause, None, only_lines(move |o: AccumulatorOutput| {
             sink.lock().unwrap().push((format!("{}:{}", o.id, o.text), o.is_final));
         }))
         .await;
@@ -496,7 +479,7 @@ mod tests {
         let mut reports = Vec::new();
         let mut accumulator = SegmentAccumulator::new(3_000);
         let pause = AtomicU64::new(3_000);
-        pump(&mut rx, &signal, &mut accumulator, &pause, None, &mut VoiceNumbers::default(), |pumped| {
+        pump(&mut rx, &signal, &mut accumulator, &pause, None, |pumped| {
             if let Pumped::Report(report) = pumped {
                 reports.push(report);
             }
@@ -515,7 +498,7 @@ mod tests {
             let mut accumulator = SegmentAccumulator::new(3_000);
             let pause = AtomicU64::new(3_000);
             let signal = SwapSignal::default();
-            pump(&mut rx, &signal, &mut accumulator, &pause, Some(&labeler), &mut VoiceNumbers::default(), move |pumped| {
+            pump(&mut rx, &signal, &mut accumulator, &pause, Some(&labeler), move |pumped| {
                 let what = match pumped {
                     Pumped::Heard(_) => "heard",
                     Pumped::Report(_) => "turn",
@@ -532,67 +515,5 @@ mod tests {
         drop(tx);
         task.await.unwrap();
         assert_eq!(*seen.lock().unwrap(), ["turn", "heard"]);
-    }
-
-    /// The speaker tags of the lines a side makes of `events`, each line once.
-    async fn tags(labeler: Option<&LineLabeler>, mut numbers: VoiceNumbers, events: &[&str]) -> Vec<String> {
-        let (tx, mut rx) = mpsc::channel(32);
-        for (at, event) in (1u64..).zip(events) {
-            let event = match *event {
-                "again" => SttEvent::SpeakersRenumbered,
-                who => TranscriptResult { speaker_tag: Some(who.into()), ..result(who, true, at * 1_000) }.into(),
-            };
-            tx.send(Tagged { generation: 0, event }).await.unwrap();
-        }
-        drop(tx);
-        let mut heard = Vec::new();
-        let mut accumulator = SegmentAccumulator::new(3_000);
-        pump(&mut rx, &SwapSignal::default(), &mut accumulator, &AtomicU64::new(3_000), labeler, &mut numbers, |pumped| {
-            if let Pumped::Heard(result) = pumped {
-                heard.push(result.speaker_tag.clone().unwrap_or_default());
-            }
-        })
-        .await;
-        heard
-    }
-
-    #[tokio::test]
-    async fn a_new_connection_gives_no_voice_a_number_someone_had() {
-        let events = ["again", "S1", "S2", "again", "S1", "S1", "again", "S2", "S1"];
-        assert_eq!(tags(None, VoiceNumbers::default(), &events).await, ["S1", "S2", "S3", "S3", "S5", "S4"]);
-        // Where the voices are told apart on this PC, their numbers hold.
-        let labeler = crate::diarize::live::labeler_that_heard_for_test(0, 60_000, 1);
-        assert_eq!(tags(Some(&labeler), VoiceNumbers::default(), &["again", "S1", "again", "S1"]).await, ["S2", "S2"]);
-    }
-
-    #[tokio::test]
-    async fn a_new_capture_counts_on_and_the_name_and_joins_stay_with_the_first_voices() {
-        use crate::transcript::live::{Edit, MeetingTranscript};
-        use crate::transcript::{Heard, Place};
-        let transcript = Arc::new(MeetingTranscript::new("m", Place::Online, Box::new(|_| {})));
-        let say = |id: &str, tag: &str| {
-            let heard = Heard {
-                id: id.into(), text: id.into(), party: Party::Them, speaker_id: None, speaker_tag: Some(tag.into()),
-                timestamp_ms: 1, is_final: true, confidence: 1.0,
-            };
-            transcript.change(|t| t.hear(heard, 1));
-        };
-        say("a", "S1");
-        say("b", "S2");
-        transcript.edit(Edit::Rename { key: "them:S1".into(), name: "Alice".into() });
-        transcript.edit(Edit::Join { from: "them:S2".into(), into: "them:S1".into() });
-        let numbers = VoiceNumbers::new(Arc::downgrade(&transcript));
-        let tags = tags(None, numbers, &["again", "S1"]).await;
-        assert_eq!(tags, ["S3"]);
-        say("c", &tags[0]);
-        // Joining the new number once is enough, also for lines to come.
-        transcript.edit(Edit::Join { from: "them:S3".into(), into: "them:S1".into() });
-        say("d", "S3");
-        let shown: Vec<_> = transcript.everything().lines.into_iter().map(|line| line.speaker_tag.unwrap()).collect();
-        assert_eq!(shown, ["S1"; 4]);
-        transcript.edit(Edit::UndoJoin { from: "them:S3".into() });
-        let list = transcript.everything().speakers.unwrap().list;
-        let name = |key: &str| list.iter().find(|person| person.id == key).unwrap().display_name.clone();
-        assert_eq!((name("them:S1"), name("them:S3")), ("Alice".into(), "Speaker 3".into()));
     }
 }

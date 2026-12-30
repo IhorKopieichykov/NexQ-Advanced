@@ -29,7 +29,7 @@ vi.mock("@tauri-apps/api/event", async (importOriginal) => ({
 const REFUSAL = new BackendError({
   code: "stt.autoDetect.refused",
   params: { name: "Parakeet CTC 110M", side: "You" },
-  message: "Auto-detect doesn't work with Parakeet CTC 110M, used for You. Choose Deepgram Nova-3 for that side, or pick a language.",
+  message: "Auto-detect doesn't work with Parakeet CTC 110M, used for You. Choose Cartesia for that side, or pick a language.",
 });
 
 const config: MeetingAudioConfig = {

@@ -19,7 +19,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::fusion::tag_for_cluster;
+use super::tags::tag_for_cluster;
 use super::pipeline::LabelledUtterance;
 use super::live_names::{LiveOutcome, LivePerson};
 use super::voiceprint::{self, calibrated, PersonPrints, StoredPrint, Thresholds, Voiceprint, CALENDAR_BONUS, MAX_REJECT};
@@ -907,42 +907,12 @@ pub fn learn_you_print(conn: &Connection, meeting_id: &str, print: &Voiceprint, 
 
 // ---------------------------------------------------------------- the pass after a meeting
 
-/// Where the speaker of each utterance comes from.
-pub enum Source<'a> {
-    /// The local worker named them; `merges` are the `(from, into)` pairs that were applied to the saved lines.
-    Local { merges: &'a [(usize, usize)] },
-    /// Deepgram named the saved lines; the worker only collected voiceprints.
-    Deepgram,
-}
-
-/// A saved line's place in time, with Deepgram's tag.
+/// A saved line's place in time, with its tag.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Span {
     pub start_ms: u64,
     pub end_ms: u64,
     pub tag: String,
-}
-
-/// Longest a line is taken to last from its text: words at 2 per second (slow
-/// speech) and a second to spare. A line also ends where the next one starts.
-pub(super) fn line_cap_ms(text: &str) -> u64 {
-    let words = text.split_whitespace().count() as u64;
-    words * 500 + 1_000
-}
-
-/// The time spans of the saved remote lines that carry a tag. Saved lines have
-/// no duration: one lasts until the next remote line starts, or the time its
-/// words take, whichever is shorter. `lines` are `(timestamp_ms, text, tag)`.
-pub fn spans_of(lines: &[(i64, String, Option<String>)]) -> Vec<Span> {
-    let mut sorted: Vec<&(i64, String, Option<String>)> = lines.iter().filter(|l| l.0 >= 0).collect();
-    sorted.sort_by_key(|l| l.0);
-    let mut out = Vec::new();
-    for (i, (ts, text, tag)) in sorted.iter().map(|l| (l.0 as u64, &l.1, &l.2)).enumerate() {
-        let Some(tag) = tag else { continue };
-        let next = sorted.get(i + 1).map(|n| n.0 as u64).unwrap_or(u64::MAX);
-        out.push(Span { start_ms: ts, end_ms: next.min(ts + line_cap_ms(text)), tag: tag.clone() });
-    }
-    out
 }
 
 /// The tag of the span that overlaps `[start_ms, end_ms]` most, when at least
@@ -962,53 +932,33 @@ pub fn tag_by_overlap(start_ms: u64, end_ms: u64, spans: &[Span]) -> Option<Stri
     by_tag.into_iter().max_by_key(|(_, ms)| *ms).filter(|(_, ms)| *ms * 2 >= len).map(|(tag, _)| tag.to_string())
 }
 
-/// One voiceprint per speaker of the meeting, keyed by `meeting_speakers` row key.
-pub fn meeting_centroids(history: &[LabelledUtterance], source: &Source, spans: &[Span], in_person: bool) -> BTreeMap<String, Voiceprint> {
-    match source {
-        Source::Local { merges } => {
-            let merged_into: HashMap<usize, usize> = merges.iter().copied().collect();
-            let by_cluster = voiceprint::centroids_by_speaker(history, |u| u.speaker.map(|c| merged_into.get(&c).copied().unwrap_or(c)));
-            by_cluster.into_iter().filter_map(|(cluster, v)| speaker_key(&tag_for_cluster(cluster), in_person).map(|k| (k, v))).collect()
-        }
-        Source::Deepgram => {
-            let by_tag = voiceprint::centroids_by_speaker(history, |u| tag_by_overlap(u.start_ms, u.end_ms, spans));
-            by_tag.into_iter().filter_map(|(tag, v)| speaker_key(&tag, in_person).map(|k| (k, v))).collect()
-        }
-    }
+/// One voiceprint per speaker of the meeting, keyed by `meeting_speakers` row key. `merges` are the
+/// `(from, into)` pairs that were applied to the saved lines.
+pub fn meeting_centroids(history: &[LabelledUtterance], merges: &[(usize, usize)], in_person: bool) -> BTreeMap<String, Voiceprint> {
+    let merged_into: HashMap<usize, usize> = merges.iter().copied().collect();
+    let by_cluster = voiceprint::centroids_by_speaker(history, |u| u.speaker.map(|c| merged_into.get(&c).copied().unwrap_or(c)));
+    by_cluster.into_iter().filter_map(|(cluster, v)| speaker_key(&tag_for_cluster(cluster), in_person).map(|k| (k, v))).collect()
 }
 
 pub(super) fn audio_is_in_person(conn: &Connection, meeting_id: &str) -> bool {
     conn.query_row("SELECT audio_mode FROM meetings WHERE id = ?1", params![meeting_id], |r| r.get::<_, String>(0)).map(|m| m == "in_person").unwrap_or(false)
 }
 
-fn remote_lines(conn: &Connection, meeting_id: &str) -> rusqlite::Result<Vec<(i64, String, Option<String>)>> {
-    let mut stmt = conn.prepare("SELECT timestamp_ms, text, speaker_tag FROM transcript_segments WHERE meeting_id = ?1 AND speaker <> 'User' ORDER BY timestamp_ms")?;
-    let rows = stmt.query_map(params![meeting_id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?)))?;
-    rows.collect()
-}
-
 /// After a meeting, with speaker memory on: stores the voiceprint of each
 /// speaker (from `history`), then brings the speakers and the people in line
 /// ([`reconcile`], with matching). Returns whether a speaker row changed.
-pub fn process_meeting(conn: &Connection, meeting_id: &str, history: &[LabelledUtterance], source: &Source) -> rusqlite::Result<bool> {
-    process_meeting_with(conn, meeting_id, history, source, &LiveOutcome::default())
+pub fn process_meeting(conn: &Connection, meeting_id: &str, history: &[LabelledUtterance], merges: &[(usize, usize)]) -> rusqlite::Result<bool> {
+    process_meeting_with(conn, meeting_id, history, merges, &LiveOutcome::default())
 }
 
 /// [`process_meeting`] for a meeting whose speakers were also matched while it was live: what the user
 /// decided on screen (accepted or rejected "John?", typed a name) is stored right after the voiceprints, so it
 /// wins over the match of the whole meeting, which decides for every speaker the user did not touch.
-pub fn process_meeting_with(conn: &Connection, meeting_id: &str, history: &[LabelledUtterance], source: &Source, live: &LiveOutcome) -> rusqlite::Result<bool> {
+pub fn process_meeting_with(conn: &Connection, meeting_id: &str, history: &[LabelledUtterance], merges: &[(usize, usize)], live: &LiveOutcome) -> rusqlite::Result<bool> {
     let in_person = audio_is_in_person(conn, meeting_id);
-    let spans = match source {
-        Source::Deepgram => spans_of(&remote_lines(conn, meeting_id)?),
-        Source::Local { .. } => Vec::new(),
-    };
-    let prints = meeting_centroids(history, source, &spans, in_person);
+    let prints = meeting_centroids(history, merges, in_person);
     store_meeting_prints(conn, meeting_id, &prints)?;
-    let live = match source {
-        Source::Local { merges } => remap_live(live, merges, in_person),
-        Source::Deepgram => live.clone(),
-    };
+    let live = remap_live(live, merges, in_person);
     let mut changed = apply_live_decisions(conn, meeting_id, &live, in_person)?;
     let attendees: Vec<String> = crate::calendar::apply::read_event(conn, meeting_id)
         .map(|e| e.attendees.iter().filter_map(|a| a.name.clone()).collect())

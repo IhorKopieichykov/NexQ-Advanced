@@ -79,7 +79,7 @@ beforeEach(() => {
   people.list = [];
   people.forgetEveryone.mockClear();
   useConfigStore.setState({
-    speakers: { enabled: false, localOnly: false, recognizePeople: false },
+    speakers: { enabled: false, recognizePeople: false },
     speakerModelReady: false,
     meetingAudioConfig: config("deepgram"),
     deepgramConfig: { ...initial.deepgramConfig, model: "nova-3" },
@@ -97,44 +97,16 @@ describe("SpeakersCard: the one place that switches speakers", () => {
   it("is off by default and shows nothing else until it is on", () => {
     render(<SpeakersCard />);
     expect(screen.getByRole("switch", { name: "Tell speakers apart" })).not.toBeChecked();
-    expect(screen.queryByRole("radio", { name: "Only on this PC" })).toBeNull();
     expect(status()).toBeNull();
   });
 
-  it("the switch saves speakers and derives Deepgram's diarize flag from it", async () => {
+  it("the switch saves the setting and says this PC does it", async () => {
     const user = userEvent.setup();
     render(<SpeakersCard />);
+    await waitFor(() => expect(useConfigStore.getState().speakerModelReady).toBe(true));
     await user.click(screen.getByRole("switch", { name: "Tell speakers apart" }));
-    expect(useConfigStore.getState().speakers).toEqual({ enabled: true, localOnly: false, recognizePeople: false });
-    expect(useConfigStore.getState().deepgramConfig.diarize).toBe(true);
-    expect(status()).toBe("Them: Deepgram tells speakers apart");
-  });
-
-  it("Only on this PC turns Deepgram's own diarize off and says this PC does it", async () => {
-    useConfigStore.setState({ speakers: { enabled: true, localOnly: false, recognizePeople: false } });
-    useConfigStore.getState().setSpeakers({ enabled: true });
-    const user = userEvent.setup();
-    render(<SpeakersCard />);
-    await waitFor(() => expect(screen.getByTestId("speakers-status")).toBeInTheDocument());
-    await user.click(screen.getByRole("radio", { name: "Only on this PC" }));
-    expect(useConfigStore.getState().speakers.localOnly).toBe(true);
-    expect(useConfigStore.getState().deepgramConfig.diarize).toBe(false);
-    await waitFor(() => expect(status()).toBe("Them: this PC"));
-  });
-
-  it("a local engine uses this PC once the voice model is here", async () => {
-    useConfigStore.setState({ meetingAudioConfig: config("parakeet_tdt"), speakers: { enabled: true, localOnly: false, recognizePeople: false } });
-    render(<SpeakersCard />);
-    await waitFor(() => expect(status()).toBe("Them: this PC"));
-  });
-
-  it("Flux can't do it, so this PC does", async () => {
-    useConfigStore.setState({
-      deepgramConfig: { ...initial.deepgramConfig, model: "flux-general-en" },
-      speakers: { enabled: true, localOnly: false, recognizePeople: false },
-    });
-    render(<SpeakersCard />);
-    await waitFor(() => expect(status()).toBe("Them: this PC"));
+    expect(useConfigStore.getState().speakers).toEqual({ enabled: true, recognizePeople: false });
+    expect(status()).toBe("Them: this PC");
   });
 
   it("without the voice model it says so and fetches it when the switch goes on", async () => {
@@ -152,13 +124,13 @@ describe("SpeakersCard: the one place that switches speakers", () => {
 
   it("names the Room in an in-person meeting", async () => {
     useMeetingStore.setState({ audioMode: "in_person" as never });
-    useConfigStore.setState({ meetingAudioConfig: config("parakeet_tdt"), speakers: { enabled: true, localOnly: false, recognizePeople: false } });
+    useConfigStore.setState({ meetingAudioConfig: config("parakeet_tdt"), speakers: { enabled: true, recognizePeople: false } });
     render(<SpeakersCard />);
     await waitFor(() => expect(status()).toBe("Room: this PC"));
   });
 
   it("states what the voice model is, once", () => {
-    useConfigStore.setState({ speakers: { enabled: true, localOnly: false, recognizePeople: false } });
+    useConfigStore.setState({ speakers: { enabled: true, recognizePeople: false } });
     render(<SpeakersCard />);
     expect(screen.getByTestId("speakers-model").textContent).toBe("CAM++, Apache-2.0, trained on VoxCeleb, about 4% of one core");
   });
@@ -166,7 +138,7 @@ describe("SpeakersCard: the one place that switches speakers", () => {
 
 describe("Speakers & People page", () => {
   it("shows the Speakers card and the People section, with help on every control and no accessibility violations", async () => {
-    useConfigStore.setState({ speakers: { enabled: true, localOnly: false, recognizePeople: true } });
+    useConfigStore.setState({ speakers: { enabled: true, recognizePeople: true } });
     const { container } = render(<SpeakersPeopleSettings />);
     await screen.findByRole("switch", { name: "Tell speakers apart" });
     expect(screen.getByRole("switch", { name: "Recognize people I've named" })).toBeChecked();
@@ -177,7 +149,7 @@ describe("Speakers & People page", () => {
   });
 
   it("has the cards a link can scroll to", async () => {
-    useConfigStore.setState({ speakers: { enabled: true, localOnly: false, recognizePeople: true } });
+    useConfigStore.setState({ speakers: { enabled: true, recognizePeople: true } });
     const { container } = render(<SpeakersPeopleSettings />);
     await screen.findByTestId("people-section");
     expect(container.querySelector(`#${SPEAKERS_CARD_ID} [role="switch"]`)).not.toBeNull();
@@ -193,10 +165,9 @@ describe("Speakers & People page", () => {
 
 describe("Audio & Devices no longer holds the speakers", () => {
   it("has no speakers switch, Speakers card or People section", async () => {
-    useConfigStore.setState({ speakers: { enabled: true, localOnly: false, recognizePeople: true } });
+    useConfigStore.setState({ speakers: { enabled: true, recognizePeople: true } });
     const { container } = render(<MeetingAudioSettings />);
     await screen.findByRole("button", { name: "You speech-to-text provider" });
-    expect(screen.queryByRole("radio", { name: "Only on this PC" })).toBeNull();
     expect(screen.queryByRole("switch", { name: "Tell speakers apart" })).toBeNull();
     expect(screen.queryByRole("switch", { name: "Recognize people I've named" })).toBeNull();
     expect(screen.queryByTestId("people-section")).toBeNull();
@@ -206,7 +177,7 @@ describe("Audio & Devices no longer holds the speakers", () => {
 
 describe("SpeakersCard: Recognize people I've named", () => {
   const switchName = "Recognize people I've named";
-  const on = { enabled: true, localOnly: false, recognizePeople: false };
+  const on = { enabled: true, recognizePeople: false };
 
   it("shows only when speakers are on, and is off until the person turns it on", async () => {
     const { rerender } = render(<SpeakersCard />);
@@ -222,7 +193,7 @@ describe("SpeakersCard: Recognize people I've named", () => {
     render(<SpeakersCard />);
     await waitFor(() => expect(useConfigStore.getState().speakerModelReady).toBe(true));
     await user.click(await screen.findByRole("switch", { name: switchName }));
-    expect(useConfigStore.getState().speakers).toEqual({ enabled: true, localOnly: false, recognizePeople: true });
+    expect(useConfigStore.getState().speakers).toEqual({ enabled: true, recognizePeople: true });
     expect(screen.getByRole("switch", { name: switchName })).toBeChecked();
   });
 

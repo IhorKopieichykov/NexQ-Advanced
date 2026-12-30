@@ -7,9 +7,9 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use super::fusion::{deepgram_index, tag_for_cluster};
 use super::live_names::LiveOutcome;
 use super::pipeline::LabelledUtterance;
+use super::tags::{cluster_of, tag_for_cluster};
 
 /// Joins by tag: the lines of the first are the second.
 pub type Joins = BTreeMap<String, String>;
@@ -49,7 +49,7 @@ pub fn is_joined_away(joins: &Joins, tag: &str) -> bool {
 
 /// The live speakers (cluster numbers) the user joined others into: they count as chosen by the user.
 pub fn chosen_clusters(joins: &Joins) -> HashSet<usize> {
-    joins.keys().map(|from| resolve(joins, from)).filter(|into| !is_joined_away(joins, into)).filter_map(|into| deepgram_index(&into)).map(|n| n as usize).collect()
+    joins.keys().map(|from| resolve(joins, from)).filter(|into| !is_joined_away(joins, into)).filter_map(|into| cluster_of(&into)).collect()
 }
 
 /// The history with the joins applied: an utterance of a joined-away speaker is the one it was joined into. When that is
@@ -67,7 +67,7 @@ pub fn apply_to_history(history: Vec<LabelledUtterance>, joins: &Joins) -> Vec<L
             if !is_joined_away(joins, &tag) {
                 return Some(u);
             }
-            u.speaker = Some(deepgram_index(&resolve(joins, &tag))? as usize);
+            u.speaker = Some(cluster_of(&resolve(joins, &tag))?);
             Some(u)
         })
         .collect()

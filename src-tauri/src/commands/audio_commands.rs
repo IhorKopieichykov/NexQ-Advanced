@@ -11,7 +11,7 @@ use crate::audio::recording_mixer::{wall_clock_ms, CaptureTimes, MixSide, Record
 use crate::audio::session_monitor;
 use crate::audio::vad::{calculate_peak, calculate_rms, VoiceActivityDetector};
 use crate::audio::{AudioCaptureManager, AudioLevel, AudioSource};
-use crate::stt::factory::{self, get_deepgram_config, get_stt_language, is_auto_refusal};
+use crate::stt::factory::{self, get_stt_language, is_auto_refusal};
 use crate::stt::provider::STTProvider;
 use crate::pipeline::side::lines::{self, LinesOptions};
 use crate::transcript::lines::Touched;
@@ -727,37 +727,22 @@ pub async fn start_capture_per_party(
             provider_id: you.stt_provider.clone(),
             session: session_prefix.clone(),
             labeler: None,
-            tag_learner: None,
         });
         line_tasks.push(task);
     }
 
     // "Tell speakers apart on this PC": a worker beside the meeting that names
     // who is talking on the remote side (or the room, in person).
-    let dg = get_deepgram_config(&app.state::<AppState>());
-    let engine_names = them_side.has_provider()
-        && them.stt_provider == "deepgram"
-        && dg.diarize
-        && !crate::stt::cloud::deepgram::flux::is_flux_model(&dg.model);
-    let local_diarizer = if them_side.has_provider() {
-        crate::diarize::session::start_for_meeting(&app, skip_you_stt, engine_names)
-    } else {
-        None
-    };
+    let local_diarizer = if them_side.has_provider() { crate::diarize::session::start_for_meeting(&app, skip_you_stt) } else { None };
     // The microphone of an online meeting teaches speaker memory the user's own voice (collects voiceprints only).
     let you_diarizer = if !skip_you_stt && you_side.has_provider() { crate::diarize::session::start_you_for_meeting(&app) } else { None };
     let them_engine_is_local = crate::jobs::store::is_local_live_engine(Some(them.stt_provider.as_str()));
-    // A worker that only collects voiceprints (Deepgram names the lines) gets no
-    // labeler: it still hears the audio below, but never touches a line.
-    let line_labeler = local_diarizer.clone().filter(|d| !d.is_embed_only()).map(|d| {
+    let line_labeler = local_diarizer.clone().map(|d| {
         Arc::new(crate::diarize::live::LineLabeler::new(d, skip_you_stt).for_local_engine(them_engine_is_local))
     });
-
-    // Who names the voices: a collecting worker is there only when the engine does.
-    let names_voices = line_labeler.is_some() || engine_names;
     if let Some(transcript) = state.live_transcript.get() {
         transcript.change(|transcript| {
-            transcript.set_voices(names_voices);
+            transcript.set_voices(line_labeler.is_some());
             Touched::default()
         });
     }
@@ -767,8 +752,6 @@ pub async fn start_capture_per_party(
             provider_id: them.stt_provider.clone(),
             session: session_prefix.clone(),
             labeler: line_labeler.clone(),
-            // With Deepgram naming the lines, the live matcher learns each final line's tag.
-            tag_learner: local_diarizer.clone().filter(|d| d.is_embed_only()),
         });
         line_tasks.push(task);
     }

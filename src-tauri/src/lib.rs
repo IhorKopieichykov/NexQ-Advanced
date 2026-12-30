@@ -871,7 +871,6 @@ pub fn run() {
             // == COMMANDS: stt ==
             stt_commands::set_stt_language,
             stt_commands::test_stt_connection,
-            stt_commands::estimate_deepgram_cost,
             stt_commands::update_deepgram_config,
             vocabulary_commands::get_vocabulary,
             vocabulary_commands::set_vocabulary,

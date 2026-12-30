@@ -1,8 +1,6 @@
-// Deepgram Flux: conversational speech recognition with built-in turn
-// detection, served on wss://api.deepgram.com/v2/listen.
+// The messages of Deepgram Flux (conversational speech recognition with built-in
+// turn detection) and what it asks of the audio.
 //
-// The Deepgram provider (deepgram.rs) uses this when its model is a Flux model
-// ("flux-general-en", "flux-general-multi"); Nova keeps its own code paths.
 // - Thresholds are Deepgram's documented Low-Latency profile: eager end of
 //   turn at 0.4, end of turn at 0.7, forced end after 6 s
 // - TurnInfo events become results (interims, EndOfTurn the final) and turn
@@ -50,14 +48,9 @@ pub const UNUSED_CONNECTION_MAX: Duration = Duration::from_secs(5);
 
 const SAMPLE_RATE: usize = 16_000;
 
-/// Whether `model` is a Flux model (served on /v2/listen).
-pub fn is_flux_model(model: &str) -> bool {
-    model.starts_with("flux-")
-}
+pub const URL: &str = "wss://api.deepgram.com/v2/listen";
 
-/// The Flux WebSocket URL. `base` is `wss://api.deepgram.com/v2/listen` (tests
-/// pass a local server). Nova-only options (smart format, endpointing,
-/// diarization...) don't exist on Flux and aren't sent.
+/// The WebSocket URL. `base` is [`URL`] (tests pass a local server).
 pub fn ws_url(base: &str, config: &DeepgramConfig, language: &str) -> String {
     let mut params = vec![
         // The unversioned multilingual name still means v1.0, which lacks
@@ -341,9 +334,6 @@ mod tests {
     fn config(model: &str) -> DeepgramConfig {
         DeepgramConfig {
             model: model.to_string(),
-            smart_format: true,
-            diarize: true,
-            dictation: true,
             numerals: true,
             keyterms: vec!["NexQ".into(), "turn detection".into()],
             ..DeepgramConfig::default()
@@ -355,14 +345,7 @@ mod tests {
     }
 
     #[test]
-    fn flux_models_are_recognized() {
-        assert!(is_flux_model("flux-general-en"));
-        assert!(is_flux_model("flux-general-multi"));
-        assert!(!is_flux_model("nova-3"));
-    }
-
-    #[test]
-    fn the_english_url_has_the_low_latency_profile_and_no_nova_options() {
+    fn the_english_url_has_the_low_latency_profile() {
         let url = ws_url("wss://api.deepgram.com/v2/listen", &config("flux-general-en"), "en-US");
         assert!(url.starts_with("wss://api.deepgram.com/v2/listen?"));
         let p = params(&url);
@@ -373,10 +356,7 @@ mod tests {
         ] {
             assert!(p.contains(&expected.to_string()), "missing {expected} in {url}");
         }
-        for nova_only in ["smart_format", "diarize", "dictation", "endpointing", "interim_results",
-                          "punctuate", "vad_events", "language=", "channels", "language_hint"] {
-            assert!(!url.contains(nova_only), "{nova_only} must not be sent to Flux: {url}");
-        }
+        assert!(!url.contains("language"), "only the multilingual model takes a language: {url}");
     }
 
     #[test]

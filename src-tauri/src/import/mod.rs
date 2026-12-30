@@ -22,6 +22,8 @@ pub mod meeting;
 pub(crate) mod mock_http;
 pub mod providers;
 pub mod run;
+// Words of one result cut into runs of one speaker
+mod speaker_runs;
 pub mod transcribe;
 
 use serde::{Deserialize, Serialize};

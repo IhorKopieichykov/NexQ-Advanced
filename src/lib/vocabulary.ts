@@ -5,7 +5,7 @@
 export const MAX_TERM_CHARS = 100;
 /** Most terms in one list (global or one workspace's). */
 export const MAX_TERMS_PER_LIST = 1000;
-/** Deepgram takes up to this many keyterms (Nova-3 and Flux). */
+/** Deepgram takes up to this many keyterms. */
 export const DEEPGRAM_MAX_KEYTERMS = 100;
 
 export type TermProblem = "empty" | "too_long" | "unreadable";

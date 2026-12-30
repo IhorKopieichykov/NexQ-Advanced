@@ -45,7 +45,7 @@ describe("sideLanguageProblems / sideNotice", () => {
   });
 
   it("has no notice when all is well", () => {
-    expect(sideNotice(sideLanguageProblems(party, "en-US", { deepgram: "nova-3" }, "You"))).toBeNull();
+    expect(sideNotice(sideLanguageProblems(party, "en-US", { deepgram: "flux-general-multi" }, "You"))).toBeNull();
   });
 });
 

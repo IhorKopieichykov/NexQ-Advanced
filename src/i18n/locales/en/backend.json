@@ -709,7 +709,6 @@
     "cartesiaKeyRefused": "Cartesia refused the API key or account. Check it in Settings, STT Providers.",
     "connectFailed": "Couldn't connect to {{provider}}: {{reason}}",
     "connectionTestFailed": "The connection test failed: {{reason}}",
-    "keepAliveFailed": "The connection to the speech service dropped.",
     "keyMissing": "Add your {{provider}} API key in Settings, STT Providers.",
     "keyRejected": "{{provider}} rejected the API key. Check it in Settings, STT Providers.",
     "notReady": "Speech-to-text isn't ready. Restart NexQ and try again.",

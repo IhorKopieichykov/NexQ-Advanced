@@ -7,7 +7,7 @@
     "defaultOption": "既定：{{language}}",
     "autoWontWorkOne": "{{sides}}では自動検出を使用できません。下のカードを確認するか、言語を選択してください。",
     "autoWontWorkMany": "{{sides}}では自動検出を使用できません。下のカードを確認するか、言語を選択してください。",
-    "autoSwitching": "文の途中で言語が切り替わる音声には、Deepgram Nova-3を使用してください。"
+    "autoSwitching": "会話の途中で言語が切り替わる音声には、Deepgram Flux Multilingualを使用してください。"
   },
   "party": {
     "youDescription": "マイクです。オンライン会議で使用します",
@@ -149,20 +149,14 @@
     "switchLabel": "話者を区別",
     "switchDescription": "相手側の声を「話者1」「話者2」のように名前を付けて区別します。名前はいつでも変更できます。自分の声は常に「自分」になります。",
     "off": "オフ",
-    "howLabel": "方法",
-    "howHelp": "「利用可能な最良の方法」は、音声認識エンジンが対応していればそれを使い（Deepgram Nova）、対応していなければこのPCで処理します。「このPCのみ」は、オンラインサービスを一切使用しません。",
-    "best": "利用可能な最良の方法",
-    "local": "このPCのみ",
     "sideThem": "相手",
     "sideRoom": "会場",
-    "statusProvider": "{{side}}: Deepgramが話者を区別します",
     "statusThisPc": "{{side}}: このPCで処理します",
     "statusNeedsModel": "{{size}}の音声モデルが必要です",
     "statusDownloading": "{{size}}の音声モデルをダウンロードしています{{percent}}",
     "statusFailed": "音声モデルのダウンロードが完了しませんでした",
     "statusReadFailed": "音声モデルがこのPCにあるかどうかを確認できませんでした。",
     "retryHelp": "音声モデルがこのPCにあるかどうかを、もう一度確認します。これによるダウンロードは行われません。",
-    "statusLocalOff": "{{side}}: このエンジンは話者を区別できません",
     "inPersonNone": "話者の区別はオンですが、このエンジンはまだ声を区別できないため、すべて「会場」と表示されます。",
     "download": "ダウンロード",
     "tryAgain": "再試行",
@@ -189,10 +183,7 @@
     "parakeetVietnamese": "付属のParakeetモデルは、ベトナム語に対応していません。Deepgram Flux MultilingualまたはCartesiaを選択してください。",
     "parakeetCtcEnglish": "Parakeet CTC 110Mは英語専用です。多言語の文字起こしには、Parakeet TDT 0.6B v3を選択してください。",
     "parakeetV3": "{{model}}が文字起こしできるのは、ヨーロッパの25言語のみです。この言語には、Deepgram Flux MultilingualまたはCartesiaを選択してください。",
-    "fluxEnglishOnlyMulti": "Fluxは英語のみ文字起こしできます。この言語には、Flux MultilingualまたはNova-3に切り替えてください。",
-    "fluxEnglishOnly": "Fluxは英語のみ文字起こしできます。この言語には、Nova-3に切り替えてください。",
-    "fluxMultiNoCover": "Flux Multilingualは、この言語に対応していません。Nova-3に切り替えてください。",
-    "deepgramVietnamese": "ベトナム語に対応したDeepgramモデル（Nova-3など）を選択してください。",
+    "fluxEnglishOnly": "Fluxは英語のみ文字起こしできます。この言語には、Flux Multilingualに切り替えてください。",
     "cartesia": "Cartesiaはこの言語に対応していません。別のプロバイダーを選んでください。"
   },
   "autoDetect": {

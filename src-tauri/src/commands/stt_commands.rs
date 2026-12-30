@@ -71,18 +71,3 @@ pub async fn get_pause_threshold(app: AppHandle) -> Result<u64, UserError> {
     let state = app.state::<AppState>();
     Ok(state.pause_threshold_ms.load(Ordering::Relaxed))
 }
-
-/// Estimate Deepgram cost for a given meeting duration.
-/// Returns JSON: { "cost_usd": 0.46, "streams": 2, "rate_per_min": 0.0043 }
-#[command]
-pub async fn estimate_deepgram_cost(duration_minutes: f32) -> Result<String, UserError> {
-    let streams = 2u32; // typically You + Them
-    let (cost, rate) = crate::stt::cloud::deepgram::estimate_cost(duration_minutes, streams);
-    let result = serde_json::json!({
-        "cost_usd": (cost * 100.0).round() / 100.0,
-        "streams": streams,
-        "rate_per_min": rate,
-    });
-    serde_json::to_string(&result)
-        .map_err(UserError::internal)
-}

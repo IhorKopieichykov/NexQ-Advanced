@@ -277,7 +277,6 @@ fn keyterms_sent_before_and_after_the_move() {
     let dir = std::path::PathBuf::from(std::env::var("NEXQ_SMOKE_DIR").expect("NEXQ_SMOKE_DIR"));
     let config: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("config.json")).expect("config.json")).expect("config json");
     let dg = &config["deepgramConfig"];
-    let model = dg["model"].as_str().unwrap_or("nova-3").to_string();
     let mut own: Vec<String> = dg["keyterms"].as_array().map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect()).unwrap_or_default();
     if let Ok(extra) = std::env::var("NEXQ_SMOKE_EXTRA_KEYTERMS") {
         own.extend(extra.split(',').map(str::trim).filter(|t| !t.is_empty()).map(String::from));
@@ -287,11 +286,10 @@ fn keyterms_sent_before_and_after_the_move() {
     let global = nexq_lib::vocabulary::try_list(c, None).expect("read the vocabulary");
     // what the backend did before: the keyterms the vocabulary accepts, then the vocabulary
     let own_clean = nexq_lib::vocabulary::clean_list(&own, &[]).terms;
-    let before = nexq_lib::vocabulary::deepgram_keyterms(&model, &own_clean, &global);
+    let before = nexq_lib::vocabulary::deepgram_keyterms(&own_clean, &global);
     let done = nexq_lib::vocabulary::move_keyterms(c, &own).expect("the move");
     let stored = nexq_lib::vocabulary::try_list(c, None).expect("read the vocabulary again");
-    let after = nexq_lib::vocabulary::deepgram_keyterms(&model, &[], &stored);
-    println!("model={model}");
+    let after = nexq_lib::vocabulary::deepgram_keyterms(&[], &stored);
     println!("keyterms_in_config={}", own.len());
     println!("global_terms_before={}", global.len());
     println!("keyterms_moved={}", done.moved);

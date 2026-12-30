@@ -16,17 +16,15 @@
   },
   "used": {
     "deepgram_other": "{{engine}}：{{count}} 个关键词（前 {{max}} 个）。",
-    "deepgramNoList": "{{engine}} 没有关键词。请在“STT 提供商”中选择 Nova-3 或 Flux。",
     "noList": "{{engine}} 无法使用词表。",
     "notTranscribed": "线下会议中不会转录。"
   },
   "providers": {
     "heading": "所有提供商",
     "intro": "每个提供商从列表中取用什么（列表中靠前的词条优先使用）。",
-    "deepgramName": "Deepgram（Nova-3 和 Flux）",
+    "deepgramName": "Deepgram",
     "deepgramDetail": "使用前 {{max}} 个。",
     "deepgramDetailCount": "使用前 {{max}} 个：你的 {{total}} 个中的 {{n}} 个。",
-    "deepgramNoList": "你的 Deepgram 模型没有关键词。请在“STT 提供商”中选择 Nova-3 或 Flux。",
     "aiName": "AI 回答、摘要和聊天",
     "unsupported": "不支持",
     "cartesia": "Cartesia",
@@ -115,7 +113,6 @@
     "help": "Deepgram 会优先采用这些词和短语。它们来自你的词汇表，所以一份列表就能服务于每个引擎和 AI。",
     "from_other": "关键词来自你的词汇表：已发送 {{count}} 个（前 {{max}} 个）。",
     "fromLoading": "关键词来自你的词汇表（前 {{max}} 个）。",
-    "noModel": "此 Deepgram 模型不接受关键词。Nova-3 和 Flux 可以。它们来自你的词汇表。",
     "edit": "编辑词汇表",
     "editHelp": "打开“设置”中的“词汇表”，列表就存放在那里。"
   }

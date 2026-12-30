@@ -83,8 +83,8 @@
     "ownNote": "{{side}}: {{language}}, set in Audio & Devices.",
     "themSet": "Them (set in Audio & Devices)",
     "roomSet": "Room (set in Audio & Devices)",
-    "autoNova3": "Nova-3 can transcribe multiple languages within the same sentence.",
-    "autoOther": "For speech that switches languages mid-sentence, use Deepgram Nova-3.",
+    "autoFlux": "Flux Multilingual follows a conversation that switches languages.",
+    "autoOther": "For speech that switches languages mid-conversation, use Deepgram Flux Multilingual.",
     "cartesia": "Cartesia is told the language you pick, and detects it on its own with Auto-detect."
   },
   "connection": {
@@ -111,21 +111,11 @@
   },
   "deepgram": {
     "title": "Deepgram settings",
-    "custom": "Custom",
     "perMin": "${{price}}/min",
-    "preset": {
-      "label": "Preset",
-      "help": "Applies a ready-made mix of the settings below. Changing any of them afterwards shows Custom.",
-      "default": "Default",
-      "custom": "Your own mix of the settings below."
-    },
     "model": {
       "label": "Model",
-      "help": "Which Deepgram model transcribes you. Newer models are more accurate and some cost a little more; the Flux models also notice when a speaker is done.",
-      "default": "Nova 3",
-      "tier": {
-        "latest": "Latest"
-      },
+      "help": "Which Deepgram model transcribes you. Both notice when a speaker is done.",
+      "default": "Flux Multilingual",
       "desc": {
         "nova-3": "Best accuracy, latest model",
         "flux-general-en": "Knows when a speaker is done, so Auto-Answer replies at once (English)",
@@ -143,47 +133,7 @@
     },
     "flux": {
       "main": "Flux tells NexQ when each speaker has finished, so Auto-Answer replies right away instead of waiting 1.5 s, and can start on a likely finish.",
-      "caveat": "It doesn't tell speakers apart. NexQ streams silence to it, so quiet time counts toward Deepgram usage. Muted time doesn't: muting closes the stream."
-    },
-    "smartFormat": {
-      "label": "Smart Format",
-      "description": "Formats dates, times, numbers and adds paragraph breaks",
-      "help": "Tidies the transcript: dates, times, numbers and paragraphs. It reads better, and it can add a little delay.",
-      "default": "Off"
-    },
-    "interim": {
-      "label": "Interim Results",
-      "description": "Show partial transcripts as you speak (lower latency feel)",
-      "help": "Shows words while someone is still talking, then settles them. Turn it off to see only finished phrases.",
-      "default": "On"
-    },
-    "punctuate": {
-      "label": "Punctuation",
-      "description": "Add punctuation and capitalization to the transcript",
-      "help": "Adds punctuation and capital letters. Turn it off for plain words, which are a little quicker to appear.",
-      "default": "On"
-    },
-    "vad": {
-      "label": "VAD Events",
-      "description": "Emit events when speech starts/ends (improves endpointing)",
-      "help": "Lets Deepgram tell NexQ when speech starts and stops, which helps it find the end of a phrase.",
-      "default": "On"
-    },
-    "endpointing": {
-      "label": "Endpointing",
-      "description": "How long a pause ends a phrase",
-      "help": "How much silence Deepgram waits for before it treats words as a finished phrase. Shorter replies quicker but may cut people off mid-thought.",
-      "default": "On, 300 ms",
-      "off": "Disabled, the server's default endpointing is used",
-      "threshold": {
-        "label": "Silence threshold",
-        "description": "Returns the transcript when this much silence is detected. 10 to 999 ms gives best results.",
-        "help": "The pause length that ends a phrase. Lower is faster and may split sentences; higher waits longer and keeps them whole.",
-        "default": "300 ms",
-        "fast": "10ms (fast)",
-        "slow": "2000ms (slow)",
-        "ms": "{{value}}ms"
-      }
+      "caveat": "NexQ streams silence to it, so quiet time counts toward Deepgram usage. Muted time doesn't: muting closes the stream."
     },
     "numerals": {
       "label": "Numerals",
@@ -196,34 +146,6 @@
       "description": "Remove profanity from the transcript",
       "help": "Masks swear words in the transcript. Turn it on if the text is shared or shown to others.",
       "default": "Off"
-    },
-    "dictation": {
-      "label": "Dictation",
-      "description": "Format spoken punctuation commands (\"period\" → \".\")",
-      "help": "Turns spoken punctuation such as \"comma\" into the mark itself. Leave it off unless you dictate that way.",
-      "default": "Off"
-    },
-    "presets": {
-      "default": {
-        "label": "Default",
-        "description": "Balanced settings for most meetings"
-      },
-      "low_latency": {
-        "label": "Low Latency",
-        "description": "Fastest response, minimal post-processing"
-      },
-      "high_accuracy": {
-        "label": "High Accuracy",
-        "description": "Best transcript quality, smart formatting"
-      },
-      "meeting_mode": {
-        "label": "Meeting",
-        "description": "Speaker detection, formatted output"
-      },
-      "economy": {
-        "label": "Economy",
-        "description": "Nova 2 model, lower cost"
-      }
     }
   },
   "voiceNote": {

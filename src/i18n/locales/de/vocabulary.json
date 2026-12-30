@@ -18,17 +18,15 @@
   "used": {
     "deepgram_one": "{{engine}}: {{count}} Schlüsselbegriff (die ersten {{max}}).",
     "deepgram_other": "{{engine}}: {{count}} Schlüsselbegriffe (die ersten {{max}}).",
-    "deepgramNoList": "{{engine}} hat keine Schlüsselbegriffe. Wählen Sie unter STT-Anbieter Nova-3 oder Flux.",
     "noList": "{{engine}} kann keine Wortliste nutzen.",
     "notTranscribed": "In einem Meeting vor Ort nicht transkribiert."
   },
   "providers": {
     "heading": "Alle Anbieter",
     "intro": "Was jeder Anbieter aus der Liste übernimmt (Begriffe am Anfang der Liste werden zuerst verwendet).",
-    "deepgramName": "Deepgram (Nova-3 und Flux)",
+    "deepgramName": "Deepgram",
     "deepgramDetail": "Verwendet die ersten {{max}}.",
     "deepgramDetailCount": "Verwendet die ersten {{max}}: {{n}} Ihrer {{total}}.",
-    "deepgramNoList": "Ihr Deepgram-Modell hat keine Schlüsselbegriffe. Wählen Sie unter STT-Anbieter Nova-3 oder Flux.",
     "aiName": "KI-Antworten, Zusammenfassungen und Chat",
     "unsupported": "Nicht unterstützt",
     "cartesia": "Cartesia",
@@ -126,7 +124,6 @@
     "from_one": "Schlüsselbegriffe stammen aus Ihrem Vokabular: {{count}} gesendet (die ersten {{max}}).",
     "from_other": "Schlüsselbegriffe stammen aus Ihrem Vokabular: {{count}} gesendet (die ersten {{max}}).",
     "fromLoading": "Schlüsselbegriffe stammen aus Ihrem Vokabular (die ersten {{max}}).",
-    "noModel": "Dieses Deepgram-Modell nimmt keine Schlüsselbegriffe an. Nova-3 und Flux tun es. Sie stammen aus Ihrem Vokabular.",
     "edit": "Vokabular bearbeiten",
     "editHelp": "Öffnet Einstellungen, Vokabular, wo die Liste liegt."
   }

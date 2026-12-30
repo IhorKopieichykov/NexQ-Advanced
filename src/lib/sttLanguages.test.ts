@@ -2,9 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { setLanguage } from "../i18n";
 import type { STTProviderType } from "./types";
 import cases from "./autoDetectCases.json";
+import { DEEPGRAM_MODELS } from "./deepgramConfig";
 import {
-  FLUX_MULTI_LANGUAGES,
-  DEEPGRAM_MODEL_LABELS,
   STT_LANGUAGES,
   autoDetectProblem,
   cartesiaSupportsLanguage,
@@ -39,7 +38,7 @@ describe("autoDetectCases.json (shared with Rust)", () => {
 
 describe("model labels (shared with Rust)", () => {
   it("uses the labels in autoDetectCases.json", () => {
-    expect(DEEPGRAM_MODEL_LABELS).toEqual(cases.deepgramLabels);
+    expect(Object.fromEntries(DEEPGRAM_MODELS.map((m) => [m.id, m.label]))).toEqual(cases.deepgramLabels);
   });
 });
 
@@ -49,8 +48,8 @@ describe("autoDetectProblem", () => {
       "Auto-detect doesn't work with Parakeet CTC 110M, used for You. " +
       "Choose Parakeet TDT 0.6B v3, Deepgram Flux Multilingual or Cartesia for that side, or pick a language."
     );
-    expect(autoDetectProblem({ provider: "deepgram" }, { deepgram: "nova-2" }, "Room")).toContain(
-      "Deepgram Nova 2, used for Room"
+    expect(autoDetectProblem({ provider: "deepgram" }, { deepgram: "flux-general-en" }, "Room")).toContain(
+      "Deepgram Flux, used for Room"
     );
   });
 
@@ -62,7 +61,6 @@ describe("autoDetectProblem", () => {
 
 describe("supportsSTTAutoDetection", () => {
   it("checks the selected model for model-dependent engines", () => {
-    expect(supportsSTTAutoDetection("deepgram", "nova-3")).toBe(true);
     expect(supportsSTTAutoDetection("deepgram", "flux-general-multi")).toBe(true);
     expect(supportsSTTAutoDetection("deepgram", "flux-general-en")).toBe(false);
     expect(supportsSTTAutoDetection("parakeet_tdt", "parakeet-tdt-0.6b-v3-int8")).toBe(true);
@@ -108,7 +106,6 @@ describe("sideLanguageHint", () => {
       sideLanguageHint({ provider: "parakeet_tdt", localModel: "parakeet-tdt-ctc-110m-int8" }, "en-GB", none),
     ).toBeNull();
     expect(sideLanguageHint({ provider: "parakeet_tdt" }, "vi-VN", none)?.text).toMatch(/Vietnamese/);
-    expect(sideLanguageHint({ provider: "deepgram" }, "vi-VN", { deepgram: "nova-3" })?.tone).toBe("info");
   });
 
   it("warns when Parakeet TDT v3 isn't given one of the 25 languages on NVIDIA's model card", () => {
@@ -141,16 +138,15 @@ describe("sideLanguageHint", () => {
       /English only/,
     );
     expect(sideLanguageHint({ provider: "deepgram" }, "uk-UA", { deepgram: "flux-general-en" })?.text).toBe(
-      "Flux transcribes English only. Switch to Flux Multilingual or Nova-3 for this language.",
+      "Flux transcribes English only. Switch to Flux Multilingual for this language.",
     );
     expect(sideLanguageHint({ provider: "deepgram" }, "en-GB", { deepgram: "flux-general-en" })).toBeNull();
     expect(sideLanguageHint({ provider: "deepgram" }, "es-ES", { deepgram: "flux-general-multi" })).toBeNull();
     // Flux Multilingual takes every language the app lists.
     for (const { value } of STT_LANGUAGES.filter((l) => l.value !== "auto")) {
-      expect(FLUX_MULTI_LANGUAGES, value).toContain(value.split("-")[0]);
-      expect(sideLanguageHint({ provider: "deepgram" }, value, { deepgram: "flux-general-multi" })?.tone, value).not.toBe("warning");
+      expect(cases.fluxMultiLanguages, value).toContain(value.split("-")[0]);
+      expect(sideLanguageHint({ provider: "deepgram" }, value, { deepgram: "flux-general-multi" }), value).toBeNull();
     }
-    expect(sideLanguageHint({ provider: "deepgram" }, "es-ES", { deepgram: "nova-3" })).toBeNull();
     // Auto-detect on Flux (English) is the Auto-detect refusal's business.
     expect(sideLanguageHint({ provider: "deepgram" }, "auto", { deepgram: "flux-general-en" })).toBeNull();
   });
@@ -176,7 +172,7 @@ describe("autoDetectProblem in the UI language", () => {
     expect(autoDetectProblem(CTC, {}, "Ich")).toBe(
       "Die automatische Erkennung funktioniert nicht mit Parakeet CTC 110M (verwendet für „Ich“). Wählen Sie für diese Seite Parakeet TDT 0.6B v3, Deepgram Flux Multilingual oder Cartesia aus, oder wählen Sie eine Sprache.",
     );
-    expect(autoDetectProblem({ provider: "deepgram" }, { deepgram: "nova-2" }, "Andere")).toContain("Deepgram Nova 2");
+    expect(autoDetectProblem({ provider: "deepgram" }, { deepgram: "flux-general-en" }, "Andere")).toContain("Deepgram Flux");
   });
 
   it("is in Japanese, with the side label and advice from the catalog", async () => {
@@ -191,6 +187,6 @@ describe("autoDetectProblem in the UI language", () => {
 
   it("is null for a provider that can detect the language", async () => {
     await setLanguage("de");
-    expect(autoDetectProblem({ provider: "deepgram" }, { deepgram: "nova-3" }, "Ich")).toBeNull();
+    expect(autoDetectProblem({ provider: "deepgram" }, { deepgram: "flux-general-multi" }, "Ich")).toBeNull();
   });
 });

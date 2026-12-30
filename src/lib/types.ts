@@ -637,26 +637,10 @@ export interface AgentSessionStatus {
 // == DEEPGRAM CONFIG ==
 
 export interface DeepgramConfig {
-  /**
-   * Model: "nova-3" | "nova-2" | "nova" | "enhanced" | "base" | "whisper-large" | etc.,
-   * or a Flux model ("flux-general-en", "flux-general-multi") with turn detection.
-   */
+  /** One of `DEEPGRAM_MODELS` (lib/deepgramConfig.ts). */
   model: string;
-  smart_format: boolean;
-  interim_results: boolean;
-  /** Endpointing silence threshold in ms (10–5000). null = disabled. */
-  endpointing: number | null;
-  punctuate: boolean;
-  /**
-   * Tell remote speakers apart (diarization; only on the remote party / room audio, never the You mic).
-   * Derived from `SpeakersSetting` (lib/speakers.ts) and set only through it: on when speakers are on
-   * and not "only on this PC".
-   */
-  diarize: boolean;
   profanity_filter: boolean;
   numerals: boolean;
-  dictation: boolean;
-  vad_events: boolean;
   keyterms: string[];
 }
 
@@ -666,8 +650,6 @@ export interface DeepgramConfig {
  */
 export interface SpeakersSetting {
   enabled: boolean;
-  /** "Only on this PC": never ask an online service (Deepgram gets diarize=false). Default is "Best available". */
-  localOnly: boolean;
   /**
    * "Recognize people I've named" (3.5.0): keeps a voice signature on this PC for each person you name, so
    * the same voice is named again in later meetings. Off by default; a config saved before it reads as off.
@@ -2910,8 +2892,6 @@ export interface VocabularyUsage {
   total: number;
   /** Deepgram keyterms taken, of at most 100. */
   deepgram: number;
-  /** False when the chosen Deepgram model has no keyterms (only Nova-3 and Flux do). */
-  deepgram_model_supported: boolean;
   /** Terms in the AI's spelling reference. */
   ai: number;
 }

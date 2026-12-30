@@ -8,9 +8,7 @@ pub mod lines;
 pub mod segment_accumulator;
 pub mod subscribers;
 pub mod swap;
-pub mod turn_rule;
 pub mod turns;
-pub mod voice_numbers;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -126,7 +124,7 @@ impl Side {
         // A side that's already muted (hot-swap, in-person) starts muted, so a
         // provider that bills for an open stream doesn't connect until unmute.
         provider.set_muted(self.muted_applied);
-        let results = self.signal.attach(&self.tx, provider.reports_turns());
+        let results = self.signal.attach(&self.tx);
         match provider.start_stream(results).await {
             Ok(()) => {
                 crate::stt::emit_stt_debug(app, "info", "stt", &format!("'{label}' STT started: {id}"));

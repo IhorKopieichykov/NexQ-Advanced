@@ -1035,8 +1035,8 @@ describe("configStore: speakers and the voice model on this PC", () => {
     await vi.waitFor(() => expect(pushedSwitch()).toEqual([false]));
   });
 
-  it("restores a saved choice and tells the backend (only on this PC: always the voice model)", async () => {
-    saved.set("speakers", { enabled: true, localOnly: true });
+  it("restores a saved choice and tells the backend", async () => {
+    saved.set("speakers", { enabled: true });
     const store = await freshStore();
     await store.getState().loadConfig();
     expect(store.getState().speakers.enabled).toBe(true);
@@ -1057,38 +1057,21 @@ describe("configStore: speakers and the voice model on this PC", () => {
     await store.getState().loadConfig();
     await vi.waitFor(() => expect(pushedSwitch()).toEqual([false])); // the load's own sync
     invoke.mockClear();
-    store.getState().setSpeakers({ enabled: true, localOnly: true });
+    store.getState().setSpeakers({ enabled: true });
     await vi.waitFor(() => expect((saved.get("speakers") as { enabled: boolean }).enabled).toBe(true));
     await vi.waitFor(() => expect(pushedSwitch()).toEqual([true]));
-  });
-
-  it("follows the Them engine: Deepgram Nova does it itself, any other engine leaves it to this PC", async () => {
-    saved.set("speakers", { enabled: true, localOnly: false });
-    const store = await freshStore();
-    await store.getState().loadConfig();
-    const config = store.getState().meetingAudioConfig!;
-    const them = (stt_provider: string) => ({ ...config, them: { ...config.them, stt_provider } }) as never;
-    await vi.waitFor(() => expect(pushedSwitch()).toEqual([true])); // the load's own sync (default Them engine is not Nova-only here)
-    invoke.mockClear();
-    store.getState().setMeetingAudioConfig(them("deepgram"));
-    await vi.waitFor(() => expect(pushedSwitch()).toEqual([false]));
-    store.getState().setMeetingAudioConfig(them("parakeet_tdt"));
-    await vi.waitFor(() => expect(pushedSwitch()).toEqual([false, true]));
-    store.getState().setDeepgramConfig({ ...store.getState().deepgramConfig, model: "flux-general-en" });
-    store.getState().setMeetingAudioConfig(them("deepgram"));
-    await vi.waitFor(() => expect(pushedSwitch().slice(-1)).toEqual([true])); // Flux can't tell voices apart
   });
 
   const pushedMemory = () =>
     invoke.mock.calls.filter(([cmd]) => cmd === "set_speaker_memory").map(([, args]) => (args as { enabled: boolean }).enabled);
 
   it("Recognize people I've named: a config saved before it existed loads with it off, and nothing else changes", async () => {
-    saved.set("speakers", { enabled: true, localOnly: true }); // saved by 3.4.x: no recognizePeople key
+    saved.set("speakers", { enabled: true }); // saved by 3.4.x: no recognizePeople key
     const store = await freshStore();
     await store.getState().loadConfig();
-    expect(store.getState().speakers).toEqual({ enabled: true, localOnly: true, recognizePeople: false });
+    expect(store.getState().speakers).toEqual({ enabled: true, recognizePeople: false });
     await vi.waitFor(() => expect(pushedMemory()).toEqual([false]));
-    expect(saved.get("speakers")).toEqual({ enabled: true, localOnly: true }); // loading does not rewrite it
+    expect(saved.get("speakers")).toEqual({ enabled: true }); // loading does not rewrite it
   });
 
   it("Recognize people I've named: off by default, saved when switched on and told to the backend", async () => {

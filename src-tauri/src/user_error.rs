@@ -205,7 +205,6 @@ fn known_sentences() -> Vec<(&'static str, &'static str)> {
         ("That link doesn't lead to a calendar", "calendar.notACalendar"),
         ("That event is no longer in your calendar", "calendar.eventGone"),
         // Messages of the speech-to-text providers' status events (src/stt).
-        ("KeepAlive failed", "stt.keepAliveFailed"),
         ("Cartesia refused the API key or account \u{2014} check it in Settings \u{2192} STT", "stt.cartesiaKeyRefused"),
     ]
 }

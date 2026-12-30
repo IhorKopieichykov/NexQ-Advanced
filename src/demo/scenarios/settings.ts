@@ -44,16 +44,9 @@ function populate(): void {
     theme: 'dark',
     firstRunCompleted: true,
     deepgramConfig: {
-      model: 'nova-3',
-      smart_format: false,
-      interim_results: true,
-      endpointing: 300,
-      punctuate: true,
-      diarize: false,
+      model: 'flux-general-multi',
       profanity_filter: false,
       numerals: false,
-      dictation: false,
-      vad_events: true,
       keyterms: [],
     },
     hotkeys: {

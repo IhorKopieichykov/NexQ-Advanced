@@ -80,7 +80,7 @@ function formatSttModel(modelId: string): string {
     .split("-").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
 }
 
-/** "Deepgram / Nova-3": the engine with its model, when it has one. */
+/** "Deepgram / Flux": the engine with its model, when it has one. */
 function engineLabel(stt: { provider: string; model: string }): string {
   return stt.model ? `${stt.provider} / ${stt.model}` : stt.provider;
 }

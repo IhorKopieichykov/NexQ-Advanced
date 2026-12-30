@@ -68,7 +68,8 @@ import { DEFAULT_AUTO_EXPORT, normalizeAutoExport, savedAutoExport } from "../li
 import { DEFAULT_RETENTION, normalizeRetention } from "../lib/retentionConfig";
 import { needsModel } from "../lib/sttEngines";
 import { ALL_SYSTEM_AUDIO, normalizeThemAudioSource } from "../lib/themSource";
-import { DEFAULT_SPEAKERS, localDiarizationWanted, migrateSpeakers, readSpeakers, speakerMemoryWanted, withDerivedDiarize } from "../lib/speakers";
+import { DEFAULT_DEEPGRAM_CONFIG, readDeepgramConfig } from "../lib/deepgramConfig";
+import { DEFAULT_SPEAKERS, readSpeakers, speakerMemoryWanted } from "../lib/speakers";
 import { FRESH_INSTALL_ENGINE, freshInstallAudioConfig, isFreshInstall, legacyDeviceAudioConfig, withoutRemovedEngines } from "../lib/freshInstall";
 import { DEFAULT_UI_LANGUAGE, normalizeUiLanguage, type UiLanguage } from "../lib/uiLanguage";
 import { DEFAULT_STATS_PERIOD, DEFAULT_STATS_SCOPE, normalizeStatsPeriod, normalizeStatsScope } from "../lib/statsPrefs";
@@ -77,21 +78,6 @@ import i18n from "../i18n";
 import { plainError } from "../lib/plainError";
 import { keepOnTopMode } from "../lib/keepOnTop";
 import { DEFAULT_CLASSIFIER_CONFIG, normalizeClassifierConfig } from "../lib/classifierConfig";
-
-const DEFAULT_DEEPGRAM_CONFIG: DeepgramConfig = {
-  model: "nova-3",
-  smart_format: false,
-  interim_results: true,
-  endpointing: 300,
-  punctuate: true,
-  // Derived from `speakers` (off by default), never edited on its own (see lib/speakers.ts).
-  diarize: false,
-  profanity_filter: false,
-  numerals: false,
-  dictation: false,
-  vad_events: true,
-  keyterms: [],
-};
 
 const STORE_FILE = "config.json";
 
@@ -262,19 +248,12 @@ function pushThemAudioSource(source: ThemAudioSource, sync: boolean): void {
   );
 }
 
-/** Whether the backend runs the voice model on this PC: it reads this when a meeting starts. */
-function pushLocalDiarization(state: {
-  speakers: SpeakersSetting;
-  meetingAudioConfig: MeetingAudioConfig | null;
-  sttProvider: string;
-  deepgramConfig: DeepgramConfig;
-}): void {
-  const provider = state.meetingAudioConfig?.them?.stt_provider ?? state.sttProvider;
-  const wanted = localDiarizationWanted(state.speakers, provider, state.deepgramConfig.model);
+/** Tells the backend what to do with voices: it reads this when a meeting starts. */
+function pushSpeakers(speakers: SpeakersSetting): void {
   import("../lib/ipc").then(({ setLocalDiarization, setSpeakerMemory }) => {
-    setLocalDiarization(wanted).catch((e) => console.warn("[configStore] Failed to update speakers on the backend:", e));
+    setLocalDiarization(speakers.enabled).catch((e) => console.warn("[configStore] Failed to update speakers on the backend:", e));
     // Speaker memory rides along: it never runs while speakers are off.
-    setSpeakerMemory?.(speakerMemoryWanted(state.speakers))?.catch((e) =>
+    setSpeakerMemory?.(speakerMemoryWanted(speakers))?.catch((e) =>
       console.warn("[configStore] Failed to update speaker memory on the backend:", e),
     );
   });
@@ -533,8 +512,7 @@ interface ConfigState {
   /** The engine chosen for voice notes ("best_local" or a file engine); null: the same as meetings. */
   voiceNoteEngine: ImportProviderChoice | null;
   /**
-   * Telling speakers apart (Them / the Room; You is always You). `deepgramConfig.diarize` is derived from it,
-   * so change it only through `setSpeakers`. Replaces the older `diarizationEnabled`, which is no longer read.
+   * Telling speakers apart (Them / the Room; You is always You).
    */
   speakers: SpeakersSetting;
   /**
@@ -725,7 +703,7 @@ interface ConfigState {
   setRememberedMeetingSetup: (setup: { audioMode: AudioMode; scenario: AIScenario } | null) => void;
   setImportProvider: (choice: ImportProviderChoice | null) => void;
   setVoiceNoteEngine: (choice: ImportProviderChoice | null) => void;
-  /** Changes the speakers setting and derives `deepgramConfig.diarize` from it (saved and sent to the backend). */
+  /** Changes the speakers setting (saved and sent to the backend). */
   setSpeakers: (patch: Partial<SpeakersSetting>) => void;
   /** The notice about the moved keyterms was shown (what did not fit, how many moved): forget both. */
   dismissVocabularyOverflow: () => void;
@@ -1075,7 +1053,6 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
     persistValue("systemDeviceId", config.them.device_id || null);
     persistValue("recordingEnabled", config.recording_enabled);
     // A side's engine decides who tells speakers apart.
-    pushLocalDiarization(get());
   },
   setActiveModelForEngine: (engineId, modelId) => {
     const state = useConfigStore.getState();
@@ -1124,12 +1101,9 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
     const state = useConfigStore.getState();
     return state.activeModelPerEngine[engineId] ?? null;
   },
-  setDeepgramConfig: (rawConfig) => {
-    // `diarize` follows the Speakers setting whatever the caller passes.
-    const config = withDerivedDiarize(rawConfig, get().speakers);
+  setDeepgramConfig: (config) => {
     set({ deepgramConfig: config });
     persistValue("deepgramConfig", config);
-    pushLocalDiarization(get());
     // Apply immediately to Rust backend
     import("../lib/ipc").then(({ updateDeepgramConfig }) =>
       updateDeepgramConfig(config)
@@ -1251,16 +1225,9 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
   },
   setSpeakers: (patch) => {
     const speakers: SpeakersSetting = { ...get().speakers, ...patch };
-    const deepgramConfig = withDerivedDiarize(get().deepgramConfig, speakers);
-    set({ speakers, deepgramConfig });
+    set({ speakers });
     persistValue("speakers", speakers);
-    pushLocalDiarization(get());
-    // The backend reads `diarize` from this config (and applies it to Them / the Room only).
-    persistValue("deepgramConfig", deepgramConfig);
-    import("../lib/ipc").then(({ updateDeepgramConfig }) =>
-      updateDeepgramConfig(deepgramConfig)
-        .catch((e) => console.warn("[configStore] Failed to update Deepgram config:", e))
-    );
+    pushSpeakers(speakers);
   },
   dismissVocabularyOverflow: () => {
     // One notice: what did not fit and how many moved are dismissed together.
@@ -1742,7 +1709,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       }
 
       // An older config with no audio config and no saved devices (it has an AI provider or a finished first
-      // run): the same local default as a fresh install, never Web Speech or Deepgram (first load only).
+      // run): the same local default as a fresh install, never a cloud service (first load only).
       if (!alreadyLoaded && !resolvedMeetingConfig) {
         resolvedMeetingConfig = freshInstallAudioConfig();
         await store.set("meetingAudioConfig", resolvedMeetingConfig);
@@ -1776,24 +1743,13 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         }
       }
 
-      // Speakers (3.4.0). A config saved before it has no key: it is on when the diarized side (Them, or the
-      // Room) used Deepgram Nova with diarize on, else off. Saved once, so the next load reads it as saved.
-      // `deepgramConfig.diarize` is derived from it from then on (the backend still reads that field).
-      // Two windows that start together both migrate; the setting is read again just before it is written, so
-      // the one that finished first (or a change the person made meanwhile) is never overwritten.
-      const migratedSpeakers = savedSpeakers ?? (alreadyLoaded ? get().speakers : migrateSpeakers(deepgramConfig, resolvedMeetingConfig));
-      const otherWindowSpeakers = !alreadyLoaded && !savedSpeakers ? readSpeakers(await store.get<unknown>("speakers")) : null;
-      const speakers = otherWindowSpeakers ?? migratedSpeakers;
-      if (!alreadyLoaded && !savedSpeakers && !otherWindowSpeakers) {
-        await store.set("speakers", speakers);
-        console.log(`[configStore] Speakers setting created from the saved Deepgram diarize: ${speakers.enabled ? "on" : "off"}`);
+      const speakers = savedSpeakers ?? (alreadyLoaded ? get().speakers : DEFAULT_SPEAKERS);
+      // A config saved by another version is brought in line before anything is pushed to the backend, and
+      // saved that way when that changed it.
+      const effectiveDeepgram = readDeepgramConfig(deepgramConfig);
+      if (deepgramConfig != null && (!sameKeys(effectiveDeepgram, deepgramConfig) || effectiveDeepgram.model !== deepgramConfig.model)) {
+        await store.set("deepgramConfig", effectiveDeepgram);
       }
-      // A saved config can lack fields (an older or partly saved one): it is completed with the defaults before
-      // anything is pushed to the backend, and saved complete when that changed it (as the other window's
-      // key-change path always did).
-      const completeDeepgram = deepgramConfig != null ? { ...DEFAULT_DEEPGRAM_CONFIG, ...deepgramConfig } : DEFAULT_DEEPGRAM_CONFIG;
-      const effectiveDeepgram = withDerivedDiarize(completeDeepgram, speakers);
-      if (deepgramConfig != null && !sameKeys(effectiveDeepgram, deepgramConfig)) await store.set("deepgramConfig", effectiveDeepgram);
 
       set((state) => ({
         ...state,
@@ -1920,11 +1876,11 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         if (val != null) set({ activeModelPerEngine: val });
       });
       store.onKeyChange<DeepgramConfig>("deepgramConfig", (val) => {
-        if (val != null) set({ deepgramConfig: withDerivedDiarize({ ...DEFAULT_DEEPGRAM_CONFIG, ...val }, get().speakers) });
+        if (val != null) set({ deepgramConfig: readDeepgramConfig(val) });
       });
       store.onKeyChange<unknown>("speakers", (val) => {
         const next = readSpeakers(val);
-        if (next) set((s) => ({ speakers: next, deepgramConfig: withDerivedDiarize(s.deepgramConfig, next) }));
+        if (next) set({ speakers: next });
       });
       store.onKeyChange<unknown>("uiLanguage", (val) => {
         // The language chosen in one window reaches the others at once, no restart.
@@ -2125,13 +2081,8 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
           .catch((e) => console.warn("[configStore] Failed to sync echo cancellation on load:", e))
       );
 
-      // Tell the backend whether speakers are on (it runs the voice model for a side whose engine can't do it).
-      pushLocalDiarization({
-        speakers,
-        meetingAudioConfig: resolvedMeetingConfig,
-        sttProvider: get().sttProvider,
-        deepgramConfig: effectiveDeepgram,
-      });
+      // Tell the backend whether speakers are on (it runs the voice model).
+      pushSpeakers(speakers);
 
       import("../lib/ipc").then(({ getSpeakerModelStatus }) =>
         getSpeakerModelStatus()

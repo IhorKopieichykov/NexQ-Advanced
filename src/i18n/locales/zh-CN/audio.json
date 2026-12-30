@@ -7,7 +7,7 @@
     "defaultOption": "默认：{{language}}",
     "autoWontWorkOne": "自动检测不适用于：{{sides}}。请查看下方对应的卡片，或选择一种语言。",
     "autoWontWorkMany": "自动检测不适用于：{{sides}}。请查看下方对应的卡片，或选择一种语言。",
-    "autoSwitching": "如果说话时会在句中切换语言，请使用 Deepgram Nova-3。"
+    "autoSwitching": "如果对话中途会切换语言，请使用 Deepgram Flux Multilingual。"
   },
   "party": {
     "youDescription": "你的麦克风，用于在线会议",
@@ -149,20 +149,14 @@
     "switchLabel": "区分说话人",
     "switchDescription": "把对方的每个声音依次命名为说话人 1、说话人 2 等。你可以随时重命名它们。你自己的声音始终标为“你”。",
     "off": "关",
-    "howLabel": "方式",
-    "howHelp": "“最佳可用”会在语音引擎能做到时交给它（Deepgram Nova），否则用此电脑。“仅在此电脑上”绝不使用在线服务。",
-    "best": "最佳可用",
-    "local": "仅在此电脑上",
     "sideThem": "对方",
     "sideRoom": "现场",
-    "statusProvider": "{{side}}：由 Deepgram 区分说话人",
     "statusThisPc": "{{side}}：由此电脑区分",
     "statusNeedsModel": "需要 {{size}} 的语音模型",
     "statusDownloading": "正在下载 {{size}} 的语音模型{{percent}}",
     "statusFailed": "语音模型未能下载完成",
     "statusReadFailed": "无法检查此电脑上是否有语音模型。",
     "retryHelp": "再次检查此电脑上是否有语音模型。此操作不会下载任何内容。",
-    "statusLocalOff": "{{side}}：此引擎无法区分说话人",
     "inPersonNone": "说话人功能已开启，但此引擎暂时还不能区分声音，所以一律标为“现场”。",
     "download": "下载",
     "tryAgain": "重试",
@@ -189,10 +183,7 @@
     "parakeetVietnamese": "内置的 Parakeet 模型不支持越南语。请选择Deepgram Flux Multilingual 或 Cartesia。",
     "parakeetCtcEnglish": "Parakeet CTC 110M 仅支持英语。如需多语言转录，请选择 Parakeet TDT 0.6B v3。",
     "parakeetV3": "{{model}} 仅能转录 25 种欧洲语言。对于此语言，请选择Deepgram Flux Multilingual 或 Cartesia。",
-    "fluxEnglishOnlyMulti": "Flux 仅能转录英语。对于此语言，请改用 Flux Multilingual 或 Nova-3。",
-    "fluxEnglishOnly": "Flux 仅能转录英语。对于此语言，请改用 Nova-3。",
-    "fluxMultiNoCover": "Flux Multilingual 不涵盖此语言。请改用 Nova-3。",
-    "deepgramVietnamese": "请选择支持越南语的 Deepgram 模型，例如 Nova-3。",
+    "fluxEnglishOnly": "Flux 仅能转录英语。对于此语言，请改用 Flux Multilingual。",
     "cartesia": "Cartesia 不支持这种语言。请为它选择其他提供商。"
   },
   "autoDetect": {

@@ -10,10 +10,6 @@ pub const fn ms(ms: usize) -> usize {
     SAMPLE_RATE / 1000 * ms
 }
 
-/// Timestamps at or above this are epoch ms (2001+); smaller ones are
-/// relative to the STT stream's start.
-pub const EPOCH_MS_FLOOR: u64 = 1_000_000_000_000;
-
 /// Now, in epoch milliseconds.
 pub fn epoch_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64

@@ -66,7 +66,7 @@ const meeting = (over: Partial<PersonMeeting>): PersonMeeting => ({
 });
 
 const initial = useConfigStore.getState();
-const memory = (recognizePeople: boolean) => useConfigStore.setState({ speakers: { enabled: true, localOnly: false, recognizePeople } });
+const memory = (recognizePeople: boolean) => useConfigStore.setState({ speakers: { enabled: true, recognizePeople } });
 
 /** The names on the cards, in the order shown. */
 const names = () => screen.getAllByTestId("person-row").map((li) => within(li).getAllByRole("button")[0].getAttribute("aria-label")?.replace(/^Open /, ""));

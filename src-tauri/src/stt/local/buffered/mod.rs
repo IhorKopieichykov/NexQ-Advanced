@@ -113,10 +113,6 @@ impl STTProvider for BufferedStt {
         self.provider_type.clone()
     }
 
-    fn reports_turns(&self) -> bool {
-        true
-    }
-
     async fn start_stream(&mut self, result_tx: mpsc::Sender<SttEvent>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         if self.audio.is_some() {
             return Err("Stream already active".into());

@@ -5,7 +5,7 @@
 //! (`vocabulary_terms`, migration step 20). A meeting uses its workspace's terms
 //! first, then the global ones. The merged list feeds:
 //!
-//! - Deepgram keyterms (Nova-3 and Flux): the first 100 that fit Deepgram's
+//! - Deepgram keyterms: the first 100 that fit Deepgram's
 //!   500-token budget and a 4 KB query;
 //! - the AI's system prompt, as a short spelling reference.
 //!
@@ -32,7 +32,7 @@ pub const DEEPGRAM_MAX_KEYTERMS: usize = 100;
 /// Deepgram's documented limit: "Key Terms are limited to 500 tokens per
 /// request" (https://developers.deepgram.com/docs/keyterm, checked 2026-12;
 /// the error is "The maximum number of tokens across all keyterms is 500").
-/// The same budget applies to Nova-3 and Flux. Our token count is an
+/// Our token count is an
 /// over-estimate ([`estimate_tokens`]), so we stay under it.
 pub const DEEPGRAM_MAX_KEYTERM_TOKENS: usize = 500;
 /// The keyterm part of the listen URL, encoded, stays under this many bytes.
@@ -120,20 +120,10 @@ pub fn merge(workspace: &[String], global: &[String]) -> Vec<String> {
 
 // ------------------------------------------------------- what providers get
 
-/// Whether Deepgram's `keyterm` parameter exists for this model (Nova-3, Flux).
-pub fn deepgram_supports_keyterms(model: &str) -> bool {
-    let m = model.trim().to_lowercase();
-    m.starts_with("nova-3") || m.starts_with("flux")
-}
-
 /// The keyterms Deepgram is sent: those typed in the Deepgram settings come
 /// first (the person chose them for this provider), then the vocabulary, with no
-/// repeats, at most [`DEEPGRAM_MAX_KEYTERMS`]. A model without keyterms gets the
-/// provider's own list as it was and nothing from the vocabulary.
-pub fn deepgram_keyterms(model: &str, own: &[String], vocabulary: &[String]) -> Vec<String> {
-    if !deepgram_supports_keyterms(model) {
-        return own.to_vec();
-    }
+/// repeats, at most [`DEEPGRAM_MAX_KEYTERMS`].
+pub fn deepgram_keyterms(own: &[String], vocabulary: &[String]) -> Vec<String> {
     cap_keyterms(&merge(own, vocabulary))
 }
 
@@ -170,11 +160,8 @@ fn encoded_len(term: &str) -> usize {
 
 /// How many of `vocabulary` Deepgram would use next to `own_count` keyterms of
 /// its own that are not in the vocabulary (for the page).
-pub fn deepgram_used(model: &str, own: &[String], vocabulary: &[String]) -> usize {
-    if !deepgram_supports_keyterms(model) {
-        return 0;
-    }
-    let sent: HashSet<String> = deepgram_keyterms(model, own, vocabulary).iter().map(|t| key(t)).collect();
+pub fn deepgram_used(own: &[String], vocabulary: &[String]) -> usize {
+    let sent: HashSet<String> = deepgram_keyterms(own, vocabulary).iter().map(|t| key(t)).collect();
     vocabulary.iter().filter(|t| sent.contains(&key(t))).count()
 }
 
@@ -440,23 +427,13 @@ pub struct Usage {
     pub total: usize,
     /// Deepgram keyterms taken, of at most [`DEEPGRAM_MAX_KEYTERMS`].
     pub deepgram: usize,
-    /// False when the chosen Deepgram model has no keyterms (only Nova-3 and Flux do).
-    pub deepgram_model_supported: bool,
     /// Terms in the AI's spelling reference.
     pub ai: usize,
 }
 
 /// The use a merged list gets. `deepgram_own`: the person's own Deepgram keyterms.
-pub fn usage(merged: &[String], deepgram_model: &str, deepgram_own: &[String]) -> Usage {
-    let supported = deepgram_supports_keyterms(deepgram_model);
-    // With a model that has none the page still says what Nova-3 would take.
-    let model = if supported { deepgram_model } else { "nova-3" };
-    Usage {
-        total: merged.len(),
-        deepgram: deepgram_used(model, deepgram_own, merged),
-        deepgram_model_supported: supported,
-        ai: spelling_terms(merged).len(),
-    }
+pub fn usage(merged: &[String], deepgram_own: &[String]) -> Usage {
+    Usage { total: merged.len(), deepgram: deepgram_used(deepgram_own, merged), ai: spelling_terms(merged).len() }
 }
 
 #[cfg(test)]
@@ -514,12 +491,11 @@ mod tests {
             let name = case["name"].as_str().unwrap();
             let (keyterms, global, moved, sent) = (list(&case["keyterms"]), list(&case["global"]), list(&case["terms"]), list(&case["sent"]));
             // after: the keyterm box is empty and the vocabulary holds the moved list
-            let after = deepgram_keyterms("nova-3", &[], &moved);
+            let after = deepgram_keyterms(&[], &moved);
             assert_eq!(after, sent, "{name}: what Deepgram is sent after the move");
             // before: the terms typed in the Deepgram settings (the ones the vocabulary accepts), then the vocabulary
             let own = clean_list(&keyterms, &[]).terms;
-            assert_eq!(deepgram_keyterms("nova-3", &own, &global), after, "{name}: the same terms in the same order as before");
-            assert_eq!(deepgram_keyterms("flux-general-en", &own, &global), deepgram_keyterms("flux-general-en", &[], &moved), "{name}: Flux too");
+            assert_eq!(deepgram_keyterms(&own, &global), after, "{name}: the same terms in the same order as before");
             // the moved list is what the vocabulary stores
             let conn = db();
             assert_eq!(replace(&conn, None, &moved).unwrap(), moved, "{name}");
@@ -559,7 +535,7 @@ mod tests {
             assert_eq!(list_of(&conn), terms, "{name}: stored");
             assert_eq!(plan_keyterm_move(&keyterms, &before).moved, done.moved, "{name}");
             // Deepgram is sent the same terms in the same order: `sent`
-            assert_eq!(deepgram_keyterms("nova-3", &[], &list_of(&conn)), vector_list(&case["sent"]), "{name}");
+            assert_eq!(deepgram_keyterms(&[], &list_of(&conn)), vector_list(&case["sent"]), "{name}");
             // running it again on its own result changes nothing more
             let again = move_keyterms(&conn, &keyterms).unwrap();
             assert_eq!((again.terms, again.overflow), (terms, overflow), "{name}: idempotent");
@@ -665,7 +641,7 @@ mod tests {
         let kept = cap_keyterms(&mixed);
         assert_eq!(kept.len(), 15, "14 long terms (34 tokens each) and the small one");
         assert_eq!(kept[14], "tiny");
-        assert_eq!(deepgram_keyterms("nova-3", &long[..1], &[]), long[..1].to_vec());
+        assert_eq!(deepgram_keyterms(&long[..1], &[]), long[..1].to_vec());
     }
 
     #[test]
@@ -674,16 +650,16 @@ mod tests {
         let ws: Vec<String> = (0..80).map(|i| format!("w{i}")).collect();
         let global: Vec<String> = (0..80).map(|i| format!("g{i}")).collect();
         let merged = merge(&ws, &global);
-        let sent = deepgram_keyterms("nova-3", &own, &merged);
+        let sent = deepgram_keyterms(&own, &merged);
         assert_eq!(sent.len(), 100);
         assert_eq!(sent[0], "mine", "the provider's own keyterms stay first");
         assert_eq!(sent[1], "w0");
         assert_eq!(sent[80], "w79");
         assert_eq!(sent[81], "g0", "global terms follow the workspace's");
         assert_eq!(sent[99], "g18");
-        assert_eq!(deepgram_used("nova-3", &own, &merged), 99);
+        assert_eq!(deepgram_used(&own, &merged), 99);
         // fewer than the cap: all of them
-        assert_eq!(deepgram_keyterms("flux-general-en", &[], &v(&["a", "b"])), v(&["a", "b"]));
+        assert_eq!(deepgram_keyterms(&[], &v(&["a", "b"])), v(&["a", "b"]));
     }
 
     /// After the keyterm move a workspace meeting with its own list sends Deepgram the workspace's terms
@@ -698,21 +674,10 @@ mod tests {
         let merged = merged_for_home(&conn, Some("ws1"));
         assert_eq!(merged, v(&["Acme", "Zephyr", "Kubernetes", "NexQ", "Globex", "Initech"]));
         // what the Deepgram provider is handed: the saved keyterms are cleared, only the vocabulary remains
-        let sent = deepgram_keyterms("nova-3", &[], &merged);
+        let sent = deepgram_keyterms(&[], &merged);
         assert_eq!(sent, merged);
         // a meeting without a workspace list gets the moved keyterms at the top of the global list
-        assert_eq!(deepgram_keyterms("nova-3", &[], &merged_for_home(&conn, None)), v(&["Kubernetes", "NexQ", "Globex", "Initech"]));
-    }
-
-    #[test]
-    fn deepgram_models_without_keyterms_get_no_vocabulary() {
-        let own = v(&["mine"]);
-        assert_eq!(deepgram_keyterms("nova-2", &own, &v(&["a"])), own);
-        assert_eq!(deepgram_keyterms("whisper-large", &[], &v(&["a"])), Vec::<String>::new());
-        assert!(deepgram_supports_keyterms("nova-3"));
-        assert!(deepgram_supports_keyterms("nova-3-medical"));
-        assert!(deepgram_supports_keyterms("flux-general-multi"));
-        assert!(!deepgram_supports_keyterms("nova-2-meeting"));
+        assert_eq!(deepgram_keyterms(&[], &merged_for_home(&conn, None)), v(&["Kubernetes", "NexQ", "Globex", "Initech"]));
     }
 
     #[test]
@@ -791,21 +756,15 @@ mod tests {
         assert!(list(&conn, None).is_empty());
     }
 
-    fn few_terms() -> Vec<String> {
-        v(&["a"])
-    }
-
     #[test]
     fn usage_reports_what_each_provider_takes() {
         let merged: Vec<String> = (0..150).map(|i| format!("term{i}")).collect();
-        let u = usage(&merged, "nova-3", &[]);
+        let u = usage(&merged, &[]);
         assert_eq!(u.total, 150);
         assert_eq!(u.deepgram, 100);
         assert!(u.ai > 0 && u.ai <= 150);
-        let few = usage(&v(&["a", "b"]), "nova-3", &[]);
+        let few = usage(&v(&["a", "b"]), &[]);
         assert_eq!((few.total, few.deepgram, few.ai), (2, 2, 2));
-        assert!(few.deepgram_model_supported);
-        assert!(!usage(&few_terms(), "nova-2", &[]).deepgram_model_supported);
-        assert_eq!(usage(&[], "nova-3", &[]).deepgram, 0);
+        assert_eq!(usage(&[], &[]).deepgram, 0);
     }
 }

@@ -27,7 +27,6 @@ import type { WorkspaceSummary } from "../lib/types";
 const usage = (over: Partial<VocabularyUsage> = {}): VocabularyUsage => ({
   total: 0,
   deepgram: 0,
-  deepgram_model_supported: true,
   ai: 0,
   ...over,
 });
@@ -225,12 +224,11 @@ describe("VocabularySettings", () => {
     backend({ "": ["NexQ"] });
     ipc.usage.mockResolvedValue(usage({ total: 150, deepgram: 37, ai: 90 }));
     useConfigStore.setState({
-      deepgramConfig: { ...useConfigStore.getState().deepgramConfig, model: "nova-3" },
       meetingAudioConfig: setup("parakeet_tdt", "deepgram"),
     });
     render(<VocabularySettings />);
     const used = await screen.findByTestId("vocabulary-used-now");
-    await waitFor(() => expect(used).toHaveTextContent("Deepgram Nova-3: 37 keyterms (first 100)."));
+    await waitFor(() => expect(used).toHaveTextContent("Deepgram: 37 keyterms (first 100)."));
     expect(used).toHaveTextContent("Parakeet TDT can't use a word list.");
     expect(within(used).getByText("You")).toBeInTheDocument();
     expect(within(used).getByText("Them")).toBeInTheDocument();
@@ -307,12 +305,5 @@ describe("VocabularySettings", () => {
     await user.upload(screen.getByLabelText("Choose a CSV file to import"), new File(["Zed"], "t.csv", { type: "text/csv" }));
     await screen.findByRole("group", { name: "Import preview" });
     expectHelpOnEveryControl(container);
-  });
-
-  it("says a Deepgram model without keyterms cannot use the list", async () => {
-    backend({ "": ["NexQ"] });
-    ipc.usage.mockResolvedValue(usage({ total: 1, deepgram: 0, deepgram_model_supported: false }));
-    render(<VocabularySettings />);
-    expect(await screen.findByText(/model has no keyterms/)).toBeInTheDocument();
   });
 });

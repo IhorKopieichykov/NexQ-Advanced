@@ -20,17 +20,15 @@
     "deepgram_one": "{{engine}}: {{count}} término clave (los primeros {{max}}).",
     "deepgram_many": "{{engine}}: {{count}} de términos clave (los primeros {{max}}).",
     "deepgram_other": "{{engine}}: {{count}} términos clave (los primeros {{max}}).",
-    "deepgramNoList": "{{engine}} no tiene términos clave. Elige Nova-3 o Flux en Proveedores de STT.",
     "noList": "{{engine}} no puede usar una lista de palabras.",
     "notTranscribed": "No se transcribe en una reunión presencial."
   },
   "providers": {
     "heading": "Todos los proveedores",
     "intro": "Qué toma de la lista cada proveedor (los términos que están primero en la lista se usan primero).",
-    "deepgramName": "Deepgram (Nova-3 y Flux)",
+    "deepgramName": "Deepgram",
     "deepgramDetail": "Usa los primeros {{max}}.",
     "deepgramDetailCount": "Usa los primeros {{max}}: {{n}} de tus {{total}}.",
-    "deepgramNoList": "Tu modelo de Deepgram no tiene términos clave. Elige Nova-3 o Flux en Proveedores de STT.",
     "aiName": "Respuestas de IA, resúmenes y chat",
     "unsupported": "No admitido",
     "cartesia": "Cartesia",
@@ -137,7 +135,6 @@
     "from_many": "Los términos clave proceden de tu Vocabulario: {{count}} enviados (los primeros {{max}}).",
     "from_other": "Los términos clave proceden de tu Vocabulario: {{count}} enviados (los primeros {{max}}).",
     "fromLoading": "Los términos clave proceden de tu Vocabulario (los primeros {{max}}).",
-    "noModel": "Este modelo de Deepgram no admite términos clave. Nova-3 y Flux sí. Proceden de tu Vocabulario.",
     "edit": "Editar vocabulario",
     "editHelp": "Abre Configuración, Vocabulario, donde está la lista."
   }

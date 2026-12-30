@@ -62,8 +62,6 @@ describe.skipIf(!CONFIG)("a copy of a real saved config through loadConfig", () 
       saved_keys_added: keysAfter.filter((k) => !keysBefore.includes(k)),
       saved_keys_removed: keysBefore.filter((k) => !keysAfter.includes(k)),
       speakers: s.speakers,
-      deepgram_diarize_after: s.deepgramConfig.diarize,
-      deepgram_diarize_before: (original.deepgramConfig as { diarize?: boolean } | undefined)?.diarize ?? null,
       deepgram_config_complete: Object.keys(s.deepgramConfig).length,
       deepgram_keyterms_before: keytermsBefore,
       deepgram_keyterms_after: s.deepgramConfig.keyterms.length,

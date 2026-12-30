@@ -9,7 +9,7 @@ const config: MeetingAudioConfig = {
   them: { role: "Them", device_id: "default", is_input_device: false, stt_provider: "deepgram" },
   recording_enabled: true,
 };
-const models = { deepgram: "nova-2" };
+const models = { deepgram: "flux-general-en" };
 
 // What Rust sends when a swap is refused: a code and the side, or both sides.
 const refusedYou = new BackendError({
@@ -61,7 +61,7 @@ describe("refusal sentences of a refused swap", () => {
   it("name both sides when both are refused", () => {
     expect(localizedRefusalSentences(refusedBoth, config, models)).toEqual([
       "Auto-detect doesn't work with Parakeet CTC 110M, used for You.",
-      "Auto-detect doesn't work with Deepgram Nova 2, used for Room.",
+      "Auto-detect doesn't work with Deepgram Flux, used for Room.",
     ]);
   });
 
@@ -69,7 +69,7 @@ describe("refusal sentences of a refused swap", () => {
     await setLanguage("ja");
     expect(localizedRefusalSentences(refusedBoth, config, models)).toEqual([
       "Parakeet CTC 110Mでは自動検出を使用できません（自分用）。",
-      "Deepgram Nova 2では自動検出を使用できません（会場用）。",
+      "Deepgram Fluxでは自動検出を使用できません（会場用）。",
     ]);
   });
 

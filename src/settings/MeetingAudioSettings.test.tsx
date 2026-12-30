@@ -306,7 +306,7 @@ describe("a language for each side", () => {
 
     // Ukrainian is a problem for English Flux on Them only.
     await pick("Them", "Ukrainian");
-    expect(screen.getByRole("alert")).toHaveTextContent("Flux transcribes English only. Switch to Flux Multilingual or Nova-3 for this language.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Flux transcribes English only. Switch to Flux Multilingual for this language.");
     await pick("You", "Russian");
     // Cartesia takes Russian.
     expect(screen.getAllByRole("alert")).toHaveLength(1);

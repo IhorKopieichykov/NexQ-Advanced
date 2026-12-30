@@ -9,7 +9,7 @@ use std::time::Duration;
 use serde::Deserialize;
 
 use super::{Check, FileSegment};
-use crate::stt::cloud::deepgram::speaker_runs::{smoothed_speakers, speaker_runs, words_make_transcript, WordSpeaker};
+use super::speaker_runs::{smoothed_speakers, speaker_runs, words_make_transcript, WordSpeaker};
 use crate::jobs::engine::JobError;
 use crate::user_error::UserError;
 
@@ -78,16 +78,27 @@ pub struct DeepgramRequest {
     pub keyterms: Vec<String>,
 }
 
+/// What Deepgram calls a language of the pickers: Nova-3 hears several at once as "multi", keeps the
+/// two kinds of English apart, and takes the others without a region.
+fn language_parameter(language: &str) -> String {
+    match language.trim() {
+        auto if auto.eq_ignore_ascii_case("auto") => "multi".to_string(),
+        "" => "en".to_string(),
+        english @ ("en-US" | "en-GB") => english.to_string(),
+        other => other.split('-').next().unwrap_or(other).to_string(),
+    }
+}
+
 impl DeepgramRequest {
     pub fn url(&self) -> String {
-        use crate::stt::cloud::deepgram::{deepgram_language_parameter, encode_query_value};
+        use crate::stt::cloud::deepgram::encode_query_value;
         let mut params = vec![
             format!("model={DEEPGRAM_MODEL}"),
             "punctuate=true".to_string(),
             "smart_format=true".to_string(),
             "diarize=true".to_string(),
             "utterances=true".to_string(),
-            format!("language={}", encode_query_value(&deepgram_language_parameter(DEEPGRAM_MODEL, &self.language))),
+            format!("language={}", encode_query_value(&language_parameter(&self.language))),
         ];
         for term in &self.keyterms {
             params.push(format!("keyterm={}", encode_query_value(term)));
@@ -152,7 +163,7 @@ fn secs_to_ms(seconds: f64) -> u64 {
 /// An utterance is cut into lines where the word speaker changes: Deepgram's own per-utterance
 /// speaker is the dominant one, which mixes in whoever else spoke inside it. A run of one word
 /// or under half a second between two runs of the same speaker is a flicker of the labels and is
-/// given to that speaker (see `stt::cloud::deepgram::speaker_runs`). An utterance without word speakers, or
+/// given to that speaker (see `speaker_runs`). An utterance without word speakers, or
 /// whose words do not read as its transcript, stays one line with the utterance's speaker.
 pub fn parse_deepgram(body: &str) -> Result<Vec<FileSegment>, UserError> {
     let response: DgResponse = serde_json::from_str(body).map_err(|_| UserError::new("import.deepgramNotTranscript"))?;

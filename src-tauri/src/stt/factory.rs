@@ -40,7 +40,7 @@ pub async fn create(
             // Keyterms: the ones typed in the Deepgram settings, then the vocabulary of the running
             // meeting (its workspace's, then the global one).
             let vocabulary = crate::vocabulary::for_live_meeting(state);
-            dg_config.keyterms = crate::vocabulary::deepgram_keyterms(&dg_config.model, &dg_config.keyterms, &vocabulary);
+            dg_config.keyterms = crate::vocabulary::deepgram_keyterms(&dg_config.keyterms, &vocabulary);
             let mut p = match service_key(state, &stt_type, party_role) {
                 Some(key) => cloud::deepgram::DeepgramSTT::with_api_key(&key),
                 None => cloud::deepgram::DeepgramSTT::new(),
@@ -138,7 +138,7 @@ pub fn is_auto_refusal(error: &UserError) -> bool {
 }
 
 /// Get the current Deepgram config from the STT router.
-pub fn get_deepgram_config(state: &AppState) -> cloud::deepgram::DeepgramConfig {
+fn get_deepgram_config(state: &AppState) -> cloud::deepgram::DeepgramConfig {
     state
         .stt
         .as_ref()

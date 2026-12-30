@@ -28,10 +28,11 @@ vi.mock("../lib/ipc", async (importOriginal) => ({
   testSTTConnection: async () => true,
   testAzureMaiConnection: async () => true,
   listLocalSTTEngines: async () => [],
-  getVocabularyUsage: async () => ({ total: 4, deepgram: 4, deepgram_model_supported: true, whisper: 4, ai: 4 }),
+  getVocabularyUsage: async () => ({ total: 4, deepgram: 4, ai: 4 }),
 }));
 
-import { DEEPGRAM_PRESETS, STTSettings } from "./STTSettings";
+import { STTSettings } from "./STTSettings";
+import { DEFAULT_DEEPGRAM_CONFIG } from "../lib/deepgramConfig";
 import { useConfigStore } from "../stores/configStore";
 import { useMeetingStore } from "../stores/meetingStore";
 import { useSttSetupStore } from "../stores/sttSetupStore";
@@ -66,7 +67,7 @@ function use(provider: STTProviderType, extra: Record<string, unknown> = {}) {
 beforeEach(() => {
   creds.map.clear();
   // The store outlives a test: start each one from the default Deepgram settings.
-  useConfigStore.setState({ deepgramConfig: DEEPGRAM_PRESETS[0].config });
+  useConfigStore.setState({ deepgramConfig: DEFAULT_DEEPGRAM_CONFIG });
   useMeetingStore.setState({ audioMode: "online" });
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
@@ -103,37 +104,13 @@ describe("STT settings: help on every control (no allowlist)", () => {
     expectHelpOnEveryControl(container, {});
   });
 
-  it("Deepgram shows every row in one flat list, and with Flux", async () => {
+  it("Deepgram shows every row, and Edit vocabulary has hover help", async () => {
     use("deepgram");
     const { container } = render(<STTSettings />);
     await settled();
     await screen.findByText(/Keyterms come from your Vocabulary/);
-    expect(screen.getByText("Dictation")).toBeInTheDocument();
-    expectHelpOnEveryControl(container, {});
-
-    useConfigStore.setState({ deepgramConfig: { ...useConfigStore.getState().deepgramConfig, model: "flux-general-en" } });
-    await waitFor(() => expect(screen.getByText(/Flux tells NexQ/)).toBeInTheDocument());
-    expect(screen.queryByText("Dictation")).toBeNull();
-    expectHelpOnEveryControl(container, {});
-  });
-
-  it("Deepgram has no Advanced Settings button, and Edit vocabulary has hover help", async () => {
-    use("deepgram");
-    const { container } = render(<STTSettings />);
-    await settled();
-    expect(screen.queryByRole("button", { name: "Advanced Settings" })).toBeNull();
-    expect(screen.getByText("Dictation")).toBeInTheDocument();
-    await screen.findByText(/Keyterms come from your Vocabulary/);
-    const edit = screen.getByRole("button", { name: "Edit vocabulary" });
-    expect(edit).toHaveAttribute("data-has-tooltip");
-    expectHelpOnEveryControl(container, {});
-  });
-
-  it("Deepgram with endpointing off", async () => {
-    use("deepgram", { deepgramConfig: { ...useConfigStore.getState().deepgramConfig, endpointing: null } });
-    const { container } = render(<STTSettings />);
-    await settled();
-    expect(screen.getByText(/the server's default endpointing/)).toBeInTheDocument();
+    expect(screen.getByText(/Flux tells NexQ/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit vocabulary" })).toHaveAttribute("data-has-tooltip");
     expectHelpOnEveryControl(container, {});
   });
 

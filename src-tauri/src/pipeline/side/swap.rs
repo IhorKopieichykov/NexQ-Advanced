@@ -11,20 +11,17 @@
 //! Every provider of a side gets its own sender into the side's result
 //! channel (`SwapSignal::attach`). It tags results with the provider's
 //! generation, so the transcript task can tell the old provider's late results
-//! from the new one's, and moves stream-relative timestamps onto the meeting's
-//! time base.
+//! from the new one's.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use tokio::sync::{mpsc, oneshot, Notify};
 use tokio::task::JoinHandle;
 
-use crate::stt::provider::{ProviderTurn, STTProvider, SttEvent};
-use crate::stt::time::EPOCH_MS_FLOOR;
+use crate::stt::provider::{STTProvider, SttEvent};
 
-use super::turn_rule::FinalResultRule;
 use super::Party;
 
 /// How long the command waits for the audio loop to answer a `Take`.
@@ -49,59 +46,12 @@ pub type SideTx = mpsc::Sender<Tagged>;
 
 /// What a side's transcript task learns about swaps of its provider, and how
 /// providers are attached to the side's result channel.
+#[derive(Default)]
 pub struct SwapSignal {
     generation: AtomicU32,
     pub(super) flush: Notify,
-    /// The start of the meeting's capture: stream-relative timestamps of a
-    /// replacement provider are offset by the time since it.
-    origin: Instant,
-    /// The same moment on the wall clock, for turn times.
-    origin_epoch_ms: u64,
     /// The forwarding task of the newest provider.
     adapter: Mutex<Option<JoinHandle<()>>>,
-}
-
-impl Default for SwapSignal {
-    fn default() -> Self {
-        SwapSignal {
-            generation: AtomicU32::new(0),
-            flush: Notify::new(),
-            origin: Instant::now(),
-            origin_epoch_ms: std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_millis() as u64,
-            adapter: Mutex::new(None),
-        }
-    }
-}
-
-/// A timestamp on the meeting's time base. Providers stamp results either with
-/// epoch time (kept as it is) or with the time since their stream started: a replacement stream's
-/// restarts at zero, so it is moved by when the stream began.
-pub fn meeting_timestamp(timestamp_ms: u64, stream_offset_ms: u64) -> u64 {
-    if timestamp_ms >= EPOCH_MS_FLOOR {
-        timestamp_ms
-    } else {
-        timestamp_ms + stream_offset_ms
-    }
-}
-
-/// [`meeting_timestamp`] for every time an event carries.
-fn move_to_meeting_time(event: &mut SttEvent, stream_offset_ms: u64) {
-    let shift = |ms: &mut u64| *ms = meeting_timestamp(*ms, stream_offset_ms);
-    match event {
-        SttEvent::Transcript(result) => shift(&mut result.timestamp_ms),
-        SttEvent::Turn(
-            ProviderTurn::Started { start_ms, .. }
-            | ProviderTurn::Updated { start_ms, .. },
-        ) => shift(start_ms),
-        SttEvent::Turn(ProviderTurn::EagerEnd { start_ms, end_ms, .. } | ProviderTurn::Ended { start_ms, end_ms, .. }) => {
-            shift(start_ms);
-            end_ms.iter_mut().for_each(shift);
-        }
-        SttEvent::Turn(ProviderTurn::Resumed | ProviderTurn::Cut) | SttEvent::SpeakersRenumbered => {}
-    }
 }
 
 impl SwapSignal {
@@ -118,27 +68,13 @@ impl SwapSignal {
     }
 
     /// A sender for the side's newest provider (the one of the current
-    /// generation). Its results reach the side's channel tagged and on the
-    /// meeting's time base. For a provider that doesn't report turns
-    /// (`reports_turns`), each result is preceded by what it means for the turn.
-    pub fn attach(&self, main: &SideTx, reports_turns: bool) -> ResultTx {
-        let mut rule = (!reports_turns).then(|| FinalResultRule::new(self.origin_epoch_ms));
+    /// generation). Its results reach the side's channel tagged.
+    pub fn attach(&self, main: &SideTx) -> ResultTx {
         let generation = self.generation();
-        let offset_ms = if generation == 0 { 0 } else { self.origin.elapsed().as_millis() as u64 };
         let (tx, mut rx) = mpsc::channel::<SttEvent>(256);
         let main = main.clone();
         let handle = tokio::spawn(async move {
-            while let Some(mut event) = rx.recv().await {
-                move_to_meeting_time(&mut event, offset_ms);
-                let turn = match (&mut rule, &event) {
-                    (Some(rule), SttEvent::Transcript(result)) => rule.report(result),
-                    _ => None,
-                };
-                if let Some(turn) = turn {
-                    if main.send(Tagged { generation, event: turn.into() }).await.is_err() {
-                        break;
-                    }
-                }
+            while let Some(event) = rx.recv().await {
                 if main.send(Tagged { generation, event }).await.is_err() {
                     break;
                 }
@@ -279,7 +215,7 @@ async fn swap_side_provider_within(
 
     let muted = muted_flag.load(Ordering::Relaxed);
     new_provider.set_muted(muted);
-    let results = signal.attach(&tx, new_provider.reports_turns());
+    let results = signal.attach(&tx);
     let (started, outcome) = match new_provider.start_stream(results).await {
         Ok(()) => (Some(new_provider), SwapOutcome::Swapped),
         Err(e) => (None, SwapOutcome::StartFailed(e.to_string())),
@@ -570,7 +506,7 @@ mod tests {
         // Sends its last chunk 50 ms after stop_stream, like a provider with a request in flight.
         old.late_after_stop = Some((vec![result("last words", true, 4_000)], Duration::from_millis(50)));
         let mut old: Box<dyn STTProvider> = Box::new(old);
-        old.start_stream(signal.attach(&tx, false)).await.unwrap();
+        old.start_stream(signal.attach(&tx)).await.unwrap();
         fake.providers[Party::Them.index()] = Some(old);
         let mut new = Mock::new("them_new", &log);
         new.on_start = vec![result("nuevas palabras", true, 100)];
@@ -595,7 +531,7 @@ mod tests {
         let mut old = Mock::new("you_old", &log);
         old.late_after_stop = Some((vec![result("very late", true, 4_000)], Duration::from_millis(300)));
         let mut old: Box<dyn STTProvider> = Box::new(old);
-        old.start_stream(signal.attach(&tx, false)).await.unwrap();
+        old.start_stream(signal.attach(&tx)).await.unwrap();
         fake.providers[0] = Some(old);
 
         swap_within(&mut fake, Party::You, Mock::boxed("you_new", &log), &AtomicBool::new(false), Duration::from_millis(20)).await;
@@ -605,46 +541,5 @@ mod tests {
         // The pump drops it: its generation (0) is older than the current one (1).
         assert_eq!(got.iter().map(|(g, t, _)| (*g, t.as_str())).collect::<Vec<_>>(), [(0, "very late")]);
         assert_eq!(fake.signals[0].generation(), 1);
-    }
-
-    // ---- timestamps stay on the meeting's time base
-
-    #[test]
-    fn stream_relative_timestamps_move_by_the_stream_start_and_epoch_ones_stay() {
-        assert_eq!(meeting_timestamp(1_500, 60_000), 61_500);
-        assert_eq!(meeting_timestamp(0, 60_000), 60_000);
-        let epoch = 1_800_000_000_000;
-        assert_eq!(meeting_timestamp(epoch, 60_000), epoch);
-        // The first provider starts at the meeting's origin: nothing moves.
-        assert_eq!(meeting_timestamp(1_500, 0), 1_500);
-    }
-
-    #[tokio::test]
-    async fn a_replacement_stream_continues_the_meetings_time_base() {
-        let log: Log = Default::default();
-        let mut fake = FakeLoop::new(Some(Mock::boxed("you_old", &log)), None);
-        // The meeting is 80 ms old when the stream restarts, so zero becomes about 80.
-        tokio::time::sleep(Duration::from_millis(80)).await;
-        let mut new = Mock::new("you_new", &log);
-        new.on_start = vec![
-            result("relative", true, 10),
-            result("epoch", true, 1_800_000_000_000),
-        ];
-        swap(&mut fake, Party::You, Box::new(new), &AtomicBool::new(false)).await;
-        // The adapter forwards asynchronously.
-        tokio::time::sleep(Duration::from_millis(50)).await;
-
-        let got = fake.received(Party::You);
-        assert_eq!(got.len(), 2);
-        assert!(got[0].2 >= 90 && got[0].2 < 2_000, "relative stamp moved onto the meeting's clock: {}", got[0].2);
-        assert_eq!(got[1].2, 1_800_000_000_000, "epoch stamp unchanged");
-    }
-
-    #[test]
-    fn a_replacement_streams_turn_times_move_to_the_meeting_clock() {
-        let mut event: SttEvent = ProviderTurn::Ended { text: "Hi".into(), start_ms: 100, end_ms: Some(400) }.into();
-        move_to_meeting_time(&mut event, 5_000);
-        let SttEvent::Turn(turn) = event else { panic!("still a turn") };
-        assert_eq!(turn, ProviderTurn::Ended { text: "Hi".into(), start_ms: 5_100, end_ms: Some(5_400) });
     }
 }

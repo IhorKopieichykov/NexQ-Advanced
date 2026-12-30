@@ -83,8 +83,8 @@
     "ownNote": "{{side}}：{{language}}，在“音频和设备”中设置。",
     "themSet": "对方（在“音频和设备”中设置）",
     "roomSet": "现场（在“音频和设备”中设置）",
-    "autoNova3": "Nova-3 可以在同一个句子中转录多种语言。",
-    "autoOther": "如果说话时会在句中切换语言，请使用 Deepgram Nova-3。",
+    "autoFlux": "Flux Multilingual 可以跟上中途切换语言的对话。",
+    "autoOther": "如果对话中途会切换语言，请使用 Deepgram Flux Multilingual。",
     "cartesia": "Cartesia 会收到你选择的语言；使用自动检测时由它自行识别。"
   },
   "connection": {
@@ -110,21 +110,11 @@
   },
   "deepgram": {
     "title": "Deepgram 设置",
-    "custom": "自定义",
     "perMin": "${{price}}/分钟",
-    "preset": {
-      "label": "预设",
-      "help": "应用下方设置的现成组合。之后更改其中任何一项，都会显示“自定义”。",
-      "default": "默认",
-      "custom": "你自己组合的下方设置。"
-    },
     "model": {
       "label": "模型",
-      "help": "用哪个 Deepgram 模型转录你的声音。较新的模型更准确，有些费用稍高；Flux 模型还能察觉说话人何时说完。",
-      "default": "Nova 3",
-      "tier": {
-        "latest": "最新"
-      },
+      "help": "用哪个 Deepgram 模型转录你的声音。两者都能察觉说话人何时说完。",
+      "default": "Flux Multilingual",
       "desc": {
         "nova-3": "准确度最高，最新模型",
         "flux-general-en": "能判断说话人何时说完，因此“自动回答”会立即回复（英语）",
@@ -142,47 +132,7 @@
     },
     "flux": {
       "main": "Flux 会告知 NexQ 每位说话人何时说完，所以“自动回答”无需等待 1.5 秒，会立即回复，甚至可以在对方很可能说完时就开始。",
-      "caveat": "它不能区分说话人。NexQ 会把静默的音频也流式传输给它，所以安静的时间也会计入 Deepgram 用量。静音状态下的时间不计入：静音会关闭数据流。"
-    },
-    "smartFormat": {
-      "label": "智能格式",
-      "description": "格式化日期、时间和数字，并添加分段",
-      "help": "整理转录文本：日期、时间、数字和段落。读起来更舒服，但可能会增加一点延迟。",
-      "default": "关"
-    },
-    "interim": {
-      "label": "临时结果",
-      "description": "在你说话时显示临时转录文本（延迟感更低）",
-      "help": "在有人还在说话时就显示文字，随后再定稿。关闭后只显示已完成的短语。",
-      "default": "开"
-    },
-    "punctuate": {
-      "label": "标点",
-      "description": "为转录文本添加标点和大小写",
-      "help": "添加标点和大写字母。关闭后只显示纯文字，出现得稍快一点。",
-      "default": "开"
-    },
-    "vad": {
-      "label": "VAD 事件",
-      "description": "在语音开始或结束时发出事件（改进端点检测）",
-      "help": "让 Deepgram 告知 NexQ 语音何时开始和停止，这有助于找到短语的结尾。",
-      "default": "开"
-    },
-    "endpointing": {
-      "label": "端点检测",
-      "description": "停顿多久算一个短语结束",
-      "help": "Deepgram 等待多长的静默，才把这些词视为已完成的短语。越短，回应越快，但可能在人们想法未完时就把话打断。",
-      "default": "开，300 毫秒",
-      "off": "已停用，使用服务器的默认端点检测",
-      "threshold": {
-        "label": "静默阈值",
-        "description": "检测到这么长的静默时返回转录文本。10 到 999 毫秒效果最好。",
-        "help": "结束一个短语的停顿时长。越低越快，但可能把句子拆开；越高等待越久，句子更完整。",
-        "default": "300 毫秒",
-        "fast": "10 毫秒（快）",
-        "slow": "2000 毫秒（慢）",
-        "ms": "{{value}} 毫秒"
-      }
+      "caveat": "NexQ 会把静默的音频也流式传输给它，所以安静的时间也会计入 Deepgram 用量。静音状态下的时间不计入：静音会关闭数据流。"
     },
     "numerals": {
       "label": "数字",
@@ -195,34 +145,6 @@
       "description": "从转录文本中去除脏话",
       "help": "在转录文本中屏蔽脏话。如果文本会分享或展示给他人，请开启。",
       "default": "关"
-    },
-    "dictation": {
-      "label": "听写",
-      "description": "把口述的标点命令转换为标点（“period” → “.”）",
-      "help": "把口述的标点（例如“comma”）转换为标点符号本身。除非你这样听写，否则请保持关闭。",
-      "default": "关"
-    },
-    "presets": {
-      "default": {
-        "label": "默认",
-        "description": "适合大多数会议的均衡设置"
-      },
-      "low_latency": {
-        "label": "低延迟",
-        "description": "响应最快，后期处理最少"
-      },
-      "high_accuracy": {
-        "label": "高准确度",
-        "description": "转录质量最佳，智能格式"
-      },
-      "meeting_mode": {
-        "label": "会议",
-        "description": "区分说话人，格式化输出"
-      },
-      "economy": {
-        "label": "经济",
-        "description": "Nova 2 模型，成本更低"
-      }
     }
   },
   "voiceNote": {

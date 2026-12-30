@@ -147,7 +147,7 @@ async fn eval_side_wav() {
 
     let signal = SwapSignal::default();
     let (tx, mut rx) = tokio::sync::mpsc::channel(256);
-    let results = signal.attach(&tx, provider.reports_turns());
+    let results = signal.attach(&tx);
     drop(tx);
     provider.start_stream(results).await.expect("the stream starts");
     while !probe.is_resident() {
@@ -171,7 +171,6 @@ async fn eval_side_wav() {
                     }
                     continue;
                 }
-                SttEvent::SpeakersRenumbered => continue,
             };
             for turn in turns.apply(report) {
                 let spoken = |ms: u64| (ms as f64 - started_ms as f64) / 1000.0;

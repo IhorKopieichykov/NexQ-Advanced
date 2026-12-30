@@ -710,7 +710,6 @@
     "cartesiaKeyRefused": "A Cartesia recusou a chave de API ou a conta. Confira em Configurações, Provedores de STT.",
     "connectFailed": "Não foi possível conectar a {{provider}}: {{reason}}",
     "connectionTestFailed": "O teste de conexão falhou: {{reason}}",
-    "keepAliveFailed": "A conexão com o serviço de fala foi interrompida.",
     "keyMissing": "Adicione a sua chave de API de {{provider}} em Configurações, Provedores de STT.",
     "keyRejected": "{{provider}} rejeitou a chave de API. Confira em Configurações, Provedores de STT.",
     "notReady": "O reconhecimento de fala não está pronto. Reinicie o NexQ e tente de novo.",

@@ -1,9 +1,6 @@
 use super::*;
 use crate::db::meetings::{self, MeetingSpeaker};
 use crate::db::{migrations, workspace_migrations};
-use crate::diarize::cluster::OnlineConfig;
-use crate::diarize::pipeline::test_support::{silence, tone, LevelVad, ToneEmbedder};
-use crate::diarize::pipeline::Diarizer;
 
 /// Thresholds in angles: a score is the cosine of the angle between two prints.
 /// T_HI 0.70 is about 45.6 degrees, T_MID 0.55 about 56.6, T_SAME 0.60 about 53.1.
@@ -166,36 +163,23 @@ fn utt(cluster: usize, angle: f32, seconds: f32, start_ms: u64) -> LabelledUtter
 #[test]
 fn local_centroids_follow_the_merges_and_are_keyed_by_row() {
     let history = vec![utt(0, 0.0, 6.0, 0), utt(1, 90.0, 6.0, 7_000), utt(2, 5.0, 6.0, 14_000), utt(1, 91.0, 6.0, 21_000), utt(0, 2.0, 6.0, 28_000), utt(3, 40.0, 4.0, 40_000)];
-    let online = meeting_centroids(&history, &Source::Local { merges: &[(2, 0)] }, &[], false);
+    let online = meeting_centroids(&history, &[(2, 0)], false);
     assert_eq!(online.keys().cloned().collect::<Vec<_>>(), vec!["them:S1", "them:S2"], "cluster 2 became 0; cluster 3 has 4 s only");
     assert!((online["them:S1"].seconds - 18.0).abs() < 1e-3);
-    let in_person = meeting_centroids(&history, &Source::Local { merges: &[(2, 0)] }, &[], true);
+    let in_person = meeting_centroids(&history, &[(2, 0)], true);
     assert_eq!(in_person.keys().cloned().collect::<Vec<_>>(), vec!["speaker_0", "speaker_1"]);
 }
 
 #[test]
 fn a_merge_that_was_not_applied_keeps_the_speaker_apart() {
     let history = vec![utt(0, 0.0, 12.0, 0), utt(2, 5.0, 12.0, 20_000)];
-    let c = meeting_centroids(&history, &Source::Local { merges: &[] }, &[], false);
+    let c = meeting_centroids(&history, &[], false);
     assert_eq!(c.len(), 2, "a renamed speaker is not merged, so it keeps its own voiceprint: {:?}", c.keys());
 }
 
-// ---------------------------------------------------------------- Deepgram: embed-only, by overlap
+// ---------------------------------------------------------------- utterances and lines, by overlap
 
 const T0: u64 = 1_700_000_000_000;
-
-fn line(ts: u64, words: usize, tag: Option<&str>) -> (i64, String, Option<String>) {
-    (ts as i64, vec!["word"; words].join(" "), tag.map(str::to_string))
-}
-
-#[test]
-fn a_saved_line_lasts_until_the_next_one_or_as_long_as_its_words() {
-    let spans = spans_of(&[line(T0, 4, Some("S1")), line(T0 + 60_000, 10, Some("S2")), line(T0 + 61_000, 10, Some("S2")), line(T0 + 90_000, 2, None)]);
-    assert_eq!(spans.len(), 3);
-    assert_eq!((spans[0].start_ms, spans[0].end_ms), (T0, T0 + 3_000), "4 words, then silence: 3 s, not until the next line");
-    assert_eq!(spans[1].end_ms, T0 + 61_000, "the next line starts");
-    assert_eq!(spans[2].end_ms, T0 + 61_000 + 6_000);
-}
 
 #[test]
 fn an_utterance_takes_the_tag_of_the_line_it_mostly_lies_in() {
@@ -211,48 +195,6 @@ fn an_utterance_takes_the_tag_of_the_line_it_mostly_lies_in() {
     assert!(tag_by_overlap(T0 + 8_000, T0 + 12_000, &spans).is_some());
 }
 
-/// The worker's clock and the saved lines share one time base: epoch milliseconds of capture,
-/// the `timestamp_ms` of the audio chunks. Here the audio has a gap in it (a Deepgram reconnect,
-/// a capture hot-swap: nothing is captured for 8 s) and the lines are placed from the same clock.
-#[test]
-fn history_times_and_saved_line_times_share_a_base_across_a_gap_in_the_audio() {
-    let mut worker = Diarizer::new(Box::new(LevelVad), Box::new(ToneEmbedder), OnlineConfig::default());
-    let mut history = Vec::new();
-    let mut now = T0; // epoch ms at the end of the chunk being fed
-    let feed = |worker: &mut Diarizer, history: &mut Vec<LabelledUtterance>, now: &mut u64, audio: &[f32]| {
-        for chunk in audio.chunks(1600) {
-            *now += (chunk.len() * 1000 / 16_000) as u64;
-            history.extend(worker.push(chunk, *now));
-        }
-    };
-    let mut speech = Vec::new();
-    // First person (200 Hz) talks 12 s, then 3 s of silence.
-    speech.extend(tone(200.0, 12.0));
-    speech.extend(silence(3.0));
-    feed(&mut worker, &mut history, &mut now, &speech);
-    let first_speech_ends = now - 3_000;
-    // The capture stops for 8 s (nothing is fed), then the second person (300 Hz) talks 12 s.
-    now += 8_000;
-    let second_starts = now;
-    feed(&mut worker, &mut history, &mut now, &tone(300.0, 12.0));
-    history.extend(worker.flush());
-    assert!(history.len() >= 6, "{}", history.len());
-
-    // Deepgram lines as the frontend saved them: start times on the same clock, no duration.
-    let lines = vec![line(T0, 30, Some("S1")), line(second_starts, 30, Some("S2"))];
-    let spans = spans_of(&lines);
-    let tags: Vec<Option<String>> = history.iter().map(|u| tag_by_overlap(u.start_ms, u.end_ms, &spans)).collect();
-    for (u, tag) in history.iter().zip(&tags) {
-        let expected = if u.start_ms < first_speech_ends { "S1" } else { "S2" };
-        assert_eq!(tag.as_deref(), Some(expected), "utterance at {} ms into the meeting", u.start_ms - T0);
-    }
-
-    // The same lines placed 5 s off the audio's clock would be assigned wrongly: both sides must be on one base.
-    let skewed = spans_of(&[line(T0 + 5_000, 30, Some("S1")), line(second_starts + 5_000, 30, Some("S2"))]);
-    let wrong = history.iter().filter(|u| tag_by_overlap(u.start_ms, u.end_ms, &skewed).as_deref() != Some(if u.start_ms < first_speech_ends { "S1" } else { "S2" })).count();
-    assert!(wrong > 0, "a skew does show");
-}
-
 fn segment(conn: &Connection, id: &str, meeting: &str, speaker: &str, ts: u64, text: &str, tag: Option<&str>) {
     conn.execute(
         "INSERT INTO transcript_segments (id, meeting_id, text, speaker, speaker_id, timestamp_ms, is_final, confidence, created_at, speaker_tag)
@@ -260,25 +202,6 @@ fn segment(conn: &Connection, id: &str, meeting: &str, speaker: &str, ts: u64, t
         params![id, meeting, text, speaker, ts as i64, tag],
     )
     .unwrap();
-}
-
-#[test]
-fn the_deepgram_path_builds_one_voiceprint_per_tag_from_the_saved_lines() {
-    let conn = db();
-    // The history has local cluster numbers that mean nothing here (cluster 5 and 9); Deepgram's lines decide.
-    let mut history = Vec::new();
-    for i in 0..4 {
-        history.push(utt(5, 0.0 + i as f32, 4.0, T0 + i * 5_000));
-        history.push(utt(9, 90.0 + i as f32, 4.0, T0 + 40_000 + i * 5_000));
-    }
-    segment(&conn, "a", "m1", "Them", T0, &"word ".repeat(40), Some("S1"));
-    segment(&conn, "b", "m1", "Them", T0 + 40_000, &"word ".repeat(40), Some("S2"));
-    segment(&conn, "c", "m1", "User", T0 + 20_000, "mic line", None);
-    let changed = process_meeting(&conn, "m1", &history, &Source::Deepgram).unwrap();
-    assert!(!changed, "nobody is remembered yet");
-    let prints = meeting_prints(&conn, "m1").unwrap();
-    assert_eq!(prints.keys().cloned().collect::<Vec<_>>(), vec!["them:S1", "them:S2"]);
-    assert!(prints["them:S1"].embedding[0] > 0.99 && prints["them:S2"].embedding[1] > 0.99);
 }
 
 // ---------------------------------------------------------------- matching bands
@@ -368,7 +291,7 @@ fn speakers_with_no_voiceprint_are_not_matched() {
     known_person(&conn, "John", 0.0, "m0");
     // Under ten seconds there is no print at all.
     let history = vec![utt(0, 0.0, 4.0, 0), utt(0, 1.0, 4.0, 5_000)];
-    process_meeting(&conn, "m1", &history, &Source::Local { merges: &[] }).unwrap();
+    process_meeting(&conn, "m1", &history, &[]).unwrap();
     assert_eq!(count(&conn, "SELECT COUNT(*) FROM meeting_speaker_prints"), 0);
     assert_eq!(row(&conn, "m1", "them:S1"), None);
 }
@@ -379,7 +302,7 @@ fn in_person_speakers_are_matched_under_their_speaker_key() {
     conn.execute("UPDATE meetings SET audio_mode = 'in_person' WHERE id = 'm1'", []).unwrap();
     let john = known_person(&conn, "John", 0.0, "m0");
     let history = vec![utt(1, 4.0, 6.0, 0), utt(1, 6.0, 6.0, 8_000)];
-    assert!(process_meeting(&conn, "m1", &history, &Source::Local { merges: &[] }).unwrap());
+    assert!(process_meeting(&conn, "m1", &history, &[]).unwrap());
     let r = row(&conn, "m1", "speaker_1").unwrap();
     assert_eq!((r.0.as_str(), r.1), ("John", Some(john.id)));
     let source: String = conn.query_row("SELECT source FROM meeting_speakers WHERE speaker_id = 'speaker_1'", [], |r| r.get(0)).unwrap();
@@ -659,7 +582,7 @@ fn the_save_first_then_the_pass_after_the_meeting() {
     let conn = db();
     known_person(&conn, "John", 0.0, "m0");
     after_the_save(&conn);
-    process_meeting(&conn, "m1", &history_for_two_speakers(), &Source::Local { merges: &[] }).unwrap();
+    process_meeting(&conn, "m1", &history_for_two_speakers(), &[]).unwrap();
     assert_eq!(
         summary(&conn, "m1"),
         vec![("them".into(), "Them".into(), false), ("them:S1".into(), "John".into(), true), ("them:S2".into(), "Erin".into(), true), ("you".into(), "You".into(), false)]
@@ -670,7 +593,7 @@ fn the_save_first_then_the_pass_after_the_meeting() {
 fn the_pass_after_the_meeting_first_then_the_save() {
     let conn = db();
     known_person(&conn, "John", 0.0, "m0");
-    process_meeting(&conn, "m1", &history_for_two_speakers(), &Source::Local { merges: &[] }).unwrap();
+    process_meeting(&conn, "m1", &history_for_two_speakers(), &[]).unwrap();
     assert_eq!(row(&conn, "m1", "them:S1").unwrap().0, "John", "the match already wrote the name and made the row");
     after_the_save(&conn);
     assert_eq!(
@@ -687,9 +610,9 @@ fn both_orders_end_with_the_same_people_and_prints() {
         known_person(&conn, "John", 0.0, "m0");
         if order_save_first {
             after_the_save(&conn);
-            process_meeting(&conn, "m1", &history_for_two_speakers(), &Source::Local { merges: &[] }).unwrap();
+            process_meeting(&conn, "m1", &history_for_two_speakers(), &[]).unwrap();
         } else {
-            process_meeting(&conn, "m1", &history_for_two_speakers(), &Source::Local { merges: &[] }).unwrap();
+            process_meeting(&conn, "m1", &history_for_two_speakers(), &[]).unwrap();
             after_the_save(&conn);
         }
         // Running the whole thing again changes nothing (idempotent).
@@ -733,7 +656,7 @@ fn a_save_keeps_a_suggestion_and_a_user_name_overrides_a_match() {
 fn a_matched_speaker_the_frontend_never_heard_of_stays_after_the_save() {
     let conn = db();
     known_person(&conn, "John", 0.0, "m0");
-    process_meeting(&conn, "m1", &history_for_two_speakers(), &Source::Local { merges: &[] }).unwrap();
+    process_meeting(&conn, "m1", &history_for_two_speakers(), &[]).unwrap();
     save(&conn, "m1", &[("you", "You"), ("them", "Them")]);
     assert_eq!(row(&conn, "m1", "them:S1").map(|r| r.0), Some("John".into()));
 }
@@ -922,7 +845,7 @@ fn a_live_match_that_was_only_shown_stores_no_person_and_no_print() {
     let john = known_person(&conn, "John", 0.0, "m0");
     let (people, prints) = (count(&conn, "SELECT COUNT(*) FROM people"), count(&conn, "SELECT COUNT(*) FROM voiceprints"));
     // The overlay showed John live, and the user did nothing: the outcome is empty.
-    process_meeting_with(&conn, "m1", &[utt(0, 4.0, 6.0, 0), utt(0, 6.0, 6.0, 7_000)], &Source::Local { merges: &[] }, &LiveOutcome::default()).unwrap();
+    process_meeting_with(&conn, "m1", &[utt(0, 4.0, 6.0, 0), utt(0, 6.0, 6.0, 7_000)], &[], &LiveOutcome::default()).unwrap();
     assert_eq!(row(&conn, "m1", "them:S1"), Some(("John".into(), Some(john.id), None)), "the pass of the whole meeting named him");
     assert_eq!((count(&conn, "SELECT COUNT(*) FROM people"), count(&conn, "SELECT COUNT(*) FROM voiceprints")), (people, prints), "no person and no print came from matching");
 }
@@ -934,7 +857,7 @@ fn an_accepted_live_suggestion_links_the_person_and_teaches_the_voice_in_both_or
         let conn = db();
         let john = known_person(&conn, "John", 0.0, "m0");
         let live = outcome(&[("them:S1", &john.id)], &[], &[]);
-        let pass = |c: &Connection| process_meeting_with(c, "m1", &history_for_a_fair_match(), &Source::Local { merges: &[] }, &live).unwrap();
+        let pass = |c: &Connection| process_meeting_with(c, "m1", &history_for_a_fair_match(), &[], &live).unwrap();
         let placeholder = |c: &Connection| save(c, "m1", &[("them", "Them"), ("them:S1", saved_name)]);
         if save_first {
             placeholder(&conn);
@@ -959,7 +882,7 @@ fn a_rejected_live_suggestion_teaches_a_reject_and_is_not_offered_again() {
     let conn = db();
     let john = known_person(&conn, "John", 0.0, "m0");
     let live = outcome(&[], &[("them:S1", &john.id)], &[]);
-    process_meeting_with(&conn, "m1", &history_for_a_fair_match(), &Source::Local { merges: &[] }, &live).unwrap();
+    process_meeting_with(&conn, "m1", &history_for_a_fair_match(), &[], &live).unwrap();
     assert_eq!(prints_count(&conn, &john.id, "reject"), 1);
     assert_eq!(prints_count(&conn, &john.id, "positive"), 1, "a reject adds no positive print");
     assert_eq!(row(&conn, "m1", "them:S1"), None, "the same voice is not suggested as John again");
@@ -971,7 +894,7 @@ fn a_speaker_the_user_named_live_is_left_alone_by_the_match_of_the_whole_meeting
     let john = known_person(&conn, "John", 0.0, "m0");
     let live = outcome(&[], &[], &["them:S1"]);
     // The pass runs before the overlay's save: the row does not exist yet, and the voice is John's.
-    process_meeting_with(&conn, "m1", &[utt(0, 4.0, 6.0, 0), utt(0, 6.0, 6.0, 7_000)], &Source::Local { merges: &[] }, &live).unwrap();
+    process_meeting_with(&conn, "m1", &[utt(0, 4.0, 6.0, 0), utt(0, 6.0, 6.0, 7_000)], &[], &live).unwrap();
     assert_eq!(row(&conn, "m1", "them:S1"), None, "not named John behind the user's back");
     save(&conn, "m1", &[("them:S1", "Erin")]);
     assert_eq!(prints_count(&conn, &john.id, "reject"), 0, "nothing taught against John");
@@ -984,7 +907,7 @@ fn live_decisions_follow_the_speakers_the_meeting_merged() {
     // Cluster 2 was merged into cluster 0 after the meeting: the user's accept on "them:S3" is for "them:S1".
     let history = vec![utt(0, 50.0, 6.0, 0), utt(2, 51.0, 6.0, 7_000)];
     let live = outcome(&[("them:S3", &john.id)], &[], &[]);
-    process_meeting_with(&conn, "m1", &history, &Source::Local { merges: &[(2, 0)] }, &live).unwrap();
+    process_meeting_with(&conn, "m1", &history, &[(2, 0)], &live).unwrap();
     assert_eq!(row(&conn, "m1", "them:S1"), Some(("John".into(), Some(john.id), None)));
     assert_eq!(row(&conn, "m1", "them:S3"), None);
 }

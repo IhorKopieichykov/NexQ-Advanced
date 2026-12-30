@@ -25,12 +25,9 @@ export function KeytermsFromVocabularyRow() {
     };
   }, []);
 
-  const text =
-    usage && !usage.deepgram_model_supported
-      ? t("keytermsRow.noModel")
-      : usage
-        ? t("keytermsRow.from", { count: usage.deepgram, max: DEEPGRAM_MAX_KEYTERMS })
-        : t("keytermsRow.fromLoading", { max: DEEPGRAM_MAX_KEYTERMS });
+  const text = usage
+    ? t("keytermsRow.from", { count: usage.deepgram, max: DEEPGRAM_MAX_KEYTERMS })
+    : t("keytermsRow.fromLoading", { max: DEEPGRAM_MAX_KEYTERMS });
 
   return (
     <div className="flex flex-col gap-2">

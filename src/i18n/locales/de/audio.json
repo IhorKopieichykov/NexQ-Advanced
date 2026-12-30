@@ -7,7 +7,7 @@
     "defaultOption": "Standard: {{language}}",
     "autoWontWorkOne": "Die automatische Erkennung funktioniert nicht für diese Seite: {{sides}}. Sehen Sie sich die Karte unten an oder wählen Sie eine Sprache.",
     "autoWontWorkMany": "Die automatische Erkennung funktioniert nicht für diese Seiten: {{sides}}. Sehen Sie sich die Karten unten an oder wählen Sie eine Sprache.",
-    "autoSwitching": "Für Sprache, die mitten im Satz die Sprache wechselt, verwenden Sie Deepgram Nova-3."
+    "autoSwitching": "Für Gespräche, die zwischen Sprachen wechseln, verwenden Sie Deepgram Flux Multilingual."
   },
   "party": {
     "youDescription": "Ihr Mikrofon, verwendet in Online-Meetings",
@@ -149,20 +149,14 @@
     "switchLabel": "Sprecher unterscheiden",
     "switchDescription": "Nennt jede Stimme auf der anderen Seite Sprecher 1, Sprecher 2 und so weiter. Sie können sie jederzeit umbenennen. Ihre eigene Stimme ist immer „Ich“.",
     "off": "Aus",
-    "howLabel": "Wie",
-    "howHelp": "„Beste verfügbare Option“ lässt die Spracherkennung das übernehmen, wenn sie es kann (Deepgram Nova), und nutzt sonst diesen PC. „Nur auf diesem PC“ fragt nie einen Onlinedienst.",
-    "best": "Beste verfügbare Option",
-    "local": "Nur auf diesem PC",
     "sideThem": "Andere",
     "sideRoom": "Raum",
-    "statusProvider": "{{side}}: Deepgram unterscheidet Sprecher",
     "statusThisPc": "{{side}}: dieser PC",
     "statusNeedsModel": "Benötigt das Stimmmodell ({{size}})",
     "statusDownloading": "Stimmmodell ({{size}}) wird heruntergeladen{{percent}}",
     "statusFailed": "Das Stimmmodell wurde nicht vollständig heruntergeladen",
     "statusReadFailed": "Es konnte nicht geprüft werden, ob das Stimmmodell auf diesem PC liegt.",
     "retryHelp": "Prüft erneut, ob das Stimmmodell auf diesem PC liegt. Dabei wird nichts heruntergeladen.",
-    "statusLocalOff": "{{side}}: Diese Engine kann Sprecher nicht unterscheiden",
     "inPersonNone": "„Sprecher unterscheiden“ ist an, aber diese Engine kann Stimmen noch nicht unterscheiden, daher wird alles mit „Raum“ beschriftet.",
     "download": "Herunterladen",
     "tryAgain": "Erneut versuchen",
@@ -189,10 +183,7 @@
     "parakeetVietnamese": "Die enthaltenen Parakeet-Modelle unterstützen kein Vietnamesisch. Wählen Sie Deepgram Flux Multilingual oder Cartesia.",
     "parakeetCtcEnglish": "Parakeet CTC 110M unterstützt nur Englisch. Wählen Sie für mehrsprachige Transkription Parakeet TDT 0.6B v3.",
     "parakeetV3": "{{model}} transkribiert nur 25 europäische Sprachen. Wählen Sie für diese Sprache Deepgram Flux Multilingual oder Cartesia.",
-    "fluxEnglishOnlyMulti": "Flux transkribiert nur Englisch. Wechseln Sie für diese Sprache zu Flux Multilingual oder Nova-3.",
-    "fluxEnglishOnly": "Flux transkribiert nur Englisch. Wechseln Sie für diese Sprache zu Nova-3.",
-    "fluxMultiNoCover": "Flux Multilingual deckt diese Sprache nicht ab. Wechseln Sie zu Nova-3.",
-    "deepgramVietnamese": "Wählen Sie ein Deepgram-Modell, das Vietnamesisch unterstützt, zum Beispiel Nova-3.",
+    "fluxEnglishOnly": "Flux transkribiert nur Englisch. Wechseln Sie für diese Sprache zu Flux Multilingual.",
     "cartesia": "Cartesia deckt diese Sprache nicht ab. Wählen Sie dafür einen anderen Anbieter."
   },
   "autoDetect": {

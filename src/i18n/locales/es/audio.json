@@ -7,7 +7,7 @@
     "defaultOption": "Predeterminado: {{language}}",
     "autoWontWorkOne": "La detección automática no funcionará para: {{sides}}. Consulta su tarjeta más abajo o elige un idioma.",
     "autoWontWorkMany": "La detección automática no funcionará para: {{sides}}. Consulta sus tarjetas más abajo o elige un idioma.",
-    "autoSwitching": "Para voz que cambia de idioma en mitad de una frase, usa Deepgram Nova-3."
+    "autoSwitching": "Para conversaciones que cambian de idioma, usa Deepgram Flux Multilingual."
   },
   "party": {
     "youDescription": "Tu micrófono, usado en reuniones en línea",
@@ -149,20 +149,14 @@
     "switchLabel": "Distinguir hablantes",
     "switchDescription": "Etiqueta cada voz de la otra parte como Hablante 1, Hablante 2 y así sucesivamente. Puedes cambiarles el nombre cuando quieras. Tu propia voz siempre es \"Tú\".",
     "off": "Desactivado",
-    "howLabel": "Cómo",
-    "howHelp": "La mejor disponible deja que lo haga el motor de voz cuando puede (Deepgram Nova) y usa este PC en los demás casos. Solo en este PC nunca consulta a un servicio en línea.",
-    "best": "La mejor disponible",
-    "local": "Solo en este PC",
     "sideThem": "Otros",
     "sideRoom": "Sala",
-    "statusProvider": "{{side}}: Deepgram distingue a los hablantes",
     "statusThisPc": "{{side}}: este PC",
     "statusNeedsModel": "Requiere el modelo de voz de {{size}}",
     "statusDownloading": "Descargando el modelo de voz de {{size}}{{percent}}",
     "statusFailed": "El modelo de voz no terminó de descargarse",
     "statusReadFailed": "No se pudo comprobar si el modelo de voz está en este PC.",
     "retryHelp": "Comprueba de nuevo si el modelo de voz está en este PC. Con esto no se descarga nada.",
-    "statusLocalOff": "{{side}}: este motor no puede distinguir hablantes",
     "inPersonNone": "Hablantes está activado, pero este motor todavía no puede distinguir voces, así que todo se etiqueta como \"Sala\".",
     "download": "Descargar",
     "tryAgain": "Reintentar",
@@ -189,10 +183,7 @@
     "parakeetVietnamese": "Los modelos Parakeet incluidos no admiten vietnamita. Elige Deepgram Flux Multilingual o Cartesia.",
     "parakeetCtcEnglish": "Parakeet CTC 110M solo admite inglés. Elige Parakeet TDT 0.6B v3 para transcribir en varios idiomas.",
     "parakeetV3": "{{model}} solo transcribe 25 idiomas europeos. Para este idioma, elige Deepgram Flux Multilingual o Cartesia.",
-    "fluxEnglishOnlyMulti": "Flux solo transcribe en inglés. Cambia a Flux Multilingual o a Nova-3 para este idioma.",
-    "fluxEnglishOnly": "Flux solo transcribe en inglés. Cambia a Nova-3 para este idioma.",
-    "fluxMultiNoCover": "Flux Multilingual no admite este idioma. Cambia a Nova-3.",
-    "deepgramVietnamese": "Selecciona un modelo de Deepgram que admita vietnamita, como Nova-3.",
+    "fluxEnglishOnly": "Flux solo transcribe en inglés. Cambia a Flux Multilingual para este idioma.",
     "cartesia": "Cartesia no admite este idioma. Elige otro proveedor para él."
   },
   "autoDetect": {

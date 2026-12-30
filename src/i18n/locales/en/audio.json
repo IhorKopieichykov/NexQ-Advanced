@@ -7,7 +7,7 @@
     "defaultOption": "Default: {{language}}",
     "autoWontWorkOne": "Auto-detect won't work for {{sides}}. See its card below, or pick a language.",
     "autoWontWorkMany": "Auto-detect won't work for {{sides}}. See their cards below, or pick a language.",
-    "autoSwitching": "For speech that switches languages mid-sentence, use Deepgram Nova-3."
+    "autoSwitching": "For speech that switches languages mid-conversation, use Deepgram Flux Multilingual."
   },
   "party": {
     "youDescription": "Your microphone, used in online meetings",
@@ -149,20 +149,14 @@
     "switchLabel": "Tell speakers apart",
     "switchDescription": "Names each voice on the other side Speaker 1, Speaker 2 and so on. You can rename them any time. Your own voice is always You.",
     "off": "Off",
-    "howLabel": "How",
-    "howHelp": "Best available lets the speech engine do it when it can (Deepgram Nova) and uses this PC otherwise. Only on this PC never asks an online service.",
-    "best": "Best available",
-    "local": "Only on this PC",
     "sideThem": "Them",
     "sideRoom": "Room",
-    "statusProvider": "{{side}}: Deepgram tells speakers apart",
     "statusThisPc": "{{side}}: this PC",
     "statusNeedsModel": "Needs the {{size}} voice model",
     "statusDownloading": "Downloading the {{size}} voice model{{percent}}",
     "statusFailed": "The voice model did not finish downloading",
     "statusReadFailed": "Couldn't check whether the voice model is on this PC.",
     "retryHelp": "Checks again whether the voice model is on this PC. Nothing is downloaded by this.",
-    "statusLocalOff": "{{side}}: this engine can't tell speakers apart",
     "inPersonNone": "Speakers are on, but this engine can't tell voices apart yet, so everything is labeled Room.",
     "download": "Download",
     "tryAgain": "Try again",
@@ -189,10 +183,7 @@
     "parakeetVietnamese": "The included Parakeet models do not support Vietnamese. Choose Deepgram Flux Multilingual or Cartesia.",
     "parakeetCtcEnglish": "Parakeet CTC 110M is English-only. Choose Parakeet TDT 0.6B v3 for multilingual transcription.",
     "parakeetV3": "{{model}} transcribes 25 European languages only. Choose Deepgram Flux Multilingual or Cartesia for this language.",
-    "fluxEnglishOnlyMulti": "Flux transcribes English only. Switch to Flux Multilingual or Nova-3 for this language.",
-    "fluxEnglishOnly": "Flux transcribes English only. Switch to Nova-3 for this language.",
-    "fluxMultiNoCover": "Flux Multilingual doesn't cover this language. Switch to Nova-3.",
-    "deepgramVietnamese": "Select a Deepgram model that supports Vietnamese, such as Nova-3.",
+    "fluxEnglishOnly": "Flux transcribes English only. Switch to Flux Multilingual for this language.",
     "cartesia": "Cartesia doesn't cover this language. Choose another provider for it."
   },
   "autoDetect": {

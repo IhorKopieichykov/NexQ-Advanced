@@ -83,8 +83,8 @@
     "ownNote": "{{side}} : {{language}}, défini dans Audio et appareils.",
     "themSet": "Autres (défini dans Audio et appareils)",
     "roomSet": "Salle (défini dans Audio et appareils)",
-    "autoNova3": "Nova-3 peut transcrire plusieurs langues au sein d'une même phrase.",
-    "autoOther": "Pour une parole qui change de langue en pleine phrase, utilisez Deepgram Nova-3.",
+    "autoFlux": "Flux Multilingual suit une conversation qui change de langue.",
+    "autoOther": "Pour une conversation qui change de langue, utilisez Deepgram Flux Multilingual.",
     "cartesia": "Cartesia reçoit la langue choisie et, avec la détection automatique, la détecte elle-même."
   },
   "connection": {
@@ -112,21 +112,11 @@
   },
   "deepgram": {
     "title": "Paramètres Deepgram",
-    "custom": "Personnalisé",
     "perMin": "{{price}} $/min",
-    "preset": {
-      "label": "Préréglage",
-      "help": "Applique une combinaison prête à l'emploi des paramètres ci-dessous. Si vous en modifiez un ensuite, Personnalisé s'affiche.",
-      "default": "Par défaut",
-      "custom": "Votre propre combinaison des paramètres ci-dessous."
-    },
     "model": {
       "label": "Modèle",
-      "help": "Le modèle Deepgram qui vous transcrit. Les modèles récents sont plus précis et certains coûtent un peu plus ; les modèles Flux repèrent aussi quand un intervenant a fini.",
-      "default": "Nova 3",
-      "tier": {
-        "latest": "Récent"
-      },
+      "help": "Le modèle Deepgram qui vous transcrit. Les deux repèrent quand un intervenant a fini.",
+      "default": "Flux Multilingual",
       "desc": {
         "nova-3": "Meilleure précision, dernier modèle",
         "flux-general-en": "Repère la fin de parole d'un intervenant, la réponse automatique répond donc aussitôt (anglais)",
@@ -144,47 +134,7 @@
     },
     "flux": {
       "main": "Flux indique à NexQ quand chaque intervenant a fini, la réponse automatique répond donc tout de suite au lieu d'attendre 1,5 s, et peut démarrer sur une fin probable.",
-      "caveat": "Il ne distingue pas les intervenants. NexQ lui envoie le silence en continu, les temps calmes comptent donc dans l'utilisation de Deepgram. Pas le temps en sourdine : couper le son ferme le flux."
-    },
-    "smartFormat": {
-      "label": "Mise en forme intelligente",
-      "description": "Met en forme les dates, les heures et les nombres, et ajoute des sauts de paragraphe",
-      "help": "Met la transcription en ordre : dates, heures, nombres et paragraphes. Elle se lit mieux, et cela peut ajouter un léger délai.",
-      "default": "Désactivé"
-    },
-    "interim": {
-      "label": "Résultats provisoires",
-      "description": "Affiche des transcriptions partielles pendant que vous parlez (impression de latence réduite)",
-      "help": "Affiche les mots pendant que quelqu'un parle encore, puis les fixe. Désactivez pour ne voir que les phrases terminées.",
-      "default": "Activé"
-    },
-    "punctuate": {
-      "label": "Ponctuation",
-      "description": "Ajoute la ponctuation et les majuscules à la transcription",
-      "help": "Ajoute la ponctuation et les majuscules. Désactivez pour obtenir les mots seuls, qui apparaissent un peu plus vite.",
-      "default": "Activé"
-    },
-    "vad": {
-      "label": "Événements VAD",
-      "description": "Émet des événements au début et à la fin de la parole (améliore la détection de fin de phrase)",
-      "help": "Permet à Deepgram d'indiquer à NexQ quand la parole commence et s'arrête, ce qui l'aide à repérer la fin d'une phrase.",
-      "default": "Activé"
-    },
-    "endpointing": {
-      "label": "Détection de fin de phrase",
-      "description": "La durée d'une pause qui termine une phrase",
-      "help": "Le temps de silence que Deepgram attend avant de considérer les mots comme une phrase terminée. Plus court répond plus vite mais peut couper la parole en pleine idée.",
-      "default": "Activée, 300 ms",
-      "off": "Désactivée, la détection de fin de phrase par défaut du serveur est utilisée",
-      "threshold": {
-        "label": "Seuil de silence",
-        "description": "Renvoie la transcription quand un silence de cette durée est détecté. De 10 à 999 ms donne les meilleurs résultats.",
-        "help": "La durée de pause qui termine une phrase. Plus bas est plus rapide et peut couper des phrases ; plus haut attend plus longtemps et les garde entières.",
-        "default": "300 ms",
-        "fast": "10 ms (rapide)",
-        "slow": "2000 ms (lent)",
-        "ms": "{{value}} ms"
-      }
+      "caveat": "NexQ lui envoie le silence en continu, les temps calmes comptent donc dans l'utilisation de Deepgram. Pas le temps en sourdine : couper le son ferme le flux."
     },
     "numerals": {
       "label": "Chiffres",
@@ -197,34 +147,6 @@
       "description": "Retire les grossièretés de la transcription",
       "help": "Masque les gros mots dans la transcription. Activez-le si le texte est partagé ou montré à d'autres personnes.",
       "default": "Désactivé"
-    },
-    "dictation": {
-      "label": "Dictée",
-      "description": "Met en forme les commandes de ponctuation parlées (« point » → « . »)",
-      "help": "Transforme la ponctuation parlée, comme « virgule », en signe correspondant. Laissez désactivé sauf si vous dictez ainsi.",
-      "default": "Désactivé"
-    },
-    "presets": {
-      "default": {
-        "label": "Par défaut",
-        "description": "Paramètres équilibrés pour la plupart des réunions"
-      },
-      "low_latency": {
-        "label": "Faible latence",
-        "description": "Réponse la plus rapide, post-traitement minimal"
-      },
-      "high_accuracy": {
-        "label": "Haute précision",
-        "description": "Meilleure qualité de transcription, mise en forme intelligente"
-      },
-      "meeting_mode": {
-        "label": "Réunion",
-        "description": "Détection des intervenants, sortie mise en forme"
-      },
-      "economy": {
-        "label": "Économique",
-        "description": "Modèle Nova 2, coût réduit"
-      }
     }
   },
   "voiceNote": {

@@ -11,9 +11,6 @@ use crate::audio::AudioChunk;
 pub enum SttEvent {
     Transcript(TranscriptResult),
     Turn(ProviderTurn),
-    /// The speaker tags that follow are counted anew (a new connection): "S2"
-    /// may be someone else than before.
-    SpeakersRenumbered,
 }
 
 impl From<TranscriptResult> for SttEvent {
@@ -33,7 +30,7 @@ impl SttEvent {
     pub fn transcript(self) -> Option<TranscriptResult> {
         match self {
             SttEvent::Transcript(result) => Some(result),
-            SttEvent::Turn(_) | SttEvent::SpeakersRenumbered => None,
+            SttEvent::Turn(_) => None,
         }
     }
 }
@@ -64,8 +61,7 @@ impl ReceiveTranscripts for mpsc::Receiver<SttEvent> {
     }
 }
 
-/// What a provider that finds the turns itself (Deepgram Flux, Cartesia, `BufferedStt`) says
-/// about the speaker's turn. It only reports; `pipeline::side::turns` keeps the
+/// What a provider says about the speaker's turn. It only reports; `pipeline::side::turns` keeps the
 /// turn. Texts are the whole turn so far and may be empty; times are epoch ms.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProviderTurn {
@@ -96,7 +92,7 @@ pub struct TranscriptResult {
     #[serde(skip)]
     pub segment_id: Option<String>,
     /// How long the recognized speech lasts (ms from `timestamp_ms`), when
-    /// the provider reports it (Deepgram). Used to measure pauses from the
+    /// the provider reports it. Used to measure pauses from the
     /// end of a final rather than its start.
     #[serde(default)]
     pub duration_ms: Option<u64>,
@@ -167,7 +163,8 @@ impl STTProviderType {
 }
 
 /// Trait that all STT providers implement.
-/// Each provider receives audio chunks and emits transcript results.
+/// Each provider receives audio chunks and sends what it heard and the turns it found
+/// (`SttEvent`), stamped in epoch ms.
 #[async_trait]
 pub trait STTProvider: Send + Sync {
     /// Human-readable name for this provider.
@@ -201,12 +198,6 @@ pub trait STTProvider: Send + Sync {
     /// The party was muted or unmuted. A provider that bills for an open
     /// stream can close it while muted. Must not block: the audio loop calls it.
     fn set_muted(&mut self, _muted: bool) {}
-
-    /// Whether the provider sends `ProviderTurn`s itself. For one that
-    /// doesn't, turns are made from its results.
-    fn reports_turns(&self) -> bool {
-        false
-    }
 }
 
 /// The language to put on a transcript line: the one the user picked, or
@@ -228,6 +219,14 @@ pub fn mute_changed(applied: &mut bool, muted: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_diarization_tag_is_the_in_person_speaker_one_below() {
+        assert_eq!(diarized_speaker_id("S1").as_deref(), Some("speaker_0"));
+        assert_eq!(diarized_speaker_id("S12").as_deref(), Some("speaker_11"));
+        assert_eq!(diarized_speaker_id("S0"), None);
+        assert_eq!(diarized_speaker_id("x"), None);
+    }
 
     /// The audio loop tells a provider about mute only when the flag changes.
     #[test]

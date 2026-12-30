@@ -908,17 +908,6 @@ export async function getPauseThreshold(): Promise<number> {
   return invoke("get_pause_threshold");
 }
 
-// == IPC: Deepgram Cost Estimation ==
-
-export async function estimateDeepgramCost(durationMinutes: number): Promise<{
-  cost_usd: number;
-  streams: number;
-  rate_per_min: number;
-}> {
-  const result = await invoke<string>("estimate_deepgram_cost", { durationMinutes });
-  return JSON.parse(result);
-}
-
 // == IPC: RAG (Context Intelligence) ==
 
 export async function rebuildRagIndex(): Promise<void> {

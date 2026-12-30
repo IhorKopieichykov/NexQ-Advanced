@@ -211,7 +211,7 @@ function runJob(job: string, mode: string | null, bus: Emitter) {
 
 /** The speakers setting and anything else the store has to hold for the flow. */
 export function recognizeStoreDefaults(params: URLSearchParams): Record<string, unknown> {
-  return { speakers: { enabled: true, localOnly: true, recognizePeople: params.get("memory") !== "0" } };
+  return { speakers: { enabled: true, recognizePeople: params.get("memory") !== "0" } };
 }
 
 /** A short quiet tone as a data address, so the sample buttons have something to play in the browser. */

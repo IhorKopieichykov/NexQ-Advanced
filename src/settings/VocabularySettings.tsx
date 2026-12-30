@@ -37,7 +37,6 @@ export function VocabularySettings() {
   const t = useT("vocabulary");
   const workspaces = useWorkspaceStore((s) => s.workspaces);
   const audioConfig = useConfigStore((s) => s.meetingAudioConfig);
-  const deepgramModel = useConfigStore((s) => s.deepgramConfig.model);
   const inPerson = useMeetingStore((s) => skipYouStt(s.audioMode));
   const [scope, setScope] = useState<string>(GLOBAL);
   const [terms, setTerms] = useState<string[]>([]);
@@ -213,7 +212,7 @@ export function VocabularySettings() {
     [workspaces, t],
   );
 
-  const lines = usedNow(audioConfig, deepgramModel, usage, inPerson);
+  const lines = usedNow(audioConfig, usage, inPerson);
 
   return (
     <div className="flex flex-col gap-8">
@@ -404,13 +403,11 @@ export function VocabularySettings() {
             <Use
               name={t("providers.deepgramName")}
               detail={
-                usage && !usage.deepgram_model_supported
-                  ? t("providers.deepgramNoList")
-                  : usage
-                    ? t("providers.deepgramDetailCount", { max: DEEPGRAM_MAX_KEYTERMS, n: usage.deepgram, total: usage.total })
-                    : t("providers.deepgramDetail", { max: DEEPGRAM_MAX_KEYTERMS })
+                usage
+                  ? t("providers.deepgramDetailCount", { max: DEEPGRAM_MAX_KEYTERMS, n: usage.deepgram, total: usage.total })
+                  : t("providers.deepgramDetail", { max: DEEPGRAM_MAX_KEYTERMS })
               }
-              active={!usage || usage.deepgram_model_supported}
+              active
             />
             <Use
               name={t("providers.aiName")}
