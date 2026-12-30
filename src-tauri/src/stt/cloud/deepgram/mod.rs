@@ -19,6 +19,7 @@ pub mod flux;
 // Words of one result cut into runs of one speaker
 pub mod speaker_runs;
 
+use crate::stt::time::epoch_ms;
 use crate::stt::provider::{ProviderTurn, SttEvent};
 use async_trait::async_trait;
 use futures::stream::SplitSink;
@@ -247,13 +248,6 @@ impl AudioTimeline {
         let &(audio_ms, epoch_ms) = self.resumes.iter().rev().find(|(audio_ms, _)| *audio_ms <= offset_ms)?;
         Some(epoch_ms + (offset_ms - audio_ms))
     }
-}
-
-fn epoch_now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
 }
 
 /// Deepgram streaming STT provider.
@@ -653,7 +647,7 @@ impl DeepgramSTT {
         let timestamp_ms = response
             .start
             .and_then(|s| timeline.epoch_at((s.max(0.0) * 1000.0) as u64))
-            .unwrap_or_else(|| epoch_now_ms().saturating_sub(duration_ms.unwrap_or(0)));
+            .unwrap_or_else(|| epoch_ms().saturating_sub(duration_ms.unwrap_or(0)));
 
         let result = TranscriptResult {
             text,
@@ -680,7 +674,7 @@ impl DeepgramSTT {
         let Some(message) = FluxMessage::parse(json_str) else { return Vec::new() };
         match message {
             FluxMessage::TurnInfo(info) => {
-                let (turn, result) = turns.on_turn_info(&info, |ms| timeline.epoch_at(ms), epoch_now_ms());
+                let (turn, result) = turns.on_turn_info(&info, |ms| timeline.epoch_at(ms), epoch_ms());
                 return turn.map(SttEvent::from).into_iter().chain(result.map(SttEvent::from)).collect();
             }
             FluxMessage::Connected => {
@@ -873,7 +867,7 @@ impl DeepgramSTT {
                         }
                         if samples > 0 {
                             if let Some(ref timeline) = flux_timeline {
-                                timeline.lock().unwrap_or_else(|e| e.into_inner()).sent(samples as u64, epoch_now_ms());
+                                timeline.lock().unwrap_or_else(|e| e.into_inner()).sent(samples as u64, epoch_ms());
                             }
                         }
                         silence_samples += samples;
@@ -1780,7 +1774,7 @@ mod tests {
 
     #[test]
     fn split_finals_become_separate_lines_in_the_accumulator() {
-        let mut acc = crate::stt::segment_accumulator::SegmentAccumulator::new(3_000);
+        let mut acc = crate::pipeline::side::segment_accumulator::SegmentAccumulator::new(3_000);
         let out: Vec<_> = DeepgramSTT::parse_response(&spoken_json(true, &TWO_SPEAKERS), "Them", &AudioTimeline::new())
             .into_iter()
             .flat_map(|r| acc.feed_result(r))
@@ -1875,7 +1869,7 @@ mod tests {
         assert_eq!(first.timestamp_ms, t0);
         assert_eq!(late.timestamp_ms, t0 + 100_000);
 
-        let mut acc = crate::stt::segment_accumulator::SegmentAccumulator::new(3_000);
+        let mut acc = crate::pipeline::side::segment_accumulator::SegmentAccumulator::new(3_000);
         let lines: Vec<String> = [first, late]
             .into_iter()
             .flat_map(|r| acc.feed_result(r))
@@ -1901,7 +1895,7 @@ mod tests {
         assert!(!late.is_final);
         assert_eq!(late.timestamp_ms, t0 + 100_000);
 
-        let mut acc = crate::stt::segment_accumulator::SegmentAccumulator::new(3_000);
+        let mut acc = crate::pipeline::side::segment_accumulator::SegmentAccumulator::new(3_000);
         let first_out = acc.feed_result(first);
         let late_out = acc.feed_result(late);
         assert_eq!(first_out.last().unwrap().id, "acc_1");
@@ -1912,9 +1906,9 @@ mod tests {
 
     #[test]
     fn without_a_mapping_a_result_is_dated_by_its_arrival() {
-        let before = epoch_now_ms();
+        let before = epoch_ms();
         let r = parse_one(&results_json(5.0, 2.0, &[]), "Them", &AudioTimeline::new());
-        assert!(r.timestamp_ms + 2_000 >= before && r.timestamp_ms <= epoch_now_ms());
+        assert!(r.timestamp_ms + 2_000 >= before && r.timestamp_ms <= epoch_ms());
     }
 
     #[test]
@@ -2508,7 +2502,7 @@ mod tests {
     async fn feed_until_streaming(provider: &mut DeepgramSTT, value: i16) {
         let deadline = Instant::now() + Duration::from_secs(5);
         while !provider.is_streaming && Instant::now() < deadline {
-            provider.feed_audio(chunk(value, epoch_now_ms())).await.unwrap();
+            provider.feed_audio(chunk(value, epoch_ms())).await.unwrap();
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         assert!(provider.is_streaming, "the stream didn't come back");
@@ -2529,7 +2523,7 @@ mod tests {
         provider.set_muted(true);
         assert!(!provider.is_streaming && provider.paused);
         for _ in 0..5 {
-            provider.feed_audio(chunk(500, epoch_now_ms())).await.unwrap();
+            provider.feed_audio(chunk(500, epoch_ms())).await.unwrap();
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
         assert_eq!(drain(&mut result_rx), vec![
@@ -2625,7 +2619,7 @@ mod tests {
         }
         feed_until_streaming(&mut provider, 9).await;
         for _ in 0..20 {
-            provider.feed_audio(chunk(9, epoch_now_ms())).await.unwrap();
+            provider.feed_audio(chunk(9, epoch_ms())).await.unwrap();
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
@@ -2652,7 +2646,7 @@ mod tests {
         tokio::time::sleep(flux::UNUSED_CONNECTION_MAX + Duration::from_millis(300)).await;
         assert_eq!(server.sessions.load(Ordering::SeqCst), 2);
 
-        provider.feed_audio(chunk(9, epoch_now_ms())).await.unwrap();
+        provider.feed_audio(chunk(9, epoch_ms())).await.unwrap();
         feed_until_streaming(&mut provider, 10).await;
         let first = tokio::time::timeout(Duration::from_secs(2), server.frames.recv()).await.unwrap().unwrap();
         assert_eq!(first, (3, 9), "the first words went to a closed connection");
@@ -2679,7 +2673,7 @@ mod tests {
             let chunk = AudioChunk {
                 pcm_data: frame.to_vec(),
                 source: crate::audio::AudioSource::System,
-                timestamp_ms: epoch_now_ms(),
+                timestamp_ms: epoch_ms(),
                 is_speech: true,
             };
             stt.feed_audio(chunk).await.unwrap();

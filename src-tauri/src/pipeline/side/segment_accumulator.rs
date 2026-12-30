@@ -22,6 +22,7 @@
 //   get fresh timestamps).
 
 use crate::stt::provider::TranscriptResult;
+use crate::stt::time::{epoch_ms, EPOCH_MS_FLOOR};
 
 /// A paragraph that already spans this long ends at the next final.
 pub const MAX_PARAGRAPH_MS: u64 = 60_000;
@@ -31,10 +32,6 @@ const STRAY_MAX_WORDS: usize = 3;
 const STRAY_MAX_MS: u64 = 1_500;
 /// Silence before and after a stray piece stays under this: the sentence runs on.
 const STRAY_MAX_GAP_MS: u64 = 800;
-
-/// Timestamps at or above this are epoch ms (2001+); smaller ones are
-/// relative to the STT stream's start.
-pub const EPOCH_MS_FLOOR: u64 = 1_000_000_000_000;
 
 /// Rough speaking time of `text` (~150 words per minute).
 fn estimated_speech_ms(text: &str) -> u64 {
@@ -48,13 +45,6 @@ fn ends_sentence(text: &str) -> bool {
 
 /// Wall-clock time in epoch milliseconds (injectable for tests).
 pub type Clock = Box<dyn Fn() -> u64 + Send>;
-
-fn epoch_now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
-}
 
 /// Output from the accumulator — one or two segments per `feed_result` call.
 #[derive(Debug, Clone)]
@@ -100,7 +90,7 @@ pub struct SegmentAccumulator {
 
 impl SegmentAccumulator {
     pub fn new(pause_threshold_ms: u64) -> Self {
-        Self::with_clock(pause_threshold_ms, Box::new(epoch_now_ms))
+        Self::with_clock(pause_threshold_ms, Box::new(epoch_ms))
     }
 
     /// Like `new`, with the clock used when a final has no duration.

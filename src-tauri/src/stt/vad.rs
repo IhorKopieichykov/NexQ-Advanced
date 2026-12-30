@@ -19,7 +19,7 @@ use ort::value::Tensor;
 /// Samples per VAD window: 32 ms at 16 kHz, the size Silero v5 expects.
 pub const WINDOW: usize = 512;
 /// Sample rate the detectors work at.
-pub const SAMPLE_RATE: usize = 16_000;
+pub use super::time::SAMPLE_RATE;
 
 /// A speech/non-speech decision per 512-sample window of 16 kHz mono audio.
 pub trait Vad: Send {

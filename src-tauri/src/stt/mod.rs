@@ -10,9 +10,8 @@ pub mod cloud;
 mod eval;
 pub mod local;
 pub mod provider;
-// Pause-based segment merging for all STT providers
-pub mod segment_accumulator;
 pub mod system;
+pub mod time;
 // Voice activity detection (Silero, adaptive energy fallback)
 pub mod vad;
 

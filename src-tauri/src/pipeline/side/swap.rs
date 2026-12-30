@@ -23,7 +23,7 @@ use tokio::sync::{mpsc, oneshot, Notify};
 use tokio::task::JoinHandle;
 
 use crate::stt::provider::{ProviderTurn, STTProvider, SttEvent};
-use crate::stt::segment_accumulator::EPOCH_MS_FLOOR;
+use crate::stt::time::EPOCH_MS_FLOOR;
 
 use super::turn_rule::FinalResultRule;
 use super::Party;
@@ -337,7 +337,7 @@ mod tests {
     use super::*;
     use crate::stt::provider::TranscriptResult;
     use crate::pipeline::side::lines::{pump_accumulated, Pumped};
-    use crate::stt::segment_accumulator::SegmentAccumulator;
+    use crate::pipeline::side::segment_accumulator::SegmentAccumulator;
     use std::sync::atomic::AtomicU64;
     use crate::audio::AudioChunk;
     use async_trait::async_trait;

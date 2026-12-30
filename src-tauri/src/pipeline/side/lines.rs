@@ -11,7 +11,7 @@ use tokio::task::JoinHandle;
 use crate::diarize::live::{LineLabeler, LiveDiarizer};
 use crate::state::AppState;
 use crate::stt::provider::{ProviderTurn, SttEvent, TranscriptResult};
-use crate::stt::segment_accumulator::{AccumulatorOutput, SegmentAccumulator};
+use crate::pipeline::side::segment_accumulator::{AccumulatorOutput, SegmentAccumulator};
 
 use super::events::{Line, SideOutput, SideSubscriber};
 use super::subscribers::{HeardLanguage, LiveFeatures, Pipeline, TagLearner, Tally, Transcribe};

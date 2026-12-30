@@ -22,6 +22,7 @@
 // - A connection that ends mid-turn keeps the turn's latest text as a final
 // - Status events on `stt_connection_status`, like Deepgram
 
+use crate::stt::time::epoch_ms;
 use crate::stt::provider::{ProviderTurn, SttEvent};
 use async_trait::async_trait;
 use futures::stream::SplitSink;
@@ -321,13 +322,6 @@ fn pcm_to_bytes(samples: &[i16]) -> Vec<u8> {
     samples.iter().flat_map(|s| s.to_le_bytes()).collect()
 }
 
-fn epoch_now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
-}
-
 /// Cartesia streaming STT for one party.
 pub struct CartesiaSTT {
     api_key: String,
@@ -496,7 +490,7 @@ impl CartesiaSTT {
         self.turns
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .finish_open_turn(epoch_now_ms())
+            .finish_open_turn(epoch_ms())
     }
 
     /// Muted: close the stream so nothing is sent or billed. Cartesia still
@@ -666,7 +660,7 @@ fn spawn_reader_task(
                     let (turn, result) = turns
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
-                        .on_event(&event, epoch_now_ms());
+                        .on_event(&event, epoch_ms());
                     if let Some(turn) = turn {
                         if result_tx.send(turn.into()).await.is_err() {
                             log::warn!("CartesiaSTT: result channel closed");
@@ -697,7 +691,7 @@ fn spawn_reader_task(
         let last = turns
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .finish_open_turn(epoch_now_ms());
+            .finish_open_turn(epoch_ms());
         if let Some(result) = last {
             log::info!("CartesiaSTT: connection ended mid-turn ({}); kept the turn's latest text", party);
             let _ = result_tx.send(result.into()).await;

@@ -2,9 +2,9 @@
 //! windows, question detection, the live features, speaker memory) subscribes
 //! here; the side knows nothing about them.
 
-use crate::stt::local::ort_streaming::segment_log::clock_time;
+use crate::stt::time::clock_time;
 use crate::stt::provider::{ProviderTurn, TranscriptResult};
-use crate::stt::segment_accumulator::AccumulatorOutput;
+use crate::pipeline::side::segment_accumulator::AccumulatorOutput;
 
 use super::turns::{TurnEvent, TurnKind, TurnTracker};
 use super::Party;

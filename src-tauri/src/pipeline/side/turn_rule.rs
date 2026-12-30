@@ -5,7 +5,7 @@
 use std::collections::VecDeque;
 
 use crate::stt::provider::{ProviderTurn, TranscriptResult};
-use crate::stt::segment_accumulator::EPOCH_MS_FLOOR;
+use crate::stt::time::EPOCH_MS_FLOOR;
 
 /// How many finished segments are remembered to skip their late refinements.
 const FINISHED_KEPT: usize = 16;

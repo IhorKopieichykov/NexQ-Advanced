@@ -4,6 +4,8 @@
 pub mod drain;
 pub mod events;
 pub mod lines;
+// Merges results into paragraphs at pauses
+pub mod segment_accumulator;
 pub mod subscribers;
 pub mod swap;
 pub mod turn_rule;
