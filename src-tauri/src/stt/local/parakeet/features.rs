@@ -14,21 +14,35 @@ fn normalize_features(features: &mut [f32], frames: usize) {
     }
 }
 
+/// A triangle over the FFT bins. Only the bins it weighs are kept: a few out of 257, and going over
+/// all of them took most of a debug build's time for a run.
+struct Filter {
+    first_bin: usize,
+    weights: Vec<f32>,
+}
+
+impl Filter {
+    fn new(all_bins: &[f32]) -> Self {
+        let first_bin = all_bins.iter().position(|&weight| weight > 0.0).unwrap_or(0);
+        let end = all_bins.iter().rposition(|&weight| weight > 0.0).map_or(first_bin, |last| last + 1);
+        Self { first_bin, weights: all_bins[first_bin..end].to_vec() }
+    }
+
+    fn energy(&self, power: &[f32]) -> f32 {
+        self.weights.iter().zip(&power[self.first_bin..]).map(|(weight, power)| weight * power).sum()
+    }
+}
+
 /// NeMo-family (Slaney mel scale) log-mel feature extractor, parametrized by
 /// mel-channel count: 128 for the TDT encoder, 80 for the CTC encoder.
 pub struct Features {
     num_mels: usize,
-    filters: Vec<Vec<f32>>,
+    filters: Vec<Filter>,
     window: Vec<f32>,
     fft: Arc<dyn rustfft::Fft<f32>>,
 }
 
 impl Features {
-    /// The mel filter bank, one row per bin over the 257 FFT bins.
-    pub fn filters(&self) -> &[Vec<f32>] {
-        &self.filters
-    }
-
     pub fn new(num_mels: usize) -> Self {
         let mel_max = 15.0 + (8000.0f64 / 1000.0).ln() / (6.4f64.ln() / 27.0);
         let points: Vec<f64> = (0..num_mels + 2).map(|i| {
@@ -37,10 +51,11 @@ impl Features {
         }).collect();
         let filters = (0..num_mels).map(|m| {
             let (left, center, right) = (points[m], points[m + 1], points[m + 2]);
-            (0..257).map(|k| {
+            let all_bins: Vec<f32> = (0..257).map(|k| {
                 let hz = k as f64 * 16000.0 / 512.0;
                 (((hz - left) / (center - left)).min((right - hz) / (right - center)).max(0.0) * 2.0 / (right - left)) as f32
-            }).collect()
+            }).collect();
+            Filter::new(&all_bins)
         }).collect();
         let window = (0..400).map(|i| (0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / 399.0).cos()) as f32).collect();
         Self { num_mels, filters, window, fft: FftPlanner::new().plan_fft_forward(512) }
@@ -70,8 +85,7 @@ impl Features {
             self.fft.process_with_scratch(&mut spectrum, &mut scratch);
             for (value, bin) in power.iter_mut().zip(&spectrum) { *value = bin.norm_sqr(); }
             for (m, filter) in self.filters.iter().enumerate() {
-                let energy: f32 = filter.iter().zip(&power).map(|(a, b)| a * b).sum();
-                features[m * frames + t] = (energy + 2.0f32.powi(-24)).ln();
+                features[m * frames + t] = (filter.energy(&power) + 2.0f32.powi(-24)).ln();
             }
         }
         if normalize {
@@ -93,6 +107,14 @@ mod tests {
         assert!(features[1].abs() < 0.0001);
         assert!((features[2] - 0.99999).abs() < 0.0001);
         assert_eq!(&features[3..], &[0.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_filter_keeps_the_bins_it_weighs_and_nothing_else() {
+        let filter = Filter::new(&[0.0, 0.0, 0.5, 1.0, 0.0]);
+        assert_eq!((filter.first_bin, &filter.weights[..]), (2, &[0.5, 1.0][..]));
+        assert_eq!(filter.energy(&[9.0, 9.0, 2.0, 3.0, 9.0]), 4.0);
+        assert_eq!(Filter::new(&[0.0; 4]).energy(&[1.0; 4]), 0.0);
     }
 
     #[test]
