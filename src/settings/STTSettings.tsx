@@ -19,7 +19,6 @@ import {
   sideLanguageHint,
 } from "../lib/sttLanguages";
 import {
-  setSTTProvider,
   testSTTConnection,
   listLocalSTTEngines,
   deleteApiKey,
@@ -250,7 +249,6 @@ export function STTSettings() {
       setConnectionStatus("idle");
       setStatusMessage("");
       try {
-        await setSTTProvider(provider);
         setConfigSTTProvider(provider);
         // Sync meetingAudioConfig so useAudioConfigSync hot-swaps the live capture.
         if (meetingAudioConfig && meetingAudioConfig.you.stt_provider !== provider) {

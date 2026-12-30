@@ -12,7 +12,6 @@ const english: LocalSTTModelDetails = {
   license: "NVIDIA Open Model License",
   license_url: "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
   ram_mb: 750,
-  live: true,
   languages: [],
 };
 
@@ -20,7 +19,6 @@ const multilingual: LocalSTTModelDetails = {
   license: "OpenMDW-1.1",
   license_url: "https://openmdw.ai/license/1-1/",
   ram_mb: 1536,
-  live: true,
   languages: ["en", "es", "ja"],
 };
 
@@ -28,9 +26,8 @@ describe("ModelDetails", () => {
   beforeEach(() => shell.open.mockReset().mockResolvedValue(undefined));
   afterEach(cleanup);
 
-  it("says a model is live, what it costs in memory, that it is English and under which licence", () => {
+  it("says what a model costs in memory, that it is English and under which licence", () => {
     render(<ModelDetails info={english} />);
-    expect(screen.getByText("Live")).toBeTruthy();
     expect(screen.getByText("750 MB memory per side")).toBeTruthy();
     expect(screen.getByText("English only")).toBeTruthy();
     expect(screen.getByRole("link", { name: "NVIDIA Open Model License" })).toBeTruthy();
@@ -50,14 +47,9 @@ describe("ModelDetails", () => {
     expect(screen.getByText("Languages")).toBeTruthy();
     expect(screen.getByText(/English, Spanish, Japanese/)).toBeTruthy();
   });
-
-  it("does not claim Live for a model that is not", () => {
-    render(<ModelDetails info={{ ...english, live: false }} />);
-    expect(screen.queryByText("Live")).toBeNull();
-  });
 });
 
-describe("benchmarks, Files only and unknown languages", () => {
+describe("benchmarks and unknown languages", () => {
   beforeEach(() => shell.open.mockReset().mockResolvedValue(undefined));
   afterEach(cleanup);
 
@@ -85,10 +77,8 @@ describe("benchmarks, Files only and unknown languages", () => {
     expect(screen.getByTestId("model-accuracy")).toHaveTextContent("not published");
   });
 
-  it("marks a Files-only model and an estimated memory figure, and shows unknown languages", () => {
-    render(<ModelDetails info={{ ...english, live: false, ram_mb: 180, ram_source: "Estimated from the model files (about 1.3 times their size), not measured", languages_known: false, license: "Unknown", license_url: "" }} />);
-    expect(screen.getByText("Files only")).toBeTruthy();
-    expect(screen.queryByText("Live")).toBeNull();
+  it("marks an estimated memory figure, and shows unknown languages", () => {
+    render(<ModelDetails info={{ ...english, ram_mb: 180, ram_source: "Estimated from the model files (about 1.3 times their size), not measured", languages_known: false, license: "Unknown", license_url: "" }} />);
     expect(screen.getByText("~180 MB memory per side")).toBeTruthy();
     expect(screen.getByText("Languages: Unknown")).toBeTruthy();
     expect(screen.getByText("Unknown")).toBeTruthy();

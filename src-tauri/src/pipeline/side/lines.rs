@@ -24,8 +24,6 @@ pub struct LinesOptions {
     pub provider_id: String,
     /// Tells this capture's line ids from those of an earlier one.
     pub session: String,
-    /// Merge results into paragraphs; off for a provider that segments on its own.
-    pub merge: bool,
     /// Names the speaker of each final line (local speaker detection).
     pub labeler: Option<Arc<LineLabeler>>,
     /// Learns the provider's speaker tag of each final line.
@@ -53,10 +51,10 @@ fn subscribers(app: &AppHandle, party: Party, options: &LinesOptions) -> Vec<Box
 }
 
 /// What a transcript task hands on, in the order it happened.
-pub(super) enum Pumped<'a, L> {
+pub(super) enum Pumped<'a> {
     Heard(&'a TranscriptResult),
     Report(ProviderTurn),
-    Line(L),
+    Line(AccumulatorOutput),
 }
 
 /// Turn a side's results into lines until its result channel closes.
@@ -68,68 +66,21 @@ pub fn spawn(app: AppHandle, party: Party, mut rx: mpsc::Receiver<Tagged>, signa
     let prefix = format!("{}_{}", party.id_prefix(), options.session);
 
     tokio::spawn(async move {
-        if options.merge {
-            let mut accumulator = SegmentAccumulator::new(pause_threshold.load(Ordering::Relaxed));
-            let merged = |line: AccumulatorOutput| Line::merged(format!("{prefix}_{}", line.id), line);
-            pump_accumulated(&mut rx, &signal, &mut accumulator, &pause_threshold, options.labeler.as_deref(), &mut numbers, |pumped| match pumped {
-                Pumped::Heard(result) => output.heard(result),
-                Pumped::Report(report) => output.report(report),
-                Pumped::Line(line) => output.line(merged(line)),
-            })
-            .await;
-            // The line still open when the meeting ends.
-            if let Some(line) = accumulator.flush() {
-                output.line(merged(line));
-            }
-        } else {
-            let mut counter = 0u64;
-            pump_direct(&mut rx, &signal, |pumped| match pumped {
-                Pumped::Heard(result) => output.heard(result),
-                Pumped::Report(report) => output.report(report),
-                Pumped::Line((generation, result)) => {
-                    // A swapped provider's ids carry its generation, so they can't reuse the old one's.
-                    let prefix = generation_prefix(&prefix, generation);
-                    let id = match result.segment_id {
-                        Some(ref custom_id) => format!("{prefix}_{custom_id}"),
-                        None if result.is_final => {
-                            counter += 1;
-                            format!("{prefix}_{counter}")
-                        }
-                        None => format!("{prefix}_{}", counter + 1),
-                    };
-                    output.line(Line::direct(id, result));
-                }
-            })
-            .await;
+        let mut accumulator = SegmentAccumulator::new(pause_threshold.load(Ordering::Relaxed));
+        let merged = |line: AccumulatorOutput| Line::merged(format!("{prefix}_{}", line.id), line);
+        pump(&mut rx, &signal, &mut accumulator, &pause_threshold, options.labeler.as_deref(), &mut numbers, |pumped| match pumped {
+            Pumped::Heard(result) => output.heard(result),
+            Pumped::Report(report) => output.report(report),
+            Pumped::Line(line) => output.line(merged(line)),
+        })
+        .await;
+        // The line still open when the meeting ends.
+        if let Some(line) = accumulator.flush() {
+            output.line(merged(line));
         }
         // No provider is left to end the turn still open.
         output.report(ProviderTurn::Cut);
     })
-}
-
-/// Apply every provider boundary up to `target_generation`. A MAI outgoing
-/// generation first withdraws any remaining hypothesis, then finalizes only
-/// the accumulator's confirmed text. Other providers keep close_line semantics.
-fn advance_accumulated_boundary(
-    accumulator: &mut SegmentAccumulator,
-    signal: &SwapSignal,
-    current: &mut u32,
-    target_generation: u32,
-    on_output: &mut impl FnMut(AccumulatorOutput),
-) {
-    while *current < target_generation {
-        if signal.take_preserve_only(*current) {
-            if let Some(output) = accumulator.discard_interim() {
-                on_output(output);
-            }
-            if let Some(output) = accumulator.flush() {
-                on_output(output);
-            }
-        } else if let Some(output) = accumulator.close_line() {
-            on_output(output);
-        }
-        *current += 1;
-    }
 }
 
 /// Run a side's transcript task until its result channel closes: feed every
@@ -147,14 +98,14 @@ fn advance_accumulated_boundary(
 ///
 /// Without a labeler that works, the engine's own speaker tags stand, as `numbers`
 /// counts them; the labeler's numbers hold for the whole meeting by themselves.
-pub(super) async fn pump_accumulated(
+pub(super) async fn pump(
     rx: &mut mpsc::Receiver<Tagged>,
     signal: &SwapSignal,
     accumulator: &mut SegmentAccumulator,
     pause_threshold: &AtomicU64,
     labeler: Option<&crate::diarize::live::LineLabeler>,
     numbers: &mut VoiceNumbers,
-    mut on: impl FnMut(Pumped<'_, AccumulatorOutput>),
+    mut on: impl FnMut(Pumped<'_>),
 ) {
     let mut current = 0u32;
     // Results that arrived while a final waited for its label.
@@ -170,16 +121,12 @@ pub(super) async fn pump_accumulated(
                     continue;
                 }
                 if generation > current {
-                    // The new provider is already talking: apply every skipped
-                    // boundary before accepting its first event.
+                    // The new provider is already talking: end the old one's line first.
                     on(Pumped::Report(ProviderTurn::Cut));
-                    advance_accumulated_boundary(
-                        accumulator,
-                        signal,
-                        &mut current,
-                        generation,
-                        &mut |line| on(Pumped::Line(line)),
-                    );
+                    if let Some(line) = accumulator.close_line() {
+                        on(Pumped::Line(line));
+                    }
+                    current = generation;
                 }
                 let mut result = match event {
                     SttEvent::Transcript(result) => result,
@@ -237,84 +184,13 @@ pub(super) async fn pump_accumulated(
                 let swapped_to = signal.generation();
                 if current < swapped_to {
                     on(Pumped::Report(ProviderTurn::Cut));
-                    advance_accumulated_boundary(
-                        accumulator,
-                        signal,
-                        &mut current,
-                        swapped_to,
-                        &mut |line| on(Pumped::Line(line)),
-                    );
-                }
-            }
-        }
-    }
-}
-
-/// The transcript task of a side whose provider makes its own segments (no
-/// accumulator). `Pumped::Line` carries each result with the generation of the provider
-/// that made it. When the provider is swapped, the interim line it left open is
-/// passed on once more as a final.
-async fn pump_direct(
-    rx: &mut mpsc::Receiver<Tagged>,
-    signal: &SwapSignal,
-    mut on: impl FnMut(Pumped<'_, (u32, TranscriptResult)>),
-) {
-    let mut current = 0u32;
-    let mut open: Option<(u32, TranscriptResult)> = None;
-    loop {
-        tokio::select! {
-            biased;
-            received = rx.recv() => {
-                let Some(Tagged { generation, event }) = received else { break };
-                if generation > current {
-                    on(Pumped::Report(ProviderTurn::Cut));
-                    if let Some((generation, mut line)) = open.take() {
-                        line.is_final = true;
-                        on(Pumped::Line((generation, line)));
-                    }
-                    current = generation;
-                }
-                let result = match event {
-                    SttEvent::Transcript(result) => result,
-                    SttEvent::Turn(report) => {
-                        on(Pumped::Report(report));
-                        continue;
-                    }
-                    // Only the user's own side comes here: one speaker.
-                    SttEvent::SpeakersRenumbered => continue,
-                };
-                on(Pumped::Heard(&result));
-                if result.is_final {
-                    if open.as_ref().is_some_and(|(_, line)| line.segment_id == result.segment_id) {
-                        open = None;
-                    }
-                } else if generation == current {
-                    open = Some((generation, result.clone()));
-                }
-                on(Pumped::Line((generation, result)));
-            }
-            _ = signal.flush.notified() => {
-                let swapped_to = signal.generation();
-                if current < swapped_to {
-                    on(Pumped::Report(ProviderTurn::Cut));
-                    if let Some((generation, mut line)) = open.take() {
-                        line.is_final = true;
-                        on(Pumped::Line((generation, line)));
+                    if let Some(line) = accumulator.close_line() {
+                        on(Pumped::Line(line));
                     }
                     current = swapped_to;
                 }
             }
         }
-    }
-}
-
-/// The part of a result id that tells which provider made it: the session
-/// prefix, then `s<generation>` once a side's provider has been swapped.
-fn generation_prefix(prefix: &str, generation: u32) -> String {
-    if generation == 0 {
-        prefix.to_string()
-    } else {
-        format!("{prefix}s{generation}")
     }
 }
 
@@ -324,7 +200,7 @@ mod tests {
     use std::sync::Mutex;
 
     /// A pump callback that only looks at the lines.
-    pub(crate) fn only_lines<L>(mut on_line: impl FnMut(L)) -> impl FnMut(Pumped<'_, L>) {
+    fn only_lines(mut on_line: impl FnMut(AccumulatorOutput)) -> impl FnMut(Pumped<'_>) {
         move |pumped| {
             if let Pumped::Line(line) = pumped {
                 on_line(line);
@@ -359,7 +235,7 @@ mod tests {
             let pause = AtomicU64::new(60_000);
             let mut acc = SegmentAccumulator::new(60_000);
             let signal = SwapSignal::default();
-            pump_accumulated(&mut rx, &signal, &mut acc, &pause, Some(&labeler), &mut VoiceNumbers::default(), move |pumped| {
+            pump(&mut rx, &signal, &mut acc, &pause, Some(&labeler), &mut VoiceNumbers::default(), move |pumped| {
                 let Pumped::Heard(r) = pumped else { return };
                 seen.lock().unwrap().push((r.text.clone(), r.is_final, Instant::now()));
             })
@@ -470,7 +346,7 @@ mod tests {
         let pause = AtomicU64::new(60_000);
         let mut acc = SegmentAccumulator::new(60_000);
         let sink = out.clone();
-        pump_accumulated(&mut rx, &signal, &mut acc, &pause, None, &mut VoiceNumbers::default(), only_lines(move |o: AccumulatorOutput| {
+        pump(&mut rx, &signal, &mut acc, &pause, None, &mut VoiceNumbers::default(), only_lines(move |o: AccumulatorOutput| {
             sink.lock().unwrap().push((format!("{}:{}", o.id, o.text), o.is_final));
         }))
         .await;
@@ -609,39 +485,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_direct_sides_open_interim_line_is_finalized_at_the_swap() {
-        let (tx, mut rx) = mpsc::channel(8);
-        let signal: Arc<SwapSignal> = Arc::default();
-        let lines: Arc<Mutex<Vec<(u32, String, bool)>>> = Default::default();
-        let sink = lines.clone();
-        let task = {
-            let signal = signal.clone();
-            tokio::spawn(async move {
-                pump_direct(&mut rx, &signal, only_lines(move |(generation, r): (u32, TranscriptResult)| {
-                    sink.lock().unwrap().push((generation, r.text, r.is_final));
-                }))
-                .await;
-            })
-        };
-
-        tx.send(tag(0, result("good mor", false, 1_000))).await.unwrap();
-        settle().await;
-        signal.swapped();
-        settle().await;
-        drop(tx);
-        task.await.unwrap();
-
-        let got = lines.lock().unwrap().clone();
-        assert_eq!(got, [(0, "good mor".to_string(), false), (0, "good mor".to_string(), true)]);
-    }
-
-    #[test]
-    fn ids_of_a_swapped_provider_get_their_own_prefix() {
-        assert_eq!(generation_prefix("a3", 0), "a3");
-        assert_eq!(generation_prefix("a3", 2), "a3s2");
-    }
-
-    #[tokio::test]
     async fn a_provider_swap_cuts_the_turn_before_the_new_providers_reports() {
         let (tx, mut rx) = mpsc::channel(8);
         let signal = SwapSignal::default();
@@ -653,7 +496,7 @@ mod tests {
         let mut reports = Vec::new();
         let mut accumulator = SegmentAccumulator::new(3_000);
         let pause = AtomicU64::new(3_000);
-        pump_accumulated(&mut rx, &signal, &mut accumulator, &pause, None, &mut VoiceNumbers::default(), |pumped| {
+        pump(&mut rx, &signal, &mut accumulator, &pause, None, &mut VoiceNumbers::default(), |pumped| {
             if let Pumped::Report(report) = pumped {
                 reports.push(report);
             }
@@ -672,7 +515,7 @@ mod tests {
             let mut accumulator = SegmentAccumulator::new(3_000);
             let pause = AtomicU64::new(3_000);
             let signal = SwapSignal::default();
-            pump_accumulated(&mut rx, &signal, &mut accumulator, &pause, Some(&labeler), &mut VoiceNumbers::default(), move |pumped| {
+            pump(&mut rx, &signal, &mut accumulator, &pause, Some(&labeler), &mut VoiceNumbers::default(), move |pumped| {
                 let what = match pumped {
                     Pumped::Heard(_) => "heard",
                     Pumped::Report(_) => "turn",
@@ -704,7 +547,7 @@ mod tests {
         drop(tx);
         let mut heard = Vec::new();
         let mut accumulator = SegmentAccumulator::new(3_000);
-        pump_accumulated(&mut rx, &SwapSignal::default(), &mut accumulator, &AtomicU64::new(3_000), labeler, &mut numbers, |pumped| {
+        pump(&mut rx, &SwapSignal::default(), &mut accumulator, &AtomicU64::new(3_000), labeler, &mut numbers, |pumped| {
             if let Pumped::Heard(result) = pumped {
                 heard.push(result.speaker_tag.clone().unwrap_or_default());
             }

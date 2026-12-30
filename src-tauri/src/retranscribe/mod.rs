@@ -69,7 +69,7 @@ pub trait RetranscribeHost: Send + Sync {
     /// The saved recording as one buffer per channel.
     fn decode(&self, path: &Path) -> Result<RecordingPcm, String>;
     /// Speech-to-text of one buffer (16 kHz mono).
-    fn transcribe(&self, provider: &FileProvider, samples: &[i16], language: &str, vocabulary: &[String], check: Check<'_>, progress: &(dyn Fn(f64) + Sync)) -> Result<Transcribed, JobError>;
+    fn transcribe(&self, provider: &FileProvider, samples: &[i16], language: &str, check: Check<'_>, progress: &(dyn Fn(f64) + Sync)) -> Result<Transcribed, JobError>;
     /// A new version is saved (the meeting list and the open meeting look again).
     fn version_saved(&self, meeting_id: &str, version_id: &str);
 }
@@ -152,12 +152,7 @@ pub fn provider_name(choice: &ProviderChoice) -> String {
     use crate::import::providers as p;
     let base = match choice.id.as_str() {
         p::DEEPGRAM => "Deepgram",
-        p::GROQ => "Groq Whisper",
-        p::OPENAI => "OpenAI Whisper",
-        p::WHISPER_CPP => "whisper.cpp",
         p::PARAKEET => "Parakeet",
-        p::ORT => "NexQ engine",
-        p::SHERPA => "sherpa-onnx",
         other => other,
     };
     match choice.model.as_deref().filter(|m| !m.is_empty()) {
@@ -221,7 +216,7 @@ pub fn run_retranscribe(host: &dyn RetranscribeHost, ctx: &JobCtx) -> Result<Str
                 let span = TRANSCRIBE_SHARE * (samples.len() as f64 / total);
                 let name = phase::TRANSCRIBING;
                 ctx.progress(from, name);
-                let out = host.transcribe(provider, samples, &params.language, &vocabulary, &|| ctx.check(), &|f| ctx.progress(from + f.clamp(0.0, 1.0) * span, name))?;
+                let out = host.transcribe(provider, samples, &params.language, &|| ctx.check(), &|f| ctx.progress(from + f.clamp(0.0, 1.0) * span, name))?;
                 lines.extend(new_lines(side, &out, start_ms, facts.offset_ms));
                 done += samples.len() as f64;
             }
@@ -232,7 +227,7 @@ pub fn run_retranscribe(host: &dyn RetranscribeHost, ctx: &JobCtx) -> Result<Str
             let samples = pcm.mixed();
             let name = phase::TRANSCRIBING;
             ctx.progress(READ_SHARE, name);
-            let out = host.transcribe(&them_provider, &samples, &params.language, &vocabulary, &|| ctx.check(), &|f| ctx.progress(READ_SHARE + f.clamp(0.0, 1.0) * TRANSCRIBE_SHARE, name))?;
+            let out = host.transcribe(&them_provider, &samples, &params.language, &|| ctx.check(), &|f| ctx.progress(READ_SHARE + f.clamp(0.0, 1.0) * TRANSCRIBE_SHARE, name))?;
             (matched_lines(&out, &facts.original, start_ms, facts.offset_ms), label_for(RecordingLayout::Mixed, &params.you, &params.them))
         }
     };

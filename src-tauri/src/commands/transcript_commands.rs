@@ -290,9 +290,9 @@ mod tests {
     #[test]
     fn start_retranscribe_refuses_a_private_meeting_without_confirm_private_when_a_cloud_service_gets_the_recording() {
         let state = crate::ai_privacy::test_state_with_meetings();
-        let listed = [option("whisper_cpp", "large-v3", false), option("deepgram", "nova-3", true)];
+        let listed = [option("parakeet_tdt", "large-v3", false), option("deepgram", "nova-3", true)];
         let choice = |id: &str, model: &str| ProviderChoice { id: id.into(), model: Some(model.into()) };
-        let (local, cloud) = (choice("whisper_cpp", "large-v3"), choice("deepgram", "nova-3"));
+        let (local, cloud) = (choice("parakeet_tdt", "large-v3"), choice("deepgram", "nova-3"));
         let refused = Err(UserError::new("privacy.needsOk"));
         assert_eq!(private_retranscribe_gate(&state, &listed, &cloud, &cloud, false, "secret"), refused);
         assert_eq!(private_retranscribe_gate(&state, &listed, &local, &cloud, false, "secret"), refused, "one cloud side is enough");
@@ -305,11 +305,10 @@ mod tests {
     #[test]
     fn a_job_is_local_when_either_side_is_local() {
         use crate::jobs::store::is_local_provider;
-        assert!(is_local_provider(Some(queue_provider("whisper_cpp", "deepgram"))));
-        assert!(is_local_provider(Some(queue_provider("deepgram", "whisper_cpp"))));
-        assert!(is_local_provider(Some(queue_provider("sherpa_onnx", "ort_streaming"))));
-        assert!(!is_local_provider(Some(queue_provider("deepgram", "groq_whisper"))));
-        assert_eq!(queue_provider("deepgram", "groq_whisper"), "groq_whisper");
+        assert!(is_local_provider(Some(queue_provider("parakeet_tdt", "deepgram"))));
+        assert!(is_local_provider(Some(queue_provider("deepgram", "parakeet_tdt"))));
+        assert!(!is_local_provider(Some(queue_provider("deepgram", "deepgram"))));
+        assert_eq!(queue_provider("deepgram", "deepgram"), "deepgram");
     }
 
     #[test]

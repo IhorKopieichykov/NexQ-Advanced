@@ -214,7 +214,7 @@ fn going_back_to_the_first_transcript_keeps_what_the_person_named() {
     // A switch between versions this job did not make leaves the rows alone.
     let other = transcript_versions::add_copy(
         &host.db.lock().unwrap(),
-        &NewVersion { meeting_id: "m1", label: "Again", provider: Some("whisper"), model: None, language: None },
+        &NewVersion { meeting_id: "m1", label: "Again", provider: Some("deepgram"), model: None, language: None },
         &base,
         false,
         &HashMap::new(),
@@ -529,7 +529,7 @@ fn the_track_is_the_other_side_of_a_split_recording_and_the_room_of_an_in_person
 fn a_version_this_job_made_remembers_how_its_times_relate_to_the_audio() {
     assert_eq!(timing_of("live", None, None), Timing::Emit);
     assert_eq!(timing_of("import", None, None), Timing::Exact);
-    assert_eq!(timing_of("retranscribe", Some("whisper_cpp"), None), Timing::Exact);
+    assert_eq!(timing_of("retranscribe", Some("parakeet_tdt"), None), Timing::Exact);
     assert_eq!(timing_of("retranscribe", Some(PROVIDER), Some("emit")), Timing::Emit);
     assert_eq!(timing_of("retranscribe", Some(PROVIDER), Some("exact")), Timing::Exact);
 }

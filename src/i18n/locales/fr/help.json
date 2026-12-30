@@ -11,10 +11,6 @@
     "term": "Vitesse (RTF)",
     "body": "Le temps que met le moteur par rapport à l'audio. 0,2 signifie qu'une minute d'audio prend environ 12 secondes ; toute valeur inférieure à 1,0 suit une réunion en direct."
   },
-  "liveVsFiles": {
-    "term": "En direct et Fichiers uniquement",
-    "body": "Un modèle en direct suit une réunion pendant qu'elle se déroule. Un modèle Fichiers uniquement lit un enregistrement terminé, utilisez-le donc pour les imports et Transcrire à nouveau."
-  },
   "partialFinal": {
     "term": "Texte provisoire et définitif",
     "body": "Le texte provisoire est la première hypothèse du moteur pendant que vous parlez encore, et il peut changer. Le texte définitif est fixé quand le moteur entend une pause."

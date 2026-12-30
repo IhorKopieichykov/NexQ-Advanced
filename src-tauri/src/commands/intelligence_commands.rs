@@ -2220,7 +2220,7 @@ mod tests {
     #[test]
     fn stateless_since_cutoff_matches_stream_relative_and_epoch_segments() {
         // Meeting started at epoch START; "Them" is stamped relative to its
-        // stream (whisper.cpp, Groq...), "You" in epoch ms (Web Speech).
+        // stream, "You" in epoch ms.
         const START: i64 = 1_700_000_000_000;
         let segs = format!(
             r#"[

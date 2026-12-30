@@ -114,9 +114,9 @@ fn audio() -> (Vec<i16>, Vec<Span>) {
     (samples, spans)
 }
 
-fn drive(engine: FakeEngine, stall: Duration, check: Check<'_>, progress: &(dyn Fn(f64) + Sync)) -> Result<Vec<FileSegment>, JobError> {
+fn drive_engine(engine: FakeEngine, stall: Duration, check: Check<'_>, progress: &(dyn Fn(f64) + Sync)) -> Result<Vec<FileSegment>, JobError> {
     let (samples, spans) = audio();
-    drive_streaming(Box::new(engine), &samples, &spans, stall, check, progress)
+    drive(Box::new(engine), &samples, &spans, stall, check, progress)
 }
 
 #[test]
@@ -124,7 +124,7 @@ fn a_slow_engine_loses_no_words_and_dates_each_in_its_own_line() {
     let engine = FakeEngine::new(Fake::Slow);
     let (stopped, heard) = (engine.stopped.clone(), engine.heard.clone());
     let progress = std::sync::Mutex::new(Vec::<f64>::new());
-    let lines = drive(engine, STALL, &no_stop, &|p| progress.lock().unwrap().push(p)).unwrap();
+    let lines = drive_engine(engine, STALL, &no_stop, &|p| progress.lock().unwrap().push(p)).unwrap();
 
     let got: Vec<_> = lines.iter().map(|l| (l.start_ms, l.end_ms, l.text.as_str())).collect();
     assert_eq!(got, [(1000, 3000, "word1 word2"), (5000, 8000, "word3 word4 word5"), (10_000, 11_000, "word6")]);
@@ -142,7 +142,7 @@ fn cancel_and_a_meeting_starting_stop_the_engine_at_once() {
         let stopped = engine.stopped.clone();
         let polls = AtomicUsize::new(0);
         let check = || if polls.fetch_add(1, Ordering::SeqCst) > 60 { Err(why.clone()) } else { Ok(()) };
-        assert_eq!(drive(engine, STALL, &check, &|_| {}).unwrap_err(), why);
+        assert_eq!(drive_engine(engine, STALL, &check, &|_| {}).unwrap_err(), why);
         assert!(stopped.load(Ordering::SeqCst), "stopped, not left running");
     }
 }
@@ -151,7 +151,7 @@ fn cancel_and_a_meeting_starting_stop_the_engine_at_once() {
 fn an_engine_that_stops_or_never_answers_fails_the_job_instead_of_losing_text() {
     for does in [Fake::Fails, Fake::Stuck] {
         let engine = FakeEngine::new(does);
-        let JobError::Failed(error) = drive(engine, Duration::from_millis(300), &no_stop, &|_| {}).unwrap_err() else { panic!("not a failure") };
+        let JobError::Failed(error) = drive_engine(engine, Duration::from_millis(300), &no_stop, &|_| {}).unwrap_err() else { panic!("not a failure") };
         assert_eq!(error.code, "import.modelStopped");
     }
 }
@@ -159,83 +159,9 @@ fn an_engine_that_stops_or_never_answers_fails_the_job_instead_of_losing_text() 
 #[test]
 fn a_model_that_cannot_start_fails_with_its_reason() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let provider = crate::import::transcribe::FileProvider::Onnx { model_dir: "C:/no/such/model".into() };
+    let provider = crate::import::transcribe::FileProvider::Local { model_dir: "C:/no/such/model".into() };
     let (samples, _) = audio();
-    let out = crate::import::transcribe::transcribe(runtime.handle(), &provider, &samples, "en", &[], &no_stop, &|_| {});
+    let out = crate::import::transcribe::transcribe(runtime.handle(), &provider, &samples, "en", &no_stop, &|_| {});
     let JobError::Failed(error) = out.unwrap_err() else { panic!("not a failure") };
     assert_eq!(error.code, "import.modelStartFailed");
-}
-
-#[test]
-fn the_offline_program_is_called_with_flags_for_its_model_and_the_text_is_read_back() {
-    use crate::stt::local::sherpa_offline::{offline_args, parse_offline_text, OfflineModelType};
-    let args = offline_args(OfflineModelType::SenseVoice, Path::new("C:/m/model.int8.onnx"), Path::new("C:/m/tokens.txt"), "ja-JP", Path::new("C:/t/piece.wav"));
-    assert_eq!(&args[..2], ["--sense-voice-model", "C:/m/model.int8.onnx"]);
-    assert!(args.windows(2).any(|w| w == ["--sense-voice-language", "ja"]));
-    assert_eq!(args.last().unwrap(), "C:/t/piece.wav");
-    let nemo = offline_args(OfflineModelType::NemoCtc, Path::new("m.onnx"), Path::new("t.txt"), "en", Path::new("p.wav"));
-    assert_eq!(nemo[0], "--nemo-ctc-model");
-    assert!(!nemo.iter().any(|a| a.contains("sense-voice")));
-    assert_eq!(parse_offline_text("started\n  text: hello there \nend", ""), "hello there");
-    assert_eq!(parse_offline_text("", "text : from stdout"), "from stdout");
-    assert_eq!(parse_offline_text("nothing", "here"), "");
-}
-
-#[test]
-fn whisper_stops_early_with_a_clear_reason_when_the_model_is_missing() {
-    let err = whisper_cpp(Path::new("C:/no/such/ggml-tiny.bin"), &[0; 16_000], "en", "", &no_stop, &|_| {}).unwrap_err();
-    let JobError::Failed(message) = err else { panic!() };
-    assert!(message.message.contains("Could not load the Whisper model"), "{message}");
-}
-
-#[test]
-fn whisper_does_not_start_when_already_cancelled() {
-    let err = whisper_cpp(Path::new("C:/no/such/ggml-tiny.bin"), &[0; 16_000], "en", "", &|| Err(JobError::Cancelled), &|_| {}).unwrap_err();
-    assert_eq!(err, JobError::Cancelled);
-}
-
-#[test]
-fn the_stop_flag_is_read_through_the_pointer_whisper_gives_back() {
-    let flag = AtomicBool::new(false);
-    let ptr = &flag as *const AtomicBool as *mut std::ffi::c_void;
-    // SAFETY: `ptr` points at a live AtomicBool.
-    unsafe {
-        assert!(!stop_requested(ptr));
-        flag.store(true, Ordering::Relaxed);
-        assert!(stop_requested(ptr));
-    }
-}
-
-/// With a real model: `NEXQ_TEST_WHISPER_MODEL=<ggml-tiny.bin> NEXQ_TEST_WAV=<16 kHz mono 16-bit wav> cargo test --lib
-/// a_file_is_transcribed_with_the_stop_check_in_place -- --ignored`. Before the fix every file failed with -6.
-#[test]
-#[ignore = "needs a whisper model and a wav file"]
-fn a_file_is_transcribed_with_the_stop_check_in_place() {
-    let (model, wav) = (std::env::var("NEXQ_TEST_WHISPER_MODEL").unwrap(), std::env::var("NEXQ_TEST_WAV").unwrap());
-    let samples: Vec<i16> = hound::WavReader::open(wav).unwrap().samples::<i16>().map(|s| s.unwrap()).collect();
-    let lines = whisper_cpp(Path::new(&model), &samples, "en", "", &|| Ok(()), &|_| {}).expect("the file is transcribed");
-    assert!(!lines.is_empty());
-    // And a stop request still stops it.
-    let stopped = whisper_cpp(Path::new(&model), &samples, "en", "", &|| Err(JobError::Cancelled), &|_| {});
-    assert_eq!(stopped.unwrap_err(), JobError::Cancelled);
-}
-
-#[test]
-fn the_audio_handed_to_another_program_is_removed_however_the_work_ends() {
-    let write = |temp: &TempAudio| std::fs::write(temp.0.join("piece.wav"), b"audio").unwrap();
-
-    let temp = TempAudio::new().unwrap();
-    let dir = temp.0.clone();
-    write(&temp);
-    drop(temp);
-    assert!(!dir.exists(), "dropped");
-
-    let temp = TempAudio::new().unwrap();
-    let dir = temp.0.clone();
-    write(&temp);
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        let _temp = temp;
-        panic!("the program's output");
-    }));
-    assert!(result.is_err() && !dir.exists(), "a panic");
 }

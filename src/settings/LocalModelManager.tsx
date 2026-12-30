@@ -18,7 +18,7 @@ import { useModelDownload } from "../hooks/useModelDownload";
 import { useConfigStore } from "../stores/configStore";
 import { listLocalSTTEngines, deleteLocalSTTModel, importCustomSTTModel } from "../lib/ipc";
 import type { LocalSTTEngineInfo, LocalSTTModelInfo } from "../lib/types";
-import { arrangeModels, idleLabel, liveDisabledReason, MODEL_IDLE_MINUTES } from "../lib/modelPicker";
+import { arrangeModels, idleLabel, MODEL_IDLE_MINUTES } from "../lib/modelPicker";
 import { showToast } from "../stores/toastStore";
 import { useSttSetupStore } from "../stores/sttSetupStore";
 import { useMeetingStore } from "../stores/meetingStore";
@@ -33,14 +33,9 @@ interface LocalModelManagerProps {
   compact?: boolean;
   /** If set, only show this engine's models (e.g. "sherpa_onnx") */
   engineFilter?: string;
-  /**
-   * Where the chosen model will run. "live" (the default: every picker in Settings is for a side
-   * of a meeting) shows Files-only models disabled, with the reason.
-   */
-  context?: "live" | "files";
 }
 
-export function LocalModelManager({ compact, engineFilter, context = "live" }: LocalModelManagerProps) {
+export function LocalModelManager({ compact, engineFilter}: LocalModelManagerProps) {
   const t = useT("models");
   const [engines, setEngines] = useState<LocalSTTEngineInfo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -86,11 +81,7 @@ export function LocalModelManager({ compact, engineFilter, context = "live" }: L
         for (const engine of data) {
           const engineActiveModel = activeModelPerEngine[engine.engine];
           if (!engineActiveModel) {
-            const firstDownloaded = engine.models.find(
-              (m) =>
-                m.is_downloaded &&
-                (context !== "live" || liveDisabledReason(m) === null)
-            );
+            const firstDownloaded = engine.models.find((m) => m.is_downloaded);
             if (firstDownloaded) {
               setActiveModelForEngine(engine.engine, firstDownloaded.id);
               showToast(t("manager.toast.activatedModel", { name: firstDownloaded.name, engine: engine.name }), "success");
@@ -137,7 +128,7 @@ export function LocalModelManager({ compact, engineFilter, context = "live" }: L
     setImportError(null);
     try {
       const added = await importCustomSTTModel(path);
-      showToast(t(added.live ? "manager.toast.addedLive" : "manager.toast.addedFilesOnly", { name: added.name }), "success");
+      showToast(t("manager.toast.added", { name: added.name }), "success");
       await loadEngines();
     } catch (err) {
       setImportError(typeof err === "string" ? err : err instanceof Error ? err.message : String(err));
@@ -221,7 +212,6 @@ export function LocalModelManager({ compact, engineFilter, context = "live" }: L
                   isDownloading={isDownloading}
                   progress={progress}
                   compact={compact}
-                  disabledReason={context === "live" ? liveDisabledReason(model) : null}
                   checkBusy={checkRunning || importing}
                   onCheckBusy={setCheckRunning}
                   onDownload={() => startDownload(model.engine, model.id)}
@@ -279,12 +269,9 @@ function ModelRow({
   onCancel,
   onDelete,
   onSetActive,
-  disabledReason,
   checkBusy,
   onCheckBusy,
 }: {
-  /** Why this model cannot be chosen where the list is used (Files only in a live picker). */
-  disabledReason?: string | null;
   /** A model check or import is running somewhere in the list. */
   checkBusy?: boolean;
   onCheckBusy?: (busy: boolean) => void;
@@ -341,12 +328,7 @@ function ModelRow({
             </div>
           )}
           {!compact && model.info && <ModelDetails info={model.info} />}
-          {!compact && disabledReason && (
-            <p className="mt-0.5 text-meta text-muted-foreground" data-testid="model-disabled-reason">
-              {disabledReason}
-            </p>
-          )}
-          {!compact && model.is_downloaded && model.can_check_speed !== false && (
+          {!compact && model.is_downloaded && (
             <ModelSpeedCheck
               engine={model.engine}
               modelId={model.id}
@@ -371,11 +353,10 @@ function ModelRow({
           ) : model.is_downloaded ? (
             <>
               {!isActive && (
-                <Tooltip content={disabledReason ?? t("manager.activateHelp")}>
+                <Tooltip content={t("manager.activateHelp")}>
                   <span className="inline-flex">
                   <button
                     onClick={onSetActive}
-                    disabled={!!disabledReason}
                     aria-label={t("manager.activate")}
                     className="inline-flex items-center gap-1 rounded-md bg-accent px-2 py-1 text-meta font-medium text-foreground hover:bg-primary/10 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-accent disabled:hover:text-foreground"
                   >

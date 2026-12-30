@@ -11,10 +11,6 @@
     "term": "Velocidade (RTF)",
     "body": "Quanto tempo o mecanismo leva em comparação com o áudio. 0,2 significa que um minuto de áudio leva cerca de 12 segundos; qualquer valor abaixo de 1,0 acompanha uma reunião ao vivo."
   },
-  "liveVsFiles": {
-    "term": "Ao vivo e Somente arquivos",
-    "body": "Um modelo ao vivo acompanha uma reunião enquanto ela acontece. Um modelo Somente arquivos lê uma gravação já pronta, então use-o para importações e Transcrever novamente."
-  },
   "partialFinal": {
     "term": "Texto parcial e texto final",
     "body": "O texto parcial é o primeiro palpite do mecanismo enquanto você ainda fala, e pode mudar. O texto final se firma quando o mecanismo ouve uma pausa."

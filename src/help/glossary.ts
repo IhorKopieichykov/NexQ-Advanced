@@ -23,7 +23,6 @@ export const GLOSSARY = {
   wer: {},
   cer: {},
   speed: {},
-  liveVsFiles: { link: `${DOCS}/import-recordings.md` },
   partialFinal: {},
   latency: {},
   vad: {},

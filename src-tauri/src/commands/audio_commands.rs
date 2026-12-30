@@ -73,7 +73,7 @@ pub async fn stop_capture(app: AppHandle, keep_recording: Option<bool>) -> Resul
 
     // Providers hand over their last words only after the capture device has
     // stopped. Keep the UI and meeting persistence behind that bounded barrier.
-    drain::wait(&state.transcript_drain).await?;
+    drain::wait(&state.transcript_drain).await;
 
     // Every side's thread has stopped: the windows drop what they showed about reconnecting.
     let _ = app.emit("audio_capture_stopped", ());
@@ -596,7 +596,7 @@ pub async fn start_capture_per_party(
     if !was_capturing {
         // A previous stop can have closed the devices while its transcript
         // task is still finishing. Do not replace that capture's resources.
-        drain::wait(&state.transcript_drain).await?;
+        drain::wait(&state.transcript_drain).await;
     }
     let you_result = if skip_you_stt {
         crate::stt::emit_stt_debug(&app, "info", "stt", "'You' STT skipped (in-person meeting)");
@@ -649,14 +649,9 @@ pub async fn start_capture_per_party(
         // The old capture is already stopped. If its transcripts don't
         // drain in time, drop the barrier and start the new capture anyway:
         // a late transcript is better than a meeting left with no audio.
-        match drain::wait(&state.transcript_drain).await {
-            // The sides have sent all they had: nothing finishes the open lines.
-            Ok(()) => commit_open_lines(&state),
-            Err(e) => {
-                log::warn!("start_capture_per_party: {e}; restarting capture anyway");
-                state.transcript_drain.lock().await.take();
-            }
-        }
+        drain::wait(&state.transcript_drain).await;
+        // The sides have sent all they had: nothing finishes the open lines.
+        commit_open_lines(&state);
     }
     if stopped_existing_capture {
         // The old sides have stopped; the new capture starts with a clean slate.
@@ -716,10 +711,7 @@ pub async fn start_capture_per_party(
     you_side.start(&app).await;
     them_side.start(&app).await;
 
-    let mai_active = [(&you_side, &you), (&them_side, &them)]
-        .iter()
-        .any(|(side, config)| side.has_provider() && config.stt_provider == crate::stt::cloud::azure_mai_streaming::ID);
-    let (drain_tx, transcript_drain) = TranscriptDrain::new(mai_active);
+    let (drain_tx, transcript_drain) = TranscriptDrain::new();
 
     // Unique session prefix to avoid segment ID collisions across mid-meeting restarts.
     // Each restart of start_capture_per_party gets a distinct prefix, so segment IDs
@@ -734,8 +726,6 @@ pub async fn start_capture_per_party(
         let task = lines::spawn(app.clone(), Party::You, you_results, you_side.signal(), LinesOptions {
             provider_id: you.stt_provider.clone(),
             session: session_prefix.clone(),
-            // whisper.cpp's dual-pass engine breaks its own lines.
-            merge: you.stt_provider != "whisper_cpp",
             labeler: None,
             tag_learner: None,
         });
@@ -776,7 +766,6 @@ pub async fn start_capture_per_party(
         let task = lines::spawn(app.clone(), Party::Them, them_results, them_side.signal(), LinesOptions {
             provider_id: them.stt_provider.clone(),
             session: session_prefix.clone(),
-            merge: true,
             labeler: line_labeler.clone(),
             // With Deepgram naming the lines, the live matcher learns each final line's tag.
             tag_learner: local_diarizer.clone().filter(|d| d.is_embed_only()),
@@ -1189,16 +1178,9 @@ fn start_warnings(sides: &[(&str, Option<UserError>)]) -> Vec<UserError> {
         .iter()
         .filter_map(|(label, refusal)| {
             let refusal = refusal.as_ref()?;
-            let value = |name: &str| refusal.params.get(name).cloned().unwrap_or_default();
-            match refusal.code.as_str() {
-                "stt.autoDetect.refusedWhisper" => {
-                    Some(UserError::new("stt.autoDetect.notTranscribedWhisper").with("model", value("model")).with("side", *label))
-                }
-                "stt.autoDetect.refused" => {
-                    Some(UserError::new("stt.autoDetect.notTranscribed").with("name", value("name")).with("side", *label))
-                }
-                _ => None,
-            }
+            let name = refusal.params.get("name").cloned().unwrap_or_default();
+            (refusal.code == "stt.autoDetect.refused")
+                .then(|| UserError::new("stt.autoDetect.notTranscribed").with("name", name).with("side", *label))
         })
         .collect()
 }
@@ -1369,7 +1351,7 @@ pub async fn get_mute_status(app: AppHandle) -> Result<String, UserError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::stt::factory::{auto_refusal, check_auto_language, parakeet_ctc_auto_refusal, whisper_auto_refusal};
+    use crate::stt::factory::{auto_refusal, check_auto_language, parakeet_ctc_auto_refusal};
     use crate::audio::{PartyAudioConfig, PartyRole};
 
     #[test]
@@ -1393,8 +1375,7 @@ mod tests {
         check_auto_language(
             &side.effective_language(shared),
             &provider,
-            side.local_model_id.as_deref(),
-            Some("nova-3"),
+            side.local_model_id.as_deref().unwrap_or("flux-general-multi"),
             role,
         )
     }
@@ -1416,6 +1397,7 @@ mod tests {
         assert_eq!(auto_check(&them, "es-ES", "Room").unwrap_err().params["side"], "Room");
         // A provider that can detect the language passes with Auto-detect on its side.
         them.stt_provider = "deepgram".into();
+        them.local_model_id = None;
         assert!(auto_check(&them, "es-ES", "Them").is_ok());
         // The refusal for one side is the kind a swap tolerates or reports, per side.
         let refusal = auto_check(&english_only(true), "auto", "You").unwrap_err();
@@ -1459,7 +1441,7 @@ mod tests {
     #[test]
     fn a_swap_with_a_new_refusal_is_an_error() {
         let old = parakeet_ctc_auto_refusal("You");
-        let new = whisper_auto_refusal("distil-large-v3", "You");
+        let new = auto_refusal("Deepgram Flux", "You");
         assert_eq!(resolve_side::<u8>(Err(new.clone()), true, Some(&old.message)).err(), Some(new.clone()));
         assert_eq!(resolve_side::<u8>(Err(new.clone()), true, None).err(), Some(new));
     }
@@ -1502,7 +1484,7 @@ mod tests {
     #[test]
     fn a_language_change_into_a_new_refusal_is_an_error_before_anything_stops() {
         let old = parakeet_ctc_auto_refusal("You");
-        let new = whisper_auto_refusal("distil-large-v3", "You");
+        let new = auto_refusal("Deepgram Flux", "You");
         assert_eq!(resolve_language_swap::<u8>(Err(new.clone()), Some(&old.message)), Err(new.clone()));
         assert_eq!(resolve_language_swap::<u8>(Err(new.clone()), None), Err(new));
     }
@@ -1535,7 +1517,7 @@ mod tests {
     #[test]
     fn the_start_toast_is_one_short_sentence_per_announced_side() {
         let you = auto_refusal("Deepgram Flux", "You");
-        let room = whisper_auto_refusal("ggml-base.en.bin", "Room");
+        let room = parakeet_ctc_auto_refusal("Room");
         let one = start_warnings(&[("You", Some(you.clone())), ("Room", None)]);
         assert_eq!(one.len(), 1);
         assert_eq!(one[0].code, "stt.autoDetect.notTranscribed");
@@ -1545,8 +1527,7 @@ mod tests {
         );
         let both = start_warnings(&[("You", Some(you)), ("Room", Some(room))]);
         assert_eq!(both.len(), 2);
-        assert_eq!(both[1].code, "stt.autoDetect.notTranscribedWhisper");
-        assert!(both[1].message.contains("Room won't be transcribed: the base.en Whisper model can't detect the language."), "{}", both[1]);
+        assert!(both[1].message.starts_with("Room won't be transcribed: Parakeet CTC 110M can't"), "{}", both[1]);
         assert!(start_warnings(&[("You", None), ("Them", None)]).is_empty());
         for warning in &both {
             for sentence in warning.message.split(". ") {
@@ -1568,7 +1549,6 @@ mod tests {
             is_input_device,
             stt_provider: stt_provider.to_string(),
             local_model_id: None,
-            gigaam_context_ms: None,
             language: None,
         }
     }

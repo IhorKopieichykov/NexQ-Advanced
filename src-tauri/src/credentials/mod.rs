@@ -105,8 +105,7 @@ impl CredentialManager {
     /// True when `provider` names a key only the backend may read (after the
     /// same normalization every read applies, so look-alike spellings match).
     pub fn is_backend_only(provider: &str) -> bool {
-        Self::matches_reserved(provider, crate::stt::cloud::azure_mai_streaming::ID)
-            || Self::matches_reserved(provider, crate::net::PASSWORD_KEY)
+        Self::matches_reserved(provider, crate::net::PASSWORD_KEY)
             || Self::matches_reserved(provider, crate::export_file::FOLDER_KEY)
             || crate::calendar::is_feed_key(provider)
     }
@@ -159,14 +158,6 @@ mod backend_only_tests {
         // hits the same entry. The guard must catch it too.
         assert!(CredentialManager::is_backend_only("networ\u{212A}_proxy"));
         assert!(CredentialManager::is_proxy_password("networ\u{212A}_proxy"));
-        assert!(CredentialManager::is_backend_only(
-            &crate::stt::cloud::azure_mai_streaming::ID.to_uppercase()
-        ));
-        // U+017F LATIN SMALL LETTER LONG S upper-cases to 'S', which a
-        // case-insensitive Windows lookup treats as the stored 's'.
-        assert!(CredentialManager::is_backend_only(
-            &crate::stt::cloud::azure_mai_streaming::ID.replace('s', "\u{17F}")
-        ));
         assert!(!CredentialManager::is_backend_only("deepgram"));
     }
 
@@ -185,8 +176,6 @@ mod backend_only_tests {
             assert!(CredentialManager::is_write_protected(&spelling), "{spelling}");
         }
         assert!(!CredentialManager::is_write_protected("deepgram"));
-        // the MAI key stays writable by its own settings
-        assert!(!CredentialManager::is_write_protected(crate::stt::cloud::azure_mai_streaming::ID));
     }
 
     #[test]
@@ -205,7 +194,7 @@ mod backend_only_tests {
     #[test]
     fn credential_names_must_be_plain_ascii() {
         assert_eq!(CredentialManager::checked_name(" DeepGram ").unwrap(), "deepgram");
-        assert!(CredentialManager::checked_name("azure_speech_region").is_ok());
+        assert!(CredentialManager::checked_name("lm_studio").is_ok());
         assert!(CredentialManager::checked_name("network_proxy\0xx").is_err());
         assert!(CredentialManager::checked_name("networ\u{212A}_proxy").is_err());
         assert!(CredentialManager::checked_name("a b").is_err());

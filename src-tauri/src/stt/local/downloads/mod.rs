@@ -62,9 +62,6 @@ impl ModelManager {
         }
         if let Some(def) = get_model(engine, model_id) {
             let path = self.model_file_path(engine, def.filename);
-            if engine == "gigaam" {
-                return crate::stt::local::streaming::gigaam::validate(&path).is_ok();
-            }
             if def.is_archive {
                 // Archive models are extracted to a directory
                 path.is_dir()
@@ -83,9 +80,6 @@ impl ModelManager {
         }
         let def = get_model(engine, model_id)?;
         let path = self.model_file_path(engine, def.filename);
-        if engine == "gigaam" {
-            return crate::stt::local::streaming::gigaam::validate(&path).ok().map(|_| path);
-        }
         if def.is_archive {
             if path.is_dir() {
                 Some(path)
@@ -221,13 +215,8 @@ impl ModelManager {
                 let archive_for_extract = dest_path.clone();
                 let extract_dest = engine_dir;
 
-                let gigaam = engine_str == "gigaam";
-                let model_dest = model_dir_path.clone();
-                let extract_result = tokio::task::spawn_blocking(move || {
-                    if gigaam { downloader::extract_gigaam(&archive_for_extract, &model_dest) }
-                    else { downloader::extract_tar_bz2(&archive_for_extract, &extract_dest) }
-                })
-                .await;
+                let extract_result =
+                    tokio::task::spawn_blocking(move || downloader::extract_tar_bz2(&archive_for_extract, &extract_dest)).await;
 
                 match extract_result {
                     Ok(Ok(dir)) => {
@@ -375,15 +364,6 @@ impl ModelManager {
             .collect()
     }
 
-    /// Whether a model can run in a live meeting: its registry details, or what was decided
-    /// when the user added it. Unknown models are treated as live (nothing disables them).
-    pub fn is_live_capable(&self, engine: &str, model_id: &str) -> bool {
-        if let Some(custom) = self.custom.get(engine, model_id) {
-            return custom.live;
-        }
-        get_model(engine, model_id).and_then(|m| m.info.as_ref()).map(|i| i.live).unwrap_or(true)
-    }
-
     /// Records a model that passed its check and was copied in.
     pub fn add_custom(&mut self, model: CustomModel) -> Result<(), UserError> {
         self.custom.add(model)
@@ -402,14 +382,11 @@ pub struct ModelDefinitionView {
     pub sha256: String,
     pub accuracy_rating: u8,
     pub speed_rating: u8,
-    pub is_streaming: bool,
     pub filename: String,
     pub is_archive: bool,
     pub info: Option<ModelInfoView>,
     /// Added by the user from their own file (can be removed, has no published numbers).
     pub custom: bool,
-    /// "Check speed on this PC" can run this model (SenseVoice runs through a separate program).
-    pub can_check_speed: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -418,7 +395,6 @@ pub struct ModelInfoView {
     pub license_url: String,
     pub ram_mb: u32,
     pub ram_source: String,
-    pub live: bool,
     pub languages: Vec<String>,
     /// False for a model the user added: its languages are not known.
     pub languages_known: bool,
@@ -432,7 +408,6 @@ impl ModelInfoView {
             license_url: info.license_url.to_string(),
             ram_mb: info.ram_mb,
             ram_source: info.ram_source.to_string(),
-            live: info.live,
             languages: info.languages.iter().map(|l| l.to_string()).collect(),
             languages_known: true,
             benchmarks: info.benchmarks.to_vec(),
@@ -451,13 +426,10 @@ impl ModelDefinitionView {
             sha256: def.sha256.to_string(),
             accuracy_rating: def.accuracy_rating,
             speed_rating: def.speed_rating,
-            is_streaming: def.is_streaming,
             filename: def.filename.to_string(),
             is_archive: def.is_archive,
             info: def.info.as_ref().map(ModelInfoView::from_registry),
             custom: false,
-            // SenseVoice is decoded by the sherpa-onnx-offline program, not by our engine.
-            can_check_speed: def.engine != "gigaam" && !def.model_id.contains("sense-voice"),
         }
     }
 
@@ -472,7 +444,6 @@ impl ModelDefinitionView {
             sha256: String::new(),
             accuracy_rating: 0,
             speed_rating: 0,
-            is_streaming: model.live,
             filename: model.id.clone(),
             is_archive: false,
             info: Some(ModelInfoView {
@@ -480,13 +451,11 @@ impl ModelDefinitionView {
                 license_url: String::new(),
                 ram_mb: (mb * 1.3).ceil() as u32,
                 ram_source: "Estimated from the model files (about 1.3 times their size), not measured".to_string(),
-                live: model.live,
                 languages: model.languages.clone(),
                 languages_known: false,
                 benchmarks: Vec::new(),
             }),
             custom: true,
-            can_check_speed: true,
         }
     }
 }
@@ -523,60 +492,48 @@ mod tests {
     #[test]
     fn imported_models_are_listed_run_and_removed_like_downloaded_ones() {
         let root = temp_dir("manager");
-        let models = root.join("models");
-        let mut manager = ModelManager::new(models);
+        let mut manager = ModelManager::new(root.join("models"));
+        let source = root.join("my-ctc");
+        single_dir(&source, &["audio_signal", "length"]);
+        let ctc = add(&mut manager, &source);
+        let engine = ctc.engine.as_str();
 
-        let whisper_src = root.join("ggml-mine.bin");
-        write(&whisper_src, &fake_ggml(51_865, 512));
-        let whisper = add(&mut manager, &whisper_src);
-        let ctc_src = root.join("my-ctc");
-        single_dir(&ctc_src, &["audio_signal", "length"]);
-        let ctc = add(&mut manager, &ctc_src);
-
-        assert!(manager.is_model_downloaded("whisper_cpp", &whisper.id));
-        assert!(!manager.is_model_downloaded("parakeet_tdt", &whisper.id), "an id belongs to one engine");
-        assert!(manager.get_model_path("whisper_cpp", &whisper.id).unwrap().is_file());
-        assert!(manager.get_model_path("parakeet_tdt", &ctc.id).unwrap().is_dir());
-        assert!(manager.is_live_capable("whisper_cpp", &whisper.id));
-        assert!(!manager.is_live_capable("parakeet_tdt", &ctc.id), "a NeMo CTC folder is Files only");
-        assert!(manager.is_live_capable("ort_streaming", "nemotron-speech-streaming-en-0.6b-560ms"));
+        assert!(manager.is_model_downloaded(engine, &ctc.id));
+        assert!(!manager.is_model_downloaded("diarization", &ctc.id), "an id belongs to one engine");
+        assert!(manager.get_model_path(engine, &ctc.id).unwrap().is_dir());
 
         // The list the page gets: built-in models first, then the added ones with their details.
         let engines = manager.list_engines_with_status();
-        let parakeet = engines.iter().find(|e| e.engine == "parakeet_tdt").unwrap();
-        let listed = parakeet.models.iter().find(|m| m.definition.model_id == ctc.id).unwrap();
-        assert!(listed.is_downloaded && listed.definition.custom);
-        let info = listed.definition.info.as_ref().unwrap();
-        assert!(!info.live && !info.languages_known && info.languages.is_empty());
+        let parakeet = engines.iter().find(|e| e.engine == engine).unwrap();
+        let (added, builtin) = (parakeet.models.last().unwrap(), parakeet.models.first().unwrap());
+        assert_eq!(added.definition.model_id, ctc.id);
+        assert!(added.is_downloaded && added.definition.custom);
+        let info = added.definition.info.as_ref().unwrap();
+        assert!(!info.languages_known && info.languages.is_empty());
         assert_eq!(info.license, "Unknown");
         assert!(info.benchmarks.is_empty(), "nothing is published for a model we have never seen");
-        assert!(parakeet.models.iter().position(|m| m.definition.custom).unwrap() >= 2, "after the built-in ones");
-        let json = serde_json::to_value(listed).unwrap();
+        let json = serde_json::to_value(added).unwrap();
         assert_eq!(json["definition"]["custom"], true);
         assert_eq!(json["definition"]["info"]["languages_known"], false);
         assert_eq!(json["definition"]["model_id"], serde_json::Value::String(ctc.id.clone()));
         // Built-in models are not custom and know their languages.
-        let builtin = engines.iter().find(|e| e.engine == "whisper_cpp").unwrap().models.iter().find(|m| m.definition.model_id == "tiny").unwrap();
         assert!(!builtin.definition.custom && builtin.definition.info.as_ref().unwrap().languages_known);
 
         // It is still there after a restart.
         let mut manager = ModelManager::new(root.join("models"));
-        assert!(manager.is_model_downloaded("whisper_cpp", &whisper.id));
-        manager.delete_model("whisper_cpp", &whisper.id).unwrap();
-        manager.delete_model("parakeet_tdt", &ctc.id).unwrap();
-        assert!(!manager.is_model_downloaded("whisper_cpp", &whisper.id));
-        assert!(manager.get_model_path("parakeet_tdt", &ctc.id).is_none());
-        assert!(whisper_src.is_file() && ctc_src.is_dir(), "the originals are untouched");
+        assert!(manager.is_model_downloaded(engine, &ctc.id));
+        manager.delete_model(engine, &ctc.id).unwrap();
+        assert!(manager.get_model_path(engine, &ctc.id).is_none());
+        assert!(source.is_dir(), "the original is untouched");
         let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
     fn a_models_folder_from_before_custom_models_lists_only_the_built_in_ones() {
         let root = temp_dir("legacy");
-        let manager = ModelManager::new(root.join("models"));
-        let engines = manager.list_engines_with_status();
+        let engines = ModelManager::new(root.join("models")).list_engines_with_status();
         assert!(engines.iter().flat_map(|e| &e.models).all(|m| !m.definition.custom));
-        assert_eq!(engines.iter().find(|e| e.engine == "whisper_cpp").unwrap().models.len(), 6);
+        assert_eq!(engines.iter().find(|e| e.engine == "parakeet_tdt").unwrap().models.len(), 3);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

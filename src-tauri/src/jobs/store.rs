@@ -111,7 +111,7 @@ pub struct Job {
     pub status: JobStatus,
     /// 0.0 to 1.0.
     pub progress: f64,
-    /// The speech-to-text provider, by its id (`deepgram`, `whisper_cpp`...).
+    /// The speech-to-text provider, by its id (`deepgram`, `parakeet_tdt`).
     pub provider: Option<String>,
     pub error: Option<String>,
     pub created_at: String,
@@ -122,15 +122,14 @@ pub struct Job {
 
 /// Providers that run on this PC. Their jobs wait while a meeting is live.
 pub fn is_local_provider(provider: Option<&str>) -> bool {
-    matches!(provider, Some("whisper_cpp" | "sherpa_onnx" | "ort_streaming" | "parakeet_tdt" | crate::diarize::past::PROVIDER))
+    matches!(provider, Some("parakeet_tdt" | crate::diarize::past::PROVIDER))
 }
 
-/// Engines that run on this PC while a meeting is live: the providers of jobs, and GigaAM, which only works
-/// live (a job can not use it: it is not an import or retranscribe provider, see `import::providers`). The
-/// speaker labeler asks this to know a live engine shares the PC with it.
+/// Engines that run on this PC while a meeting is live. The speaker labeler asks this to know a
+/// live engine shares the PC with it.
 pub fn is_local_live_engine(provider: Option<&str>) -> bool {
     // The speaker model of "Find speakers" is a job's, not a live speech engine.
-    (is_local_provider(provider) && provider != Some(crate::diarize::past::PROVIDER)) || provider == Some("gigaam")
+    is_local_provider(provider) && provider != Some(crate::diarize::past::PROVIDER)
 }
 
 fn now() -> String {
@@ -441,14 +440,10 @@ mod tests {
     }
 
     #[test]
-    fn gigaam_shares_the_pc_with_the_labeler_but_is_never_a_job_provider() {
-        assert!(is_local_live_engine(Some("gigaam")));
-        assert!(!is_local_provider(Some("gigaam")), "a job never waits on, or runs with, GigaAM");
-        for id in ["whisper_cpp", "sherpa_onnx", "ort_streaming", "parakeet_tdt"] {
-            assert!(is_local_live_engine(Some(id)) && is_local_provider(Some(id)), "{id}");
-        }
-        for id in [Some("deepgram"), Some("groq_whisper"), None] {
-            assert!(!is_local_live_engine(id), "{id:?}");
+    fn parakeet_shares_the_pc_with_a_meeting_and_a_cloud_service_does_not() {
+        assert!(is_local_live_engine(Some("parakeet_tdt")) && is_local_provider(Some("parakeet_tdt")));
+        for id in [Some("deepgram"), None] {
+            assert!(!is_local_live_engine(id) && !is_local_provider(id), "{id:?}");
         }
     }
 
@@ -465,7 +460,7 @@ mod tests {
     #[test]
     fn the_happy_path_ends_done_with_the_meeting() {
         let conn = db();
-        let job = enqueue(&conn, JobKind::Import, Some("groq_whisper"), &params_json()).unwrap();
+        let job = enqueue(&conn, JobKind::Import, Some("deepgram"), &params_json()).unwrap();
         assert!(mark_running(&conn, &job.id).unwrap());
         set_progress(&conn, &job.id, 0.4).unwrap();
         set_progress(&conn, &job.id, 0.2).unwrap(); // never backwards
@@ -557,8 +552,8 @@ mod tests {
     #[test]
     fn after_a_restart_running_jobs_are_interrupted_and_queued_ones_are_not() {
         let conn = db();
-        let running = enqueue(&conn, JobKind::Import, Some("whisper_cpp"), &params_json()).unwrap();
-        let waiting = enqueue(&conn, JobKind::Import, Some("whisper_cpp"), &params_json()).unwrap();
+        let running = enqueue(&conn, JobKind::Import, Some("parakeet_tdt"), &params_json()).unwrap();
+        let waiting = enqueue(&conn, JobKind::Import, Some("parakeet_tdt"), &params_json()).unwrap();
         let failed = enqueue(&conn, JobKind::Import, Some("deepgram"), &params_json()).unwrap();
         mark_running(&conn, &running.id).unwrap();
         mark_running(&conn, &failed.id).unwrap();
@@ -578,7 +573,7 @@ mod tests {
     #[test]
     fn a_local_job_waits_for_a_live_meeting_and_a_cloud_job_does_not() {
         let conn = db();
-        let local = enqueue(&conn, JobKind::Import, Some("whisper_cpp"), &params_json()).unwrap();
+        let local = enqueue(&conn, JobKind::Import, Some("parakeet_tdt"), &params_json()).unwrap();
         let cloud = enqueue(&conn, JobKind::Import, Some("deepgram"), &params_json()).unwrap();
         let queued = list_queued(&conn).unwrap();
 

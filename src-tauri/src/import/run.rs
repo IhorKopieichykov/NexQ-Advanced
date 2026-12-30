@@ -100,7 +100,7 @@ pub fn run_import(host: &dyn ImportHost, ctx: &JobCtx) -> Result<String, JobErro
     ctx.progress(READ_SHARE, phase::READING_FILE);
 
     ctx.progress(READ_SHARE, phase::TRANSCRIBING);
-    let transcribed = transcribe(&host.runtime(), &provider, &decoded.samples, &params.language, &vocabulary, &|| ctx.check(), &|f| {
+    let transcribed = transcribe(&host.runtime(), &provider, &decoded.samples, &params.language, &|| ctx.check(), &|f| {
         ctx.progress(READ_SHARE + f.clamp(0.0, 1.0) * TRANSCRIBE_SHARE, phase::TRANSCRIBING)
     })?;
     let lines = tidy(transcribed.lines, transcribed.diarized);

@@ -11,10 +11,6 @@
     "term": "Geschwindigkeit (RTF)",
     "body": "Wie lange die Engine im Vergleich zum Audio braucht. 0,2 bedeutet, dass eine Minute Audio etwa 12 Sekunden dauert. Alles unter 1,0 hält mit einem Live-Meeting Schritt."
   },
-  "liveVsFiles": {
-    "term": "Live und „Nur Dateien“",
-    "body": "Ein Live-Modell folgt einem Meeting, während es stattfindet. Ein „Nur Dateien“-Modell liest eine fertige Aufnahme, nutzen Sie es also für Importe und „Erneut transkribieren“."
-  },
   "partialFinal": {
     "term": "Vorläufiger und endgültiger Text",
     "body": "Vorläufiger Text ist der erste Versuch der Engine, während Sie noch sprechen, und er kann sich ändern. Endgültiger Text steht fest, sobald die Engine eine Pause hört."

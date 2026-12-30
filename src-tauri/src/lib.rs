@@ -289,7 +289,6 @@ pub fn run() {
     store_guard::refresh_backups(&data_dir, std::time::SystemTime::now());
 
     tauri::Builder::default()
-        .manage(stt::cloud::azure_mai_streaming::MaiBridge::default())
         // Must be first: a second launch forwards to this process and exits,
         // preventing duplicate tray icons.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
@@ -870,19 +869,10 @@ pub fn run() {
             speaker_memory_commands::confirm_speaker_suggestion,
             speaker_memory_commands::reject_speaker_suggestion,
             // == COMMANDS: stt ==
-            stt_commands::set_stt_provider,
-            stt::cloud::azure_mai_streaming::azure_mai_register,
-            stt::cloud::azure_mai_streaming::azure_mai_read,
-            stt::cloud::azure_mai_streaming::azure_mai_event,
-            stt::cloud::azure_mai_streaming::azure_mai_token,
-            stt::cloud::azure_mai_streaming::test_azure_mai_connection,
             stt_commands::set_stt_language,
             stt_commands::test_stt_connection,
-            stt_commands::get_available_stt_providers,
-            stt_commands::update_whisper_dual_pass_config,
             stt_commands::estimate_deepgram_cost,
             stt_commands::update_deepgram_config,
-            stt_commands::update_groq_config,
             vocabulary_commands::get_vocabulary,
             vocabulary_commands::set_vocabulary,
             vocabulary_commands::move_keyterms_to_vocabulary,

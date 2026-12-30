@@ -16,7 +16,7 @@ const engines = (downloaded: boolean) =>
       engine: "parakeet_tdt",
       name: "Parakeet TDT",
       description: "",
-      models: [{ definition: { model_id: "v3", engine: "parakeet_tdt", display_name: "Base", size_bytes: 1, accuracy_rating: 3, speed_rating: 3, is_streaming: false }, is_downloaded: downloaded }],
+      models: [{ definition: { model_id: "v3", engine: "parakeet_tdt", display_name: "Base", size_bytes: 1, accuracy_rating: 3, speed_rating: 3 }, is_downloaded: downloaded }],
     },
   ]);
 

@@ -4,7 +4,7 @@
 # src-tauri/.cargo/config.toml sets CMAKE_GENERATOR to Ninja. Cargo's [env]
 # never overrides a variable that is already set, so the choice made here wins.
 
-# libclang (bindgen for whisper-rs and PipeWire): llvm-config first, then the
+# libclang (bindgen for PipeWire): llvm-config first, then the
 # usual distro locations (Debian/Ubuntu, Fedora, Arch).
 _has_libclang() { compgen -G "$1/libclang*.so*" >/dev/null 2>&1; }
 if [[ -z "${LIBCLANG_PATH:-}" ]] || ! _has_libclang "${LIBCLANG_PATH}"; then

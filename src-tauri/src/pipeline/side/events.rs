@@ -33,18 +33,6 @@ impl Line {
         }
     }
 
-    /// A line straight from a provider that segments on its own.
-    pub(super) fn direct(id: String, result: TranscriptResult) -> Self {
-        Self {
-            id,
-            text: result.text,
-            speaker_tag: result.speaker_tag,
-            timestamp_ms: result.timestamp_ms,
-            is_final: result.is_final,
-            confidence: result.confidence,
-        }
-    }
-
     /// An unconfirmed hypothesis taken back.
     pub fn is_interim_clear(&self) -> bool {
         !self.is_final && self.text.is_empty()

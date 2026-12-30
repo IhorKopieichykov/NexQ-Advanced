@@ -38,8 +38,6 @@ pub fn synced() -> TranscriptResult {
 /// What a model's thread works with.
 pub struct Worker {
     pub language: String,
-    /// The language setting as given ("pt-BR"), for models that take a locale prompt.
-    pub prompt_language: String,
     /// Set to stop: audio still queued is dropped.
     pub stop: Arc<AtomicBool>,
     pub audio: std::sync::mpsc::Receiver<AudioMessage>,
@@ -58,13 +56,13 @@ impl Worker {
             self.probe.fail(message);
         }
         if let Some(app) = &self.app {
-            crate::stt::emit_stt_debug(app, level, "ort_streaming", message);
+            crate::stt::emit_stt_debug(app, level, "parakeet", message);
             return;
         }
         match level {
-            "error" => log::error!("[ort_streaming] {message}"),
-            "warn" => log::warn!("[ort_streaming] {message}"),
-            _ => log::info!("[ort_streaming] {message}"),
+            "error" => log::error!("[parakeet] {message}"),
+            "warn" => log::warn!("[parakeet] {message}"),
+            _ => log::info!("[parakeet] {message}"),
         }
     }
 }

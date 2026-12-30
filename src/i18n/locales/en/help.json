@@ -11,10 +11,6 @@
     "term": "Speed (RTF)",
     "body": "How long the engine takes compared with the audio. 0.2 means one minute of audio takes about 12 seconds; anything under 1.0 keeps up with a live meeting."
   },
-  "liveVsFiles": {
-    "term": "Live and Files only",
-    "body": "A live model follows a meeting as it happens. A Files only model reads a finished recording, so use it for imports and Transcribe again."
-  },
   "partialFinal": {
     "term": "Partial and final text",
     "body": "Partial text is the engine's first guess while you are still talking, and it can change. Final text is settled once the engine hears a pause."

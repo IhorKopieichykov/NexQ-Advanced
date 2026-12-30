@@ -12,10 +12,7 @@
 //! PC: Deepgram's upload is encoded while the take is recorded ([`LiveSpec::Upload`], which has no
 //! address or key to send with).
 //!
-//! How each engine is fed:
-//! * the ONNX models decode as a meeting does ([`LiveClip`]), each stretch once, when it ends;
-//! * whisper.cpp stays loaded and takes pieces of 15 to 28 s cut in pauses ([`Cutter`]);
-//! * the offline program of sherpa-onnx is run on each stretch of speech as it closes.
+//! The model on this PC decodes each stretch of speech once, when it ends ([`LiveClip`]).
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -23,13 +20,8 @@ use std::sync::mpsc as std_mpsc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::import::chunking::{self, Span};
-use crate::import::local::{self, WhisperModel};
 use crate::import::transcribe::FileProvider;
-use crate::jobs::engine::JobError;
 use crate::stt::local::clips::LiveClip;
-use crate::stt::local::sherpa_offline::OfflineModelType;
-use crate::stt::vad::{self, Vad, WINDOW};
 
 /// 16 kHz mono.
 const SECOND: usize = 16_000;
@@ -40,88 +32,30 @@ const POLL: Duration = Duration::from_millis(20);
 /// A session that takes no audio and gives no text for this long (plus twice the audio still
 /// waiting) is stuck.
 pub const STALL: Duration = Duration::from_secs(60);
-/// whisper.cpp gives nothing for less than a second of audio: shorter pieces are padded with silence.
-const WHISPER_MIN: usize = SECOND * 11 / 10;
-
 /// What a session listens with. Two equal specs hear a take the same way.
 #[derive(Debug, Clone, PartialEq)]
 pub enum LiveSpec {
-    Onnx { model_dir: PathBuf, language: String },
-    Whisper { model_path: PathBuf, language: String, prompt: String },
-    Sherpa { binary: PathBuf, model: PathBuf, tokens: PathBuf, model_type: OfflineModelType, language: String },
+    Local { model_dir: PathBuf, language: String },
     /// Nothing is heard: the take is only encoded as Ogg Opus, ready to upload at Save.
     Upload,
 }
 
 impl LiveSpec {
     /// What to do with a take for `provider` while it is recorded. A service gets it once, after
-    /// Save: Deepgram's is encoded meanwhile, the Whisper ones take plain audio. Only whisper.cpp
-    /// is told the workspace's names and terms.
-    pub fn of(provider: &FileProvider, language: &str, vocabulary: &[String]) -> Option<Self> {
-        let language = language.to_string();
+    /// Save: it is only encoded meanwhile.
+    pub fn of(provider: &FileProvider, language: &str) -> Self {
         match provider {
-            FileProvider::Onnx { model_dir } => Some(Self::Onnx { model_dir: model_dir.clone(), language }),
-            FileProvider::WhisperCpp { model_path } => {
-                let prompt = crate::vocabulary::whisper_prompt("", vocabulary);
-                Some(Self::Whisper { model_path: model_path.clone(), language, prompt })
-            }
-            FileProvider::SherpaOffline { binary, model, tokens, model_type } => Some(Self::Sherpa {
-                binary: binary.clone(),
-                model: model.clone(),
-                tokens: tokens.clone(),
-                model_type: *model_type,
-                language,
-            }),
-            FileProvider::Deepgram(_) => Some(Self::Upload),
-            FileProvider::Whisper(_) => None,
+            FileProvider::Local { model_dir } => Self::Local { model_dir: model_dir.clone(), language: language.to_string() },
+            FileProvider::Deepgram(_) => Self::Upload,
         }
-    }
-
-    /// With `behind` of `total` samples still to hear, transcribing the whole take would be done
-    /// sooner. Only for whisper.cpp, which spends the same on a short piece as on 30 s of audio.
-    pub fn whole_take_is_faster(&self, behind: usize, total: usize) -> bool {
-        matches!(self, Self::Whisper { .. }) && behind > 30 * SECOND && behind > total / 2
     }
 
     /// Loads the engine. Blocking: on the session's thread.
     fn open(self, abort: Arc<AtomicBool>) -> Result<Box<dyn LiveEngine>, String> {
         Ok(match self {
-            Self::Onnx { model_dir, language } => Box::new(OnnxLive(LiveClip::start(&model_dir, &language, abort)?)),
-            Self::Whisper { model_path, language, prompt } => {
-                let model = WhisperModel::load(&model_path).map_err(job_error)?;
-                let cutter = Cutter::new(WHISPER_CUTS, vad::create());
-                Box::new(Pieces { cutter, lines: Vec::new(), hear: Box::new(whisper_piece(model, language, prompt, abort)) })
-            }
-            Self::Sherpa { binary, model, tokens, model_type, language } => {
-                let cutter = Cutter::new(SHERPA_CUTS, vad::create());
-                let hear = move |piece: Vec<i16>| {
-                    let check = || if abort.load(Ordering::SeqCst) { Err(JobError::Cancelled) } else { Ok(()) };
-                    let spans = [Span { start: 0, end: piece.len() }];
-                    local::sherpa_offline(&binary, &model, &tokens, model_type, &language, &piece, &spans, &check, &|_| {})
-                        .map(|lines| lines.into_iter().map(|l| l.text).collect())
-                        .map_err(job_error)
-                };
-                Box::new(Pieces { cutter, lines: Vec::new(), hear: Box::new(hear) })
-            }
+            Self::Local { model_dir, language } => Box::new(LocalLive(LiveClip::start(&model_dir, &language, abort)?)),
             Self::Upload => Box::new(Encoding::start(abort)?),
         })
-    }
-}
-
-fn whisper_piece(mut model: WhisperModel, language: String, prompt: String, abort: Arc<AtomicBool>) -> impl FnMut(Vec<i16>) -> Result<Vec<String>, String> {
-    move |mut piece| {
-        let check = || if abort.load(Ordering::SeqCst) { Err(JobError::Cancelled) } else { Ok(()) };
-        piece.resize(piece.len().max(WHISPER_MIN), 0);
-        let lines = model.lines(&piece, &language, &prompt, &check, &|_| {}).map_err(job_error)?;
-        Ok(lines.into_iter().map(|l| l.text).collect())
-    }
-}
-
-/// The log's wording of an engine's failure.
-fn job_error(error: JobError) -> String {
-    match error {
-        JobError::Failed(error) => error.message,
-        _ => "cancelled".to_string(),
     }
 }
 
@@ -173,135 +107,15 @@ impl LiveEngine for Encoding {
     }
 }
 
-struct OnnxLive(LiveClip);
+struct LocalLive(LiveClip);
 
-impl LiveEngine for OnnxLive {
+impl LiveEngine for LocalLive {
     fn push(&mut self, samples: &[i16]) -> Result<(), String> {
         self.0.push(samples)
     }
     fn finish(self: Box<Self>) -> Result<Ready, String> {
         self.0.finish().map(Ready::Lines)
     }
-}
-
-/// Gives the lines of one piece of audio.
-type Hear = Box<dyn FnMut(Vec<i16>) -> Result<Vec<String>, String>>;
-
-/// An engine that takes whole pieces of audio: whisper.cpp and the offline program.
-struct Pieces {
-    cutter: Cutter,
-    lines: Vec<String>,
-    hear: Hear,
-}
-
-impl LiveEngine for Pieces {
-    fn push(&mut self, samples: &[i16]) -> Result<(), String> {
-        for piece in self.cutter.push(samples) {
-            self.lines.extend((self.hear)(piece)?);
-        }
-        Ok(())
-    }
-    fn finish(mut self: Box<Self>) -> Result<Ready, String> {
-        if let Some(tail) = self.cutter.finish() {
-            self.lines.extend((self.hear)(tail)?);
-        }
-        Ok(Ready::Lines(self.lines))
-    }
-}
-
-/// Where a running take is cut into pieces, in samples.
-#[derive(Debug, Clone, Copy)]
-pub struct CutRules {
-    /// A piece ends in a pause this long, once it is `min` long.
-    pause: usize,
-    min: usize,
-    /// A piece never grows past this: it is cut at the quietest point before.
-    max: usize,
-    /// Of a silence before any speech, only this much is kept; `None`: every sample is kept.
-    lead: Option<usize>,
-}
-
-/// whisper.cpp hears best with a good stretch of context, and works in windows of 30 s.
-const WHISPER_CUTS: CutRules = CutRules { pause: SECOND / 2, min: 15 * SECOND, max: 28 * SECOND, lead: None };
-/// The stretches of speech of [`chunking::speech_spans`], which the whole take is run in.
-const SHERPA_CUTS: CutRules = CutRules {
-    pause: (chunking::MERGE_GAP_SECS * SECOND as f64) as usize,
-    min: 0,
-    max: (chunking::MAX_SPAN_SECS * SECOND as f64) as usize,
-    lead: Some(SECOND / 2),
-};
-
-/// Cuts audio that is still coming into pieces that touch end to end: a cut is made in the middle
-/// of a pause, so no word is split, lost or heard twice.
-pub struct Cutter {
-    rules: CutRules,
-    vad: Box<dyn Vad>,
-    buf: Vec<i16>,
-    /// Samples of `buf` the voice detector has seen.
-    seen: usize,
-    /// Speech is in the piece being built.
-    spoke: bool,
-    /// Samples without speech at the end of what was seen.
-    quiet: usize,
-}
-
-impl Cutter {
-    pub fn new(rules: CutRules, vad: Box<dyn Vad>) -> Self {
-        Self { rules, vad, buf: Vec::new(), seen: 0, spoke: false, quiet: 0 }
-    }
-
-    /// Takes more audio and gives the pieces it completes.
-    pub fn push(&mut self, samples: &[i16]) -> Vec<Vec<i16>> {
-        self.buf.extend_from_slice(samples);
-        let mut pieces = Vec::new();
-        let mut window = [0f32; WINDOW];
-        while self.seen + WINDOW <= self.buf.len() {
-            for (w, &s) in window.iter_mut().zip(&self.buf[self.seen..]) {
-                *w = s as f32 / 32768.0;
-            }
-            self.seen += WINDOW;
-            if self.vad.push_window(&window) {
-                self.spoke = true;
-                self.quiet = 0;
-            } else {
-                self.quiet += WINDOW;
-            }
-            if let (false, Some(lead)) = (self.spoke, self.rules.lead) {
-                let extra = self.seen.saturating_sub(lead);
-                self.buf.drain(..extra);
-                self.seen -= extra;
-                continue;
-            }
-            if self.spoke && self.quiet >= self.rules.pause && self.seen >= self.rules.min {
-                self.cut(self.seen - self.quiet / 2, &mut pieces);
-            } else if self.seen >= self.rules.max {
-                let from = self.rules.min.max(self.rules.max * 3 / 4);
-                self.cut(chunking::quietest_point(&self.buf, from, self.seen), &mut pieces);
-            }
-        }
-        pieces
-    }
-
-    fn cut(&mut self, at: usize, pieces: &mut Vec<Vec<i16>>) {
-        let piece: Vec<i16> = self.buf.drain(..at).collect();
-        self.seen -= at;
-        self.quiet = self.quiet.min(self.seen);
-        if self.spoke || worth_hearing(&piece) {
-            pieces.push(piece);
-        }
-        self.spoke = self.seen > self.quiet;
-    }
-
-    /// The piece still being built, if there is anything in it to hear.
-    pub fn finish(self) -> Option<Vec<i16>> {
-        let keep = self.spoke || (self.rules.lead.is_none() && worth_hearing(&self.buf));
-        keep.then_some(self.buf)
-    }
-}
-
-/// Not near-silence, even if the detector heard no speech in it: a quiet voice is not dropped.
-fn worth_hearing(samples: &[i16]) -> bool {
-    samples.chunks(SECOND / 10).any(|c| chunking::rms(c) > 0.0035 * i16::MAX as f64)
 }
 
 /// How a session ended.
@@ -415,16 +229,16 @@ pub fn open(spec: LiveSpec) -> Option<(LiveSession, std_mpsc::Sender<Vec<i16>>)>
 /// audio to the channel it is given, the part already recorded first.
 pub fn retune<S: Clone + PartialEq>(
     live: &mut Option<(S, LiveSession)>,
-    spec: Option<S>,
+    spec: S,
     open: impl FnOnce(S) -> Option<(LiveSession, std_mpsc::Sender<Vec<i16>>)>,
     tap: impl FnOnce(Option<std_mpsc::Sender<Vec<i16>>>),
 ) {
-    if live.as_ref().map(|(s, _)| s) == spec.as_ref() {
+    if live.as_ref().is_some_and(|(s, _)| *s == spec) {
         return;
     }
     *live = None; // stops the old one
-    match spec.and_then(|spec| open(spec.clone()).map(|(session, audio)| (spec, session, audio))) {
-        Some((spec, session, audio)) => {
+    match open(spec.clone()) {
+        Some((session, audio)) => {
             *live = Some((spec, session));
             tap(Some(audio));
         }

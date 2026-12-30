@@ -7,31 +7,24 @@ use std::sync::Arc;
 use tokio::runtime::Handle;
 
 use super::chunking::{speech_spans, speech_windows};
-use super::cloud::{self, DeepgramRequest, WhisperRequest};
+use super::cloud::{self, DeepgramRequest};
 use super::local;
 use super::{Check, FileSegment};
 use crate::jobs::engine::JobError;
-use crate::stt::local::sherpa_offline::OfflineModelType;
 use crate::user_error::UserError;
 
 /// A provider, ready to take a file.
 #[derive(Debug)]
 pub enum FileProvider {
-    /// whisper.cpp on this PC.
-    WhisperCpp { model_path: PathBuf },
-    /// An ONNX model on this PC through the same engine a live meeting uses (Parakeet, Zipformer).
-    Onnx { model_dir: PathBuf },
-    /// The offline program of sherpa-onnx (SenseVoice and others).
-    SherpaOffline { binary: PathBuf, model: PathBuf, tokens: PathBuf, model_type: OfflineModelType },
+    /// A Parakeet model on this PC.
+    Local { model_dir: PathBuf },
     Deepgram(DeepgramRequest),
-    /// Groq, OpenAI, or a server of the user's own.
-    Whisper(WhisperRequest),
 }
 
 impl FileProvider {
     /// The audio leaves this PC.
     pub fn sends_audio_away(&self) -> bool {
-        matches!(self, FileProvider::Deepgram(_) | FileProvider::Whisper(_))
+        matches!(self, FileProvider::Deepgram(_))
     }
 
     /// The provider tells the speakers apart by itself.
@@ -64,26 +57,15 @@ pub fn transcribe(
     provider: &FileProvider,
     samples: &[i16],
     language: &str,
-    vocabulary: &[String],
     check: Check<'_>,
     progress: &(dyn Fn(f64) + Sync),
 ) -> Result<Transcribed, JobError> {
     match provider {
-        FileProvider::WhisperCpp { model_path } => {
-            let prompt = crate::vocabulary::whisper_prompt("", vocabulary);
-            let lines = local::whisper_cpp(model_path, samples, language, &prompt, check, progress)?;
-            Ok(Transcribed { lines, diarized: false })
-        }
-        FileProvider::Onnx { model_dir } => {
+        FileProvider::Local { model_dir } => {
             let spans = spans_of(samples, check)?;
             let engine = crate::stt::local::clips::LiveClip::start(model_dir, language, Arc::new(AtomicBool::new(false)))
                 .map_err(|e| JobError::Failed(UserError::because("import.modelStartFailed", e)))?;
-            let lines = local::drive_streaming(Box::new(engine), samples, &spans, local::STALL, check, progress)?;
-            Ok(Transcribed { lines, diarized: false })
-        }
-        FileProvider::SherpaOffline { binary, model, tokens, model_type } => {
-            let spans = spans_of(samples, check)?;
-            let lines = local::sherpa_offline(binary, model, tokens, *model_type, language, samples, &spans, check, progress)?;
+            let lines = local::drive(Box::new(engine), samples, &spans, local::STALL, check, progress)?;
             Ok(Transcribed { lines, diarized: false })
         }
         FileProvider::Deepgram(request) => {
@@ -93,19 +75,11 @@ pub fn transcribe(
             let lines = handle.block_on(cloud::deepgram(&client, request, opus, check, progress))?;
             Ok(Transcribed { lines, diarized: true })
         }
-        FileProvider::Whisper(request) => {
-            let client = crate::net::client();
-            let lines = handle.block_on(cloud::whisper(&client, request, samples, cloud::UPLOAD_LIMIT_BYTES, check, progress))?;
-            Ok(Transcribed { lines, diarized: false })
-        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
-    use super::super::chunking::wav_bytes;
     use super::super::mock_http::{serve, Reply};
     use super::*;
 
@@ -115,7 +89,7 @@ mod tests {
 
     async fn run(provider: FileProvider, samples: Vec<i16>) -> Result<Transcribed, JobError> {
         let handle = Handle::current();
-        tokio::task::spawn_blocking(move || transcribe(&handle, &provider, &samples, "en-US", &[], &|| Ok(()), &|_| {})).await.unwrap()
+        tokio::task::spawn_blocking(move || transcribe(&handle, &provider, &samples, "en-US", &|| Ok(()), &|_| {})).await.unwrap()
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -129,34 +103,14 @@ mod tests {
         assert_eq!(sent.headers.get("content-type").map(String::as_str), Some("audio/ogg"));
         assert_eq!(&sent.body[..4], b"OggS");
         assert!(sent.body.windows(8).any(|w| w == b"OpusHead"));
-        assert!(sent.body.len() < wav_bytes(&tone(2.0)).len() / 4, "{} bytes", sent.body.len());
+        assert!(sent.body.len() < tone(2.0).len() * 2 / 4, "{} bytes", sent.body.len());
         assert!(out.diarized);
         assert_eq!(out.lines.iter().map(|l| l.speaker).collect::<Vec<_>>(), [Some(1), Some(2)]);
         assert_eq!(mock.count(), 1);
     }
 
-    #[tokio::test(flavor = "multi_thread")]
-    async fn a_whisper_service_gives_lines_without_speakers() {
-        let mock = serve(|_, _| Reply::json(200, r#"{"text":"x","segments":[{"start":0.5,"end":1.5,"text":" Hi there"}]}"#)).await;
-        let provider = FileProvider::Whisper(WhisperRequest {
-            service: "OpenAI".into(),
-            base_url: format!("{}/v1", mock.base),
-            api_key: "k".into(),
-            model: "whisper-1".into(),
-            language: Some("en".into()),
-            prompt: String::new(),
-            retry_base: Duration::from_millis(5),
-        });
-        assert!(provider.sends_audio_away() && !provider.tells_speakers_apart());
-        let out = run(provider, tone(3.0)).await.unwrap();
-        assert!(!out.diarized);
-        assert_eq!(out.lines[0].text, "Hi there");
-        assert_eq!(out.lines[0].speaker, None);
-    }
-
     #[test]
-    fn local_providers_keep_the_audio_on_this_pc() {
-        assert!(!FileProvider::WhisperCpp { model_path: PathBuf::new() }.sends_audio_away());
-        assert!(!FileProvider::Onnx { model_dir: PathBuf::new() }.sends_audio_away());
+    fn a_local_model_keeps_the_audio_on_this_pc() {
+        assert!(!FileProvider::Local { model_dir: PathBuf::new() }.sends_audio_away());
     }
 }

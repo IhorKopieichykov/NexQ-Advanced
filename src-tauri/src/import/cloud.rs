@@ -1,33 +1,18 @@
-//! Speech-to-text for a whole file with the cloud providers.
-//!
-//! * Deepgram's pre-recorded API takes the file in one request and tells the
-//!   speakers apart (`diarize`), with the vocabulary as `keyterm`s.
-//! * Groq, OpenAI and any OpenAI-compatible server take Whisper requests under a
-//!   size limit: the audio is cut into pieces (`chunking::split_for_upload`), each
-//!   piece goes up as a WAV, and `verbose_json` brings back the lines with their
-//!   times. Each piece's times are shifted by where the piece starts, so the
-//!   whole file keeps one continuous clock.
+//! Speech-to-text for a whole file with Deepgram: its pre-recorded API takes the file in
+//! one request and tells the speakers apart (`diarize`), with the vocabulary as `keyterm`s.
 //!
 //! Every request goes through `crate::net`, so the proxy setting applies. The
-//! audio leaves this PC: the UI says so before the user picks one of these.
+//! audio leaves this PC: the UI says so before the user picks it.
 
 use std::time::Duration;
 
 use serde::Deserialize;
 
-use super::chunking::{rms, split_for_upload, wav_bytes, Span};
 use super::{Check, FileSegment};
 use crate::stt::cloud::deepgram::speaker_runs::{smoothed_speakers, speaker_runs, words_make_transcript, WordSpeaker};
 use crate::jobs::engine::JobError;
 use crate::user_error::UserError;
 
-/// The largest piece sent to a Whisper-style API (25 MB is the services' limit).
-pub const UPLOAD_LIMIT_BYTES: usize = 20 * 1024 * 1024;
-/// A piece quieter than this (RMS of 16-bit samples) is not worth a request.
-const SILENT_RMS: f64 = 25.0;
-/// Whisper's own "this is not speech" marks.
-const NO_SPEECH_PROB: f64 = 0.85;
-const LOW_LOGPROB: f64 = -0.8;
 /// Longest a line of a diarized transcript runs, in words, before it is cut where the sentence ends.
 const MAX_WORDS_PER_LINE: usize = 60;
 
@@ -78,10 +63,6 @@ fn unreachable(service: &str, error: &reqwest::Error) -> UserError {
         UserError::new("import.unreachableOther").with("service", service)
     }
 }
-
-// ---------------------------------------------------------------------------
-// Deepgram
-// ---------------------------------------------------------------------------
 
 /// The model a recording goes to. Not the one of the meetings: Flux only listens live.
 pub const DEEPGRAM_MODEL: &str = "nova-3";
@@ -271,160 +252,6 @@ pub async fn deepgram(client: &reqwest::Client, req: &DeepgramRequest, opus: Vec
     }
     progress(1.0);
     parse_deepgram(&body).map_err(JobError::from)
-}
-
-// ---------------------------------------------------------------------------
-// Whisper-style APIs (Groq, OpenAI, a server of the user's own)
-// ---------------------------------------------------------------------------
-
-#[derive(Debug, Clone)]
-pub struct WhisperRequest {
-    /// How the service is named in messages ("Groq", "OpenAI", "your Whisper server").
-    pub service: String,
-    /// Up to and including `/v1` (or `/openai/v1`); `/audio/transcriptions` is added.
-    pub base_url: String,
-    /// May be empty for a server that wants none.
-    pub api_key: String,
-    pub model: String,
-    /// ISO 639-1 ("en"), or None to let the model detect it.
-    pub language: Option<String>,
-    /// The vocabulary as the model's prompt (may be empty).
-    pub prompt: String,
-    /// Wait before a retry (doubles each time).
-    pub retry_base: Duration,
-}
-
-#[derive(Debug, Deserialize)]
-struct WhisperResponse {
-    text: Option<String>,
-    #[serde(default)]
-    segments: Vec<WhisperSegment>,
-}
-
-#[derive(Debug, Deserialize)]
-struct WhisperSegment {
-    start: f64,
-    end: f64,
-    #[serde(default)]
-    text: String,
-    no_speech_prob: Option<f64>,
-    avg_logprob: Option<f64>,
-}
-
-/// Lines from one piece's answer, moved to where the piece starts in the file. An answer
-/// without segments (a server that only sends `text`) is one line over the whole piece.
-pub fn parse_whisper(body: &str, offset_ms: u64, piece_ms: u64) -> Result<Vec<FileSegment>, UserError> {
-    // The message has a `{{service}}` that the caller fills in (it knows which service answered).
-    let response: WhisperResponse = serde_json::from_str(body).map_err(|_| UserError::new("import.replyNotTranscript"))?;
-    if !response.segments.is_empty() {
-        return Ok(response
-            .segments
-            .into_iter()
-            .filter(|s| !s.text.trim().is_empty())
-            .filter(|s| !(s.no_speech_prob.unwrap_or(0.0) > NO_SPEECH_PROB && s.avg_logprob.unwrap_or(0.0) < LOW_LOGPROB))
-            .map(|s| FileSegment {
-                start_ms: offset_ms + secs_to_ms(s.start).min(piece_ms),
-                end_ms: offset_ms + secs_to_ms(s.end).min(piece_ms),
-                text: s.text.trim().to_string(),
-                speaker: None,
-            })
-            .collect());
-    }
-    let text = response.text.ok_or_else(|| UserError::new("import.replyNoText"))?;
-    let text = text.trim();
-    if text.is_empty() {
-        return Ok(Vec::new());
-    }
-    Ok(vec![FileSegment { start_ms: offset_ms, end_ms: offset_ms + piece_ms, text: text.to_string(), speaker: None }])
-}
-
-fn transcriptions_url(base: &str) -> String {
-    format!("{}/audio/transcriptions", base.trim_end_matches('/'))
-}
-
-fn whisper_form(req: &WhisperRequest, wav: Vec<u8>, format: &str) -> reqwest::multipart::Form {
-    let part = reqwest::multipart::Part::bytes(wav).file_name("audio.wav").mime_str("audio/wav").unwrap_or_else(|_| reqwest::multipart::Part::bytes(Vec::new()));
-    let mut form = reqwest::multipart::Form::new().text("model", req.model.clone()).text("response_format", format.to_string()).text("temperature", "0").part("file", part);
-    if format == "verbose_json" {
-        form = form.text("timestamp_granularities[]", "segment");
-    }
-    if let Some(language) = &req.language {
-        form = form.text("language", language.clone());
-    }
-    if !req.prompt.trim().is_empty() {
-        form = form.text("prompt", req.prompt.clone());
-    }
-    form
-}
-
-/// One piece, with retries for the answers that pass (rate limits, a server hiccup).
-async fn send_piece(client: &reqwest::Client, req: &WhisperRequest, wav: &[u8], format: &mut &'static str, check: Check<'_>) -> Result<String, JobError> {
-    let mut delay = req.retry_base;
-    for attempt in 0..4 {
-        check()?;
-        let mut builder = client.post(transcriptions_url(&req.base_url)).timeout(Duration::from_secs(600)).multipart(whisper_form(req, wav.to_vec(), format));
-        if !req.api_key.is_empty() {
-            builder = builder.header("Authorization", format!("Bearer {}", req.api_key));
-        }
-        let outcome = cancellable(builder.send(), check).await?;
-        let retry_reason = match outcome {
-            Ok(response) => {
-                let status = response.status();
-                let wait = response.headers().get("retry-after").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<f64>().ok());
-                let body = cancellable(response.text(), check).await?.unwrap_or_default();
-                if status.is_success() {
-                    return Ok(body);
-                }
-                // A model that answers only `json` (gpt-4o-transcribe) refuses verbose_json: ask again for json.
-                if status.as_u16() == 400 && *format == "verbose_json" && (body.contains("verbose_json") || body.contains("response_format")) {
-                    *format = "json";
-                    continue;
-                }
-                if status.as_u16() == 429 || status.as_u16() >= 500 {
-                    if let Some(wait) = wait {
-                        delay = Duration::from_secs_f64(wait.clamp(0.0, 30.0)).max(delay);
-                    }
-                    http_error(&req.service, status, &body)
-                } else {
-                    return Err(http_error(&req.service, status, &body).into());
-                }
-            }
-            Err(e) => unreachable(&req.service, &e),
-        };
-        if attempt == 3 {
-            return Err(retry_reason.into());
-        }
-        cancellable(tokio::time::sleep(delay), check).await?;
-        delay *= 2;
-    }
-    Err(UserError::new("import.serviceNoAnswer").with("service", req.service.as_str()).into())
-}
-
-/// Transcribes the whole audio piece by piece. `progress` gets 0.0 to 1.0 as pieces finish.
-pub async fn whisper(
-    client: &reqwest::Client,
-    req: &WhisperRequest,
-    samples: &[i16],
-    max_piece_bytes: usize,
-    check: Check<'_>,
-    progress: &(dyn Fn(f64) + Sync),
-) -> Result<Vec<FileSegment>, JobError> {
-    let pieces: Vec<Span> = split_for_upload(samples, max_piece_bytes);
-    let mut lines: Vec<FileSegment> = Vec::new();
-    let mut format: &'static str = "verbose_json";
-    for (i, piece) in pieces.iter().enumerate() {
-        check()?;
-        progress(i as f64 / pieces.len() as f64);
-        let audio = &samples[piece.start..piece.end];
-        if rms(audio) < SILENT_RMS {
-            continue;
-        }
-        let body = send_piece(client, req, &wav_bytes(audio), &mut format, check).await?;
-        let mut found = parse_whisper(&body, piece.start_ms(), piece.end_ms() - piece.start_ms()).map_err(|e| e.with("service", req.service.as_str()))?;
-        lines.append(&mut found);
-    }
-    progress(1.0);
-    Ok(lines)
 }
 
 #[cfg(test)]

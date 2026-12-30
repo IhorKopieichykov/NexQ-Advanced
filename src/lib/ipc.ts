@@ -335,21 +335,12 @@ export async function getMuteStatus(): Promise<{ you: boolean; them: boolean }> 
 
 // == IPC: STT (Sub-PRD 4) ==
 
-export async function setSTTProvider(provider: string): Promise<void> {
-  return invoke("set_stt_provider", { provider });
-}
-
 export async function setSTTLanguage(language: string): Promise<void> {
   return invoke("set_stt_language", { language });
 }
 
 export async function testSTTConnection(provider: string): Promise<boolean> {
   return invoke("test_stt_connection", { provider });
-}
-
-export async function getAvailableSTTProviders(): Promise<string[]> {
-  const result = await invoke<string>("get_available_stt_providers");
-  return JSON.parse(result);
 }
 
 // == IPC: LLM (Sub-PRD 5) ==
@@ -700,11 +691,9 @@ export async function listLocalSTTEngines(): Promise<LocalSTTEngineInfo[]> {
       size_bytes: m.definition.size_bytes,
       accuracy_rating: m.definition.accuracy_rating,
       speed_rating: m.definition.speed_rating,
-      is_streaming: m.definition.is_streaming,
       is_downloaded: m.is_downloaded,
       info: m.definition.info ?? undefined,
       custom: m.definition.custom ?? false,
-      can_check_speed: m.definition.can_check_speed ?? true,
     })),
   }));
 }

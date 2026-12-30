@@ -70,15 +70,6 @@ it.each([
   expect(useMeetingStore.getState().activeMeeting).toBeNull();
 });
 
-it("keeps the meeting open if the MAI transcript is still draining", async () => {
-  const meetings = useMeetingStore.getState();
-  await meetings.startMeetingFlow("Standup", "online", "team_meeting");
-  stopError = { code: "stt.maiDrainTimeout", params: {}, message: "Azure MAI Streaming took too long to finish the last words." };
-  await expect(meetings.endMeetingFlow()).rejects.toThrow("Press End again");
-  expect(useMeetingStore.getState().activeMeeting?.id).toBe("meeting-1");
-  expect(calls.has("end_meeting")).toBe(false);
-});
-
 afterEach(() => {
   const meetings = useMeetingStore.getState();
   meetings.stopTimer();

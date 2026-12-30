@@ -97,16 +97,9 @@ body:
       description: Select every provider involved ("You" and "Them" can differ).
       multiple: true
       options:
-        - Web Speech
-        - Windows Speech
-        - Whisper.cpp
         - Parakeet TDT
-        - ORT Streaming
-        - Sherpa-ONNX
         - Deepgram
-        - Groq Whisper
-        - Whisper API (OpenAI)
-        - Azure Speech
+        - Cartesia
         - Not relevant
 
   - type: dropdown

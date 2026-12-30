@@ -13,8 +13,6 @@
     "note": "（{{note}}）"
   },
   "details": {
-    "live": "实时",
-    "filesOnly": "仅限文件",
     "memoryPerSide": "每方占用 {{size}} 内存",
     "languagesUnknown": "语言：未知",
     "languageCount": "{{count}} 种语言",
@@ -54,8 +52,7 @@
     "ratingSpeedHelp": "此模型运行有多快，以 1 到 5 颗星表示。星越多，越容易跟上。",
     "toast": {
       "activatedModel": "已为 {{engine}} 启用模型“{{name}}”",
-      "addedLive": "已添加“{{name}}”（实时）。启用后即可在会议中使用。",
-      "addedFilesOnly": "已添加“{{name}}”（仅限文件）。它只读取录音，不能用于实时转录。",
+      "added": "已添加“{{name}}”。启用后即可在会议中使用。",
       "deleted": "已删除 {{name}}",
       "deleteFailed": "删除失败：{{error}}",
       "activated": "已为 {{engine}} 启用“{{name}}”"
@@ -68,13 +65,8 @@
     "sortHelp": "为列表排序。“推荐”会把最适合日常使用的选择排在最前。",
     "language": "语言",
     "languageHelp": "只显示能转录这种语言的模型。",
-    "use": "用途",
-    "useHelp": "实时模型会在会议进行时同步转录。仅限文件的模型读取已录好的录音。",
     "any": "任意",
     "multilingual": "多语言",
-    "all": "实时和仅限文件",
-    "live": "实时",
-    "files": "仅限文件",
     "downloadedOnly": "仅已下载",
     "downloadedOnlyHelp": "隐藏尚未在你电脑上的模型。",
     "noMatch": "没有匹配的模型",
@@ -131,15 +123,11 @@
       "minutes30": "30 分钟",
       "never": "从不"
     },
-    "filesOnlyReason": "仅限文件：它读取已录好的录音，无法在会议进行时同步跟随。",
     "speedResult": {
       "keepsUp": "能跟上实时",
       "tooSlow": "在这里太慢，无法用于实时",
-      "filesOnly": "仅限文件",
       "rtf": "RTF {{rtf}}（{{measured}}）",
-      "measured": "{{audio}} 秒音频用时 {{decode}} 秒",
-      "filesFaster": "读取录音比实时快 {{factor}} 倍（RTF {{rtf}}）",
-      "filesSlower": "读取录音比实时慢 {{factor}} 倍（RTF {{rtf}}）"
+      "measured": "{{audio}} 秒音频用时 {{decode}} 秒"
     }
   },
   "agentChip": {

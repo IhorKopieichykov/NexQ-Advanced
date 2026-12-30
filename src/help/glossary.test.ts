@@ -4,7 +4,7 @@ import { GLOSSARY, GLOSSARY_IDS, glossaryLink } from "./glossary";
 
 // The terms the 3.4.0 plan lists, in the plan's words.
 const PLANNED = [
-  "wer", "cer", "speed", "liveVsFiles", "partialFinal", "latency", "vad", "tellingSpeakersApart", "keyterm",
+  "wer", "cer", "speed", "partialFinal", "latency", "vad", "tellingSpeakersApart", "keyterm",
   "vocabulary", "soundFromThisPc", "echoCancellation", "int8", "memoryPerSide", "onPcVsOnline", "stt", "llm", "rag",
   "embeddings", "mcp", "cliAgent", "workspace", "transcriptVersion", "editedLines", "retention", "proxy", "icsFeed",
   "hideFromScreenShare", "splitRecording", "librispeechFleurs", "tokens",

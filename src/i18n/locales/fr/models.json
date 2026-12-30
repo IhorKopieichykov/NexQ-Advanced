@@ -13,8 +13,6 @@
     "note": "({{note}})"
   },
   "details": {
-    "live": "En direct",
-    "filesOnly": "Fichiers uniquement",
     "memoryPerSide": "{{size}} de mémoire par côté",
     "languagesUnknown": "Langues : inconnues",
     "languageCount": "{{count}} langues",
@@ -54,8 +52,7 @@
     "ratingSpeedHelp": "La rapidité de ce modèle, de 1 à 5 étoiles. Plus d'étoiles signifie qu'il suit plus facilement.",
     "toast": {
       "activatedModel": "Modèle « {{name}} » activé pour {{engine}}",
-      "addedLive": "« {{name}} » ajouté (en direct). Activez-le pour l'utiliser en réunion.",
-      "addedFilesOnly": "« {{name}} » ajouté (fichiers uniquement). Il lit les enregistrements ; il ne peut pas être utilisé en direct.",
+      "added": "« {{name}} » ajouté. Activez-le pour l'utiliser en réunion.",
       "deleted": "{{name}} supprimé",
       "deleteFailed": "Échec de la suppression : {{error}}",
       "activated": "« {{name}} » activé pour {{engine}}"
@@ -68,13 +65,8 @@
     "sortHelp": "Ordonne la liste. Recommandé place d'abord les meilleurs choix du quotidien.",
     "language": "Langue",
     "languageHelp": "Affiche uniquement les modèles qui peuvent transcrire cette langue.",
-    "use": "Usage",
-    "useHelp": "Les modèles En direct suivent une réunion au fil de l'eau. Les modèles Fichiers uniquement lisent un enregistrement terminé.",
     "any": "Tous",
     "multilingual": "Multilingue",
-    "all": "En direct et fichiers uniquement",
-    "live": "En direct",
-    "files": "Fichiers uniquement",
     "downloadedOnly": "Téléchargés uniquement",
     "downloadedOnlyHelp": "Masque les modèles qui ne sont pas encore sur votre PC.",
     "noMatch": "Aucun modèle ne correspond",
@@ -131,15 +123,11 @@
       "minutes30": "30 minutes",
       "never": "Jamais"
     },
-    "filesOnlyReason": "Fichiers uniquement : il lit un enregistrement terminé et ne peut pas suivre une réunion en direct.",
     "speedResult": {
       "keepsUp": "Suit en direct",
       "tooSlow": "Trop lent pour le direct ici",
-      "filesOnly": "Fichiers uniquement",
       "rtf": "RTF {{rtf}} ({{measured}})",
-      "measured": "{{decode}} s pour {{audio}} s d'audio",
-      "filesFaster": "Lit un enregistrement {{factor}}× plus vite que le temps réel (RTF {{rtf}})",
-      "filesSlower": "Lit un enregistrement {{factor}}× plus lentement que le temps réel (RTF {{rtf}})"
+      "measured": "{{decode}} s pour {{audio}} s d'audio"
     }
   },
   "agentChip": {

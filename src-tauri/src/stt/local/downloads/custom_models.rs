@@ -1,13 +1,9 @@
-// Models the user adds themselves: a whisper.cpp ggml `.bin` file, or a folder with an ONNX model
-// in a layout NexQ already runs (streaming zipformer transducer, NeMo CTC or TDT, Nemotron
-// cache-aware streaming).
+// Models the user adds themselves: a folder with an ONNX model in a layout NexQ already runs
+// (NeMo CTC or TDT, as Parakeet is exported).
 //
-// Recognising a layout never loads the model: a ggml file says what it is in its first bytes, and
-// an ONNX model's graph inputs are read straight from the protobuf (skipping the weights). The
-// model is then run on the bundled clip (validate.rs) before it is copied into the models folder.
-//
-// Live or Files only is decided here and only here: whisper.cpp and the streaming layouts are
-// Live; the NeMo CTC and TDT exports decode a whole utterance at a time and are Files only.
+// Recognising a layout never loads the model: its graph inputs are read straight from the
+// protobuf (skipping the weights). The model is then run on the bundled clip (validate.rs)
+// before it is copied into the models folder.
 
 use serde::{Deserialize, Serialize};
 use std::fs::File;
@@ -26,55 +22,27 @@ pub const CUSTOM_FILE: &str = "custom_models.json";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ModelLayout {
-    /// whisper.cpp ggml file with a multilingual vocabulary.
-    WhisperMultilingual,
-    /// whisper.cpp ggml file of an English-only (`.en`) model.
-    WhisperEnglish,
-    /// Streaming transducer (encoder with cache tensors, decoder, joiner): icefall / sherpa-onnx zipformer.
-    Zipformer,
-    /// NVIDIA Nemotron cache-aware streaming transducer.
-    Nemotron,
-    /// NeMo transducer (TDT) that decodes whole utterances.
+    /// NeMo transducer (TDT): encoder, decoder and joiner.
     NemoTdt,
-    /// Single-file NeMo CTC that decodes whole utterances.
+    /// Single-file NeMo CTC.
     NemoCtc,
 }
 
+/// The engine every imported model runs under.
+const ENGINE: &str = "parakeet_tdt";
+
 impl ModelLayout {
-    /// The engine group the model is listed and run under.
-    pub fn engine(self) -> &'static str {
-        match self {
-            ModelLayout::WhisperMultilingual | ModelLayout::WhisperEnglish => "whisper_cpp",
-            ModelLayout::Zipformer | ModelLayout::Nemotron => "ort_streaming",
-            ModelLayout::NemoTdt | ModelLayout::NemoCtc => "parakeet_tdt",
-        }
-    }
-
-    /// Streams text while the person talks (Live), or reads a finished utterance (Files only).
-    pub fn live(self) -> bool {
-        !matches!(self, ModelLayout::NemoTdt | ModelLayout::NemoCtc)
-    }
-
     /// What the person is told it is.
     pub fn label(self) -> &'static str {
         match self {
-            ModelLayout::WhisperMultilingual => "whisper.cpp model",
-            ModelLayout::WhisperEnglish => "whisper.cpp model (English only)",
-            ModelLayout::Zipformer => "streaming zipformer",
-            ModelLayout::Nemotron => "Nemotron streaming",
             ModelLayout::NemoTdt => "NeMo transducer",
             ModelLayout::NemoCtc => "NeMo CTC",
         }
     }
 
-    /// Ids of imported models carry this so the code that picks the provider can tell them from
-    /// the built-in ones (and, for whisper, whether the vocabulary is multilingual).
+    /// Ids of imported models carry this so they can be told from the built-in ones.
     fn id_prefix(self) -> &'static str {
         match self {
-            ModelLayout::WhisperMultilingual => "custom-whisper-ml-",
-            ModelLayout::WhisperEnglish => "custom-whisper-en-",
-            ModelLayout::Zipformer => "custom-zipformer-",
-            ModelLayout::Nemotron => "custom-nemotron-",
             ModelLayout::NemoTdt => "custom-nemo-tdt-",
             ModelLayout::NemoCtc => "custom-nemo-ctc-",
         }
@@ -84,50 +52,6 @@ impl ModelLayout {
 /// True for the id of any imported model.
 pub fn is_custom_id(model_id: &str) -> bool {
     model_id.starts_with("custom-")
-}
-
-/// True for the id of an imported whisper.cpp model with a multilingual vocabulary.
-pub fn is_custom_multilingual_whisper(model: &str) -> bool {
-    model.trim_end_matches(".bin").starts_with("custom-whisper-ml-")
-}
-
-// ── whisper.cpp ggml files ───────────────────────────────────────────────────
-
-/// What the first 48 bytes of a whisper.cpp ggml file say.
-pub fn parse_ggml_header(head: &[u8]) -> Result<ModelLayout, UserError> {
-    if head.len() < 4 {
-        return Err(UserError::new("model.customTooSmall"));
-    }
-    if &head[..4] == b"GGUF" {
-        return Err(UserError::new("model.customGguf"));
-    }
-    // whisper.cpp writes the magic 0x67676d6c ("ggml") as a little-endian 32-bit number.
-    if head[..4] != 0x6767_6d6cu32.to_le_bytes() {
-        return Err(UserError::new("model.customNotGgml"));
-    }
-    if head.len() < 48 {
-        return Err(UserError::new("model.customCutShort"));
-    }
-    let field = |i: usize| i32::from_le_bytes([head[4 + i * 4], head[5 + i * 4], head[6 + i * 4], head[7 + i * 4]]);
-    let (n_vocab, n_audio_ctx, n_audio_state, n_mels) = (field(0), field(1), field(2), field(9));
-    if n_audio_ctx != 1500 || !matches!(n_mels, 80 | 128) || !(51_000..=52_000).contains(&n_vocab) {
-        return Err(UserError::new("model.customNotWhisper")
-            .with("vocabulary", n_vocab)
-            .with("context", n_audio_ctx)
-            .with("mels", n_mels));
-    }
-    if !matches!(n_audio_state, 384 | 512 | 768 | 1024 | 1280) {
-        return Err(UserError::new("model.customUnusualSize").with("features", n_audio_state));
-    }
-    // The English-only models have 51864 tokens, the multilingual ones 51865 (51866 from large-v3).
-    Ok(if n_vocab >= 51_865 { ModelLayout::WhisperMultilingual } else { ModelLayout::WhisperEnglish })
-}
-
-fn detect_ggml_file(path: &Path) -> Result<ModelLayout, UserError> {
-    let mut head = [0u8; 48];
-    let mut file = File::open(path).map_err(|e| UserError::new("model.customCannotOpen").with("path", path.display().to_string()).with("reason", e.to_string()))?;
-    let read = file.read(&mut head).map_err(|e| UserError::new("model.customCannotRead").with("path", path.display().to_string()).with("reason", e.to_string()))?;
-    parse_ggml_header(&head[..read])
 }
 
 // ── ONNX graph inputs, read without loading the model ────────────────────────
@@ -279,19 +203,14 @@ fn onnx_input_names_from<R: Read + Seek>(mut reader: R, file_len: u64) -> std::i
 
 // ── ONNX folders ─────────────────────────────────────────────────────────────
 
-/// Layout of a transducer folder, from its encoder's inputs.
+/// Layout of a transducer folder, from its encoder's inputs: NeMo's audio, without the caches of
+/// a streaming export.
 pub fn classify_transducer(encoder_inputs: &[String]) -> Result<ModelLayout, UserError> {
-    let has = |name: &str| encoder_inputs.iter().any(|i| i == name);
-    if has("cache_last_channel") {
-        return Ok(ModelLayout::Nemotron);
-    }
-    if encoder_inputs.first().map(String::as_str) == Some("audio_signal") {
+    let nemo = encoder_inputs.first().map(String::as_str) == Some("audio_signal");
+    if nemo && !encoder_inputs.iter().any(|input| input == "cache_last_channel") {
         return Ok(ModelLayout::NemoTdt);
     }
-    if encoder_inputs.len() > 2 {
-        return Ok(ModelLayout::Zipformer);
-    }
-    Err(UserError::new("model.customNotStreaming").with("inputs", encoder_inputs.join(", ")))
+    Err(UserError::new("model.customLayout").with("inputs", encoder_inputs.join(", ")))
 }
 
 /// Layout of a single-file model folder (`model.onnx` / `model.int8.onnx` + tokens.txt).
@@ -299,36 +218,24 @@ pub fn classify_single(model_inputs: &[String]) -> Result<ModelLayout, UserError
     if model_inputs.first().map(String::as_str) == Some("audio_signal") {
         return Ok(ModelLayout::NemoCtc);
     }
-    Err(UserError::new("model.customSingleLayout").with("inputs", model_inputs.join(", ")))
+    Err(UserError::new("model.customLayout").with("inputs", model_inputs.join(", ")))
 }
 
-fn detect_onnx_folder(dir: &Path) -> Result<ModelLayout, UserError> {
-    if let Ok(files) = discover_model_files(dir) {
-        let inputs = onnx_input_names(&files.encoder)?;
-        return classify_transducer(&inputs);
+/// What the folder at `path` is, without loading the model.
+pub fn detect_layout(path: &Path) -> Result<ModelLayout, UserError> {
+    if path.is_file() {
+        return Err(UserError::new("model.customChooseFolder"));
     }
-    if let Ok(files) = discover_offline_model_files(dir) {
-        let inputs = onnx_input_names(&files.model)?;
-        return classify_single(&inputs);
+    if !path.is_dir() {
+        return Err(UserError::new("model.customMissing").with("path", path.display().to_string()));
+    }
+    if let Ok(files) = discover_model_files(path) {
+        return classify_transducer(&onnx_input_names(&files.encoder)?);
+    }
+    if let Ok(files) = discover_offline_model_files(path) {
+        return classify_single(&onnx_input_names(&files.model)?);
     }
     Err(UserError::new("model.customNoModelInFolder"))
-}
-
-/// What the file or folder at `path` is, without loading it.
-pub fn detect_layout(path: &Path) -> Result<ModelLayout, UserError> {
-    if path.is_dir() {
-        detect_onnx_folder(path)
-    } else if path.is_file() {
-        let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase());
-        match ext.as_deref() {
-            Some("bin") => detect_ggml_file(path),
-            Some("onnx") => Err(UserError::new("model.customChooseFolder")),
-            Some("gguf") => Err(UserError::new("model.customGgufUnsupported")),
-            _ => detect_ggml_file(path),
-        }
-    } else {
-        Err(UserError::new("model.customMissing").with("path", path.display().to_string()))
-    }
 }
 
 // ── the saved list ───────────────────────────────────────────────────────────
@@ -337,15 +244,14 @@ pub fn detect_layout(path: &Path) -> Result<ModelLayout, UserError> {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CustomModel {
     pub id: String,
-    /// The name shown in the list (the file or folder name).
+    /// The name shown in the list (the folder name).
     pub name: String,
     pub engine: String,
     pub layout: ModelLayout,
-    pub live: bool,
     /// Languages are unknown for an imported model: empty.
     #[serde(default)]
     pub languages: Vec<String>,
-    /// File or folder, relative to the models folder.
+    /// Folder, relative to the models folder.
     pub path: String,
     pub size_bytes: u64,
 }
@@ -399,7 +305,7 @@ impl CustomModels {
         self.models.iter().find(|m| m.id == id && m.engine == engine)
     }
 
-    /// File or folder of the model.
+    /// Folder of the model.
     pub fn path_of(&self, engine: &str, id: &str) -> Option<PathBuf> {
         self.get(engine, id).map(|m| self.models_dir.join(&m.path))
     }
@@ -427,11 +333,7 @@ impl CustomModels {
         // Deleting is the dangerous half: only what is inside the custom folder is ever removed.
         let path = contained_path(&self.models_dir, &self.models[index].path)
             .ok_or_else(|| UserError::new("model.customOutsideFolder"))?;
-        if path.is_dir() {
-            std::fs::remove_dir_all(&path).map_err(|e| UserError::because("model.deleteFolderFailed", e))?;
-        } else if path.is_file() {
-            std::fs::remove_file(&path).map_err(|e| UserError::because("model.deleteFileFailed", e))?;
-        }
+        std::fs::remove_dir_all(&path).map_err(|e| UserError::because("model.deleteFolderFailed", e))?;
         self.models.remove(index);
         self.save()
     }
@@ -442,7 +344,6 @@ impl CustomModels {
 pub fn make_id(layout: ModelLayout, name: &str, tag: &str) -> String {
     use sha2::{Digest, Sha256};
     let slug: String = name
-        .trim_end_matches(".bin")
         .to_lowercase()
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
@@ -491,30 +392,21 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<u64> {
 pub fn copy_into(models_dir: &Path, id: &str, layout: ModelLayout, source: &Path) -> Result<Copied, UserError> {
     let custom = models_dir.join(CUSTOM_DIR);
     std::fs::create_dir_all(&custom).map_err(|e| UserError::because("model.folderFailed", e))?;
-    let relative = if source.is_dir() { format!("{CUSTOM_DIR}/{id}") } else { format!("{CUSTOM_DIR}/{id}.bin") };
+    let relative = format!("{CUSTOM_DIR}/{id}");
     let target = models_dir.join(&relative);
     let staging = custom.join(format!(".importing-{id}"));
     let _ = std::fs::remove_dir_all(&staging);
-    let _ = std::fs::remove_file(&staging);
-    let size = if source.is_dir() {
-        copy_dir(source, &staging)
-    } else {
-        std::fs::copy(source, &staging)
-    }
-    .map_err(|e| {
+    let size = copy_dir(source, &staging).map_err(|e| {
         let _ = std::fs::remove_dir_all(&staging);
-        let _ = std::fs::remove_file(&staging);
         UserError::because("model.customCopyFailed", e)
     })?;
     std::fs::rename(&staging, &target).map_err(|e| {
         let _ = std::fs::remove_dir_all(&staging);
-        let _ = std::fs::remove_file(&staging);
         UserError::because("model.customFinishCopyFailed", e)
     })?;
     // The copy must be recognised as the same kind of model as the original.
     if detect_layout(&target).ok() != Some(layout) {
         let _ = std::fs::remove_dir_all(&target);
-        let _ = std::fs::remove_file(&target);
         return Err(UserError::new("model.customCopyNotIntact"));
     }
     Ok(Copied { path: relative, size_bytes: size })
@@ -525,19 +417,17 @@ pub fn entry_for(id: String, name: &str, layout: ModelLayout, copied: Copied) ->
     CustomModel {
         id,
         name: name.to_string(),
-        engine: layout.engine().to_string(),
+        engine: ENGINE.to_string(),
         layout,
-        live: layout.live(),
         languages: Vec::new(),
         path: copied.path,
         size_bytes: copied.size_bytes,
     }
 }
 
-/// The name shown for a file or folder: its name without `.bin`.
+/// The name shown for a folder: its own.
 pub fn display_name(path: &Path) -> String {
-    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Model".to_string());
-    name.strip_suffix(".bin").unwrap_or(&name).to_string()
+    path.file_name().map_or_else(|| "Model".to_string(), |n| n.to_string_lossy().to_string())
 }
 
 #[cfg(test)]
@@ -593,16 +483,6 @@ pub(crate) mod test_support {
         model
     }
 
-    /// A `.bin` that starts like a whisper.cpp ggml file.
-    pub fn fake_ggml(n_vocab: i32, n_audio_state: i32) -> Vec<u8> {
-        let mut bytes = 0x6767_6d6cu32.to_le_bytes().to_vec();
-        for value in [n_vocab, 1500, n_audio_state, 8, 6, 448, n_audio_state, 8, 6, 80, 1] {
-            bytes.extend_from_slice(&value.to_le_bytes());
-        }
-        bytes.extend_from_slice(&[0u8; 256]);
-        bytes
-    }
-
     pub fn write(path: &Path, bytes: &[u8]) {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).unwrap();
@@ -632,32 +512,6 @@ mod tests {
 
     fn strings(names: &[&str]) -> Vec<String> {
         names.iter().map(|s| s.to_string()).collect()
-    }
-
-    #[test]
-    fn a_good_ggml_header_is_a_whisper_model_and_the_vocabulary_tells_english_from_multilingual() {
-        assert_eq!(parse_ggml_header(&fake_ggml(51_865, 512)).unwrap(), ModelLayout::WhisperMultilingual);
-        assert_eq!(parse_ggml_header(&fake_ggml(51_866, 1280)).unwrap(), ModelLayout::WhisperMultilingual);
-        assert_eq!(parse_ggml_header(&fake_ggml(51_864, 384)).unwrap(), ModelLayout::WhisperEnglish);
-        for layout in [ModelLayout::WhisperMultilingual, ModelLayout::WhisperEnglish] {
-            assert!(layout.live(), "whisper.cpp is Live");
-            assert_eq!(layout.engine(), "whisper_cpp");
-        }
-    }
-
-    #[test]
-    fn a_bad_file_is_refused_with_a_reason_the_person_can_act_on() {
-        let text = parse_ggml_header(b"this is just some text, not a model at all, no ggml marker here").unwrap_err().message;
-        assert!(text.contains("not a whisper.cpp ggml model"), "{text}");
-        assert!(parse_ggml_header(b"GGUF\x03\x00\x00\x00 and more").unwrap_err().message.contains("GGUF"));
-        assert!(parse_ggml_header(b"").unwrap_err().message.contains("too small"));
-        let truncated = &fake_ggml(51_865, 512)[..20];
-        assert!(parse_ggml_header(truncated).unwrap_err().message.contains("cut short"));
-        // ggml magic but a different model family.
-        let mut other = fake_ggml(32_000, 512);
-        assert!(parse_ggml_header(&other).unwrap_err().message.contains("not a Whisper model"));
-        other = fake_ggml(51_865, 999);
-        assert!(parse_ggml_header(&other).unwrap_err().message.contains("unusual size"));
     }
 
     #[test]
@@ -830,58 +684,19 @@ mod tests {
     }
 
     #[test]
-    fn a_ggml_header_with_extreme_numbers_is_refused_not_trusted() {
-        let mut head = fake_ggml(51_865, 512);
-        head[4..8].copy_from_slice(&i32::MIN.to_le_bytes());
-        assert!(parse_ggml_header(&head).is_err());
-        let mut head = fake_ggml(51_865, 512);
-        head[12..16].copy_from_slice(&i32::MAX.to_le_bytes());
-        assert!(parse_ggml_header(&head).is_err());
-        assert!(parse_ggml_header(&[0u8; 3]).is_err());
-        assert!(parse_ggml_header(&0x6767_6d6cu32.to_le_bytes()).is_err());
-    }
-
-    #[test]
     fn transducer_and_single_file_layouts_are_told_apart_by_the_encoder_inputs() {
-        let nemotron = strings(&["audio_signal", "length", "cache_last_channel", "cache_last_time", "cache_last_channel_len"]);
-        assert_eq!(classify_transducer(&nemotron).unwrap(), ModelLayout::Nemotron);
         assert_eq!(classify_transducer(&strings(&["audio_signal", "length"])).unwrap(), ModelLayout::NemoTdt);
-        let zipformer = strings(&["x", "x_lens", "cached_len_0", "cached_avg_0", "cached_key_0"]);
-        assert_eq!(classify_transducer(&zipformer).unwrap(), ModelLayout::Zipformer);
-        let offline = classify_transducer(&strings(&["x", "x_lens"])).unwrap_err().message;
-        assert!(offline.contains("not a streaming model"), "{offline}");
-
+        // A streaming export (Nemotron) and another family (Zipformer) don't run here.
+        for inputs in [&["audio_signal", "length", "cache_last_channel", "cache_last_time"][..], &["x", "x_lens", "cached_len_0"]] {
+            assert_eq!(classify_transducer(&strings(inputs)).unwrap_err().code, "model.customLayout");
+        }
         assert_eq!(classify_single(&strings(&["audio_signal", "length"])).unwrap(), ModelLayout::NemoCtc);
-        let sense_voice = classify_single(&strings(&["x", "x_length", "language", "text_norm"])).unwrap_err().message;
-        assert!(sense_voice.contains("SenseVoice"), "{sense_voice}");
+        assert!(classify_single(&strings(&["x", "x_length", "language", "text_norm"])).is_err());
     }
 
     #[test]
-    fn live_or_files_only_follows_the_layout() {
-        for layout in [ModelLayout::Zipformer, ModelLayout::Nemotron, ModelLayout::WhisperMultilingual, ModelLayout::WhisperEnglish] {
-            assert!(layout.live(), "{layout:?}");
-        }
-        for layout in [ModelLayout::NemoTdt, ModelLayout::NemoCtc] {
-            assert!(!layout.live(), "{layout:?}");
-        }
-        assert_eq!(ModelLayout::Zipformer.engine(), "ort_streaming");
-        assert_eq!(ModelLayout::Nemotron.engine(), "ort_streaming");
-        assert_eq!(ModelLayout::NemoCtc.engine(), "parakeet_tdt");
-        assert_eq!(ModelLayout::NemoTdt.engine(), "parakeet_tdt");
-    }
-
-    #[test]
-    fn folders_and_files_are_detected_end_to_end() {
+    fn folders_are_detected_end_to_end() {
         let root = temp_dir("detect");
-
-        let nemotron = root.join("nemotron");
-        transducer_dir(&nemotron, &["audio_signal", "length", "cache_last_channel", "cache_last_time", "cache_last_channel_len"]);
-        assert_eq!(detect_layout(&nemotron).unwrap(), ModelLayout::Nemotron);
-
-        let zipformer = root.join("zip");
-        transducer_dir(&zipformer, &["x", "x_lens", "cached_len_0", "cached_avg_0"]);
-        assert_eq!(detect_layout(&zipformer).unwrap(), ModelLayout::Zipformer);
-
         // Archives often nest the model one folder down.
         let nested = root.join("nested");
         transducer_dir(&nested.join("inner"), &["audio_signal", "length"]);
@@ -891,44 +706,26 @@ mod tests {
         single_dir(&ctc, &["audio_signal", "length"]);
         assert_eq!(detect_layout(&ctc).unwrap(), ModelLayout::NemoCtc);
 
-        let sense = root.join("sense");
-        single_dir(&sense, &["x", "x_length", "language", "text_norm"]);
-        assert!(detect_layout(&sense).unwrap_err().message.contains("NeMo CTC layout"));
-
         let empty = root.join("empty");
         std::fs::create_dir_all(&empty).unwrap();
         let message = detect_layout(&empty).unwrap_err().message;
         assert!(message.contains("encoder, decoder and joiner") && message.contains("model.onnx"), "{message}");
 
-        let bin = root.join("ggml-test.bin");
-        write(&bin, &fake_ggml(51_865, 768));
-        assert_eq!(detect_layout(&bin).unwrap(), ModelLayout::WhisperMultilingual);
-        let junk = root.join("junk.bin");
-        write(&junk, b"hello world, this is not a model");
-        assert!(detect_layout(&junk).unwrap_err().message.contains("not a whisper.cpp ggml model"));
         let lone = root.join("encoder.onnx");
         write(&lone, &fake_onnx(&["x"]));
-        assert!(detect_layout(&lone).unwrap_err().message.contains("folder"));
-        let gguf = root.join("m.gguf");
-        write(&gguf, b"GGUF");
-        assert!(detect_layout(&gguf).unwrap_err().message.contains("GGUF"));
-        assert!(detect_layout(&root.join("missing.bin")).unwrap_err().message.contains("does not exist"));
+        assert_eq!(detect_layout(&lone).unwrap_err().code, "model.customChooseFolder");
+        assert!(detect_layout(&root.join("missing")).unwrap_err().message.contains("does not exist"));
         let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
-    fn ids_are_readable_unique_and_carry_what_the_provider_needs() {
-        let a = make_id(ModelLayout::WhisperMultilingual, "My Fine-Tune v2.bin", "a");
-        let b = make_id(ModelLayout::WhisperMultilingual, "My Fine-Tune v2.bin", "b");
-        assert_ne!(a, b);
-        assert!(a.starts_with("custom-whisper-ml-my-fine-tune-v2-"), "{a}");
-        assert!(is_custom_id(&a) && is_custom_multilingual_whisper(&a));
-        assert!(is_custom_multilingual_whisper(&format!("{a}.bin")));
-        let english = make_id(ModelLayout::WhisperEnglish, "base.en", "a");
-        assert!(is_custom_id(&english) && !is_custom_multilingual_whisper(&english));
-        assert!(!is_custom_id("tiny") && !is_custom_id("parakeet-tdt-0.6b-v3-int8"));
+    fn ids_are_readable_and_unique() {
+        let a = make_id(ModelLayout::NemoTdt, "My Fine-Tune v2", "a");
+        assert_ne!(a, make_id(ModelLayout::NemoTdt, "My Fine-Tune v2", "b"));
+        assert!(a.starts_with("custom-nemo-tdt-my-fine-tune-v2-"), "{a}");
+        assert!(is_custom_id(&a) && !is_custom_id("parakeet-tdt-0.6b-v3-int8"));
         assert!(make_id(ModelLayout::NemoCtc, "???", "x").starts_with("custom-nemo-ctc-model-"));
-        assert!(make_id(ModelLayout::Zipformer, &"x".repeat(200), "x").len() < 80);
+        assert!(make_id(ModelLayout::NemoCtc, &"x".repeat(200), "x").len() < 80);
     }
 
     #[test]
@@ -936,51 +733,38 @@ mod tests {
         let root = temp_dir("import");
         let models = root.join("models");
         std::fs::create_dir_all(&models).unwrap();
-
-        // A whisper file.
-        let source = root.join("ggml-mine.bin");
-        write(&source, &fake_ggml(51_865, 512));
-        let layout = detect_layout(&source).unwrap();
-        let id = make_id(layout, &display_name(&source), "t");
-        let copied = copy_into(&models, &id, layout, &source).unwrap();
-        assert_eq!(copied.path, format!("custom/{id}.bin"));
-        assert!(models.join(&copied.path).is_file());
+        // A folder, with sample audio that is not copied.
+        let folder = root.join("my-parakeet");
+        transducer_dir(&folder, &["audio_signal", "length"]);
+        write(&folder.join("test_wavs").join("0.wav"), b"RIFF");
+        let layout = detect_layout(&folder).unwrap();
+        let id = make_id(layout, &display_name(&folder), "t");
+        let copied = copy_into(&models, &id, layout, &folder).unwrap();
+        assert_eq!(copied.path, format!("custom/{id}"));
+        assert!(models.join(&copied.path).join("encoder.onnx").is_file());
+        assert!(!models.join(&copied.path).join("test_wavs").exists());
         let mut list = CustomModels::load(&models);
         assert!(list.all().is_empty());
-        list.add(entry_for(id.clone(), &display_name(&source), layout, copied)).unwrap();
+        list.add(entry_for(id.clone(), &display_name(&folder), layout, copied)).unwrap();
 
-        // A folder, with sample audio that is not copied.
-        let folder = root.join("my-nemotron");
-        transducer_dir(&folder, &["audio_signal", "length", "cache_last_channel"]);
-        write(&folder.join("test_wavs").join("0.wav"), b"RIFF");
-        let layout2 = detect_layout(&folder).unwrap();
-        let id2 = make_id(layout2, &display_name(&folder), "t");
-        let copied2 = copy_into(&models, &id2, layout2, &folder).unwrap();
-        assert!(models.join(&copied2.path).join("encoder.onnx").is_file());
-        assert!(!models.join(&copied2.path).join("test_wavs").exists());
-        list.add(entry_for(id2.clone(), &display_name(&folder), layout2, copied2)).unwrap();
-
-        // Both survive a restart, with what the spec asks to persist.
-        let reloaded = CustomModels::load(&models);
-        assert_eq!(reloaded.all().len(), 2);
-        let whisper = reloaded.get("whisper_cpp", &id).unwrap();
-        assert!(whisper.live && whisper.languages.is_empty() && whisper.name == "ggml-mine");
-        let nemotron = reloaded.get("ort_streaming", &id2).unwrap();
-        assert!(nemotron.live && nemotron.layout == ModelLayout::Nemotron);
-        assert!(reloaded.get("parakeet_tdt", &id2).is_none(), "an id belongs to one engine");
-        assert!(reloaded.path_of("whisper_cpp", &id).unwrap().is_file());
+        // It survives a restart.
+        let mut list = CustomModels::load(&models);
+        let saved = list.get(ENGINE, &id).unwrap();
+        assert!(saved.languages.is_empty() && saved.name == "my-parakeet" && saved.layout == layout);
+        assert!(list.get("diarization", &id).is_none(), "an id belongs to one engine");
+        assert!(list.path_of(ENGINE, &id).unwrap().is_dir());
         assert!(!models.join(CUSTOM_DIR).read_dir().unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with(".importing")));
 
         // Remove deletes the copy and the entry, and leaves the original alone.
-        let mut list = reloaded;
-        list.remove("whisper_cpp", &id).unwrap();
-        assert!(!models.join(format!("custom/{id}.bin")).exists());
-        assert!(source.is_file());
-        list.remove("ort_streaming", &id2).unwrap();
-        assert!(!models.join(format!("custom/{id2}")).exists());
-        assert!(list.remove("ort_streaming", &id2).is_err());
+        list.remove(ENGINE, &id).unwrap();
+        assert!(!models.join(format!("custom/{id}")).exists() && folder.is_dir());
+        assert!(list.remove(ENGINE, &id).is_err());
         assert!(CustomModels::load(&models).all().is_empty());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    fn entry(id: &str, path: &str) -> String {
+        format!(r#"{{"id":"{id}","name":"n","engine":"{ENGINE}","layout":"nemo_ctc","path":{},"size_bytes":1}}"#, serde_json::to_string(path).unwrap())
     }
 
     #[test]
@@ -989,8 +773,8 @@ mod tests {
         assert!(CustomModels::load(&root).all().is_empty());
         write(&root.join(CUSTOM_FILE), b"{ not json");
         assert!(CustomModels::load(&root).all().is_empty());
-        write(&root.join(CUSTOM_FILE), br#"{"models":[{"id":"custom-whisper-ml-gone-abc123","name":"gone","engine":"whisper_cpp","layout":"whisper_multilingual","live":true,"path":"custom/gone.bin","size_bytes":1}]}"#);
-        assert!(CustomModels::load(&root).all().is_empty(), "the file was deleted by hand");
+        write(&root.join(CUSTOM_FILE), format!(r#"{{"models":[{}]}}"#, entry("custom-gone", "custom/gone")).as_bytes());
+        assert!(CustomModels::load(&root).all().is_empty(), "the folder was deleted by hand");
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -999,19 +783,16 @@ mod tests {
         let root = temp_dir("escape");
         let outside = temp_dir("escape-outside");
         write(&outside.join("precious.txt"), b"keep me");
-        write(&root.join("custom/fine.bin"), b"x");
-        write(&root.join("other/engine.bin"), b"x");
-        let entry = |id: &str, path: &str| {
-            format!(r#"{{"id":"{id}","name":"n","engine":"whisper_cpp","layout":"whisper_multilingual","live":true,"path":{},"size_bytes":1}}"#, serde_json::to_string(path).unwrap())
-        };
+        single_dir(&root.join("custom/fine"), &["audio_signal"]);
+        single_dir(&root.join("other/engine"), &["audio_signal"]);
         let absolute = outside.to_string_lossy().to_string();
         let entries = [
             entry("custom-a", &absolute),
             entry("custom-b", "custom/../../escape-outside"),
             entry("custom-c", "../escape-outside"),
-            entry("custom-d", "other/engine.bin"),
+            entry("custom-d", "other/engine"),
             entry("custom-e", "custom"),
-            entry("custom-f", "custom/fine.bin"),
+            entry("custom-f", "custom/fine"),
         ];
         write(&root.join(CUSTOM_FILE), format!(r#"{{"models":[{}]}}"#, entries.join(",")).as_bytes());
         let mut models = CustomModels::load(&root);
@@ -1020,10 +801,10 @@ mod tests {
         assert!(outside.join("precious.txt").is_file());
         // Even an entry that got into the list some other way is not deleted.
         models.models.push(serde_json::from_str(&entry("custom-g", &absolute)).unwrap());
-        assert!(models.remove("whisper_cpp", "custom-g").is_err());
+        assert!(models.remove(ENGINE, "custom-g").is_err());
         assert!(outside.join("precious.txt").is_file());
-        models.remove("whisper_cpp", "custom-f").unwrap();
-        assert!(!root.join("custom/fine.bin").exists());
+        models.remove(ENGINE, "custom-f").unwrap();
+        assert!(!root.join("custom/fine").exists());
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_dir_all(&outside);
     }

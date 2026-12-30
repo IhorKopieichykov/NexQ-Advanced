@@ -63,7 +63,7 @@ function engines(downloaded: boolean): LocalSTTEngineInfo[] {
       name: "Parakeet TDT",
       description: "",
       models: [
-        { id: LARGE, engine: "parakeet_tdt", name: "Parakeet TDT 0.6B v3", size_bytes: 488_251_891, accuracy_rating: 5, speed_rating: 3, is_streaming: false, is_downloaded: downloaded },
+        { id: LARGE, engine: "parakeet_tdt", name: "Parakeet TDT 0.6B v3", size_bytes: 488_251_891, accuracy_rating: 5, speed_rating: 3, is_downloaded: downloaded },
       ],
     },
   ];

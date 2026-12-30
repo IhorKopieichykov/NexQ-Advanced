@@ -782,14 +782,11 @@ export interface LocalSTTModelInfo {
   size_bytes: number;
   accuracy_rating: number;
   speed_rating: number;
-  is_streaming: boolean;
   is_downloaded: boolean;
   /** Licence, memory and languages; absent for models that predate the picker details. */
   info?: LocalSTTModelDetails;
   /** Added by the user from their own file: can be removed, nothing published about it. */
   custom?: boolean;
-  /** "Check speed on this PC" can run it (false for SenseVoice, which runs in a separate program). */
-  can_check_speed?: boolean;
 }
 
 /** One published error rate. Mirrors `PublishedWer` in model_registry.rs. */
@@ -812,8 +809,6 @@ export interface LocalSTTModelDetails {
   license_url: string;
   /** Memory one running copy needs, in MB; each side of a meeting runs its own. */
   ram_mb: number;
-  /** Streams text while the person talks: usable in a live meeting. */
-  live: boolean;
   /** Two-letter language codes it transcribes; empty means English only (unless `languages_known` is false). */
   languages: string[];
   /** Where `ram_mb` comes from (measured, published, or estimated). */
@@ -833,8 +828,7 @@ export interface SpeedCheckResult {
   audio_secs: number;
   decode_secs: number;
   load_secs: number;
-  live_capable: boolean;
-  verdict: "keeps_up_live" | "too_slow_for_live" | "files_only";
+  verdict: "keeps_up_live" | "too_slow_for_live";
 }
 
 /** A model the user added. Mirrors `ImportedModel` in commands/model_commands.rs. */
@@ -847,14 +841,12 @@ export interface ImportedModel {
 }
 
 export type ModelSortKey = "recommended" | "accuracy" | "speed" | "size" | "name";
-export type ModelAvailability = "all" | "live" | "files";
 
 /** How the local model list is sorted and filtered; remembered between visits. */
 export interface ModelPickerPrefs {
   sort: ModelSortKey;
   /** "any", "multilingual", or a language code such as "es". */
   language: string;
-  availability: ModelAvailability;
   downloadedOnly: boolean;
 }
 
@@ -888,13 +880,6 @@ export interface ModelDownloadProgress {
   message?: string;
   code?: string;
   params?: Record<string, unknown>;
-}
-
-export interface STTProviderConfig {
-  type: STTProviderType;
-  name: string;
-  requires_api_key: boolean;
-  is_local: boolean;
 }
 
 // == TWO-PARTY AUDIO MODEL ==
@@ -2927,8 +2912,6 @@ export interface VocabularyUsage {
   deepgram: number;
   /** False when the chosen Deepgram model has no keyterms (only Nova-3 and Flux do). */
   deepgram_model_supported: boolean;
-  /** Terms in the Whisper prompt (Groq, OpenAI-compatible, whisper.cpp). */
-  whisper: number;
   /** Terms in the AI's spelling reference. */
   ai: number;
 }

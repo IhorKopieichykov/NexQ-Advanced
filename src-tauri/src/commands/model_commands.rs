@@ -9,6 +9,7 @@ use tauri_plugin_store::StoreExt;
 
 use crate::idle_unload::IdleTimeout;
 use crate::state::AppState;
+use crate::stt::local::clips::transcribe_clip;
 use crate::stt::local::downloads::{custom_models, validate};
 
 /// Where the frontend keeps its settings.
@@ -100,8 +101,7 @@ pub struct ImportedModel {
     pub engine: String,
     pub model_id: String,
     pub name: String,
-    pub live: bool,
-    /// "whisper.cpp model", "NeMo CTC"...
+    /// "NeMo CTC"...
     pub kind: String,
 }
 
@@ -134,8 +134,8 @@ fn models_dir_of(state: &AppState) -> Result<PathBuf, UserError> {
     Ok(manager.models_dir().to_path_buf())
 }
 
-/// Adds a model from the user's own file: a whisper.cpp ggml `.bin`, or a folder with an ONNX
-/// model in a layout NexQ runs. It is run on the bundled clip first; only a model that loads
+/// Adds a model from the user's own files: a folder with an ONNX model
+/// in a layout NexQ runs. It is run on the bundled clip first; only a model that loads
 /// and writes text is copied into the models folder.
 #[command]
 pub async fn import_custom_stt_model(app: AppHandle, path: String) -> Result<ImportedModel, UserError> {
@@ -165,7 +165,6 @@ pub async fn import_custom_stt_model(app: AppHandle, path: String) -> Result<Imp
         engine: entry.engine.clone(),
         model_id: entry.id.clone(),
         name: entry.name.clone(),
-        live: entry.live,
         kind: entry.layout.label().to_string(),
     };
     let manager = state.model_manager.as_ref().ok_or_else(UserError::not_ready)?;
@@ -186,26 +185,20 @@ pub async fn check_local_model_speed(
     let _slot = begin_check(&state)?;
     let _lease = state.idle_unload.job_lease();
 
-    let (path, live_capable) = {
+    let path = {
         let manager = state.model_manager.as_ref().ok_or_else(UserError::not_ready)?;
         let manager = manager.lock().map_err(|_| UserError::busy())?;
-        let path = manager
-            .get_model_path(&engine, &model_id)
-            .ok_or_else(|| UserError::new("model.downloadFirst"))?;
-        (path, manager.is_live_capable(&engine, &model_id))
+        manager.get_model_path(&engine, &model_id).ok_or_else(|| UserError::new("model.downloadFirst"))?
     };
-    if model_id.contains("sense-voice") {
-        return Err(UserError::new("model.senseVoiceSpeed"));
-    }
 
-    let run = tokio::task::spawn_blocking(move || validate::run_clip(&path, &validate::speed_clip()))
+    let run = tokio::task::spawn_blocking(move || transcribe_clip(&path, "en", &validate::speed_clip()))
         .await
         .map_err(|e| UserError::because("model.speedCheckStopped", e))?
         .map_err(|reason| UserError::because("model.speedCheckFailed", reason))?;
     if state.meeting_active.load(Ordering::SeqCst) {
         return Err(UserError::new("model.meetingStartedDuringCheck"));
     }
-    validate::SpeedCheck::from_run(&engine, &model_id, live_capable, &run)
+    validate::SpeedCheck::from_run(&engine, &model_id, &run)
 }
 
 /// Applies the "free models after" setting (minutes; 0 for never).

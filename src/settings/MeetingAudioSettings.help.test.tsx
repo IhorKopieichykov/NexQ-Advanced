@@ -82,7 +82,6 @@ const parakeetMissing: LocalSTTEngineInfo[] = [
         size_bytes: 465_000_000,
         accuracy_rating: 5,
         speed_rating: 4,
-        is_streaming: true,
         is_downloaded: false,
       },
     ],

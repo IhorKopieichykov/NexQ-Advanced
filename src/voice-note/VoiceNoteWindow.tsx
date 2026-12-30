@@ -43,31 +43,18 @@ export const SETTINGS_CODES: ReadonlySet<string> = new Set([
   "voiceNote.engineGone",
   "voiceNote.noWords",
   "import.needKey",
-  "import.needOfflineProgram",
   "import.languageEnglishOnly",
   "import.languageOne",
   "import.languageMany",
   "import.cannotTakeFile",
   "import.modelStartFailed",
   "import.modelStopped",
-  "import.programFailed",
-  "import.whisperLoadFailed",
-  "import.whisperTranscribeFailed",
   "import.serviceKeyRejected",
   "model.notDownloaded",
-  "model.filesUnreadable",
   "stt.keyMissing",
-  "stt.openaiRefusedKey",
-  "stt.serverRefusedKey",
-  "stt.serverNotWhisper",
-  "stt.serverNoTranscription",
-  "stt.serverBadReply",
-  "stt.serverUnreachable",
-  "stt.endpointHost",
-  "stt.endpointScheme",
 ]);
 /** A model that wouldn't load: the backend's sentence carries paths and library errors (they are logged). */
-const BROKEN_MODEL_CODES = new Set(["import.modelStartFailed", "import.whisperLoadFailed"]);
+const BROKEN_MODEL_CODE = "import.modelStartFailed";
 /** The list: where it starts under the card, its width, a row's height, and how many rows show before it scrolls. */
 const LIST_TOP = 54;
 const LIST_WIDTH = 264;
@@ -415,7 +402,7 @@ export function VoiceNote({ status, workspaces = [] }: { status: VoiceNoteStatus
       case "nothing":
         return [t("voiceNote.nothing"), t("voiceNote.nothingSaved")];
       case "error":
-        return [t("voiceNote.failed"), BROKEN_MODEL_CODES.has(status.error.code) ? t("voiceNote.modelStartFailed") : backendTextNow(status.error)];
+        return [t("voiceNote.failed"), status.error.code === BROKEN_MODEL_CODE ? t("voiceNote.modelStartFailed") : backendTextNow(status.error)];
       default:
         return ["", ""];
     }

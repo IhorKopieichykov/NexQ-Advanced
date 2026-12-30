@@ -7,7 +7,7 @@ const engine = (id: string, downloaded: boolean): LocalSTTEngineInfo => ({
   name: id,
   description: "",
   models: [
-    { id: "m", engine: id, name: "m", size_bytes: 1, accuracy_rating: 1, speed_rating: 1, is_streaming: true, is_downloaded: downloaded },
+    { id: "m", engine: id, name: "m", size_bytes: 1, accuracy_rating: 1, speed_rating: 1, is_downloaded: downloaded },
   ],
 });
 const party = (role: "You" | "Them", provider: STTProviderType, input: boolean): PartyAudioConfig => ({

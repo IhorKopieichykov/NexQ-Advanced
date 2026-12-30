@@ -182,7 +182,7 @@ impl SegmentAccumulator {
             Some(duration) => result.timestamp_ms + duration,
             // Epoch-stamped final: it arrives about when the speech ends.
             None if result.timestamp_ms >= EPOCH_MS_FLOOR => (self.clock)().max(result.timestamp_ms),
-            // Stamped relative to its stream (whisper.cpp, Groq, Azure...):
+            // Stamped relative to its stream:
             // the wall clock is another time base, so estimate the end
             // from the words spoken.
             None => result.timestamp_ms + estimated_speech_ms(&result.text),
@@ -503,7 +503,7 @@ mod tests {
 
     #[test]
     fn stream_relative_timestamps_without_duration_stay_in_their_time_base() {
-        // whisper.cpp / Groq style: ms since the stream started, no duration.
+        // ms since the stream started, no duration.
         let mut a = SegmentAccumulator::with_clock(3000, Box::new(|| panic!("clock not expected")));
         a.feed_result(fin("so we start to fine tune this", 1_200, None, None)); // ~2.4 s of speech
         let outs = a.feed_result(fin("almost cell by cell", 4_000, None, None));

@@ -28,7 +28,6 @@ const usage = (over: Partial<VocabularyUsage> = {}): VocabularyUsage => ({
   total: 0,
   deepgram: 0,
   deepgram_model_supported: true,
-  whisper: 0,
   ai: 0,
   ...over,
 });

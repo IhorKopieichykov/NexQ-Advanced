@@ -50,6 +50,5 @@ pub async fn get_vocabulary_usage(workspace_id: Option<String>, state: State<'_,
             let d = crate::stt::cloud::deepgram::DeepgramConfig::default();
             (d.model, d.keyterms)
         });
-    let groq_prompt = state.shared_groq_config.read().map(|c| c.prompt.clone()).unwrap_or_default();
-    Ok(vocabulary::usage(&merged, &model, &own, &groq_prompt))
+    Ok(vocabulary::usage(&merged, &model, &own))
 }

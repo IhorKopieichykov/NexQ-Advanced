@@ -41,15 +41,15 @@ impl RetranscribeHost for FakeHost {
         if choice.id == "no_key" {
             return Err(UserError::new("import.needKey").with("service", "Deepgram"));
         }
-        Ok(FileProvider::WhisperCpp { model_path: PathBuf::from(&choice.id) })
+        Ok(FileProvider::Local { model_dir: PathBuf::from(&choice.id) })
     }
     fn decode(&self, _path: &Path) -> Result<RecordingPcm, String> {
         self.pcm.lock().unwrap().clone()
     }
-    fn transcribe(&self, provider: &FileProvider, samples: &[i16], _language: &str, _vocabulary: &[String], check: Check<'_>, progress: &(dyn Fn(f64) + Sync)) -> Result<Transcribed, JobError> {
+    fn transcribe(&self, provider: &FileProvider, samples: &[i16], _language: &str, check: Check<'_>, progress: &(dyn Fn(f64) + Sync)) -> Result<Transcribed, JobError> {
         check()?;
-        let FileProvider::WhisperCpp { model_path } = provider else { panic!("unexpected provider") };
-        self.calls.lock().unwrap().push((model_path.to_string_lossy().to_string(), samples[0]));
+        let FileProvider::Local { model_dir } = provider else { panic!("unexpected provider") };
+        self.calls.lock().unwrap().push((model_dir.to_string_lossy().to_string(), samples[0]));
         progress(1.0);
         Ok(self.answers.iter().find(|(a, _)| *a == samples[0]).map(|(_, t)| t.clone()).unwrap_or(Transcribed { lines: vec![], diarized: false }))
     }
@@ -148,16 +148,16 @@ fn a_split_recording_is_transcribed_per_side_each_with_its_own_provider() {
         vec![(YOU, said(vec![line(500, 1500, "I think so", None)])), (THEM, said(vec![line(2000, 3000, "Agreed then", None), line(4000, 5000, "Next topic", None)]))],
     );
     meeting(&host, &temp("split"), true, 2_000, &[("o1", "old words", "User", 1)]);
-    assert_eq!(run(&host, "deepgram", "whisper_cpp"), Ok("m1".to_string()));
+    assert_eq!(run(&host, "deepgram", "parakeet_tdt"), Ok("m1".to_string()));
 
-    assert_eq!(*host.calls.lock().unwrap(), [("deepgram".to_string(), YOU), ("whisper_cpp".to_string(), THEM)], "the microphone with its provider, then the system audio with its own");
+    assert_eq!(*host.calls.lock().unwrap(), [("deepgram".to_string(), YOU), ("parakeet_tdt".to_string(), THEM)], "the microphone with its provider, then the system audio with its own");
     let all = versions(&host);
     assert_eq!(all.len(), 2);
     let new = all.iter().find(|v| v.source == "retranscribe").unwrap();
     assert!(!new.is_active, "the meeting keeps using its transcript until the user switches");
     assert!(all.iter().find(|v| v.source == "live").unwrap().is_active);
-    assert_eq!(new.label, "Transcribed again · Deepgram (You), whisper.cpp (Them)");
-    assert_eq!(new.provider.as_deref(), Some("whisper_cpp"));
+    assert_eq!(new.label, "Transcribed again · Deepgram (You), Parakeet (Them)");
+    assert_eq!(new.provider.as_deref(), Some("parakeet_tdt"));
     assert_eq!(new.language.as_deref(), Some("en-US"));
 
     let lines = lines_of(&host, &new.id);
@@ -171,9 +171,9 @@ fn a_split_recording_is_transcribed_per_side_each_with_its_own_provider() {
 fn the_same_provider_is_used_for_both_sides_by_default_and_the_label_says_so() {
     let host = FakeHost::new(split(YOU, THEM, 16_000), vec![(YOU, said(vec![line(0, 900, "Hello", None)])), (THEM, said(vec![line(1000, 2000, "Hi", None)]))]);
     meeting(&host, &temp("same"), true, 0, &[]);
-    run(&host, "groq_whisper", "groq_whisper").unwrap();
+    run(&host, "deepgram", "deepgram").unwrap();
     let new = versions(&host).into_iter().find(|v| v.source == "retranscribe").unwrap();
-    assert_eq!(new.label, "Transcribed again · Groq Whisper");
+    assert_eq!(new.label, "Transcribed again · Deepgram");
 }
 
 #[test]
@@ -192,8 +192,8 @@ fn a_silent_side_is_not_sent_to_a_provider() {
     // in-person: everything is on the microphone, the other channel is empty
     let host = FakeHost::new(split(YOU, 0, 16_000), vec![(YOU, said(vec![line(0, 900, "All of it", None)]))]);
     meeting(&host, &temp("silent"), true, 0, &[]);
-    run(&host, "whisper_cpp", "whisper_cpp").unwrap();
-    assert_eq!(*host.calls.lock().unwrap(), [("whisper_cpp".to_string(), YOU)]);
+    run(&host, "parakeet_tdt", "parakeet_tdt").unwrap();
+    assert_eq!(*host.calls.lock().unwrap(), [("parakeet_tdt".to_string(), YOU)]);
 }
 
 #[test]
@@ -211,10 +211,10 @@ fn an_old_one_track_recording_is_one_stream_and_each_line_takes_the_speaker_it_o
     let host = FakeHost::new(one_track(16_000), vec![(YOU + THEM, new)]);
     meeting(&host, &temp("mixed"), true, 0, &original);
     // the user picked two providers; one track uses the "Them" one
-    run(&host, "deepgram", "whisper_cpp").unwrap();
+    run(&host, "deepgram", "parakeet_tdt").unwrap();
 
     assert_eq!(host.calls.lock().unwrap().len(), 1, "one stream");
-    assert_eq!(host.calls.lock().unwrap()[0].0, "whisper_cpp");
+    assert_eq!(host.calls.lock().unwrap()[0].0, "parakeet_tdt");
     let version = versions(&host).into_iter().find(|v| v.source == "retranscribe").unwrap();
     assert_eq!(version.label, "Speakers matched by time");
     let lines = lines_of(&host, &version.id);
@@ -227,7 +227,7 @@ fn matching_by_time_follows_the_recording_offset() {
     // the recording starts 10 s into the meeting; the original line stands at meeting second 10 + 1
     let host = FakeHost::new(one_track(16_000), vec![(YOU + THEM, said(vec![line(1_000, 2_000, "Hello there", None)]))]);
     meeting(&host, &temp("offset"), true, 10_000, &[("a", "hello", "Them", 1)]);
-    run(&host, "whisper_cpp", "whisper_cpp").unwrap();
+    run(&host, "parakeet_tdt", "parakeet_tdt").unwrap();
     let version = versions(&host).into_iter().find(|v| v.source == "retranscribe").unwrap();
     assert_eq!(lines_of(&host, &version.id)[0].speaker, "Them");
 }
@@ -236,7 +236,7 @@ fn matching_by_time_follows_the_recording_offset() {
 fn without_a_recording_it_stops_with_a_reason_and_makes_no_version() {
     let host = FakeHost::new(split(YOU, THEM, 16_000), vec![]);
     meeting(&host, &temp("gone"), false, 0, &[]);
-    let err = run(&host, "whisper_cpp", "whisper_cpp").unwrap_err();
+    let err = run(&host, "parakeet_tdt", "parakeet_tdt").unwrap_err();
     assert!(matches!(&err, JobError::Failed(m) if m.code == "retranscribe.recordingGone" && m.message.contains("recording of this meeting is gone")), "{err:?}");
     assert_eq!(versions(&host).len(), 1);
 
@@ -244,7 +244,7 @@ fn without_a_recording_it_stops_with_a_reason_and_makes_no_version() {
     let host = FakeHost::new(split(YOU, THEM, 16_000), vec![]);
     let file = meeting(&host, &temp("deleted"), true, 0, &[]);
     std::fs::remove_file(file).unwrap();
-    assert!(matches!(run(&host, "whisper_cpp", "whisper_cpp"), Err(JobError::Failed(m)) if m.message.contains("gone")));
+    assert!(matches!(run(&host, "parakeet_tdt", "parakeet_tdt"), Err(JobError::Failed(m)) if m.message.contains("gone")));
 }
 
 #[test]
@@ -259,7 +259,7 @@ fn a_provider_that_is_not_set_up_is_said_before_the_recording_is_read() {
 fn a_recording_without_speech_fails_and_leaves_the_meeting_alone() {
     let host = FakeHost::new(split(YOU, THEM, 16_000), vec![(YOU, said(vec![])), (THEM, said(vec![line(0, 100, "   ", None)]))]);
     meeting(&host, &temp("nospeech"), true, 0, &[]);
-    assert!(matches!(run(&host, "whisper_cpp", "whisper_cpp"), Err(JobError::Failed(m)) if m.message.contains("No speech")));
+    assert!(matches!(run(&host, "parakeet_tdt", "parakeet_tdt"), Err(JobError::Failed(m)) if m.message.contains("No speech")));
     assert_eq!(versions(&host).len(), 1);
 }
 
@@ -268,7 +268,7 @@ fn cancelling_before_the_work_starts_saves_nothing() {
     let host = FakeHost::new(split(YOU, THEM, 16_000), vec![(THEM, said(vec![line(0, 900, "x", None)]))]);
     meeting(&host, &temp("cancel"), true, 0, &[]);
     let cancel = Arc::new(AtomicBool::new(false));
-    let (ctx, _) = ctx_for(&host, "whisper_cpp", "whisper_cpp", cancel.clone());
+    let (ctx, _) = ctx_for(&host, "parakeet_tdt", "parakeet_tdt", cancel.clone());
     cancel.store(true, Ordering::SeqCst);
     assert_eq!(run_retranscribe(&host, &ctx), Err(JobError::Cancelled));
     assert_eq!(versions(&host).len(), 1);
@@ -278,7 +278,7 @@ fn cancelling_before_the_work_starts_saves_nothing() {
 fn progress_only_moves_forward_and_ends_done() {
     let host = FakeHost::new(split(YOU, THEM, 16_000), vec![(YOU, said(vec![line(0, 900, "a", None)])), (THEM, said(vec![line(1000, 1900, "b", None)]))]);
     meeting(&host, &temp("progress"), true, 0, &[]);
-    let (ctx, reports) = ctx_for(&host, "whisper_cpp", "whisper_cpp", Arc::new(AtomicBool::new(false)));
+    let (ctx, reports) = ctx_for(&host, "parakeet_tdt", "parakeet_tdt", Arc::new(AtomicBool::new(false)));
     run_retranscribe(&host, &ctx).unwrap();
     let seen = reports.lock().unwrap();
     assert!(seen.windows(2).all(|w| w[0].0 <= w[1].0 + 1e-9), "{seen:?}");
@@ -289,7 +289,7 @@ fn progress_only_moves_forward_and_ends_done() {
 fn the_new_version_does_not_change_what_the_rest_of_the_app_reads_until_it_is_switched_to() {
     let host = FakeHost::new(split(YOU, THEM, 16_000), vec![(THEM, said(vec![line(0, 900, "brand new words", None)]))]);
     meeting(&host, &temp("read"), true, 0, &[("o1", "the original words", "Them", 1)]);
-    run(&host, "whisper_cpp", "whisper_cpp").unwrap();
+    run(&host, "parakeet_tdt", "parakeet_tdt").unwrap();
     let conn = host.db.lock().unwrap();
     let read = |conn: &Connection| -> Vec<String> { crate::db::transcript::final_lines(conn, "m1").unwrap().into_iter().map(|l| l.text).collect() };
     assert_eq!(read(&conn), ["the original words"]);

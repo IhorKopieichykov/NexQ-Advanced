@@ -170,7 +170,7 @@ fn main() {
     generate_backend_catalog();
     generate_question_packs();
 
-    // Fix CRT linking: ort_sys and whisper_rs_sys are compiled with /MD (dynamic CRT)
+    // Fix CRT linking: the C libraries we build are compiled with /MD (dynamic CRT)
     // but Rust uses /MT (static CRT). We need to swap static CRT for dynamic CRT.
     #[cfg(target_os = "windows")]
     {

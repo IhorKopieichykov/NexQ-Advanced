@@ -2,6 +2,7 @@
 //! of a model on this PC. Speech is cut at its pauses and each piece is recognized;
 //! nobody waits for a turn or a sentence here, as they do in a meeting.
 
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use std::sync::Arc;
 
@@ -10,36 +11,24 @@ use tokio::sync::mpsc;
 use crate::stt::provider::{SttEvent, TranscriptResult};
 use crate::stt::time::SAMPLE_RATE;
 
-use super::buffered::{self, BufferedModel};
+use super::buffered;
 use super::downloads::model_discovery::{discover, DiscoveredModel};
-use super::parakeet::{ctc::Ctc, tdt};
-use super::runtime::onnx::load_session;
+use super::parakeet;
 use super::runtime::probe::ModelProbe;
 use super::runtime::threads::session_threads;
 use super::runtime::worker::{AudioMessage, Worker, SYNCED};
 use super::segmenter::{segment_loop, SegmenterConfig};
-use super::streaming;
 
 /// The clip's thread: loads the model and runs it over the audio. `partials` also decodes
 /// each piece while it grows, as a live side would.
-fn run(model: DiscoveredModel, worker: &Worker, partials: bool) {
+fn run(model: &DiscoveredModel, worker: &Worker, partials: bool) {
     if let Err(error) = run_model(model, worker, partials) {
         worker.log("error", &error);
     }
 }
 
-fn run_model(model: DiscoveredModel, worker: &Worker, partials: bool) -> Result<(), String> {
-    let mut model: Box<dyn BufferedModel> = match model {
-        DiscoveredModel::Ctc(files) => Box::new(Ctc::load(&files, worker.threads)?),
-        DiscoveredModel::Transducer(files) => {
-            let threads = streaming::threads_for(&files.encoder, worker.threads);
-            let encoder = load_session(&files.encoder, threads).map_err(|e| format!("Encoder load failed: {e}"))?;
-            if !tdt::is_tdt(&encoder) {
-                return streaming::run_loaded(encoder, &files, threads, worker);
-            }
-            Box::new(tdt::Tdt::with_encoder(encoder, &files, threads)?)
-        }
-    };
+fn run_model(model: &DiscoveredModel, worker: &Worker, partials: bool) -> Result<(), String> {
+    let mut model = parakeet::load_files(model, worker.threads)?;
     let _resident = worker.probe.mark_loaded();
     let cfg = SegmenterConfig { partials, redecode_collapsed_partial: true, ..SegmenterConfig::default() };
     segment_loop(&worker.stop, &worker.audio, &worker.results, worker.segment, &worker.language, cfg, |audio, last| {
@@ -51,7 +40,7 @@ fn run_model(model: DiscoveredModel, worker: &Worker, partials: bool) -> Result<
 /// fast as the model can take it, and measures how long loading and decoding took. Used to
 /// check a model on import and to time it on this PC. Blocks until the clip is done.
 pub fn transcribe_clip(
-    model_dir: &std::path::Path,
+    model_dir: &Path,
     language: &str,
     samples: &[i16],
 ) -> Result<super::downloads::validate::ClipRun, String> {
@@ -103,7 +92,7 @@ impl ClipLines {
     }
 }
 
-/// Silence fed after the last audio of a live clip: the transducer loop works in whole chunks, so
+/// Silence fed after the last audio of a live clip: the segmenter ends a line at a pause, so
 /// this pushes the last words through it.
 const LIVE_CLOSING_SILENCE: usize = SAMPLE_RATE;
 /// Pieces of audio (100 ms each from [`LiveClip::push`]) the engine may have waiting. `push` waits
@@ -126,14 +115,13 @@ pub(crate) struct LiveClip {
 impl LiveClip {
     /// Starts loading the model on a thread of its own and returns at once. Setting `abort` drops
     /// what is queued and ends the thread.
-    pub(crate) fn start(model_dir: &std::path::Path, language: &str, abort: Arc<AtomicBool>) -> Result<Self, String> {
-        let discovered = discover(model_dir).map_err(|e| format!("Model discovery failed in {}: {}", model_dir.display(), e))?;
+    pub(crate) fn start(model_dir: &Path, language: &str, abort: Arc<AtomicBool>) -> Result<Self, String> {
+        let model = discover(model_dir)?;
         let (audio, audio_rx) = std::sync::mpsc::sync_channel::<AudioMessage>(LIVE_QUEUE);
         let (result_tx, results) = mpsc::channel::<SttEvent>(1_024);
         let probe = Arc::new(ModelProbe::default());
         let worker = Worker {
             language: language.split('-').next().unwrap_or(language).to_string(),
-            prompt_language: language.to_string(),
             stop: Arc::clone(&abort),
             audio: audio_rx,
             results: result_tx,
@@ -145,7 +133,7 @@ impl LiveClip {
         let thread = std::thread::Builder::new()
             .name("ort-live-clip".to_string())
             .spawn(move || {
-                run(discovered, &worker, false);
+                run(&model, &worker, false);
             })
             .map_err(|e| format!("Could not start the speech engine: {e}"))?;
         Ok(Self { abort, audio, results, thread, probe, lines: ClipLines::default() })
@@ -251,13 +239,11 @@ pub(crate) struct ClipResults {
 /// `transcribe_clip`, but returning every result (interim lines, finals and clears) instead of
 /// one text, so a test can look at the segments.
 pub(crate) fn transcribe_clip_results(
-    model_dir: &std::path::Path,
+    model_dir: &Path,
     language: &str,
     samples: &[i16],
 ) -> Result<ClipResults, String> {
-    let discovered = discover(model_dir)
-        .map_err(|e| format!("Model discovery failed in {}: {}", model_dir.display(), e))?;
-
+    let model = discover(model_dir)?;
     // Everything is queued first, with Stop last: the thread works through all of it
     // (the stop flag, which drops queued audio, stays unset).
     let (audio_tx, audio_rx) = std::sync::mpsc::channel::<AudioMessage>();
@@ -270,7 +256,6 @@ pub(crate) fn transcribe_clip_results(
     let probe = Arc::new(ModelProbe::default());
     let worker = Worker {
         language: language.to_string(),
-        prompt_language: language.to_string(),
         stop: Arc::new(AtomicBool::new(false)),
         audio: audio_rx,
         results: result_tx,
@@ -282,7 +267,7 @@ pub(crate) fn transcribe_clip_results(
     let started = std::time::Instant::now();
     let thread = std::thread::Builder::new()
         .name("ort-clip-check".to_string())
-        .spawn(move || run(discovered, &worker, true))
+        .spawn(move || run(&model, &worker, true))
         .map_err(|e| format!("Could not start the check: {e}"))?;
     thread.join().map_err(|_| "The model crashed while it was being checked".to_string())?;
     let finished = std::time::Instant::now();
@@ -321,20 +306,5 @@ mod tests {
         std::fs::create_dir_all(&empty).unwrap();
         assert!(transcribe_clip(&empty, "en", &[0i16; 160]).unwrap_err().contains("discovery failed"));
         let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// With a real model: the import check decodes the bundled clip, and the speed check times it.
-    #[test]
-    #[ignore = "needs a downloaded model and the ONNX Runtime DLL"]
-    fn a_real_model_passes_the_import_check_and_gets_a_speed() {
-        use crate::stt::local::downloads::validate;
-        let dir = std::path::PathBuf::from(std::env::var("NEXQ_NEMOTRON_DIR").expect("set NEXQ_NEMOTRON_DIR"));
-        let run = validate::check_decodes(&dir).expect("decodes the validation clip");
-        println!("import check text: {}", run.text);
-        assert!(run.text.to_lowercase().contains("lamps"), "{}", run.text);
-        let timed = validate::run_clip(&dir, &validate::speed_clip()).unwrap();
-        let check = validate::SpeedCheck::from_run("ort_streaming", "nemotron", true, &timed).unwrap();
-        println!("speed text: {}\nrtf {:.3} load {:.1}s decode {:.1}s -> {:?}", timed.text, check.rtf, check.load_secs, check.decode_secs, check.verdict);
-        assert!(timed.text.to_lowercase().contains("hester") || timed.text.to_lowercase().contains("consequence"), "{}", timed.text);
     }
 }

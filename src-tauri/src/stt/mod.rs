@@ -15,8 +15,7 @@ pub mod time;
 // Voice activity detection (Silero, adaptive energy fallback)
 pub mod vad;
 
-use cloud::{azure_speech, cartesia, deepgram, groq_whisper, whisper_api};
-use local::streaming::gigaam;
+use cloud::{cartesia, deepgram};
 use provider::{STTProvider, STTProviderType};
 use crate::user_error::UserError;
 
@@ -93,37 +92,14 @@ pub fn emit_stt_debug_ex(
     let _ = tauri::Emitter::emit(app_handle, "stt_debug", &payload);
 }
 
-/// The speech-to-text settings shared by every meeting: the selected provider,
-/// the language, and each cloud provider's keys and options. It also runs the
-/// connection test. Providers for a meeting are created per side (see
-/// `commands::audio_commands`).
+/// The speech-to-text settings shared by every meeting: the language and the cloud
+/// services' keys and options. It also runs the connection test. Providers for a
+/// meeting are created per side (see `factory::create`).
 pub struct STTRouter {
-    /// The provider type currently active
-    active_type: Option<STTProviderType>,
     /// Language setting
     pub(crate) language: String,
-    /// Deepgram API key (cached from credential store)
-    pub(crate) deepgram_api_key: Option<String>,
     /// Deepgram feature/model configuration
     pub(crate) deepgram_config: deepgram::DeepgramConfig,
-    /// OpenAI API key for Whisper API (cached from credential store)
-    pub(crate) whisper_api_key: Option<String>,
-    /// Optional API key for a custom Whisper endpoint (never the OpenAI key)
-    pub(crate) whisper_api_custom_key: Option<String>,
-    /// Optional custom OpenAI-compatible base URL for Whisper API (non-secret)
-    pub(crate) whisper_api_base_url: Option<String>,
-    /// Optional custom model name for Whisper API (non-secret)
-    pub(crate) whisper_api_model: Option<String>,
-    /// Azure Speech subscription key (cached from credential store)
-    pub(crate) azure_speech_key: Option<String>,
-    /// Azure Speech region (e.g., "eastus", "westeurope")
-    pub(crate) azure_speech_region: Option<String>,
-    /// Groq API key for Groq Whisper (cached from credential store)
-    pub(crate) groq_whisper_api_key: Option<String>,
-    /// Groq Whisper configuration (model, temperature, etc.)
-    pub(crate) groq_config: groq_whisper::GroqConfig,
-    /// Cartesia API key (cached from credential store)
-    pub(crate) cartesia_api_key: Option<String>,
 }
 
 impl Default for STTRouter {
@@ -135,26 +111,9 @@ impl Default for STTRouter {
 impl STTRouter {
     pub fn new() -> Self {
         Self {
-            active_type: None,
             language: "en-US".to_string(),
-            deepgram_api_key: None,
             deepgram_config: deepgram::DeepgramConfig::default(),
-            whisper_api_key: None,
-            whisper_api_custom_key: None,
-            whisper_api_base_url: None,
-            whisper_api_model: None,
-            azure_speech_key: None,
-            azure_speech_region: None,
-            groq_whisper_api_key: None,
-            groq_config: groq_whisper::GroqConfig::default(),
-            cartesia_api_key: None,
         }
-    }
-
-    /// Remember which provider is selected.
-    pub fn set_provider(&mut self, provider_type: STTProviderType) {
-        log::info!("STTRouter: {} selected", provider_type.as_str());
-        self.active_type = Some(provider_type);
     }
 
     /// Set the recognition language.
@@ -162,175 +121,22 @@ impl STTRouter {
         self.language = language.to_string();
     }
 
-    /// Set the Deepgram API key.
-    pub fn set_deepgram_api_key(&mut self, key: &str) {
-        self.deepgram_api_key = Some(key.to_string());
-    }
-
     /// Update the Deepgram feature/model config, used from the next connection.
     pub fn set_deepgram_config(&mut self, config: deepgram::DeepgramConfig) {
         self.deepgram_config = config;
     }
-
-    /// Update the Groq Whisper configuration, used from the next connection.
-    pub fn set_groq_config(&mut self, config: groq_whisper::GroqConfig) {
-        self.groq_config = config;
-    }
-
-    /// Build a Whisper API provider from the cached key, endpoint and model.
-    fn build_whisper_api(&self) -> whisper_api::WhisperApiSTT {
-        whisper_api::WhisperApiSTT::from_settings(
-            self.whisper_api_key.as_deref(),
-            self.whisper_api_custom_key.as_deref(),
-            self.whisper_api_base_url.as_deref(),
-            self.whisper_api_model.as_deref(),
-            &self.language,
-        )
-    }
-
-    /// Cache the Whisper API settings (`None` clears a slot): the OpenAI key,
-    /// the optional key for a custom endpoint, the custom base URL and model.
-    pub fn set_whisper_api_config(
-        &mut self,
-        openai_key: Option<&str>,
-        custom_key: Option<&str>,
-        base_url: Option<&str>,
-        model: Option<&str>,
-    ) {
-        self.whisper_api_key = openai_key.map(str::to_string);
-        self.whisper_api_custom_key = custom_key.map(str::to_string);
-        self.whisper_api_base_url = base_url.map(str::to_string);
-        self.whisper_api_model = model.map(str::to_string);
-    }
-
-    /// Set the Azure Speech subscription key.
-    pub fn set_azure_speech_key(&mut self, key: &str) {
-        self.azure_speech_key = Some(key.to_string());
-    }
-
-    /// Set the Azure Speech region.
-    pub fn set_azure_speech_region(&mut self, region: &str) {
-        self.azure_speech_region = Some(region.to_string());
-    }
-
-    /// Set the Groq Whisper API key.
-    pub fn set_groq_whisper_api_key(&mut self, key: &str) {
-        self.groq_whisper_api_key = Some(key.to_string());
-    }
-
-    /// Set the Cartesia API key.
-    pub fn set_cartesia_api_key(&mut self, key: &str) {
-        self.cartesia_api_key = Some(key.to_string());
-    }
-
-    /// Test the connection for a given provider type.
-    pub async fn test_provider_connection(
-        &self,
-        provider_type: &STTProviderType,
-    ) -> Result<bool, UserError> {
-        // A provider's own coded message (key refused, rate limited) shows as it is; any other failure
-        // is "The connection test failed: <reason>".
-        let failed = |e: Box<dyn std::error::Error + Send + Sync>| user_error_or(e.as_ref(), "stt.connectionTestFailed");
-        let key_missing = |provider: &str| UserError::new("stt.keyMissing").with("provider", provider);
-        match provider_type {
-            STTProviderType::WhisperCpp => {
-                // WhisperCpp engine is always available; model availability
-                // is checked at capture time.
-                Ok(true)
-            }
-            STTProviderType::Deepgram => {
-                let key = self
-                    .deepgram_api_key
-                    .as_deref()
-                    .ok_or_else(|| key_missing("Deepgram"))?;
-                let provider = deepgram::DeepgramSTT::with_api_key(key);
-                provider
-                    .test_connection()
-                    .await
-                    .map_err(failed)
-            }
-            STTProviderType::WhisperApi => {
-                // The provider requires a key unless a custom endpoint is set, and
-                // its messages are already user-readable (server down, key refused).
-                let provider = self.build_whisper_api();
-                provider
-                    .test_connection()
-                    .await
-                    .map_err(|e| user_error_of(e.as_ref()))
-            }
-            STTProviderType::AzureSpeech => {
-                let key = self
-                    .azure_speech_key
-                    .as_deref()
-                    .ok_or_else(|| key_missing("Azure Speech"))?;
-                let region = self
-                    .azure_speech_region
-                    .as_deref()
-                    .ok_or_else(|| UserError::new("stt.regionMissing").with("provider", "Azure Speech"))?;
-                let provider = azure_speech::AzureSpeechSTT::with_config(key, region);
-                provider
-                    .test_connection()
-                    .await
-                    .map_err(failed)
-            }
-            STTProviderType::AzureMaiStreaming => Err(UserError::internal(
-                "Azure MAI Streaming connection tests require app-scoped credentials",
-            )),
-            STTProviderType::GroqWhisper => {
-                let key = self
-                    .groq_whisper_api_key
-                    .as_deref()
-                    .ok_or_else(|| key_missing("Groq"))?;
-                let provider = groq_whisper::GroqWhisperSTT::with_api_key(key);
-                provider
-                    .test_connection()
-                    .await
-                    .map_err(failed)
-            }
-            STTProviderType::Cartesia => {
-                let key = self
-                    .cartesia_api_key
-                    .as_deref()
-                    .ok_or_else(|| key_missing("Cartesia"))?;
-                let provider = cartesia::CartesiaSTT::with_api_key(key);
-                provider
-                    .test_connection()
-                    .await
-                    .map_err(failed)
-            }
-            STTProviderType::GigaAm => gigaam::GigaAmSTT::new().test_connection().await.map_err(|e| user_error_of(e.as_ref())),
-            STTProviderType::SherpaOnnx | STTProviderType::OrtStreaming | STTProviderType::ParakeetTdt => {
-                // Local engines — always "available" if a model is downloaded.
-                // Model availability is checked at capture time in factory::create.
-                Ok(true)
-            }
-        }
-    }
-
-    /// Get the active provider type.
-    pub fn active_provider_type(&self) -> Option<&STTProviderType> {
-        self.active_type.as_ref()
-    }
-
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-
-    #[tokio::test]
-    async fn mai_is_selected_without_caching_its_credentials_in_the_legacy_router() {
-        let mut router = STTRouter::new();
-        router.set_provider(STTProviderType::AzureMaiStreaming);
-
-        assert_eq!(
-            router.active_provider_type(),
-            Some(&STTProviderType::AzureMaiStreaming)
-        );
-        assert!(router
-            .test_provider_connection(&STTProviderType::AzureMaiStreaming)
-            .await
-            .is_err());
-    }
+/// Whether `provider_type` can be used: a service answers with `key`. A model on this PC
+/// needs no connection; whether it is downloaded is checked when a meeting starts.
+pub async fn test_connection(provider_type: &STTProviderType, key: Option<&str>) -> Result<bool, UserError> {
+    let key_missing = |name: &str| UserError::new("stt.keyMissing").with("provider", name);
+    let provider: Box<dyn STTProvider> = match provider_type {
+        STTProviderType::ParakeetTdt => return Ok(true),
+        STTProviderType::Deepgram => Box::new(deepgram::DeepgramSTT::with_api_key(key.ok_or_else(|| key_missing("Deepgram"))?)),
+        STTProviderType::Cartesia => Box::new(cartesia::CartesiaSTT::with_api_key(key.ok_or_else(|| key_missing("Cartesia"))?)),
+    };
+    // A provider's own coded message (key refused, rate limited) shows as it is; any other failure
+    // is "The connection test failed: <reason>".
+    provider.test_connection().await.map_err(|e| user_error_or(e.as_ref(), "stt.connectionTestFailed"))
 }

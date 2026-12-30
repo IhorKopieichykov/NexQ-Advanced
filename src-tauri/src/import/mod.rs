@@ -44,7 +44,7 @@ pub type Check<'a> = &'a (dyn Fn() -> Result<(), JobError> + Sync);
 /// A speech-to-text provider and, for the local ones and Deepgram, its model.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProviderChoice {
-    /// `deepgram`, `groq_whisper`, `whisper_api`, `whisper_cpp`, `parakeet_tdt`, `ort_streaming` or `sherpa_onnx`.
+    /// `deepgram` or `parakeet_tdt`.
     pub id: String,
     pub model: Option<String>,
 }

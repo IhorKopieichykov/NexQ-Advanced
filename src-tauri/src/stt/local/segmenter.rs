@@ -1,8 +1,7 @@
 // Plain speech segmentation, for clips (`clips.rs`): audio arrives in arbitrary
 // chunks; this buffers it, decides with a voice activity detector (stt/vad.rs)
 // where a segment starts and ends, hands the audio to a recognizer, and sends
-// the text on. A live meeting uses `buffered` instead. Nemotron takes its pauses
-// from the same `SegmenterConfig`.
+// the text on. A live meeting uses `buffered` instead.
 //
 // These models decode a whole utterance at once, so there is nothing to show
 // until a segment is decoded. To keep text close to the speech the segment is

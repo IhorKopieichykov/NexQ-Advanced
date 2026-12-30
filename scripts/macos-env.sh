@@ -4,7 +4,7 @@
 # src-tauri/.cargo/config.toml sets CMAKE_GENERATOR to Ninja. Cargo's [env]
 # never overrides a variable that is already set, so the choice made here wins.
 
-# libclang (bindgen for whisper-rs): Xcode, the Command Line Tools, or Homebrew LLVM.
+# libclang (bindgen): Xcode, the Command Line Tools, or Homebrew LLVM.
 if [[ -z "${LIBCLANG_PATH:-}" || ! -f "${LIBCLANG_PATH}/libclang.dylib" ]]; then
   _dev="$(xcode-select -p 2>/dev/null || true)"
   for _dir in \

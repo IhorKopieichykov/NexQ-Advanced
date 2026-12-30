@@ -100,7 +100,7 @@ const engines = (parakeetDownloaded: boolean): LocalSTTEngineInfo[] => [
     engine: "parakeet_tdt",
     name: "Parakeet",
     description: "",
-    models: [{ id: "parakeet-tdt-0.6b-v3-int8", engine: "parakeet_tdt", name: "Parakeet v3", size_bytes: 1, accuracy_rating: 5, speed_rating: 4, is_streaming: true, is_downloaded: parakeetDownloaded }],
+    models: [{ id: "parakeet-tdt-0.6b-v3-int8", engine: "parakeet_tdt", name: "Parakeet v3", size_bytes: 1, accuracy_rating: 5, speed_rating: 4, is_downloaded: parakeetDownloaded }],
   },
 ];
 

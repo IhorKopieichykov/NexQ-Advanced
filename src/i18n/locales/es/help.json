@@ -11,10 +11,6 @@
     "term": "Velocidad (RTF)",
     "body": "Cuánto tarda el motor en comparación con el audio. 0.2 significa que un minuto de audio tarda unos 12 segundos; cualquier valor por debajo de 1.0 sigue el ritmo de una reunión en vivo."
   },
-  "liveVsFiles": {
-    "term": "En vivo y Solo archivos",
-    "body": "Un modelo En vivo sigue una reunión mientras ocurre. Un modelo Solo archivos lee una grabación terminada, así que úsalo para importaciones y Transcribir de nuevo."
-  },
   "partialFinal": {
     "term": "Texto parcial y final",
     "body": "El texto parcial es la primera suposición del motor mientras sigues hablando, y puede cambiar. El texto final queda fijado cuando el motor oye una pausa."

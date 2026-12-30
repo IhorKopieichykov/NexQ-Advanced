@@ -35,11 +35,6 @@ impl Reply {
     pub fn json(status: u16, body: &str) -> Self {
         Self { status, headers: vec![("Content-Type".into(), "application/json".into())], body: body.to_string() }
     }
-
-    pub fn with_header(mut self, name: &str, value: &str) -> Self {
-        self.headers.push((name.to_string(), value.to_string()));
-        self
-    }
 }
 
 pub struct Mock {

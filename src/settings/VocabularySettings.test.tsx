@@ -28,7 +28,6 @@ const usage = (over: Partial<VocabularyUsage> = {}): VocabularyUsage => ({
   total: 0,
   deepgram: 0,
   deepgram_model_supported: true,
-  whisper: 0,
   ai: 0,
   ...over,
 });
@@ -212,7 +211,7 @@ describe("VocabularySettings", () => {
 
   it("shows which providers use the list, with their limits, and which do not", async () => {
     backend({ "": ["NexQ"] });
-    ipc.usage.mockResolvedValue(usage({ total: 150, deepgram: 100, whisper: 40, ai: 90 }));
+    ipc.usage.mockResolvedValue(usage({ total: 150, deepgram: 100, ai: 90 }));
     render(<VocabularySettings />);
     expect(await screen.findByText(/Uses the first 100: 100 of your 150/)).toBeInTheDocument();
     expect(screen.getAllByText(/the first 90 of 150/)).toHaveLength(2); // the "Used now" line and the provider table
@@ -224,7 +223,7 @@ describe("VocabularySettings", () => {
 
   it("opens with Used now: what You and Them do with the list, and folds the provider table below", async () => {
     backend({ "": ["NexQ"] });
-    ipc.usage.mockResolvedValue(usage({ total: 150, deepgram: 37, whisper: 40, ai: 90 }));
+    ipc.usage.mockResolvedValue(usage({ total: 150, deepgram: 37, ai: 90 }));
     useConfigStore.setState({
       deepgramConfig: { ...useConfigStore.getState().deepgramConfig, model: "nova-3" },
       meetingAudioConfig: setup("parakeet_tdt", "deepgram"),

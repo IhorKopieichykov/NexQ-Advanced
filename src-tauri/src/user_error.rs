@@ -206,7 +206,6 @@ fn known_sentences() -> Vec<(&'static str, &'static str)> {
         ("That event is no longer in your calendar", "calendar.eventGone"),
         // Messages of the speech-to-text providers' status events (src/stt).
         ("KeepAlive failed", "stt.keepAliveFailed"),
-        ("This server needs an API key.", "stt.serverNeedsKey"),
         ("Cartesia refused the API key or account \u{2014} check it in Settings \u{2192} STT", "stt.cartesiaKeyRefused"),
     ]
 }
@@ -224,7 +223,6 @@ const KNOWN_PREFIXES: &[(&str, &str, &str)] = &[
     ("Couldn't save the calendar link: ", "calendar.saveFailed", "reason"),
     ("Couldn't remove the calendar link: ", "calendar.removeFailed", "reason"),
     ("Write error: ", "stt.writeError", "reason"),
-    ("The server answered ", "stt.serverAnswered", "reason"),
     ("Failed to start STT: ", "stt.startFailed", "reason"),
 ];
 

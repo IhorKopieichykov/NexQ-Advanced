@@ -6,6 +6,7 @@
 use serde::Serialize;
 use std::path::Path;
 
+use crate::stt::local::clips::transcribe_clip;
 use crate::user_error::UserError;
 
 /// ~24 s of read English speech: two LibriSpeech test-clean utterances (CC BY 4.0, read from
@@ -62,7 +63,7 @@ pub fn speed_clip() -> Vec<i16> {
 }
 
 /// Half a second of silence in front and a second behind, as the sherpa-onnx command line pads
-/// its input, so a streaming model sees the end of the last word.
+/// its input, so the model hears the end of the last word.
 fn with_padding(samples: &[i16]) -> Vec<i16> {
     let mut padded = vec![0i16; SAMPLE_RATE / 2];
     padded.extend_from_slice(samples);
@@ -70,20 +71,10 @@ fn with_padding(samples: &[i16]) -> Vec<i16> {
     padded
 }
 
-/// Runs the model at `path` over `samples`: a whisper.cpp `.bin` file, or a folder with an
-/// ONNX model our streaming engine runs.
-pub fn run_clip(path: &Path, samples: &[i16]) -> Result<ClipRun, String> {
-    if path.is_file() {
-        crate::stt::local::whisper_cpp::transcribe_clip(path, "en", samples)
-    } else {
-        crate::stt::local::clips::transcribe_clip(path, "en", samples)
-    }
-}
-
 /// Decodes the short clip and says whether the model produced text. The caller adds `kind` (what is being
 /// added, "NeMo CTC") to the error with `.with("kind", ..)`.
 pub fn check_decodes(path: &Path) -> Result<ClipRun, UserError> {
-    let run = run_clip(path, &validation_clip()).map_err(|reason| UserError::because("model.importRejected", reason))?;
+    let run = transcribe_clip(path, "en", &validation_clip()).map_err(|reason| UserError::because("model.importRejected", reason))?;
     if run.text.trim().is_empty() {
         return Err(UserError::new("model.importNoText"));
     }
@@ -98,14 +89,10 @@ pub enum SpeedVerdict {
     KeepsUpLive,
     /// Too slow to follow a meeting as it happens.
     TooSlowForLive,
-    /// A Files-only model: it never runs live, so its speed only says how long a file takes.
-    FilesOnly,
 }
 
-pub fn speed_verdict(rtf: f64, live_capable: bool) -> SpeedVerdict {
-    if !live_capable {
-        SpeedVerdict::FilesOnly
-    } else if rtf <= LIVE_RTF_LIMIT {
+pub fn speed_verdict(rtf: f64) -> SpeedVerdict {
+    if rtf <= LIVE_RTF_LIMIT {
         SpeedVerdict::KeepsUpLive
     } else {
         SpeedVerdict::TooSlowForLive
@@ -122,12 +109,11 @@ pub struct SpeedCheck {
     pub audio_secs: f64,
     pub decode_secs: f64,
     pub load_secs: f64,
-    pub live_capable: bool,
     pub verdict: SpeedVerdict,
 }
 
 impl SpeedCheck {
-    pub fn from_run(engine: &str, model_id: &str, live_capable: bool, run: &ClipRun) -> Result<Self, UserError> {
+    pub fn from_run(engine: &str, model_id: &str, run: &ClipRun) -> Result<Self, UserError> {
         let rtf = run.rtf()?;
         Ok(Self {
             engine: engine.to_string(),
@@ -136,8 +122,7 @@ impl SpeedCheck {
             audio_secs: run.audio_secs,
             decode_secs: run.decode_secs,
             load_secs: run.load_secs,
-            live_capable,
-            verdict: speed_verdict(rtf, live_capable),
+            verdict: speed_verdict(rtf),
         })
     }
 }
@@ -177,46 +162,41 @@ mod tests {
         let Some(dir) = std::env::var_os("NEXQ_SMOKE_MODEL_DIR") else {
             return;
         };
-        let run = run_clip(Path::new(&dir), &speed_clip()).expect("the model decodes the clip");
+        let run = transcribe_clip(Path::new(&dir), "en", &speed_clip()).expect("the model decodes the clip");
         println!("whole clip, {} s of speech in {:.2} s (load {:.2} s): {}", run.audio_secs, run.decode_secs, run.load_secs, run.text);
         assert!(!run.text.trim().is_empty());
         let clip = bundled_clip();
         let from = ((FIRST_UTTERANCE_SECS + 0.3) * SAMPLE_RATE as f64) as usize;
         for secs in [7.0, 10.0, 14.0, 18.0] {
             let end = (from + (secs * SAMPLE_RATE as f64) as usize).min(clip.len());
-            let run = run_clip(Path::new(&dir), &with_padding(&clip[from..end])).expect("the model decodes the piece");
+            let run = transcribe_clip(Path::new(&dir), "en", &with_padding(&clip[from..end])).expect("the model decodes the piece");
             println!("second utterance, first {secs} s: {}", run.text);
         }
     }
 
     #[test]
     fn the_verdict_follows_the_live_limit() {
-        assert_eq!(speed_verdict(0.1, true), SpeedVerdict::KeepsUpLive);
-        assert_eq!(speed_verdict(0.5, true), SpeedVerdict::KeepsUpLive, "exactly half is still enough");
-        assert_eq!(speed_verdict(0.51, true), SpeedVerdict::TooSlowForLive);
-        assert_eq!(speed_verdict(3.0, true), SpeedVerdict::TooSlowForLive);
-        assert_eq!(speed_verdict(0.1, false), SpeedVerdict::FilesOnly);
-        assert_eq!(speed_verdict(9.0, false), SpeedVerdict::FilesOnly);
+        assert_eq!(speed_verdict(0.1), SpeedVerdict::KeepsUpLive);
+        assert_eq!(speed_verdict(0.5), SpeedVerdict::KeepsUpLive, "exactly half is still enough");
+        assert_eq!(speed_verdict(0.51), SpeedVerdict::TooSlowForLive);
+        assert_eq!(speed_verdict(3.0), SpeedVerdict::TooSlowForLive);
     }
 
     #[test]
     fn a_run_becomes_a_speed_check_with_its_measured_rtf() {
-        let fast = SpeedCheck::from_run("ort_streaming", "m", true, &run(4.0, 24.0)).unwrap();
+        let fast = SpeedCheck::from_run("parakeet_tdt", "m", &run(4.0, 24.0)).unwrap();
         assert!((fast.rtf - 4.0 / 24.0).abs() < 1e-9);
         assert_eq!(fast.verdict, SpeedVerdict::KeepsUpLive);
-        let slow = SpeedCheck::from_run("whisper_cpp", "medium", true, &run(30.0, 24.0)).unwrap();
+        let slow = SpeedCheck::from_run("parakeet_tdt", "medium", &run(30.0, 24.0)).unwrap();
         assert!((slow.rtf - 1.25).abs() < 1e-9);
         assert_eq!(slow.verdict, SpeedVerdict::TooSlowForLive);
-        let files = SpeedCheck::from_run("parakeet_tdt", "x", false, &run(2.0, 24.0)).unwrap();
-        assert_eq!(files.verdict, SpeedVerdict::FilesOnly);
-        assert!(SpeedCheck::from_run("a", "b", true, &run(1.0, 0.0)).is_err());
-        assert!(SpeedCheck::from_run("a", "b", true, &run(f64::NAN, 24.0)).is_err());
+        assert!(SpeedCheck::from_run("a", "b", &run(1.0, 0.0)).is_err());
+        assert!(SpeedCheck::from_run("a", "b", &run(f64::NAN, 24.0)).is_err());
     }
 
     #[test]
     fn a_verdict_serializes_the_way_the_page_reads_it() {
         assert_eq!(serde_json::to_string(&SpeedVerdict::KeepsUpLive).unwrap(), "\"keeps_up_live\"");
         assert_eq!(serde_json::to_string(&SpeedVerdict::TooSlowForLive).unwrap(), "\"too_slow_for_live\"");
-        assert_eq!(serde_json::to_string(&SpeedVerdict::FilesOnly).unwrap(), "\"files_only\"");
     }
 }

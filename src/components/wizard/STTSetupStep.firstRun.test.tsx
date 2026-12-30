@@ -52,7 +52,6 @@ function engines(downloaded: string[] = []): LocalSTTEngineInfo[] {
     size_bytes: size,
     accuracy_rating: 5,
     speed_rating: 3,
-    is_streaming: false,
     is_downloaded: downloaded.includes(id),
   });
   return [

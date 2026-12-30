@@ -1,9 +1,7 @@
-// Sorting and filtering of the local model list, what a live picker may offer, and the saved
-// preferences for both. Pure functions: the list component only renders what they return.
+// Sorting and filtering of the local model list, and the saved preferences for both. Pure functions: the list component only renders what they return.
 
 import type {
   LocalSTTModelInfo,
-  ModelAvailability,
   ModelIdleMinutes,
   ModelPickerPrefs,
   ModelSortKey,
@@ -19,7 +17,6 @@ export const sortLabel = (key: ModelSortKey): string => i18n.t(`models:picker.so
 export const DEFAULT_PICKER_PREFS: ModelPickerPrefs = {
   sort: "recommended",
   language: "any",
-  availability: "all",
   downloadedOnly: false,
 };
 
@@ -27,13 +24,11 @@ export const DEFAULT_PICKER_PREFS: ModelPickerPrefs = {
 export function normalizePickerPrefs(saved: unknown): ModelPickerPrefs {
   const raw = (saved && typeof saved === "object" ? saved : {}) as Partial<Record<keyof ModelPickerPrefs, unknown>>;
   const sort = SORT_KEYS.find((key) => key === raw.sort) ?? DEFAULT_PICKER_PREFS.sort;
-  const availability: ModelAvailability =
-    raw.availability === "live" || raw.availability === "files" ? raw.availability : "all";
   const language =
     typeof raw.language === "string" && /^(any|multilingual|[a-z]{2,3})$/.test(raw.language)
       ? raw.language
       : DEFAULT_PICKER_PREFS.language;
-  return { sort, availability, language, downloadedOnly: raw.downloadedOnly === true };
+  return { sort, language, downloadedOnly: raw.downloadedOnly === true };
 }
 
 /** True when the preferences are the untouched defaults (the list shows everything, as before). */
@@ -41,7 +36,6 @@ export function isDefaultPrefs(prefs: ModelPickerPrefs): boolean {
   return (
     prefs.sort === DEFAULT_PICKER_PREFS.sort &&
     prefs.language === "any" &&
-    prefs.availability === "all" &&
     !prefs.downloadedOnly
   );
 }
@@ -59,11 +53,6 @@ export function normalizeIdleMinutes(saved: unknown): ModelIdleMinutes {
 }
 
 // -- what a model can do --
-
-/** Streams text while the person talks. Models without details (older entries) count as live. */
-export function isLive(model: LocalSTTModelInfo): boolean {
-  return model.info?.live ?? true;
-}
 
 /** Languages of a model, or null when they are not known (a model the user added). */
 export function knownLanguages(model: LocalSTTModelInfo): string[] | null {
@@ -85,11 +74,6 @@ export function supportsLanguage(model: LocalSTTModelInfo, language: string): bo
   return languages !== null && languages.includes(language);
 }
 
-/** The reason a live picker cannot offer the model, or null when it can. */
-export function liveDisabledReason(model: LocalSTTModelInfo): string | null {
-  return isLive(model) ? null : i18n.t("models:picker.filesOnlyReason");
-}
-
 // -- published accuracy --
 
 /** The number the Accuracy sort uses: the lowest published error rate on a "clean" dataset, else the lowest of any. */
@@ -103,9 +87,9 @@ export function headlineWer(model: LocalSTTModelInfo): number | null {
 
 // -- sorting --
 
-/** Live models first, then accuracy twice as heavy as speed; models without ratings last. */
+/** Accuracy twice as heavy as speed; models without ratings last. */
 function recommendedScore(model: LocalSTTModelInfo): number {
-  return (isLive(model) ? 100 : 0) + model.accuracy_rating * 2 + model.speed_rating;
+  return model.accuracy_rating * 2 + model.speed_rating;
 }
 
 const byName = (a: LocalSTTModelInfo, b: LocalSTTModelInfo) =>
@@ -146,8 +130,6 @@ export function sortModels(models: LocalSTTModelInfo[], sort: ModelSortKey): Loc
 export function filterModels(models: LocalSTTModelInfo[], prefs: ModelPickerPrefs): LocalSTTModelInfo[] {
   return models.filter((model) => {
     if (prefs.downloadedOnly && !model.is_downloaded) return false;
-    if (prefs.availability === "live" && !isLive(model)) return false;
-    if (prefs.availability === "files" && isLive(model)) return false;
     return supportsLanguage(model, prefs.language);
   });
 }
@@ -169,16 +151,16 @@ export function languageCodes(models: LocalSTTModelInfo[]): string[] {
 // -- the speed check, in words --
 
 export interface SpeedWords {
-  /** The headline: "Keeps up live", "Too slow for live here", "Files only". */
+  /** The headline: "Keeps up live", "Too slow for live here". */
   headline: string;
   /** The measured detail: "0.15× real time: 3.8 s for 23.6 s of audio". */
   detail: string;
-  tone: "good" | "bad" | "neutral";
+  tone: "good" | "bad";
 }
 
 /** How the page says a speed check came out. `rtf` is decoding time over audio time. */
 export function describeSpeed(result: {
-  verdict: "keeps_up_live" | "too_slow_for_live" | "files_only";
+  verdict: "keeps_up_live" | "too_slow_for_live";
   rtf: number;
   audio_secs: number;
   decode_secs: number;
@@ -192,13 +174,5 @@ export function describeSpeed(result: {
       return { headline: i18n.t("models:picker.speedResult.keepsUp"), detail: rtfDetail, tone: "good" };
     case "too_slow_for_live":
       return { headline: i18n.t("models:picker.speedResult.tooSlow"), detail: rtfDetail, tone: "bad" };
-    case "files_only": {
-      const faster = result.rtf > 0 ? 1 / result.rtf : 0;
-      const detail =
-        result.rtf <= 1
-          ? i18n.t("models:picker.speedResult.filesFaster", { factor: digits(faster, 1), rtf })
-          : i18n.t("models:picker.speedResult.filesSlower", { factor: digits(result.rtf, 1), rtf });
-      return { headline: i18n.t("models:picker.speedResult.filesOnly"), detail, tone: "neutral" };
-    }
   }
 }

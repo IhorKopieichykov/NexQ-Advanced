@@ -65,10 +65,8 @@ updates:
     labels: ["dependencies", "rust"]
     ignore:
       # ort is pinned to a release candidate whose ONNX Runtime version must match
-      # scripts/fetch-onnxruntime.mjs; whisper-rs builds whisper.cpp with flags tuned in
-      # src-tauri/.cargo/config.toml. Both are upgraded deliberately, by hand.
+      # scripts/fetch-onnxruntime.mjs. It is upgraded deliberately, by hand.
       - dependency-name: ort
-      - dependency-name: whisper-rs
     groups:
       cargo-minor-patch:
         update-types: ["minor", "patch"]

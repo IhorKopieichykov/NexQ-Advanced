@@ -99,15 +99,6 @@ export function ModelDetails({ info }: { info: LocalSTTModelDetails }) {
   return (
     <div className="mt-0.5 space-y-0.5 text-meta text-muted-foreground" data-testid="model-details">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-        {info.live ? (
-          <span className="rounded bg-success/15 px-1.5 py-0.5 font-semibold text-success">
-            <Term id="liveVsFiles">{t("details.live")}</Term>
-          </span>
-        ) : (
-          <span className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground/70">
-            <Term id="liveVsFiles">{t("details.filesOnly")}</Term>
-          </span>
-        )}
         <span>
           {estimated ? "~" : ""}
           {t("details.memoryPerSide", { size: formatRam(info.ram_mb) })}

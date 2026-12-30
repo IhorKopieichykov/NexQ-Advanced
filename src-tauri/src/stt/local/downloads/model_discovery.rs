@@ -169,7 +169,7 @@ pub fn discover(model_dir: &Path) -> Result<DiscoveredModel, String> {
         Err(transducer_err) => {
             discover_offline_model_files(model_dir)
                 .map(DiscoveredModel::Ctc)
-                .map_err(|ctc_err| format!("{transducer_err}; {ctc_err}"))
+                .map_err(|ctc_err| format!("Model discovery failed in {}: {transducer_err}; {ctc_err}", model_dir.display()))
         }
     }
 }

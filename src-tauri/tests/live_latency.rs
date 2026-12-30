@@ -5,8 +5,8 @@
 //! (one loop feeds both sides, one chunk each per tick), and measures per side.
 //!
 //! cargo test --test live_latency -- --ignored --nocapture
-//! env: NEXQ_LAT_ENGINES=parakeet,whisper (You,Them)   NEXQ_LAT_YOU/NEXQ_LAT_THEM = wav paths
-//!      NEXQ_LAT_PARAKEET / NEXQ_LAT_NEMOTRON = model dir        NEXQ_LAT_WHISPER = ggml file
+//! env: NEXQ_LAT_YOU/NEXQ_LAT_THEM = wav paths
+//!      NEXQ_LAT_PARAKEET = model dir
 //!      NEXQ_LAT_AFFINITY = hex mask (default 55 = 4 physical cores)   NEXQ_ORT_THREADS = per session (default: the app's own choice)
 //!      NEXQ_LAT_YOU / NEXQ_LAT_THEM / NEXQ_LAT_WARM = 16 kHz mono s16 WAV paths (any speech recordings)
 //!      NEXQ_LAT_LIVE_THRESHOLD = live clustering threshold (default 0.40); a higher one over-splits voices, to exercise the after-meeting merge
@@ -19,8 +19,8 @@
 #![cfg(windows)]
 
 use nexq_lib::audio::{AudioChunk, AudioSource};
-use nexq_lib::stt::provider::{DualPassConfig, STTProvider, STTProviderType, TranscriptResult};
-use std::sync::{Arc, RwLock};
+use nexq_lib::stt::provider::{STTProvider, STTProviderType, TranscriptResult};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 #[link(name = "winmm")]
@@ -128,31 +128,13 @@ fn pct(v: &mut [f64], p: f64) -> f64 {
     v[(((v.len() - 1) as f64) * p).round() as usize]
 }
 
-fn make_provider(engine: &str) -> Box<dyn STTProvider> {
-    match engine {
-        "parakeet" => {
-            let dir = std::env::var("NEXQ_LAT_PARAKEET").expect("NEXQ_LAT_PARAKEET");
-            let load = move |threads| nexq_lib::stt::local::parakeet::load(std::path::Path::new(&dir), threads);
-            let side = nexq_lib::stt::local::runtime::lat_probe::tag();
-            let mut p = nexq_lib::stt::local::buffered::BufferedStt::new(STTProviderType::ParakeetTdt, &side, Arc::new(load));
-            p.set_language("en");
-            Box::new(p)
-        }
-        "nemotron" => {
-            let dir = std::env::var("NEXQ_LAT_NEMOTRON").expect("NEXQ_LAT_NEMOTRON");
-            let mut p = nexq_lib::stt::local::streaming::OrtStreamingSTT::new(dir.into());
-            p.set_language("en");
-            Box::new(p)
-        }
-        "whisper" => {
-            let f = std::env::var("NEXQ_LAT_WHISPER").expect("NEXQ_LAT_WHISPER");
-            let mut p = nexq_lib::stt::local::whisper_cpp::WhisperCppSTT::new(f.into(), Arc::new(RwLock::new(DualPassConfig::default())));
-            p.set_language("en");
-            p.set_vocabulary(Vec::new());
-            Box::new(p)
-        }
-        o => panic!("engine {o}"),
-    }
+fn make_provider() -> Box<dyn STTProvider> {
+    let dir = std::env::var("NEXQ_LAT_PARAKEET").expect("NEXQ_LAT_PARAKEET");
+    let load = move |threads| nexq_lib::stt::local::parakeet::load(std::path::Path::new(&dir), threads);
+    let side = nexq_lib::stt::local::runtime::lat_probe::tag();
+    let mut p = nexq_lib::stt::local::buffered::BufferedStt::new(STTProviderType::ParakeetTdt, &side, Arc::new(load));
+    p.set_language("en");
+    Box::new(p)
 }
 
 struct Side {
@@ -184,8 +166,6 @@ fn live_latency_both_sides_local() {
     pin(mask);
     cap(mask);
     nexq_lib::stt::local::runtime::lat_probe::enable();
-    let engines = std::env::var("NEXQ_LAT_ENGINES").unwrap_or("parakeet,parakeet".into());
-    let eng: Vec<&str> = engines.split(',').collect();
     let you_pcm = read_wav(&std::env::var("NEXQ_LAT_YOU").expect("NEXQ_LAT_YOU"));
     let mut them_pcm = read_wav(&std::env::var("NEXQ_LAT_THEM").expect("NEXQ_LAT_THEM"));
     // NEXQ_LAT_THEM_GAIN=0.7071: Them's file scaled (to see what a level drop alone does).
@@ -219,7 +199,7 @@ fn live_latency_both_sides_local() {
         them_pcm = out;
     }
     let warm = read_wav(&std::env::var("NEXQ_LAT_WARM").expect("NEXQ_LAT_WARM"));
-    println!("CONFIG engines={engines} affinity=0x{mask:x} threads={:?}", std::env::var("NEXQ_ORT_THREADS").ok());
+    println!("CONFIG affinity=0x{mask:x} threads={:?}", std::env::var("NEXQ_ORT_THREADS").ok());
 
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
     // Local speaker detection on Them, as `start_for_meeting` starts it (the model loads on the worker's thread).
@@ -235,8 +215,8 @@ fn live_latency_both_sides_local() {
     let labeler = diarizer.clone().map(|d| Arc::new(nexq_lib::diarize::live::LineLabeler::new(d, false).for_local_engine(true)));
     // Both providers exist before either starts, as in the app, so the thread decision sees two local sessions.
     let mut made = Vec::new();
-    for (i, (name, source, pcm)) in [("You", AudioSource::Mic, you_pcm), ("Them", AudioSource::System, them_pcm)].into_iter().enumerate() {
-        made.push((name, source, pcm, make_provider(eng[i])));
+    for (name, source, pcm) in [("You", AudioSource::Mic, you_pcm), ("Them", AudioSource::System, them_pcm)].into_iter() {
+        made.push((name, source, pcm, make_provider()));
     }
     let mut sides: Vec<Side> = Vec::new();
     for (name, source, pcm, mut provider) in made {

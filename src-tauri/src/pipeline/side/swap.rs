@@ -14,7 +14,6 @@
 //! from the new one's, and moves stream-relative timestamps onto the meeting's
 //! time base.
 
-use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -32,7 +31,7 @@ use super::Party;
 const TAKE_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// How long a stopped provider gets to send the results it still has in flight
-/// (the Whisper API and Groq transcribe their last chunk after `stop_stream`).
+/// (Parakeet decodes the last words after `stop_stream`).
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// The sender a provider writes its results to.
@@ -53,9 +52,6 @@ pub type SideTx = mpsc::Sender<Tagged>;
 pub struct SwapSignal {
     generation: AtomicU32,
     pub(super) flush: Notify,
-    /// Outgoing generations whose hypotheses must be withdrawn, not promoted,
-    /// when their boundary reaches the transcript task.
-    preserve_only: Mutex<HashSet<u32>>,
     /// The start of the meeting's capture: stream-relative timestamps of a
     /// replacement provider are offset by the time since it.
     origin: Instant,
@@ -70,7 +66,6 @@ impl Default for SwapSignal {
         SwapSignal {
             generation: AtomicU32::new(0),
             flush: Notify::new(),
-            preserve_only: Mutex::new(HashSet::new()),
             origin: Instant::now(),
             origin_epoch_ms: std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -82,8 +77,7 @@ impl Default for SwapSignal {
 }
 
 /// A timestamp on the meeting's time base. Providers stamp results either with
-/// epoch time (kept as it is) or with the time since their stream started (Groq,
-/// Whisper API, Azure, whisper.cpp, Windows Speech): a replacement stream's
+/// epoch time (kept as it is) or with the time since their stream started: a replacement stream's
 /// restarts at zero, so it is moved by when the stream began.
 pub fn meeting_timestamp(timestamp_ms: u64, stream_offset_ms: u64) -> u64 {
     if timestamp_ms >= EPOCH_MS_FLOOR {
@@ -119,35 +113,8 @@ impl SwapSignal {
     /// The old provider has stopped and sent what it had: the transcript task
     /// ends the line it has open, and results of older generations stop counting.
     pub fn swapped(&self) {
-        let _boundaries = self
-            .preserve_only
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
         self.generation.fetch_add(1, Ordering::Release);
-        drop(_boundaries);
         self.flush.notify_one();
-    }
-
-    /// Record an outgoing generation whose interim must not become final at
-    /// the swap boundary. The watermark is the generation being replaced.
-    pub fn swapped_without_interim(&self) {
-        let mut preserve_only = self.preserve_only
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let outgoing_generation = self.generation.load(Ordering::Acquire);
-        preserve_only.insert(outgoing_generation);
-        // Publish the marker before the increment that makes this boundary
-        // visible to generation() readers.
-        self.generation.store(outgoing_generation.wrapping_add(1), Ordering::Release);
-        drop(preserve_only);
-        self.flush.notify_one();
-    }
-
-    pub(super) fn take_preserve_only(&self, outgoing_generation: u32) -> bool {
-        self.preserve_only
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .remove(&outgoing_generation)
     }
 
     /// A sender for the side's newest provider (the one of the current
@@ -302,19 +269,13 @@ async fn swap_side_provider_within(
             _ => return SwapOutcome::NotRunning,
         };
 
-    let preserve_only = old.provider_type()
-        == crate::stt::provider::STTProviderType::AzureMaiStreaming;
     if let Err(e) = old.stop_stream().await {
         log::warn!("{:?} STT stop before a language swap: {}", party, e);
     }
     drop(old);
     // What the old provider still had in flight goes into the channel before the boundary.
     signal.drained(drain_timeout).await;
-    if preserve_only {
-        signal.swapped_without_interim();
-    } else {
-        signal.swapped();
-    }
+    signal.swapped();
 
     let muted = muted_flag.load(Ordering::Relaxed);
     new_provider.set_muted(muted);
@@ -336,9 +297,6 @@ async fn swap_side_provider_within(
 mod tests {
     use super::*;
     use crate::stt::provider::TranscriptResult;
-    use crate::pipeline::side::lines::{pump_accumulated, Pumped};
-    use crate::pipeline::side::segment_accumulator::SegmentAccumulator;
-    use std::sync::atomic::AtomicU64;
     use crate::audio::AudioChunk;
     use async_trait::async_trait;
 
@@ -350,7 +308,7 @@ mod tests {
         fail_start: bool,
         /// Results sent right after the stream starts, from the sender it was given.
         on_start: Vec<TranscriptResult>,
-        /// A sender kept after `stop_stream`, which sends its results late (Groq, Whisper API).
+        /// A sender kept after `stop_stream`, which sends its results late.
         late_after_stop: Option<(Vec<TranscriptResult>, Duration)>,
         tx: Option<ResultTx>,
     }
@@ -373,11 +331,7 @@ mod tests {
             self.name
         }
         fn provider_type(&self) -> crate::stt::provider::STTProviderType {
-            if self.name == "mai_old" {
-                crate::stt::provider::STTProviderType::AzureMaiStreaming
-            } else {
-                crate::stt::provider::STTProviderType::Deepgram
-            }
+            crate::stt::provider::STTProviderType::Deepgram
         }
         async fn start_stream(
             &mut self,
@@ -529,79 +483,6 @@ mod tests {
         assert_eq!(fake.providers[Party::You.index()].as_ref().unwrap().provider_name(), "you_old");
         assert_eq!(fake.signals[Party::Them.index()].generation(), 1);
         assert_eq!(fake.signals[Party::You.index()].generation(), 0);
-    }
-
-    #[tokio::test]
-    async fn an_outgoing_mai_generation_marks_a_preserve_only_boundary() {
-        let log: Log = Default::default();
-        let mut fake = FakeLoop::new(Some(Mock::boxed("mai_old", &log)), None);
-
-        let outcome = swap(
-            &mut fake,
-            Party::You,
-            Mock::boxed("you_new", &log),
-            &AtomicBool::new(false),
-        )
-        .await;
-
-        assert_eq!(outcome, SwapOutcome::Swapped);
-        assert!(fake.signals[Party::You.index()].take_preserve_only(0));
-        assert!(!fake.signals[Party::You.index()].take_preserve_only(1));
-    }
-
-    #[tokio::test]
-    async fn a_lost_mai_clear_on_swap_withdraws_but_does_not_finalize_the_hypothesis() {
-        const T0: u64 = 1_700_000_000_000;
-        let (tx, mut rx) = mpsc::channel(8);
-        let signal = SwapSignal::default();
-        let partial = result("unconfirmed hypothesis", false, T0 + 600);
-        tx.send(Tagged { generation: 0, event: result("Confirmed.", true, T0).into() })
-            .await
-            .unwrap();
-        tx.send(Tagged { generation: 0, event: partial.clone().into() })
-            .await
-            .unwrap();
-
-        // Simulate an explicit interim clear lost while the MAI adapter drained.
-        signal.swapped_without_interim();
-        tx.send(Tagged { generation: 1, event: result("Next.", true, T0 + 1_000).into() })
-            .await
-            .unwrap();
-        drop(tx);
-
-        let mut accumulator = SegmentAccumulator::new(3_000);
-        let threshold = AtomicU64::new(3_000);
-        let mut outputs = Vec::new();
-        pump_accumulated(
-            &mut rx,
-            &signal,
-            &mut accumulator,
-            &threshold,
-            None,
-            &mut Default::default(),
-            |pumped| {
-                if let Pumped::Line(output) = pumped {
-                    outputs.push(output);
-                }
-            },
-        )
-        .await;
-
-        assert!(!outputs
-            .iter()
-            .any(|output| output.is_final && output.text.contains(&partial.text)));
-        let clear_index = outputs
-            .iter()
-            .position(|output| !output.is_final && output.text.is_empty())
-            .expect("the boundary withdraws the stale interim");
-        let clear_id = outputs[clear_index].id.clone();
-        let confirmed = outputs
-            .get(clear_index + 1)
-            .expect("confirmed text is flushed after the withdrawal");
-        assert!(confirmed.is_final);
-        assert_eq!(confirmed.text, "Confirmed.");
-        assert_eq!(confirmed.id, clear_id);
-        assert!(outputs.iter().any(|output| output.is_final && output.text == "Next."));
     }
 
     #[tokio::test]

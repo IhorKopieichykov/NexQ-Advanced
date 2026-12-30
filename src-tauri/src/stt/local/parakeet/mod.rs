@@ -16,9 +16,14 @@ use super::downloads::model_discovery::{discover, DiscoveredModel};
 
 /// The model in `model_dir`, whichever of the two it is.
 pub fn load(model_dir: &Path, threads: usize) -> Result<Box<dyn BufferedModel>, String> {
-    Ok(match discover(model_dir)? {
-        DiscoveredModel::Transducer(files) => Box::new(tdt::Tdt::load(&files, threads)?),
-        DiscoveredModel::Ctc(files) => Box::new(ctc::Ctc::load(&files, threads)?),
+    load_files(&discover(model_dir)?, threads)
+}
+
+/// The model of these files.
+pub fn load_files(files: &DiscoveredModel, threads: usize) -> Result<Box<dyn BufferedModel>, String> {
+    Ok(match files {
+        DiscoveredModel::Transducer(files) => Box::new(tdt::Tdt::load(files, threads)?),
+        DiscoveredModel::Ctc(files) => Box::new(ctc::Ctc::load(files, threads)?),
     })
 }
 

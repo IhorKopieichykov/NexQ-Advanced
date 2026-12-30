@@ -504,7 +504,7 @@ mod tests {
         let conn = crate::workspace::test_support::memory_db();
         meeting(&conn, "a", "live");
         create_initial(&conn, "a", SOURCE_LIVE).unwrap();
-        let second = add_retranscribed(&conn, &NewVersion { meeting_id: "a", label: "Whisper", provider: Some("whisper_cpp"), model: None, language: Some("en-US") }, &[]).unwrap();
+        let second = add_retranscribed(&conn, &NewVersion { meeting_id: "a", label: "Parakeet", provider: Some("parakeet_tdt"), model: None, language: Some("en-US") }, &[]).unwrap();
         // The database itself refuses a second active version.
         let err = conn.execute("UPDATE transcript_versions SET is_active = 1 WHERE id = ?1", [&second]).unwrap_err();
         assert!(err.to_string().contains("UNIQUE"), "{err}");

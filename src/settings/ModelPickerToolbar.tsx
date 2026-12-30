@@ -4,7 +4,7 @@ import { SORT_KEYS, isDefaultPrefs, languageCodes, sortLabel } from "../lib/mode
 import { useT } from "../i18n";
 import { HelpTip, Select, Switch, Tooltip } from "../ui";
 import { languageNames } from "./ModelDetails";
-import type { LocalSTTModelInfo, ModelAvailability, ModelPickerPrefs, ModelSortKey } from "../lib/types";
+import type { LocalSTTModelInfo, ModelPickerPrefs, ModelSortKey } from "../lib/types";
 
 /** A label with its help, and the control under it, in one cell of the toolbar. */
 function Cell({ label, help, children }: { label: string; help: string; children: React.ReactNode }) {
@@ -65,18 +65,6 @@ export function ModelPickerToolbar({
           ]}
         />
       </Cell>
-      <Cell label={t("toolbar.use")} help={t("toolbar.useHelp")}>
-        <Select
-          label={t("toolbar.use")}
-          value={prefs.availability}
-          onChange={(v) => onChange({ availability: v as ModelAvailability })}
-          options={[
-            { value: "all", label: t("toolbar.all") },
-            { value: "live", label: t("toolbar.live") },
-            { value: "files", label: t("toolbar.files") },
-          ]}
-        />
-      </Cell>
       <Cell label={t("toolbar.downloadedOnly")} help={t("toolbar.downloadedOnlyHelp")}>
         <Switch checked={prefs.downloadedOnly} onChange={(v) => onChange({ downloadedOnly: v })} aria-label={t("toolbar.downloadedOnly")} />
       </Cell>
@@ -88,7 +76,7 @@ export function ModelPickerToolbar({
             <button
               type="button"
               className="underline decoration-dotted underline-offset-2 hover:text-foreground"
-              onClick={() => onChange({ language: "any", availability: "all", downloadedOnly: false })}
+              onClick={() => onChange({ language: "any", downloadedOnly: false })}
             >
               {t("toolbar.clear")}
             </button>

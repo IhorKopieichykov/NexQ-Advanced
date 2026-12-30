@@ -1,4 +1,3 @@
-use crate::stt::provider::ReceiveTranscripts;
 // Real-audio evaluation harness for the local speech models (ignored tests, no data inside).
 //
 // These tests only run when someone points them at audio and a downloaded model through
@@ -6,8 +5,7 @@ use crate::stt::provider::ReceiveTranscripts;
 // app does, so the numbers are those of the real path:
 // - `eval_side_wav`: the Parakeet family as in a meeting (`BufferedStt`, turns and sentences);
 // - `eval_ort_wav`: the same models as in voice notes and imports, with the plain segmenter and its
-//   15 s cut (`clips::transcribe_clip_results`);
-// - `eval_gigaam_list`: GigaAM through its own provider (`GigaAmSTT`).
+//   15 s cut (`clips::transcribe_clip_results`).
 //
 // Results are written as JSON lines for a script to score (word error rate is computed outside,
 // against the reference transcripts).
@@ -22,21 +20,15 @@ use crate::stt::provider::ReceiveTranscripts;
 //   (a stress test: what the decoder does with audio a weak detector let through) or the adaptive energy one.
 //   NEXQ_EVAL_PARTIALS=1 also writes the partial lines. Decode times are written as "decode" rows.
 //
-//   GigaAM over a list of recordings (one wav path per line), joined with silence:
-//     NEXQ_EVAL_MODEL_DIR=<folder> NEXQ_EVAL_LIST=<list file> NEXQ_EVAL_OUT=<jsonl>
-//     NEXQ_EVAL_INTERVAL_MS=160|320|640 [NEXQ_EVAL_LANG=ru] [NEXQ_EVAL_PACED=1] [NEXQ_EVAL_LIMIT=n]
-//     NEXQ_REQUIRE_ORT=1 cargo test --release --lib eval_gigaam_list -- --ignored --nocapture
-
 //   A recording played to a meeting's side in real time, with what the side makes of it:
 //     NEXQ_EVAL_MODEL_DIR=<folder> NEXQ_EVAL_WAV=<16 kHz mono wav> NEXQ_EVAL_OUT=<jsonl> [NEXQ_EVAL_LANG=auto]
 //     NEXQ_REQUIRE_ORT=1 cargo test --release --lib eval_side_wav -- --ignored --nocapture
 
 use crate::stt::provider::SttEvent;
 use crate::audio::{AudioChunk, AudioSource};
-use crate::stt::provider::{STTProvider, STTProviderType, TranscriptResult};
+use crate::stt::provider::{STTProvider, STTProviderType};
 use serde_json::json;
 use std::io::Write;
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 const RATE: usize = 16_000;
@@ -116,110 +108,6 @@ fn eval_ort_wav() {
     )
     .unwrap();
     println!("{} finals, {} partials, {:.1} s of audio decoded in {:.1} s (RTF {:.3}, load {:.1} s)", finals, partials, run.audio_secs, run.decode_secs, run.decode_secs / run.audio_secs, run.load_secs);
-}
-
-/// Where speech starts and where it last is heard in a recording, by the detector the app uses,
-/// in ms (None when it hears none).
-fn speech_span_ms(samples: &[i16]) -> Option<(u64, u64)> {
-    let mut vad = crate::stt::vad::create();
-    let (mut first, mut last) = (None, 0);
-    for (i, window) in samples.as_chunks::<{ crate::stt::vad::WINDOW }>().0.iter().enumerate() {
-        let window: Vec<f32> = window.iter().map(|&s| s as f32 / 32768.0).collect();
-        if vad.push_window(&window) {
-            let at = ((i + 1) * crate::stt::vad::WINDOW * 1000 / RATE) as u64;
-            first.get_or_insert(at);
-            last = at;
-        }
-    }
-    first.map(|f| (f, last))
-}
-
-/// GigaAM through its provider, a list of recordings played one after another with 4 s of silence
-/// between them. In paced mode the audio is fed at real time (100 ms pieces) and the arrival time
-/// of every result is recorded, so first-partial latency is real; otherwise it is fed as fast as
-/// the model takes it.
-#[test]
-#[ignore = "needs the downloaded model and recordings"]
-fn eval_gigaam_list() {
-    let (Some(dir), Some(list)) = (env("NEXQ_EVAL_MODEL_DIR"), env("NEXQ_EVAL_LIST")) else {
-        return;
-    };
-    let interval: u32 = env("NEXQ_EVAL_INTERVAL_MS").and_then(|v| v.parse().ok()).unwrap_or(160);
-    let lang = env("NEXQ_EVAL_LANG").unwrap_or_else(|| "ru".into());
-    let paced = env("NEXQ_EVAL_PACED").is_some_and(|v| v != "0");
-    let limit: usize = env("NEXQ_EVAL_LIMIT").and_then(|v| v.parse().ok()).unwrap_or(usize::MAX);
-    let paths: Vec<PathBuf> = std::fs::read_to_string(&list).unwrap().lines().filter(|l| !l.trim().is_empty()).take(limit).map(PathBuf::from).collect();
-
-    // Build the one long stream, remembering where each recording sits in it.
-    let gap = vec![0i16; 4 * RATE];
-    let mut stream: Vec<i16> = vec![0i16; RATE];
-    let mut utterances = Vec::new(); // (name, start_ms, end_ms, (speech onset ms, last speech ms))
-    for path in &paths {
-        let samples = read_wav(path);
-        let start = stream.len();
-        let base = (start * 1000 / RATE) as u64;
-        let span = speech_span_ms(&samples).map(|(a, b)| (a + base, b + base));
-        stream.extend_from_slice(&samples);
-        utterances.push((path.file_stem().unwrap().to_string_lossy().to_string(), base, (stream.len() * 1000 / RATE) as u64, span));
-        stream.extend_from_slice(&gap);
-    }
-    let audio_secs = stream.len() as f64 / RATE as f64;
-
-    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
-    let mut out = out_file();
-    for (name, start, end, span) in &utterances {
-        writeln!(out, "{}", json!({"kind": "utterance", "name": name, "start_ms": start, "end_ms": end, "onset_ms": span.map(|s| s.0), "speech_end_ms": span.map(|s| s.1)})).unwrap();
-    }
-
-    let (arrivals, load_secs, wall_secs) = runtime.block_on(async {
-        let mut provider = crate::stt::local::streaming::gigaam::GigaAmSTT::with_context_ms(interval);
-        provider.set_model_dir(PathBuf::from(&dir));
-        provider.set_language(&lang);
-        let (tx, mut rx) = tokio::sync::mpsc::channel::<SttEvent>(8_192);
-        let load_started = Instant::now();
-        provider.start_stream(tx).await.expect("the stream starts (model loads)");
-        let load_secs = load_started.elapsed().as_secs_f64();
-        let t0 = Instant::now();
-        let collector = tokio::spawn(async move {
-            let mut arrivals: Vec<(f64, TranscriptResult)> = Vec::new();
-            while let Some(result) = rx.recv_transcript().await {
-                arrivals.push((t0.elapsed().as_secs_f64(), result));
-            }
-            arrivals
-        });
-        let piece = RATE / 10;
-        for (i, pcm) in stream.chunks(piece).enumerate() {
-            if paced {
-                // The piece's audio is complete at (i + 1) * 100 ms of the stream.
-                let due = t0 + Duration::from_millis((i as u64 + 1) * 100);
-                tokio::time::sleep_until(tokio::time::Instant::from_std(due)).await;
-            }
-            let timestamp_ms = ((i + 1) * piece * 1000 / RATE) as u64;
-            provider
-                .feed_audio(AudioChunk { pcm_data: pcm.to_vec(), source: AudioSource::Mic, timestamp_ms, is_speech: true })
-                .await
-                .unwrap();
-        }
-        let fed_at = t0.elapsed().as_secs_f64();
-        provider.stop_stream().await.unwrap();
-        let wall = t0.elapsed().as_secs_f64();
-        drop(provider);
-        let arrivals = collector.await.unwrap();
-        println!("fed in {fed_at:.1} s, drained at {wall:.1} s");
-        (arrivals, load_secs, wall)
-    });
-
-    for (at, result) in &arrivals {
-        writeln!(out, "{}", json!({"kind": if result.is_final { "final" } else { "interim" }, "arrival_s": at, "stream_ms": result.timestamp_ms, "text": result.text})).unwrap();
-    }
-    writeln!(
-        out,
-        "{}",
-        json!({"kind": "summary", "interval_ms": interval, "paced": paced, "audio_secs": audio_secs, "load_secs": load_secs, "wall_secs": wall_secs,
-               "rtf": wall_secs / audio_secs, "utterances": utterances.len(), "threads": crate::stt::local::runtime::threads::session_threads()})
-    )
-    .unwrap();
-    println!("GigaAM {interval} ms, paced={paced}: {:.0} s of audio, wall {:.1} s (x{:.3}), load {:.1} s", audio_secs, wall_secs, wall_secs / audio_secs, load_secs);
 }
 
 /// Prints the app's own log lines, for reading what the engine did.

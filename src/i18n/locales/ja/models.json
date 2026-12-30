@@ -13,8 +13,6 @@
     "note": "（{{note}}）"
   },
   "details": {
-    "live": "ライブ",
-    "filesOnly": "ファイル専用",
     "memoryPerSide": "側ごとに{{size}}のメモリー",
     "languagesUnknown": "言語：不明",
     "languageCount": "{{count}}言語",
@@ -54,8 +52,7 @@
     "ratingSpeedHelp": "このモデルの速さを、1～5の星で表します。星が多いほど、余裕を持って追従できます。",
     "toast": {
       "activatedModel": "{{engine}}でモデル「{{name}}」を有効にしました",
-      "addedLive": "「{{name}}」（ライブ）を追加しました。会議で使うには、有効にしてください。",
-      "addedFilesOnly": "「{{name}}」（ファイル専用）を追加しました。録音の読み取り用で、ライブでは使用できません。",
+      "added": "「{{name}}」を追加しました。会議で使うには、有効にしてください。",
       "deleted": "{{name}}を削除しました",
       "deleteFailed": "削除に失敗しました：{{error}}",
       "activated": "{{engine}}で「{{name}}」を有効にしました"
@@ -68,13 +65,8 @@
     "sortHelp": "一覧の順序を決めます。「推奨」は、普段使いに最適なものを先頭に表示します。",
     "language": "言語",
     "languageHelp": "この言語を文字起こしできるモデルだけを表示します。",
-    "use": "用途",
-    "useHelp": "ライブ用のモデルは、会議の進行に合わせて文字起こしします。ファイル専用のモデルは、録音済みのファイルを読み取ります。",
     "any": "すべて",
     "multilingual": "多言語",
-    "all": "ライブとファイル専用",
-    "live": "ライブ",
-    "files": "ファイル専用",
     "downloadedOnly": "ダウンロード済みのみ",
     "downloadedOnlyHelp": "まだPCにないモデルを非表示にします。",
     "noMatch": "一致するモデルはありません",
@@ -131,15 +123,11 @@
       "minutes30": "30分",
       "never": "解放しない"
     },
-    "filesOnlyReason": "ファイル専用：録音済みのファイルを読み取るもので、会議の進行にはついていけません。",
     "speedResult": {
       "keepsUp": "ライブに追いつけます",
       "tooSlow": "ここではライブには遅すぎます",
-      "filesOnly": "ファイル専用",
       "rtf": "RTF {{rtf}}（{{measured}}）",
-      "measured": "音声{{audio}}秒に対して{{decode}}秒",
-      "filesFaster": "録音を、リアルタイムの{{factor}}倍の速さで読み取ります（RTF {{rtf}}）",
-      "filesSlower": "録音の読み取りは、リアルタイムより{{factor}}倍遅くなります（RTF {{rtf}}）"
+      "measured": "音声{{audio}}秒に対して{{decode}}秒"
     }
   },
   "agentChip": {

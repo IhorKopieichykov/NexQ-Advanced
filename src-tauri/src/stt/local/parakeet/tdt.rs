@@ -124,13 +124,6 @@ fn check_contract(encoder: &Session, vocab: &HashMap<i64, String>) -> Result<usi
     Ok(blank)
 }
 
-/// Whether a transducer's encoder is one of these: NeMo's input, without the caches of a
-/// streaming export.
-pub fn is_tdt(encoder: &Session) -> bool {
-    encoder.inputs().first().is_some_and(|input| input.name() == "audio_signal")
-        && !encoder.inputs().iter().any(|input| input.name() == "cache_last_channel")
-}
-
 /// Runs of the model so far, retries included, for the evaluation harness.
 #[cfg(test)]
 static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -152,11 +145,7 @@ pub struct Tdt {
 
 impl Tdt {
     pub fn load(files: &ModelFiles, threads: usize) -> Result<Self, String> {
-        Self::with_encoder(load_session(&files.encoder, threads)?, files, threads)
-    }
-
-    /// For an encoder that had to be loaded to see what it is.
-    pub fn with_encoder(encoder: Session, files: &ModelFiles, threads: usize) -> Result<Self, String> {
+        let encoder = load_session(&files.encoder, threads)?;
         let vocab = load_tokens(&files.tokens)?;
         let blank = check_contract(&encoder, &vocab)?;
         Ok(Self {

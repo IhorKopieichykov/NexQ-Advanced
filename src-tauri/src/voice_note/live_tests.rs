@@ -112,12 +112,15 @@ fn an_engine_that_hears_the_same_way_is_kept_and_another_hears_the_take_from_its
     let mut opened = Vec::new();
     let mut tapped = Vec::new();
     let mut aborts = Vec::new();
-    for spec in [Some("parakeet en"), Some("parakeet en"), Some("parakeet de"), None, None] {
+    for spec in ["parakeet en", "parakeet en", "parakeet de", "no thread"] {
         retune(
             &mut live,
             spec,
             |spec| {
                 opened.push(spec);
+                if spec == "no thread" {
+                    return None;
+                }
                 let (session, audio, abort) = fake(Fake::Counts);
                 aborts.push(abort);
                 Some((session, audio))
@@ -125,14 +128,10 @@ fn an_engine_that_hears_the_same_way_is_kept_and_another_hears_the_take_from_its
             |tap| tapped.push(tap.is_some()),
         );
     }
-    // The same spec again: nothing happens. Another: a new one, replayed. A service: none.
-    assert_eq!(opened, ["parakeet en", "parakeet de"]);
+    // The same spec again: nothing happens. Another: a new one, replayed. One that can't start: none.
+    assert_eq!(opened, ["parakeet en", "parakeet de", "no thread"]);
     assert_eq!(tapped, [true, true, false]);
     assert!(aborts.iter().all(|a| a.load(Ordering::SeqCst)) && live.is_none());
-}
-
-fn words_of(term: &str) -> Vec<String> {
-    vec![term.to_string()]
 }
 
 #[test]
@@ -148,133 +147,13 @@ fn an_upload_encoded_while_recording_is_the_one_made_after() {
 }
 
 #[test]
-fn nothing_is_sent_to_a_service_before_save_and_vocabulary_matters_only_to_whisper() {
-    use crate::import::cloud::{DeepgramRequest, WhisperRequest};
-    let deepgram = FileProvider::Deepgram(DeepgramRequest { base_url: "u".into(), api_key: "k".into(), language: "en".into(), keyterms: vec![] });
-    let groq = FileProvider::Whisper(WhisperRequest {
-        service: "Groq".into(),
-        base_url: "u".into(),
-        api_key: "k".into(),
-        model: "whisper-large-v3".into(),
-        language: None,
-        prompt: String::new(),
-        retry_base: Duration::from_secs(1),
-    });
-    // Nothing to send with: the Whisper services get nothing done ahead, Deepgram's upload is
-    // only encoded, by a spec that knows no address and no key.
-    assert!(deepgram.sends_audio_away() && groq.sends_audio_away());
-    assert_eq!(LiveSpec::of(&groq, "en-US", &[]), None);
-    assert_eq!(LiveSpec::of(&deepgram, "en-US", &words_of("NexQ")), Some(LiveSpec::Upload));
-
-    let words = words_of("NexQ");
-    let onnx = FileProvider::Onnx { model_dir: "m".into() };
-    assert_eq!(LiveSpec::of(&onnx, "en-US", &[]), LiveSpec::of(&onnx, "en-US", &words));
-    assert_ne!(LiveSpec::of(&onnx, "en-US", &[]), LiveSpec::of(&onnx, "de-DE", &[]));
-    let whisper = FileProvider::WhisperCpp { model_path: "w".into() };
-    assert_ne!(LiveSpec::of(&whisper, "en-US", &[]), LiveSpec::of(&whisper, "en-US", &words));
-}
-
-#[test]
-fn only_whisper_ever_prefers_the_whole_take() {
-    let whisper = LiveSpec::Whisper { model_path: "w".into(), language: "en".into(), prompt: String::new() };
-    let onnx = LiveSpec::Onnx { model_dir: "m".into(), language: "en".into() };
-    let minutes = 60 * SECOND;
-    assert!(whisper.whole_take_is_faster(2 * minutes, 2 * minutes), "nothing heard yet");
-    assert!(!whisper.whole_take_is_faster(20 * SECOND, 2 * minutes), "a tail");
-    assert!(!whisper.whole_take_is_faster(minutes / 2 + 1, 2 * minutes), "less than half");
-    assert!(!onnx.whole_take_is_faster(2 * minutes, 2 * minutes));
-}
-
-// ---- cutting a running take
-
-/// Speech where the sample is loud, as a stand-in for a detector.
-struct Loud;
-impl Vad for Loud {
-    fn push_window(&mut self, window: &[f32]) -> bool {
-        window.iter().map(|s| s.abs()).fold(0.0, f32::max) > 0.05
-    }
-    fn reset(&mut self) {}
-    fn name(&self) -> &'static str {
-        "loud"
-    }
-}
-
-/// Audio of `(seconds, speaking)` stretches; every speech sample differs from its neighbours, so a
-/// lost or repeated one shows.
-fn audio(stretches: &[(f64, bool)]) -> Vec<i16> {
-    let mut out = Vec::new();
-    for &(secs, speaking) in stretches {
-        for _ in 0..(secs * SECOND as f64) as usize {
-            let n = out.len();
-            out.push(if speaking { 4_000 + (n % 9_973) as i16 } else { 0 });
-        }
-    }
-    out
-}
-
-/// The pieces of `samples` fed 100 ms at a time.
-fn pieces(rules: CutRules, samples: &[i16]) -> Vec<Vec<i16>> {
-    let mut cutter = Cutter::new(rules, Box::new(Loud));
-    let mut out: Vec<Vec<i16>> = samples.chunks(FEED).flat_map(|c| cutter.push(c)).collect();
-    out.extend(cutter.finish());
-    out
-}
-
-#[test]
-fn whisper_pieces_touch_end_to_end_and_are_cut_in_pauses() {
-    let take = audio(&[(10.0, true), (1.0, false), (8.0, true), (1.0, false), (20.0, true), (0.8, false), (3.0, true)]);
-    let cut = pieces(WHISPER_CUTS, &take);
-    assert_eq!(cut.concat(), take, "no sample lost or repeated");
-    // The pause at 10 s comes too early (under 15 s), the one at 19 s cuts; then the one after 20 s more.
-    assert_eq!(cut.len(), 3, "{:?}", cut.iter().map(Vec::len).collect::<Vec<_>>());
-    for piece in &cut[..2] {
-        assert!(piece.len() >= 15 * SECOND && piece.len() <= 28 * SECOND);
-        assert_eq!(piece[piece.len() - 1], 0, "ends in a pause");
-    }
-}
-
-#[test]
-fn speech_without_a_pause_is_cut_at_the_longest_piece() {
-    let take = audio(&[(70.0, true)]);
-    let cut = pieces(WHISPER_CUTS, &take);
-    assert_eq!(cut.concat(), take);
-    assert_eq!(cut.len(), 3);
-    assert!(cut.iter().all(|p| p.len() <= 28 * SECOND));
-}
-
-#[test]
-fn stretches_of_speech_leave_long_silence_behind() {
-    let take = audio(&[(20.0, false), (3.0, true), (0.5, false), (2.0, true), (20.0, false), (4.0, true), (30.0, false)]);
-    let cut = pieces(SHERPA_CUTS, &take);
-    assert_eq!(cut.len(), 2, "{:?}", cut.iter().map(Vec::len).collect::<Vec<_>>());
-    // All the speech is in the pieces, once.
-    let speech = |s: &[i16]| s.iter().copied().filter(|&x| x != 0).collect::<Vec<_>>();
-    assert_eq!(speech(&cut.concat()), speech(&take));
-    assert!(cut[0].len() < 8 * SECOND && cut[1].len() < 7 * SECOND, "the silence around them is not run");
-    // A silent take gives nothing to run.
-    assert!(pieces(SHERPA_CUTS, &audio(&[(40.0, false)])).is_empty());
-    assert!(pieces(WHISPER_CUTS, &audio(&[(40.0, false)])).is_empty());
-}
-
-#[test]
-fn pieces_are_heard_as_they_close_and_the_tail_at_the_end() {
-    let take = audio(&[(16.0, true), (1.0, false), (5.0, true)]);
-    let lengths = Arc::new(Mutex::new(Vec::new()));
-    let seen = lengths.clone();
-    let mut engine = Box::new(Pieces {
-        cutter: Cutter::new(WHISPER_CUTS, Box::new(Loud)),
-        lines: Vec::new(),
-        hear: Box::new(move |piece| {
-            seen.lock().unwrap().push(piece.len());
-            Ok(vec![format!("piece {}", seen.lock().unwrap().len())])
-        }),
-    });
-    for chunk in take.chunks(FEED) {
-        engine.push(chunk).unwrap();
-    }
-    assert_eq!(lengths.lock().unwrap().len(), 1, "the first piece before Save");
-    assert_eq!(engine.finish().unwrap(), Ready::Lines(vec!["piece 1".into(), "piece 2".into()]));
-    assert_eq!(lengths.lock().unwrap().iter().sum::<usize>(), take.len());
+fn nothing_is_sent_to_a_service_before_save_and_a_model_hears_the_notes_language() {
+    let request = crate::import::cloud::DeepgramRequest { base_url: "u".into(), api_key: "k".into(), language: "en".into(), keyterms: vec![] };
+    // Only encoded, by a spec that knows no address and no key.
+    assert_eq!(LiveSpec::of(&FileProvider::Deepgram(request), "en-US"), LiveSpec::Upload);
+    let local = FileProvider::Local { model_dir: "m".into() };
+    assert_eq!(LiveSpec::of(&local, "en-US"), LiveSpec::of(&local, "en-US"));
+    assert_ne!(LiveSpec::of(&local, "en-US"), LiveSpec::of(&local, "de-DE"));
 }
 
 // ---- with a real model ----
@@ -340,7 +219,7 @@ fn live_against_whole_take() {
     files.sort();
     let clips: Vec<Vec<i16>> = files.iter().map(|f| crate::import::decode::decode_file(f, &mut |_| true).expect("decode").samples).collect();
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let provider = FileProvider::Onnx { model_dir: model };
+    let provider = FileProvider::Local { model_dir: model };
 
     let references: Vec<Option<String>> = files
         .iter()
@@ -365,12 +244,12 @@ fn live_against_whole_take() {
 
         // As today: the model loads and the whole take runs after Save.
         let (started, cpu) = (Instant::now(), cpu_secs());
-        let whole = crate::import::transcribe::transcribe(runtime.handle(), &provider, &take, &language, &[], &|| Ok(()), &|_| {}).expect("whole take");
+        let whole = crate::import::transcribe::transcribe(runtime.handle(), &provider, &take, &language, &|| Ok(()), &|_| {}).expect("whole take");
         let (before_ms, before_cpu) = (started.elapsed().as_millis(), cpu_secs() - cpu);
         let whole: Vec<&str> = whole.lines.iter().map(|l| l.text.as_str()).collect();
         let whole = whole.join(" ");
 
-        let spec = LiveSpec::of(&provider, &language, &[]).unwrap();
+        let spec = LiveSpec::of(&provider, &language);
         // Fed at the pace of a microphone.
         let cpu = cpu_secs();
         let (session, audio) = open(spec).unwrap();

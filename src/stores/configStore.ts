@@ -66,6 +66,7 @@ import {
 } from "../lib/modelPicker";
 import { DEFAULT_AUTO_EXPORT, normalizeAutoExport, savedAutoExport } from "../lib/autoExportConfig";
 import { DEFAULT_RETENTION, normalizeRetention } from "../lib/retentionConfig";
+import { needsModel } from "../lib/sttEngines";
 import { ALL_SYSTEM_AUDIO, normalizeThemAudioSource } from "../lib/themSource";
 import { DEFAULT_SPEAKERS, localDiarizationWanted, migrateSpeakers, readSpeakers, speakerMemoryWanted, withDerivedDiarize } from "../lib/speakers";
 import { FRESH_INSTALL_ENGINE, freshInstallAudioConfig, isFreshInstall, legacyDeviceAudioConfig, withoutRemovedEngines } from "../lib/freshInstall";
@@ -1891,22 +1892,15 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         modelPickerPrefs,
       }));
 
-      // Post-load: ensure local providers have a local_model_id so footer/backend use the right model
+      // Post-load: a side on this PC needs a model id, so the footer and the backend use the right one.
       if (resolvedMeetingConfig) {
-        const amp = activeModelPerEngine ?? {};
-        const defaultModels: Record<string, string> = {
-          sherpa_onnx: "streaming-zipformer-en-20M",
-          ort_streaming: "zipformer-en-20M",
-          parakeet_tdt: "parakeet-tdt-0.6b-v3-int8",
-        };
-        const localProviders = ["sherpa_onnx", "ort_streaming", "parakeet_tdt", "whisper_cpp"];
         let needsPersist = false;
         for (const party of ["you", "them"] as const) {
           const p = resolvedMeetingConfig[party];
-          if (localProviders.includes(p.stt_provider) && !p.local_model_id) {
+          if (needsModel(p.stt_provider) && !p.local_model_id) {
             resolvedMeetingConfig[party] = {
               ...p,
-              local_model_id: amp[p.stt_provider] ?? defaultModels[p.stt_provider] ?? undefined,
+              local_model_id: activeModelPerEngine?.[p.stt_provider] ?? "parakeet-tdt-0.6b-v3-int8",
             };
             needsPersist = true;
           }

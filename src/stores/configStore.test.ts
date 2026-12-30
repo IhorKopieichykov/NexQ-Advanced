@@ -490,7 +490,7 @@ describe("configStore: a saved STT config loads exactly as saved", () => {
         engine: "parakeet_tdt",
         name: "Parakeet TDT",
         description: "",
-        models: [{ definition: { model_id: "v3", engine: "parakeet_tdt", display_name: "v3", size_bytes: 1, accuracy_rating: 3, speed_rating: 3, is_streaming: false }, is_downloaded: downloaded }],
+        models: [{ definition: { model_id: "v3", engine: "parakeet_tdt", display_name: "v3", size_bytes: 1, accuracy_rating: 3, speed_rating: 3 }, is_downloaded: downloaded }],
       },
     ]);
 
@@ -864,7 +864,7 @@ describe("configStore: model list settings", () => {
     const store = await freshStore();
     await store.getState().loadConfig();
     expect(store.getState().modelIdleMinutes).toBe(10);
-    expect(store.getState().modelPickerPrefs).toEqual({ sort: "recommended", language: "any", availability: "all", downloadedOnly: false });
+    expect(store.getState().modelPickerPrefs).toEqual({ sort: "recommended", language: "any", downloadedOnly: false });
     await vi.waitFor(() => expect(pushedIdle()).toContain(10));
     expect(saved.has("modelIdleMinutes")).toBe(false);
     expect(saved.has("modelPickerPrefs")).toBe(false);
@@ -872,11 +872,11 @@ describe("configStore: model list settings", () => {
 
   it("keeps saved choices and repairs ones it does not know", async () => {
     saved.set("modelIdleMinutes", 30);
-    saved.set("modelPickerPrefs", { sort: "speed", language: "es", availability: "live", downloadedOnly: true });
+    saved.set("modelPickerPrefs", { sort: "speed", language: "es", downloadedOnly: true });
     let store = await freshStore();
     await store.getState().loadConfig();
     expect(store.getState().modelIdleMinutes).toBe(30);
-    expect(store.getState().modelPickerPrefs).toEqual({ sort: "speed", language: "es", availability: "live", downloadedOnly: true });
+    expect(store.getState().modelPickerPrefs).toEqual({ sort: "speed", language: "es", downloadedOnly: true });
     await vi.waitFor(() => expect(pushedIdle()).toContain(30));
 
     saved.set("modelIdleMinutes", 7);
@@ -895,8 +895,8 @@ describe("configStore: model list settings", () => {
     await vi.waitFor(() => expect(saved.get("modelIdleMinutes")).toBe(0));
     await vi.waitFor(() => expect(pushedIdle()).toContain(0));
     store.getState().setModelPickerPrefs({ sort: "size" });
-    store.getState().setModelPickerPrefs({ availability: "files" });
-    await vi.waitFor(() => expect(saved.get("modelPickerPrefs")).toEqual({ sort: "size", language: "any", availability: "files", downloadedOnly: false }));
+    store.getState().setModelPickerPrefs({ downloadedOnly: true });
+    await vi.waitFor(() => expect(saved.get("modelPickerPrefs")).toEqual({ sort: "size", language: "any", downloadedOnly: true }));
   });
 });
 

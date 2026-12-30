@@ -158,10 +158,10 @@ fn import_against_what_is_said() {
     takes.push(Take::new("30 s of silence, then 30 s".into(), 30).repeat(&clips, 60, 0.8));
 
     let runtime = tokio::runtime::Runtime::new().expect("a runtime");
-    let provider = FileProvider::Onnx { model_dir };
+    let provider = FileProvider::Local { model_dir };
     let run = |samples: &[i16]| {
         let started = Instant::now();
-        let (out, mb) = memory_of(|| transcribe(runtime.handle(), &provider, samples, &language, &[], &|| Ok(()), &|_| {}).expect("transcribed"));
+        let (out, mb) = memory_of(|| transcribe(runtime.handle(), &provider, samples, &language, &|| Ok(()), &|_| {}).expect("transcribed"));
         (out.lines, started.elapsed(), mb)
     };
 

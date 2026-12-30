@@ -7,13 +7,9 @@
 //!
 //! - Deepgram keyterms (Nova-3 and Flux): the first 100 that fit Deepgram's
 //!   500-token budget and a 4 KB query;
-//! - the prompt of Groq Whisper and of OpenAI-compatible Whisper endpoints, and
-//!   whisper.cpp's initial prompt: as many terms as fit in 224 tokens;
 //! - the AI's system prompt, as a short spelling reference.
 //!
-//! Not used (the page says so): Azure Speech (its short-audio REST API has no
-//! phrase list) and Azure MAI, Cartesia, the local sherpa/ONNX/Nemotron/Parakeet
-//! models, Web Speech and Windows Speech.
+//! Not used (the page says so): Cartesia and the Parakeet models.
 //!
 //! Everything that decides what a provider gets is a pure function here, so it
 //! is tested without a provider or a database.
@@ -37,14 +33,12 @@ pub const DEEPGRAM_MAX_KEYTERMS: usize = 100;
 /// request" (https://developers.deepgram.com/docs/keyterm, checked 2026-12;
 /// the error is "The maximum number of tokens across all keyterms is 500").
 /// The same budget applies to Nova-3 and Flux. Our token count is an
-/// over-estimate ([`estimate_whisper_tokens`]), so we stay under it.
+/// over-estimate ([`estimate_tokens`]), so we stay under it.
 pub const DEEPGRAM_MAX_KEYTERM_TOKENS: usize = 500;
 /// The keyterm part of the listen URL, encoded, stays under this many bytes.
 /// Deepgram documents no URL limit; common servers and proxies cut at 8 KB, so
 /// the keyterms get half of that and the rest of the URL has plenty of room.
 pub const DEEPGRAM_MAX_KEYTERM_QUERY_BYTES: usize = 4096;
-/// Whisper's prompt window: 224 tokens.
-pub const WHISPER_PROMPT_TOKENS: usize = 224;
 /// The AI's spelling reference stays this short (characters of terms).
 pub const SPELLING_MAX_CHARS: usize = 800;
 
@@ -155,7 +149,7 @@ pub fn cap_keyterms(terms: &[String]) -> Vec<String> {
         if out.len() >= DEEPGRAM_MAX_KEYTERMS {
             break;
         }
-        let cost_tokens = estimate_whisper_tokens(term).max(1);
+        let cost_tokens = estimate_tokens(term).max(1);
         // `keyterm=` + encoded value + `&`
         let cost_bytes = 9 + encoded_len(term);
         if tokens + cost_tokens > DEEPGRAM_MAX_KEYTERM_TOKENS || bytes + cost_bytes > DEEPGRAM_MAX_KEYTERM_QUERY_BYTES {
@@ -184,47 +178,11 @@ pub fn deepgram_used(model: &str, own: &[String], vocabulary: &[String]) -> usiz
     vocabulary.iter().filter(|t| sent.contains(&key(t))).count()
 }
 
-/// A rough, deliberately high count of Whisper tokens in `text` (a byte is about
+/// A rough, deliberately high count of tokens in `text` (a byte is about
 /// a third of a token; names and jargon cost more than plain English, other
 /// scripts about a token per character).
-pub fn estimate_whisper_tokens(text: &str) -> usize {
+pub fn estimate_tokens(text: &str) -> usize {
     text.len().div_ceil(3)
-}
-
-/// The Whisper prompt: the person's own prompt text kept as it is, then as many
-/// terms as fit in [`WHISPER_PROMPT_TOKENS`] (the first terms, in order).
-pub fn whisper_prompt(own: &str, terms: &[String]) -> String {
-    let own = own.trim();
-    let mut prompt = own.to_string();
-    for (added, term) in terms.iter().enumerate() {
-        let candidate = match (prompt.is_empty(), added) {
-            (true, _) => term.clone(),
-            (false, 0) => format!("{prompt} {term}"),
-            (false, _) => format!("{prompt}, {term}"),
-        };
-        if estimate_whisper_tokens(&candidate) > WHISPER_PROMPT_TOKENS {
-            break;
-        }
-        prompt = candidate;
-    }
-    prompt
-}
-
-/// How many terms [`whisper_prompt`] takes.
-pub fn whisper_used(own: &str, terms: &[String]) -> usize {
-    let own = own.trim();
-    let base = if own.is_empty() { 0 } else { own.len() + 1 };
-    let mut length = base;
-    let mut used = 0;
-    for (i, term) in terms.iter().enumerate() {
-        let next = length + term.len() + if i == 0 { 0 } else { 2 };
-        if next.div_ceil(3) > WHISPER_PROMPT_TOKENS {
-            break;
-        }
-        length = next;
-        used += 1;
-    }
-    used
 }
 
 /// The terms the AI's spelling reference lists: the first ones that fit in
@@ -484,15 +442,12 @@ pub struct Usage {
     pub deepgram: usize,
     /// False when the chosen Deepgram model has no keyterms (only Nova-3 and Flux do).
     pub deepgram_model_supported: bool,
-    /// Terms in the Whisper prompt (Groq, OpenAI-compatible, whisper.cpp).
-    pub whisper: usize,
     /// Terms in the AI's spelling reference.
     pub ai: usize,
 }
 
-/// The use a merged list gets. `groq_prompt` is the person's own Groq prompt text
-/// (kept, so it leaves less room); `deepgram_own` their own Deepgram keyterms.
-pub fn usage(merged: &[String], deepgram_model: &str, deepgram_own: &[String], groq_prompt: &str) -> Usage {
+/// The use a merged list gets. `deepgram_own`: the person's own Deepgram keyterms.
+pub fn usage(merged: &[String], deepgram_model: &str, deepgram_own: &[String]) -> Usage {
     let supported = deepgram_supports_keyterms(deepgram_model);
     // With a model that has none the page still says what Nova-3 would take.
     let model = if supported { deepgram_model } else { "nova-3" };
@@ -500,7 +455,6 @@ pub fn usage(merged: &[String], deepgram_model: &str, deepgram_own: &[String], g
         total: merged.len(),
         deepgram: deepgram_used(model, deepgram_own, merged),
         deepgram_model_supported: supported,
-        whisper: whisper_used(groq_prompt, merged),
         ai: spelling_terms(merged).len(),
     }
 }
@@ -695,7 +649,7 @@ mod tests {
         // 40-character terms: ~14 tokens each, so 500 tokens end near 35 terms.
         let long: Vec<String> = (0..100).map(|i| format!("{i:02}-{}", "x".repeat(37))).collect();
         let sent = cap_keyterms(&long);
-        let tokens: usize = sent.iter().map(|t| estimate_whisper_tokens(t)).sum();
+        let tokens: usize = sent.iter().map(|t| estimate_tokens(t)).sum();
         assert!(tokens <= DEEPGRAM_MAX_KEYTERM_TOKENS, "{tokens}");
         assert!(sent.len() < 100 && sent.len() >= 30, "{}", sent.len());
         assert_eq!(sent[0], long[0], "the leading terms are the ones kept");
@@ -759,46 +713,6 @@ mod tests {
         assert!(deepgram_supports_keyterms("nova-3-medical"));
         assert!(deepgram_supports_keyterms("flux-general-multi"));
         assert!(!deepgram_supports_keyterms("nova-2-meeting"));
-    }
-
-    #[test]
-    fn whisper_prompt_keeps_the_persons_text_and_stops_at_the_budget() {
-        assert_eq!(whisper_prompt("", &[]), "");
-        assert_eq!(whisper_prompt("", &v(&["NexQ", "Zoom"])), "NexQ, Zoom");
-        assert_eq!(whisper_prompt("  Talk about releases.  ", &v(&["NexQ", "Zoom"])), "Talk about releases. NexQ, Zoom");
-        assert_eq!(whisper_prompt("Only this.", &[]), "Only this.");
-
-        let many: Vec<String> = (0..500).map(|i| format!("term{i}")).collect();
-        let p = whisper_prompt("", &many);
-        assert!(estimate_whisper_tokens(&p) <= WHISPER_PROMPT_TOKENS, "{} tokens", estimate_whisper_tokens(&p));
-        assert!(p.starts_with("term0, term1, "));
-        let taken = p.split(", ").count();
-        assert_eq!(taken, whisper_used("", &many));
-        // the next term would not have fitted
-        let next = format!("{p}, {}", many[taken]);
-        assert!(estimate_whisper_tokens(&next) > WHISPER_PROMPT_TOKENS);
-    }
-
-    #[test]
-    fn whisper_prompt_with_the_persons_text_leaves_less_room() {
-        let many: Vec<String> = (0..500).map(|i| format!("term{i}")).collect();
-        let own = "a".repeat(300);
-        let p = whisper_prompt(&own, &many);
-        assert!(p.starts_with(&own), "their text is kept whole");
-        assert!(estimate_whisper_tokens(&p) <= WHISPER_PROMPT_TOKENS);
-        assert!(whisper_used(&own, &many) < whisper_used("", &many));
-        // their text alone over the budget: kept, no term added
-        let long = "b".repeat(900);
-        assert_eq!(whisper_prompt(&long, &many), long);
-        assert_eq!(whisper_used(&long, &many), 0);
-    }
-
-    #[test]
-    fn whisper_budget_counts_other_scripts_by_the_character() {
-        let cjk: Vec<String> = (0..400).map(|i| format!("会议术语{i}")).collect();
-        let p = whisper_prompt("", &cjk);
-        assert!(estimate_whisper_tokens(&p) <= WHISPER_PROMPT_TOKENS);
-        assert!(whisper_used("", &cjk) < 60);
     }
 
     #[test]
@@ -884,15 +798,14 @@ mod tests {
     #[test]
     fn usage_reports_what_each_provider_takes() {
         let merged: Vec<String> = (0..150).map(|i| format!("term{i}")).collect();
-        let u = usage(&merged, "nova-3", &[], "");
+        let u = usage(&merged, "nova-3", &[]);
         assert_eq!(u.total, 150);
         assert_eq!(u.deepgram, 100);
-        assert!(u.whisper > 0 && u.whisper < 150);
         assert!(u.ai > 0 && u.ai <= 150);
-        let few = usage(&v(&["a", "b"]), "nova-3", &[], "");
-        assert_eq!((few.total, few.deepgram, few.whisper, few.ai), (2, 2, 2, 2));
+        let few = usage(&v(&["a", "b"]), "nova-3", &[]);
+        assert_eq!((few.total, few.deepgram, few.ai), (2, 2, 2));
         assert!(few.deepgram_model_supported);
-        assert!(!usage(&few_terms(), "nova-2", &[], "").deepgram_model_supported);
-        assert_eq!(usage(&[], "nova-3", &[], "").deepgram, 0);
+        assert!(!usage(&few_terms(), "nova-2", &[]).deepgram_model_supported);
+        assert_eq!(usage(&[], "nova-3", &[]).deepgram, 0);
     }
 }

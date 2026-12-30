@@ -135,7 +135,7 @@ fn check_contract(
         .parse().map_err(|e| format!("NeMo CTC subsampling_factor: {e}"))?;
     // "per_feature" is the normalization every published Parakeet CTC export
     // uses. An empty or "NA" value means unnormalized log-mel; other front ends
-    // (e.g. GigaAM's 64-bin features) are not supported.
+    // are not supported.
     let normalize_type = normalize_type.unwrap_or_default();
     if !matches!(normalize_type, "per_feature" | "" | "NA") {
         return Err(format!("Unsupported NeMo CTC normalize_type {normalize_type:?}"));

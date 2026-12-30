@@ -9,50 +9,28 @@ use std::time::Duration;
 use tokio::sync::{oneshot, Mutex};
 use tokio::task::JoinHandle;
 
-use crate::user_error::UserError;
-
 // Above STOP_LIMIT (4s) + TASKS_TIMEOUT (8s), with slack.
 const WAIT_TIMEOUT: Duration = Duration::from_secs(14);
 const TASKS_TIMEOUT: Duration = Duration::from_secs(8);
 
-pub struct TranscriptDrain {
-    done: oneshot::Receiver<()>,
-    /// The capture ran Azure MAI Streaming, which promises its last words: a
-    /// drain that doesn't finish fails the stop. Other providers only get waited for.
-    required: bool,
-}
+pub struct TranscriptDrain(oneshot::Receiver<()>);
 
 impl TranscriptDrain {
-    pub fn new(required: bool) -> (oneshot::Sender<()>, Self) {
+    pub fn new() -> (oneshot::Sender<()>, Self) {
         let (sender, done) = oneshot::channel();
-        (sender, Self { done, required })
+        (sender, Self(done))
     }
 }
 
-/// Wait for the last capture's lines, if a barrier is waiting. A required one
-/// that times out stays in the slot, so a retry can still see it finish.
-pub async fn wait(slot: &Mutex<Option<TranscriptDrain>>) -> Result<(), UserError> {
+/// Wait for the last capture's lines, if a barrier is waiting.
+pub async fn wait(slot: &Mutex<Option<TranscriptDrain>>) {
     // Held for the whole wait so a concurrent stop or restart can't find the
     // slot empty and pass the barrier.
     let mut slot = slot.lock().await;
-    let Some(mut drain) = slot.take() else {
-        return Ok(());
-    };
-
-    let failure = match tokio::time::timeout(WAIT_TIMEOUT, &mut drain.done).await {
-        Ok(Ok(())) => return Ok(()),
-        // Closed without confirming: nothing left to wait for.
-        Ok(Err(_)) => "stt.maiDrainStopped",
-        Err(_) => "stt.maiDrainTimeout",
-    };
-    if !drain.required {
+    let Some(drain) = slot.take() else { return };
+    if !matches!(tokio::time::timeout(WAIT_TIMEOUT, drain.0).await, Ok(Ok(()))) {
         log::warn!("Transcript tasks did not drain; the last words may be missing");
-        return Ok(());
     }
-    if failure == "stt.maiDrainTimeout" {
-        *slot = Some(drain);
-    }
-    Err(UserError::new(failure))
 }
 
 /// Wait for the line tasks to finish, aborting those that don't in time.
@@ -88,31 +66,22 @@ mod tests {
 
     #[tokio::test]
     async fn wait_returns_once_the_tasks_have_finished() {
-        let (sender, drain) = TranscriptDrain::new(false);
+        let (sender, drain) = TranscriptDrain::new();
         let slot = Mutex::new(Some(drain));
         let task = tokio::spawn(async {});
         tokio::spawn(async move {
             assert!(finish_tasks(vec![task]).await);
             let _ = sender.send(());
         });
-        assert!(wait(&slot).await.is_ok());
+        wait(&slot).await;
         assert!(slot.lock().await.is_none());
     }
 
     #[tokio::test(start_paused = true)]
-    async fn an_optional_drain_never_fails_the_stop() {
-        let (_sender, drain) = TranscriptDrain::new(false);
+    async fn a_drain_that_never_finishes_does_not_hold_the_stop() {
+        let (_sender, drain) = TranscriptDrain::new();
         let slot = Mutex::new(Some(drain));
-        assert!(wait(&slot).await.is_ok());
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_required_drain_that_times_out_can_be_retried() {
-        let (sender, drain) = TranscriptDrain::new(true);
-        let slot = Mutex::new(Some(drain));
-        assert!(wait(&slot).await.is_err());
-        let _ = sender.send(());
-        assert!(wait(&slot).await.is_ok());
+        wait(&slot).await;
     }
 
     #[tokio::test(start_paused = true)]

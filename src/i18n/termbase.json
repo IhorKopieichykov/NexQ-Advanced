@@ -1273,21 +1273,6 @@
       }
     },
     {
-      "id": "files_only",
-      "en": "Files only",
-      "pos": "adjective",
-      "meaning": "A speech model that can only read finished recordings.",
-      "tr": {
-        "de": "Nur Dateien",
-        "es": "Solo archivos",
-        "fr": "Fichiers uniquement",
-        "pt-BR": "Somente arquivos",
-        "zh-CN": "仅限文件",
-        "ja": "ファイル専用",
-        "ru": "Только файлы"
-      }
-    },
-    {
       "id": "latency",
       "en": "Latency",
       "pos": "noun",

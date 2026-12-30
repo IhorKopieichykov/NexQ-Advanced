@@ -8,7 +8,6 @@ import {
   headlineWer,
   isDefaultPrefs,
   languageCodes,
-  liveDisabledReason,
   normalizeIdleMinutes,
   normalizePickerPrefs,
   MODEL_IDLE_MINUTES,
@@ -26,13 +25,11 @@ function model(over: Partial<LocalSTTModelInfo> & { id: string }, info?: Partial
     size_bytes: 100_000_000,
     accuracy_rating: 3,
     speed_rating: 3,
-    is_streaming: true,
     is_downloaded: false,
     info: {
       license: "MIT",
       license_url: "https://example.com",
       ram_mb: 500,
-      live: true,
       languages: [],
       ...info,
     },
@@ -43,28 +40,28 @@ function model(over: Partial<LocalSTTModelInfo> & { id: string }, info?: Partial
 const tiny = model({ id: "Whisper Tiny", size_bytes: 75, accuracy_rating: 2, speed_rating: 5, is_downloaded: true }, { languages: ["en", "es", "ja"], ram_mb: 273, benchmarks: [{ metric: "WER", dataset: "LibriSpeech test-clean", percent: 7.6, note: "", source: "paper", source_url: "https://x" }] });
 const large = model({ id: "Whisper Large", size_bytes: 1600, accuracy_rating: 5, speed_rating: 2 }, { languages: ["en", "es", "ja"], ram_mb: 2100, benchmarks: [{ metric: "WER", dataset: "LibriSpeech test-clean", percent: 2.1, note: "", source: "board", source_url: "https://x" }] });
 const english = model({ id: "Zipformer English", size_bytes: 300, accuracy_rating: 3, speed_rating: 5, is_downloaded: true }, { ram_mb: 350 });
-const filesOnly = model({ id: "Parakeet Files", size_bytes: 500, accuracy_rating: 5, speed_rating: 3, is_streaming: false }, { live: false, languages: ["en", "de"], ram_mb: 750 });
+const european = model({ id: "Parakeet", size_bytes: 500, accuracy_rating: 5, speed_rating: 3 }, { languages: ["en", "de"], ram_mb: 750 });
 const mine = model({ id: "My Model", size_bytes: 40, accuracy_rating: 0, speed_rating: 0, custom: true, is_downloaded: true }, { languages: [], languages_known: false, ram_mb: 60, benchmarks: [] });
-const all = [tiny, large, english, filesOnly, mine];
+const all = [tiny, large, english, european, mine];
 const ids = (list: LocalSTTModelInfo[]) => list.map((m) => m.id);
 
 describe("sorting", () => {
-  it("Recommended puts live models first and the accurate, fast ones ahead; models without ratings come last", () => {
-    expect(ids(sortModels(all, "recommended"))).toEqual(["Whisper Large", "Zipformer English", "Whisper Tiny", "My Model", "Parakeet Files"]);
+  it("Recommended puts the accurate, fast ones ahead; models without ratings come last", () => {
+    expect(ids(sortModels(all, "recommended"))).toEqual(["Parakeet", "Whisper Large", "Zipformer English", "Whisper Tiny", "My Model"]);
   });
 
   it("Accuracy goes by rating, then the published error rate, with unpublished numbers after published ones", () => {
     const sorted = ids(sortModels(all, "accuracy"));
-    expect(sorted.slice(0, 2)).toEqual(["Whisper Large", "Parakeet Files"]);
+    expect(sorted.slice(0, 2)).toEqual(["Whisper Large", "Parakeet"]);
     expect(sorted.indexOf("Whisper Tiny")).toBeLessThan(sorted.indexOf("My Model"));
     const sameRating = [model({ id: "b" }, { benchmarks: [{ metric: "WER", dataset: "x clean", percent: 4, note: "", source: "s", source_url: "https://x" }] }), model({ id: "a" }, { benchmarks: [{ metric: "WER", dataset: "x clean", percent: 2, note: "", source: "s", source_url: "https://x" }] }), model({ id: "c" })];
     expect(ids(sortModels(sameRating, "accuracy"))).toEqual(["a", "b", "c"]);
   });
 
   it("Speed goes by rating, then the lighter model; Size smallest first; Name alphabetical", () => {
-    expect(ids(sortModels(all, "speed"))).toEqual(["Whisper Tiny", "Zipformer English", "Parakeet Files", "Whisper Large", "My Model"]);
-    expect(ids(sortModels(all, "size"))).toEqual(["My Model", "Whisper Tiny", "Zipformer English", "Parakeet Files", "Whisper Large"]);
-    expect(ids(sortModels(all, "name"))).toEqual(["My Model", "Parakeet Files", "Whisper Large", "Whisper Tiny", "Zipformer English"]);
+    expect(ids(sortModels(all, "speed"))).toEqual(["Whisper Tiny", "Zipformer English", "Parakeet", "Whisper Large", "My Model"]);
+    expect(ids(sortModels(all, "size"))).toEqual(["My Model", "Whisper Tiny", "Zipformer English", "Parakeet", "Whisper Large"]);
+    expect(ids(sortModels(all, "name"))).toEqual(["My Model", "Parakeet", "Whisper Large", "Whisper Tiny", "Zipformer English"]);
   });
 
   it("does not change the list it was given and keeps the incoming order for ties", () => {
@@ -90,25 +87,20 @@ describe("filtering", () => {
     expect(isDefaultPrefs(DEFAULT_PICKER_PREFS)).toBe(true);
   });
 
-  it("Live and Files only", () => {
-    expect(ids(filterModels(all, prefs({ availability: "live" })))).toEqual(["Whisper Tiny", "Whisper Large", "Zipformer English", "My Model"]);
-    expect(ids(filterModels(all, prefs({ availability: "files" })))).toEqual(["Parakeet Files"]);
-  });
-
   it("Downloaded only", () => {
     expect(ids(filterModels(all, prefs({ downloadedOnly: true })))).toEqual(["Whisper Tiny", "Zipformer English", "My Model"]);
   });
 
   it("language: Multilingual, a code, and unknown languages never match a specific language", () => {
-    expect(ids(filterModels(all, prefs({ language: "multilingual" })))).toEqual(["Whisper Tiny", "Whisper Large", "Parakeet Files"]);
+    expect(ids(filterModels(all, prefs({ language: "multilingual" })))).toEqual(["Whisper Tiny", "Whisper Large", "Parakeet"]);
     expect(ids(filterModels(all, prefs({ language: "ja" })))).toEqual(["Whisper Tiny", "Whisper Large"]);
-    expect(ids(filterModels(all, prefs({ language: "en" })))).toEqual(["Whisper Tiny", "Whisper Large", "Zipformer English", "Parakeet Files"]);
+    expect(ids(filterModels(all, prefs({ language: "en" })))).toEqual(["Whisper Tiny", "Whisper Large", "Zipformer English", "Parakeet"]);
     expect(filterModels(all, prefs({ language: "en" })).some((m) => m.id === "My Model")).toBe(false);
     expect(ids(filterModels(all, prefs({ language: "any" })))).toContain("My Model");
   });
 
   it("filters combine, then sort applies to what is left", () => {
-    const shown = arrangeModels(all, prefs({ availability: "live", downloadedOnly: true, sort: "name" }));
+    const shown = arrangeModels(all, prefs({ downloadedOnly: true, sort: "name" }));
     expect(ids(shown)).toEqual(["My Model", "Whisper Tiny", "Zipformer English"]);
     expect(arrangeModels(all, prefs({ language: "xx" }))).toEqual([]);
   });
@@ -117,19 +109,9 @@ describe("filtering", () => {
     expect(languageCodes(all).sort()).toEqual(["de", "en", "es", "ja"]);
   });
 
-  it("a model without details counts as live and English-unknown", () => {
-    const bare: LocalSTTModelInfo = { id: "old", engine: "x", name: "old", size_bytes: 1, accuracy_rating: 1, speed_rating: 1, is_streaming: true, is_downloaded: true };
-    expect(filterModels([bare], prefs({ availability: "live" }))).toHaveLength(1);
+  it("the languages of a model without details are not known", () => {
+    const bare: LocalSTTModelInfo = { id: "old", engine: "x", name: "old", size_bytes: 1, accuracy_rating: 1, speed_rating: 1, is_downloaded: true };
     expect(filterModels([bare], prefs({ language: "en" }))).toHaveLength(0);
-    expect(liveDisabledReason(bare)).toBeNull();
-  });
-});
-
-describe("live pickers", () => {
-  it("disable a Files-only model with the reason, and nothing else", () => {
-    expect(liveDisabledReason(filesOnly)).toMatch(/Files only/);
-    expect(liveDisabledReason(filesOnly)).toMatch(/finished recording/);
-    for (const m of [tiny, large, english, mine]) expect(liveDisabledReason(m)).toBeNull();
   });
 });
 
@@ -142,8 +124,8 @@ describe("saved picker preferences", () => {
   });
 
   it("keeps a valid choice and repairs invalid fields one by one", () => {
-    expect(normalizePickerPrefs({ sort: "size", language: "es", availability: "live", downloadedOnly: true })).toEqual({ sort: "size", language: "es", availability: "live", downloadedOnly: true });
-    expect(normalizePickerPrefs({ sort: "bogus", language: "Spanish!", availability: 3, downloadedOnly: "yes" })).toEqual(DEFAULT_PICKER_PREFS);
+    expect(normalizePickerPrefs({ sort: "size", language: "es", downloadedOnly: true })).toEqual({ sort: "size", language: "es", downloadedOnly: true });
+    expect(normalizePickerPrefs({ sort: "bogus", language: "Spanish!", downloadedOnly: "yes" })).toEqual(DEFAULT_PICKER_PREFS);
     expect(normalizePickerPrefs({ sort: "speed" })).toEqual({ ...DEFAULT_PICKER_PREFS, sort: "speed" });
     expect(normalizePickerPrefs({ language: "multilingual" }).language).toBe("multilingual");
   });
@@ -167,12 +149,6 @@ describe("speed check in words", () => {
     expect(slow.headline).toBe("Too slow for live here");
     expect(slow.detail).toContain("RTF 1.32");
     expect(slow.tone).toBe("bad");
-  });
-
-  it("Files-only models say how much faster (or slower) than real time they read a recording", () => {
-    expect(describeSpeed({ ...base, rtf: 0.25, verdict: "files_only" }).detail).toBe("Reads a recording 4.0× faster than real time (RTF 0.25)");
-    expect(describeSpeed({ ...base, rtf: 2, verdict: "files_only" }).detail).toBe("Reads a recording 2.0× slower than real time (RTF 2.00)");
-    expect(describeSpeed({ ...base, rtf: 0.25, verdict: "files_only" }).headline).toBe("Files only");
   });
 });
 

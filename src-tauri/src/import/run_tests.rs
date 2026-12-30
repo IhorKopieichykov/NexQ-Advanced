@@ -1,10 +1,9 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use std::time::Duration;
 
 use rusqlite::Connection;
 
-use super::super::cloud::{DeepgramRequest, WhisperRequest};
+use super::super::cloud::DeepgramRequest;
 use super::super::mock_http::{serve, Mock, Reply};
 use super::*;
 use crate::db::meetings;
@@ -45,16 +44,9 @@ impl ImportHost for FakeHost {
     fn provider(&self, choice: &ProviderChoice, language: &str, vocabulary: &[String]) -> Result<FileProvider, UserError> {
         let base = self.mock.clone().ok_or_else(|| UserError::new("import.needKey").with("service", "Deepgram"))?;
         match choice.id.as_str() {
-            "deepgram" => Ok(FileProvider::Deepgram(DeepgramRequest { base_url: base, api_key: "k".into(), language: language.into(), keyterms: vocabulary.to_vec() })),
-            _ => Ok(FileProvider::Whisper(WhisperRequest {
-                service: "Groq".into(),
-                base_url: format!("{base}/v1"),
-                api_key: "k".into(),
-                model: "m".into(),
-                language: None,
-                prompt: String::new(),
-                retry_base: Duration::from_millis(5),
-            })),
+            // Which provider it is only matters to the queue here.
+            "deepgram" | "parakeet_tdt" => Ok(FileProvider::Deepgram(DeepgramRequest { base_url: base, api_key: "k".into(), language: language.into(), keyterms: vocabulary.to_vec() })),
+            other => panic!("unexpected provider {other}"),
         }
     }
     fn recordings_dir(&self) -> PathBuf {
@@ -167,14 +159,14 @@ async fn a_recording_becomes_a_past_meeting_with_speakers_and_audio() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_whisper_service_gives_one_speaker_and_a_default_title_from_the_file_name() {
-    let mock = serve(|_, _| Reply::json(200, r#"{"text":"x","segments":[{"start":0.5,"end":2.0,"text":" Only one voice here."}]}"#)).await;
-    let host = Arc::new(FakeHost::new("whisper", Some(&mock)));
+async fn one_voice_gives_one_speaker_and_a_default_title_from_the_file_name() {
+    let mock = serve(|_, _| Reply::json(200, r#"{"results":{"utterances":[{"start":0.5,"end":2.0,"transcript":"Only one voice here."}]}}"#)).await;
+    let host = Arc::new(FakeHost::new("one-voice", Some(&mock)));
     let file = host.dir.join("Voice 014.wav");
     write_tone(&file, 3.0);
-    let mut p = params(&file, "groq_whisper");
+    let mut p = params(&file, "deepgram");
     p["title"] = serde_json::Value::Null;
-    let job = job_for(&host, p, "groq_whisper");
+    let job = job_for(&host, p, "deepgram");
     let (ctx, ..) = ctx(job);
     let h = host.clone();
     let id = tokio::task::spawn_blocking(move || run_import(h.as_ref(), &ctx)).await.unwrap().unwrap();
@@ -270,7 +262,7 @@ async fn a_local_job_is_told_to_make_way_when_a_meeting_is_live() {
     let file = host.dir.join("a.wav");
     write_tone(&file, 2.0);
     // A local provider: the check sees the live meeting and stops the job with a yield.
-    let (c, _, live, _) = ctx(job_for(&host, params(&file, "whisper_cpp"), "whisper_cpp"));
+    let (c, _, live, _) = ctx(job_for(&host, params(&file, "parakeet_tdt"), "parakeet_tdt"));
     live.store(true, Ordering::SeqCst);
     let h = host.clone();
     let err = tokio::task::spawn_blocking(move || run_import(h.as_ref(), &c)).await.unwrap().unwrap_err();

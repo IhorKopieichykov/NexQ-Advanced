@@ -468,12 +468,6 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
     try {
       await stopCapture();
     } catch (err) {
-      if (isBackendCode(err, "stt.maiDrainStopped") || isBackendCode(err, "stt.maiDrainTimeout")) {
-        // Do not snapshot the transcript while a final may still reach the
-        // launcher. Keep the meeting open so End can retry the drain.
-        const { default: i18n } = await import("../i18n");
-        throw new Error(i18n.t("app:meeting.drainFailed"));
-      }
       console.warn("[meetingStore] Audio capture failed to stop:", err);
     }
 

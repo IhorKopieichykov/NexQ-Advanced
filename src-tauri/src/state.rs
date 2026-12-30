@@ -20,9 +20,7 @@ use crate::rag::RagManager;
 use crate::sources::config::{McpServer, PersonalSourcesConfig};
 use crate::translation::TranslationRouter;
 use crate::translation::opus_mt_manager::OpusMtManager;
-use crate::stt::cloud::groq_whisper::GroqConfig;
 use crate::stt::local::downloads::ModelManager;
-use crate::stt::provider::DualPassConfig;
 use crate::stt::STTRouter;
 use std::sync::RwLock;
 
@@ -65,10 +63,6 @@ pub struct AppState {
     pub rag: Option<Arc<Mutex<RagManager>>>,
     pub translation: Option<Arc<Mutex<TranslationRouter>>>,
     pub opus_mt_manager: Option<Arc<Mutex<OpusMtManager>>>,
-    pub whisper_config: Arc<RwLock<DualPassConfig>>,
-    /// Shared Groq Whisper config — read by running providers on each API call,
-    /// written by IPC commands. Allows live config updates mid-meeting.
-    pub shared_groq_config: Arc<RwLock<GroqConfig>>,
     /// Universal pause threshold for transcript line-breaking (ms).
     /// Read lock-free by the system STT task; written by the settings IPC.
     pub pause_threshold_ms: Arc<AtomicU64>,
@@ -236,8 +230,6 @@ impl AppState {
             rag: None,
             translation: None,
             opus_mt_manager: None,
-            whisper_config: Arc::new(RwLock::new(DualPassConfig::default())),
-            shared_groq_config: Arc::new(RwLock::new(GroqConfig::default())),
             pause_threshold_ms: Arc::new(AtomicU64::new(3000)),
             device_monitor_run: Arc::new(AtomicU64::new(0)),
             you_muted: Arc::new(AtomicBool::new(false)),

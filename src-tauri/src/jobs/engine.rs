@@ -567,7 +567,7 @@ mod tests {
             ctx.progress(0.55, "Transcribing");
             Ok("m".to_string())
         }));
-        let job = rig.engine.enqueue(JobKind::Import, Some("groq_whisper"), &params("talk")).unwrap();
+        let job = rig.engine.enqueue(JobKind::Import, Some("deepgram"), &params("talk")).unwrap();
         rig.engine.run_next();
         let events = rig.events.lock().unwrap();
         let mine: Vec<&JobView> = events.iter().filter(|e| e.id == job.id).collect();
@@ -589,7 +589,7 @@ mod tests {
             ctx.progress(0.7, "Transcribing");
             Ok("m".to_string())
         }));
-        let job = rig.engine.enqueue(JobKind::Import, Some("groq_whisper"), &params("talk")).unwrap();
+        let job = rig.engine.enqueue(JobKind::Import, Some("deepgram"), &params("talk")).unwrap();
         rig.engine.run_next();
         let events = rig.events.lock().unwrap();
         let mine: Vec<&JobView> = events.iter().filter(|e| e.id == job.id).collect();
@@ -666,7 +666,7 @@ mod tests {
                 std::thread::sleep(std::time::Duration::from_millis(5));
             }
         })));
-        let job = rig.engine.enqueue(JobKind::Import, Some("groq_whisper"), &params("long")).unwrap();
+        let job = rig.engine.enqueue(JobKind::Import, Some("deepgram"), &params("long")).unwrap();
         let worker = {
             let rig = rig.clone();
             std::thread::spawn(move || rig.engine.run_next())
@@ -684,7 +684,7 @@ mod tests {
     #[test]
     fn a_local_job_waits_while_a_meeting_is_live_and_a_cloud_job_goes_ahead() {
         let rig = rig(Arc::new(|ctx| Ok(format!("m-{}", ctx.job.provider.clone().unwrap()))));
-        let local = rig.engine.enqueue(JobKind::Import, Some("whisper_cpp"), &params("local")).unwrap();
+        let local = rig.engine.enqueue(JobKind::Import, Some("parakeet_tdt"), &params("local")).unwrap();
         let cloud = rig.engine.enqueue(JobKind::Import, Some("deepgram"), &params("cloud")).unwrap();
         rig.live.store(true, Ordering::SeqCst);
 
@@ -734,7 +734,7 @@ mod tests {
     #[test]
     fn start_up_interrupts_what_was_running_and_the_list_shows_it_for_retry() {
         let rig = rig(Arc::new(|_| Ok("m".to_string())));
-        let job = rig.engine.enqueue(JobKind::Import, Some("whisper_cpp"), &params("x")).unwrap();
+        let job = rig.engine.enqueue(JobKind::Import, Some("parakeet_tdt"), &params("x")).unwrap();
         query(rig.db.as_ref(), |c| store::mark_running(c, &job.id).unwrap());
         assert_eq!(rig.engine.start_up(), 1);
         let shown = rig.engine.open_jobs().into_iter().find(|j| j.id == job.id).unwrap();
@@ -757,10 +757,10 @@ mod tests {
 
     #[test]
     fn a_retranscribe_with_a_local_you_side_waits_for_a_live_meeting() {
-        // You on whisper.cpp, Them on Deepgram: the command queues it under the local one.
+        // You on Parakeet, Them on Deepgram: the command queues it under the local one.
         let rig = rig(Arc::new(|_| Ok("m".to_string())));
         rig.live.store(true, Ordering::SeqCst);
-        let provider = crate::commands::transcript_commands::queue_provider("whisper_cpp", "deepgram");
+        let provider = crate::commands::transcript_commands::queue_provider("parakeet_tdt", "deepgram");
         let job = rig.engine.enqueue_for_meeting(JobKind::Retranscribe, Some(provider), &serde_json::json!({ "meeting_id": "m1" }), "m1").unwrap().unwrap();
         assert!(rig.engine.view(&job).local);
         assert!(!rig.engine.has_ready_job());

@@ -16,9 +16,7 @@
 //! ([`NoteTarget`]); nothing is kept here between notes. An engine on this PC hears the take while
 //! it is recorded ([`live`]), so Save only has the last words left; a service gets the take once,
 //! after Save. The audio is held in memory and dropped
-//! once the note is saved. NexQ writes no recording of it; one kind of engine on this PC (the
-//! offline program of sherpa-onnx) is handed each stretch of speech as a short-lived temporary
-//! file, deleted right after (`import::local`).
+//! once the note is saved. NexQ writes no recording of it.
 //!
 //! A take that couldn't be transcribed or saved is never dropped: its audio stays in memory, and
 //! the card stays up until the person retries it or discards it.
@@ -156,7 +154,6 @@ struct Engine {
     provider: FileProvider,
     heard_by: NoteEngine,
     language: String,
-    vocabulary: Vec<String>,
 }
 
 #[derive(Default)]
@@ -522,7 +519,7 @@ fn start(app: &AppHandle, target: NoteTarget) {
 
 /// The live session of a take heard with `engine`: started, kept or replaced ([`live::retune`]).
 fn tune(live: &mut Option<(LiveSpec, LiveSession)>, engine: &Engine, take: &Take) {
-    let spec = LiveSpec::of(&engine.provider, &engine.language, &engine.vocabulary);
+    let spec = LiveSpec::of(&engine.provider, &engine.language);
     live::retune(live, spec, live::open, |tap| take.tap(tap));
 }
 
@@ -658,7 +655,7 @@ fn save(app: &AppHandle, note: &Note, engine: &Engine, live: Option<(LiveSpec, L
     let state = app.state::<AppState>();
     let current = || with(|c| c.generation == generation);
     let secs = note.samples.len() / 16_000;
-    let heard = text_of(live, note.samples.len(), &current, live::STALL, |upload| transcribe(engine, &note.samples, upload, &current))?;
+    let heard = text_of(live.map(|(_, session)| session), note.samples.len(), &current, live::STALL, |upload| transcribe(engine, &note.samples, upload, &current))?;
     let text = heard.text;
     log::info!(
         "Voice note: {secs} s of audio, {} ms from Save to text ({}, {:.1} s behind at Save)",
@@ -688,9 +685,9 @@ struct Heard {
 
 /// The text of a take of `total` samples: the live session's, or `whole` (the take transcribed in
 /// one run, with the upload already encoded if there is one) when there is no session, it fails or
-/// gets stuck, it hears nothing in a take that holds speech, or the whole take would be done sooner.
+/// gets stuck, it hears nothing in a take that holds speech.
 fn text_of(
-    live: Option<(LiveSpec, LiveSession)>,
+    live: Option<LiveSession>,
     total: usize,
     current: &dyn Fn() -> bool,
     stall: Duration,
@@ -698,23 +695,19 @@ fn text_of(
 ) -> Result<Heard, UserError> {
     let mut behind = total;
     let mut upload = None;
-    if let Some((spec, session)) = live {
+    if let Some(session) = live {
         behind = session.behind(total);
-        if spec.whole_take_is_faster(behind, total) {
-            log::info!("Voice note: the live session is too far behind, the whole take is faster");
-        } else {
-            match session.finish(total, current, stall) {
-                Ended::Ready(Ready::Upload(opus)) => upload = Some(opus),
-                Ended::Ready(Ready::Lines(lines)) => {
-                    let text = join_lines(lines.iter().map(String::as_str));
-                    if !text.is_empty() {
-                        return Ok(Heard { text, live: true, behind });
-                    }
-                    log::info!("Voice note: the live session heard nothing, transcribing the whole take");
+        match session.finish(total, current, stall) {
+            Ended::Ready(Ready::Upload(opus)) => upload = Some(opus),
+            Ended::Ready(Ready::Lines(lines)) => {
+                let text = join_lines(lines.iter().map(String::as_str));
+                if !text.is_empty() {
+                    return Ok(Heard { text, live: true, behind });
                 }
-                Ended::Failed(why) => log::warn!("Voice note: transcribing the whole take, the live session failed: {why}"),
-                Ended::Cancelled => return Err(UserError::new("voiceNote.cancelled")),
+                log::info!("Voice note: the live session heard nothing, transcribing the whole take");
             }
+            Ended::Failed(why) => log::warn!("Voice note: transcribing the whole take, the live session failed: {why}"),
+            Ended::Cancelled => return Err(UserError::new("voiceNote.cancelled")),
         }
     }
     whole(upload).map(|text| Heard { text, live: false, behind })
@@ -740,7 +733,7 @@ fn engine(state: &AppState, target: &NoteTarget, workspace_id: &str) -> Result<E
         .and_then(|db| db.lock().ok().map(|g| crate::vocabulary::merged_for_home(g.connection(), Some(workspace_id))))
         .unwrap_or_default();
     let (provider, heard_by) = settle(&inventory, target.engine.as_ref(), target.meeting_engine.as_ref(), &target.language, &vocabulary)?;
-    Ok(Engine { provider, heard_by, language: target.language.clone(), vocabulary })
+    Ok(Engine { provider, heard_by, language: target.language.clone() })
 }
 
 /// What "Same as your meetings" uses right now, for Settings.
@@ -782,7 +775,6 @@ fn settle(
     let provider = providers::resolve(inventory, &choice, language, vocabulary)?;
     let name = match &provider {
         FileProvider::Deepgram(_) => "Deepgram".to_string(),
-        FileProvider::Whisper(request) => request.service.clone(),
         _ => options
             .iter()
             .find(|o| o.option.id == choice.id && o.option.model == choice.model)
@@ -793,7 +785,7 @@ fn settle(
     Ok((provider, NoteEngine { name, uploads }))
 }
 
-/// The meeting engine as a note can use it: `None` when it only works live (Web Speech, Azure...),
+/// The meeting engine as a note can use it: `None` when it only works live (Cartesia),
 /// has no key, or has no model on this PC that takes the language. A model on this PC is the one
 /// the meeting uses if it can, else the engine's best.
 fn meeting_choice(
@@ -828,7 +820,7 @@ fn transcribe(engine: &Engine, samples: &[i16], upload: Option<Vec<u8>>, current
             let client = crate::net::client();
             handle.block_on(crate::import::cloud::deepgram(&client, request, opus, &check, &|_| {}))
         }
-        _ => crate::import::transcribe::transcribe(&handle, &engine.provider, samples, &engine.language, &engine.vocabulary, &check, &|_| {}).map(|out| out.lines),
+        _ => crate::import::transcribe::transcribe(&handle, &engine.provider, samples, &engine.language, &check, &|_| {}).map(|out| out.lines),
     }
     .map_err(|e| match e {
         JobError::Failed(error) => error,
@@ -919,85 +911,67 @@ mod tests {
         assert_eq!(pickable(None), None);
     }
 
-    use crate::import::providers::{Inventory, LocalModel, DEEPGRAM, GROQ, PARAKEET, WHISPER_CPP};
+    use crate::import::providers::{Inventory, LocalModel, DEEPGRAM, PARAKEET};
+
+    const V3: &str = "parakeet-tdt-0.6b-v3-int8";
+    const ENGLISH: &str = "parakeet-tdt-ctc-110m-int8";
 
     fn choice(id: &str, model: Option<&str>) -> ProviderChoice {
         ProviderChoice { id: id.into(), model: model.map(str::to_string) }
     }
 
-    fn model(engine: &str, id: &str, accuracy: u8) -> LocalModel {
-        LocalModel {
-            engine: engine.into(),
-            model_id: id.into(),
+    /// A PC with or without a Deepgram key, and these models downloaded; v3 is the best of them.
+    fn pc(key: bool, models: &[&str]) -> Inventory {
+        let local = |id: &&str| LocalModel {
+            engine: PARAKEET.into(),
+            model_id: id.to_string(),
             display_name: format!("{id} label"),
-            accuracy,
+            accuracy: if *id == V3 { 5 } else { 4 },
             speed: 3,
             size_bytes: 150_000_000,
             path: std::path::PathBuf::from(id),
-        }
-    }
-
-    /// Keys for Deepgram and Groq, and these models downloaded.
-    fn pc(keys: bool, local_models: Vec<LocalModel>) -> Inventory {
-        Inventory {
-            deepgram_key: keys.then(|| "dg".to_string()),
-            groq_key: keys.then(|| "gq".to_string()),
-            local_models,
-            ..Default::default()
-        }
+        };
+        Inventory { deepgram_key: key.then(|| "dg".to_string()), local_models: models.iter().map(local).collect() }
     }
 
     fn heard(inventory: &Inventory, chosen: Option<ProviderChoice>, meeting: Option<ProviderChoice>, language: &str) -> Result<(String, bool), String> {
         settle(inventory, chosen.as_ref(), meeting.as_ref(), language, &[]).map(|(_, e)| (e.name, e.uploads)).map_err(|e| e.code)
     }
 
+    fn by_model(id: &str) -> Result<(String, bool), String> {
+        Ok((format!("{id} label"), false))
+    }
+
     #[test]
     fn by_default_a_note_is_heard_by_the_meeting_engine() {
-        let both = pc(true, vec![model(WHISPER_CPP, "small", 3), model(PARAKEET, "parakeet", 5)]);
+        let both = pc(true, &[ENGLISH, V3]);
         assert_eq!(heard(&both, None, Some(choice(DEEPGRAM, None)), "en-US"), Ok(("Deepgram".into(), true)));
-        assert_eq!(heard(&both, None, Some(choice(GROQ, None)), "en-US"), Ok(("Groq".into(), true)));
         // The meeting's own model, even when the PC has a better one.
-        assert_eq!(heard(&both, None, Some(choice(WHISPER_CPP, Some("small"))), "en-US"), Ok(("small label".into(), false)));
-        // Its model isn't downloaded: the engine's best one.
-        assert_eq!(heard(&both, None, Some(choice(WHISPER_CPP, Some("medium"))), "en-US"), Ok(("small label".into(), false)));
+        assert_eq!(heard(&both, None, Some(choice(PARAKEET, Some(ENGLISH))), "en-US"), by_model(ENGLISH));
+        // Its model isn't downloaded, or can't take the note's language: the best one.
+        assert_eq!(heard(&both, None, Some(choice(PARAKEET, Some("orukeet-v0.1.0-int8"))), "en-US"), by_model(V3));
+        assert_eq!(heard(&both, None, Some(choice(PARAKEET, Some(ENGLISH))), "de-DE"), by_model(V3));
     }
 
     #[test]
     fn a_meeting_engine_that_cannot_take_a_note_gives_way_to_this_pc_never_to_another_service() {
-        let with_model = pc(true, vec![model(PARAKEET, "parakeet", 5)]);
-        let keys_only = pc(true, vec![]);
-        for live_only in ["web_speech", "windows_native", "azure_speech", "azure_mai_streaming", "cartesia", "gigaam"] {
-            assert_eq!(heard(&with_model, None, Some(choice(live_only, None)), "en-US"), Ok(("parakeet label".into(), false)), "{live_only}");
-            // A stored Deepgram key is not a choice: the note is refused, not sent.
-            assert_eq!(heard(&keys_only, None, Some(choice(live_only, None)), "en-US"), Err("voiceNote.noLocalModel".into()), "{live_only}");
-        }
-        // No key for the meeting's service: this PC, not the other service that has one.
-        let mut groq_only = pc(true, vec![]);
-        groq_only.deepgram_key = None;
-        assert_eq!(heard(&groq_only, None, Some(choice(DEEPGRAM, None)), "en-US"), Err("voiceNote.noLocalModel".into()));
-        // A meeting model that can't take the note's language: another model on this PC.
-        let english = pc(false, vec![model(WHISPER_CPP, "distil-large-v3", 5), model(WHISPER_CPP, "small", 3)]);
-        assert_eq!(heard(&english, None, Some(choice(WHISPER_CPP, Some("distil-large-v3"))), "ja-JP"), Ok(("small label".into(), false)));
-        assert_eq!(heard(&keys_only, None, None, "en-US"), Err("voiceNote.noLocalModel".into()));
+        let cartesia = || Some(choice("cartesia", None));
+        assert_eq!(heard(&pc(true, &[V3]), None, cartesia(), "en-US"), by_model(V3));
+        // A stored Deepgram key is not a choice: the note is refused, not sent.
+        assert_eq!(heard(&pc(true, &[]), None, cartesia(), "en-US"), Err("voiceNote.noLocalModel".into()));
+        assert_eq!(heard(&pc(true, &[]), None, None, "en-US"), Err("voiceNote.noLocalModel".into()));
+        assert_eq!(heard(&pc(false, &[]), None, Some(choice(DEEPGRAM, None)), "en-US"), Err("voiceNote.noLocalModel".into()));
     }
 
     #[test]
     fn a_choice_for_voice_notes_wins_over_the_meeting_engine() {
-        let both = pc(true, vec![model(PARAKEET, "parakeet", 5)]);
-        let meeting = || Some(choice(DEEPGRAM, None));
-        assert_eq!(heard(&both, Some(choice(BEST_LOCAL, None)), meeting(), "en-US"), Ok(("parakeet label".into(), false)));
-        assert_eq!(heard(&both, Some(choice(GROQ, Some("whisper-large-v3-turbo"))), meeting(), "en-US"), Ok(("Groq".into(), true)));
-        assert_eq!(heard(&pc(true, vec![]), Some(choice(BEST_LOCAL, None)), meeting(), "en-US"), Err("voiceNote.noModelOnPc".into()));
-        assert_eq!(heard(&both, Some(choice(PARAKEET, Some("gone"))), meeting(), "en-US"), Err("voiceNote.engineGone".into()));
-    }
-
-    #[test]
-    fn a_chosen_service_survives_a_change_of_its_model() {
-        let mut inventory = pc(true, vec![]);
-        inventory.groq_model = "whisper-large-v3".into();
-        let (provider, _) = settle(&inventory, Some(&choice(GROQ, Some("whisper-large-v3-turbo"))), None, "en-US", &[]).unwrap();
-        let FileProvider::Whisper(request) = provider else { panic!("Groq") };
-        assert_eq!(request.model, "whisper-large-v3");
+        let both = pc(true, &[V3]);
+        let deepgram = || Some(choice(DEEPGRAM, None));
+        assert_eq!(heard(&both, Some(choice(BEST_LOCAL, None)), deepgram(), "en-US"), by_model(V3));
+        // A service is matched by its id, whatever model was saved with it.
+        assert_eq!(heard(&both, Some(choice(DEEPGRAM, Some("nova-2"))), Some(choice(PARAKEET, None)), "en-US"), Ok(("Deepgram".into(), true)));
+        assert_eq!(heard(&pc(true, &[]), Some(choice(BEST_LOCAL, None)), deepgram(), "en-US"), Err("voiceNote.noModelOnPc".into()));
+        assert_eq!(heard(&both, Some(choice(PARAKEET, Some("gone"))), deepgram(), "en-US"), Err("voiceNote.engineGone".into()));
     }
 
     fn note() -> Note {
@@ -1126,10 +1100,6 @@ mod tests {
 
     use super::live::tests::{fake, Fake};
 
-    fn onnx() -> LiveSpec {
-        LiveSpec::Onnx { model_dir: "m".into(), language: "en-US".into() }
-    }
-
     /// `text_of` a take of 100 samples heard by a session that does `does`; and whether the whole
     /// take was transcribed.
     fn text_with(does: Fake, current: bool) -> (Result<(String, bool), String>, bool) {
@@ -1137,7 +1107,7 @@ mod tests {
         let _ = audio.send(vec![1; 100]);
         drop(audio);
         let mut whole = false;
-        let heard = text_of(Some((onnx(), session)), 100, &|| current, Duration::from_millis(100), |_| {
+        let heard = text_of(Some(session), 100, &|| current, Duration::from_millis(100), |_| {
             whole = true;
             Ok("the whole take".to_string())
         });

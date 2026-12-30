@@ -71,7 +71,7 @@ for bin in node npm cargo; do
   }
 done
 command -v cmake >/dev/null 2>&1 || \
-  echo "⚠ cmake not found — whisper/opus (local models) may fail to build. Install with: brew install cmake"
+  echo "⚠ cmake not found — opus may fail to build. Install with: brew install cmake"
 
 if [[ ! -d node_modules ]]; then
   echo "▶ Installing npm dependencies ..."

@@ -1828,12 +1828,6 @@ mod tests {
         assert_eq!(STTProviderType::from_str("cartesia"), Some(STTProviderType::Cartesia));
         assert_eq!(STTProviderType::Cartesia.as_str(), "cartesia");
         assert_eq!(CartesiaSTT::new().provider_type(), STTProviderType::Cartesia);
-        let info = crate::stt::catalog::list_available_providers()
-            .into_iter()
-            .find(|p| p.provider_type == "cartesia")
-            .expect("listed");
-        assert!(info.requires_api_key && !info.is_local);
-        assert!(["en", "ru", "uk"].iter().all(|l| info.supported_languages.iter().any(|s| s == l)));
         assert!(build_ws_url(DEFAULT_WS_URL, "uk-UA").ends_with("&language_hint=uk"));
         assert!(!build_ws_url(DEFAULT_WS_URL, "auto").contains("language_hint"));
     }

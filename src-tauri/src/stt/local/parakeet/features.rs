@@ -1,5 +1,4 @@
-//! Log-mel features as the NeMo models were trained on them. Nemotron takes its
-//! filters from here, too.
+//! Log-mel features as the NeMo models were trained on them.
 
 use rustfft::{num_complex::Complex, FftPlanner};
 use std::sync::Arc;

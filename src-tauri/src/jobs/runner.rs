@@ -143,11 +143,10 @@ impl RetranscribeHost for AppHost {
         provider: &crate::import::transcribe::FileProvider,
         samples: &[i16],
         language: &str,
-        vocabulary: &[String],
         check: crate::import::Check<'_>,
         progress: &(dyn Fn(f64) + Sync),
     ) -> Result<crate::import::transcribe::Transcribed, JobError> {
-        crate::import::transcribe::transcribe(&self.runtime, provider, samples, language, vocabulary, check, progress)
+        crate::import::transcribe::transcribe(&self.runtime, provider, samples, language, check, progress)
     }
 
     fn version_saved(&self, meeting_id: &str, version_id: &str) {

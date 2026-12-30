@@ -1,6 +1,6 @@
 //! Voice activity detection for the local STT engines.
 //!
-//! The segmenters (Parakeet, whisper.cpp) need to know when a speaker pauses.
+//! Parakeet needs to know when a speaker pauses.
 //! A fixed energy threshold cannot tell: real microphones and loopback devices
 //! sit well above any "silence" constant (a -45 dBFS hiss is common), so the
 //! pause never registers. Two detectors implement [`Vad`]:
@@ -240,60 +240,6 @@ pub fn create() -> Box<dyn Vad> {
     }
 }
 
-/// Follows a PCM stream with a [`Vad`]: feeds it whole windows and tracks how
-/// long it has been since the last speech. For providers that decide per
-/// chunk (whisper.cpp) rather than segmenting the stream themselves.
-pub struct SpeechTracker {
-    /// In a mutex only so the tracker is `Sync` (providers are used through `&self`); never contended.
-    vad: std::sync::Mutex<Box<dyn Vad>>,
-    carry: Vec<f32>,
-    /// Samples since the last speech window (audio time).
-    silence_samples: usize,
-}
-
-impl SpeechTracker {
-    pub fn new(vad: Box<dyn Vad>) -> Self {
-        Self { vad: std::sync::Mutex::new(vad), carry: Vec::with_capacity(WINDOW), silence_samples: 0 }
-    }
-
-    /// A tracker on the best available detector.
-    pub fn create() -> Self {
-        let vad = create();
-        log::info!("voice activity detector: {}", vad.name());
-        Self::new(vad)
-    }
-
-    /// Feeds 16 kHz mono PCM; true when any complete window in it was speech.
-    pub fn push(&mut self, pcm: &[i16]) -> bool {
-        let mut speech = false;
-        for &sample in pcm {
-            self.carry.push(sample as f32 / 32768.0);
-            if self.carry.len() == WINDOW {
-                let vad = self.vad.get_mut().unwrap_or_else(|poisoned| poisoned.into_inner());
-                if vad.push_window(&self.carry) {
-                    speech = true;
-                    self.silence_samples = 0;
-                } else {
-                    self.silence_samples += WINDOW;
-                }
-                self.carry.clear();
-            }
-        }
-        speech
-    }
-
-    /// Seconds of audio since the speaker was last heard.
-    pub fn silence_secs(&self) -> f32 {
-        self.silence_samples as f32 / SAMPLE_RATE as f32
-    }
-
-    pub fn reset(&mut self) {
-        self.vad.get_mut().unwrap_or_else(|poisoned| poisoned.into_inner()).reset();
-        self.carry.clear();
-        self.silence_samples = 0;
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -431,31 +377,6 @@ mod tests {
         assert!(flags.iter().all(|&speech| !speech));
         // A wrong window size is an error, not a panic.
         assert!(vad.probability(&silence[..100]).is_err());
-    }
-
-    #[test]
-    fn the_tracker_counts_silence_since_the_last_speech_window() {
-        struct Loud;
-        impl Vad for Loud {
-            fn push_window(&mut self, window: &[f32]) -> bool { window.iter().any(|x| x.abs() > 0.1) }
-            fn reset(&mut self) {}
-            fn name(&self) -> &'static str { "loud" }
-        }
-        let mut tracker = SpeechTracker::new(Box::new(Loud));
-        assert!(tracker.push(&vec![10_000; WINDOW * 2]));
-        assert_eq!(tracker.silence_secs(), 0.0);
-        // 100 ms chunks do not line up with 32 ms windows: leftovers carry over.
-        let mut speech = false;
-        for _ in 0..10 {
-            speech |= tracker.push(&vec![0; 1600]);
-        }
-        assert!(!speech);
-        // 1 s of silence is 31 whole windows (the rest still waits in the carry).
-        assert!((tracker.silence_secs() - 31.0 * WINDOW as f32 / SAMPLE_RATE as f32).abs() < 1e-6);
-        assert!(tracker.push(&vec![10_000; WINDOW]));
-        assert_eq!(tracker.silence_secs(), 0.0);
-        tracker.reset();
-        assert_eq!(tracker.silence_secs(), 0.0);
     }
 
     #[test]

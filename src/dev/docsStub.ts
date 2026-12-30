@@ -21,18 +21,18 @@ export const docsOn = (params: URLSearchParams): boolean => params.get("docs") =
 /** Keys the docs profile has "stored" (the value of `get_api_key` is a placeholder). */
 const KEYS = new Set(["openai", "deepgram"]);
 
-function modelOf(engine: string, id: string, name: string, bytes: number, accuracy: number, speed: number, streaming: boolean, downloaded: boolean) {
+function modelOf(engine: string, id: string, name: string, bytes: number, accuracy: number, speed: number, downloaded: boolean) {
   return {
     definition: {
-      engine, model_id: id, display_name: name, size_bytes: bytes, accuracy_rating: accuracy, speed_rating: speed, is_streaming: streaming,
-      info: null, custom: false, can_check_speed: true,
+      engine, model_id: id, display_name: name, size_bytes: bytes, accuracy_rating: accuracy, speed_rating: speed,
+      info: null, custom: false,
     },
     is_downloaded: downloaded,
   };
 }
 
 const ENGINES = [
-  { engine: "parakeet_tdt", name: "Parakeet TDT", description: "Best accuracy, offline, multilingual", models: [modelOf("parakeet_tdt", "parakeet-tdt-0.6b-v3-int8", "Parakeet TDT 0.6B v3 (int8, best accuracy)", 466 * MB, 5, 3, false, true)] },
+  { engine: "parakeet_tdt", name: "Parakeet TDT", description: "Best accuracy, offline, multilingual", models: [modelOf("parakeet_tdt", "parakeet-tdt-0.6b-v3-int8", "Parakeet TDT 0.6B v3 (int8, best accuracy)", 466 * MB, 5, 3, true)] },
 ];
 
 function opusModel(source: string, sourceName: string, target: string, targetName: string, downloaded: boolean, active: boolean) {

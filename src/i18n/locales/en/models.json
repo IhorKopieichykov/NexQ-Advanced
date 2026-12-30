@@ -13,8 +13,6 @@
     "note": "({{note}})"
   },
   "details": {
-    "live": "Live",
-    "filesOnly": "Files only",
     "memoryPerSide": "{{size}} memory per side",
     "languagesUnknown": "Languages: Unknown",
     "languageCount": "{{count}} languages",
@@ -54,8 +52,7 @@
     "ratingSpeedHelp": "How fast this model works, from 1 to 5 stars. More stars mean it keeps up more easily.",
     "toast": {
       "activatedModel": "Model \"{{name}}\" activated for {{engine}}",
-      "addedLive": "Added \"{{name}}\" (Live). Activate it to use it in meetings.",
-      "addedFilesOnly": "Added \"{{name}}\" (Files only). It reads recordings; it cannot be used live.",
+      "added": "Added \"{{name}}\". Activate it to use it in meetings.",
       "deleted": "Deleted {{name}}",
       "deleteFailed": "Failed to delete: {{error}}",
       "activated": "Activated \"{{name}}\" for {{engine}}"
@@ -68,13 +65,8 @@
     "sortHelp": "Orders the list. Recommended puts the best everyday choices first.",
     "language": "Language",
     "languageHelp": "Shows only models that can transcribe this language.",
-    "use": "Use",
-    "useHelp": "Live models follow a meeting as it happens. Files only models read a finished recording.",
     "any": "Any",
     "multilingual": "Multilingual",
-    "all": "Live and Files only",
-    "live": "Live",
-    "files": "Files only",
     "downloadedOnly": "Downloaded only",
     "downloadedOnlyHelp": "Hides models that are not on your PC yet.",
     "noMatch": "No model matches",
@@ -131,15 +123,11 @@
       "minutes30": "30 minutes",
       "never": "Never"
     },
-    "filesOnlyReason": "Files only: it reads a finished recording and cannot follow a meeting as it happens.",
     "speedResult": {
       "keepsUp": "Keeps up live",
       "tooSlow": "Too slow for live here",
-      "filesOnly": "Files only",
       "rtf": "RTF {{rtf}} ({{measured}})",
-      "measured": "{{decode}} s for {{audio}} s of audio",
-      "filesFaster": "Reads a recording {{factor}}× faster than real time (RTF {{rtf}})",
-      "filesSlower": "Reads a recording {{factor}}× slower than real time (RTF {{rtf}})"
+      "measured": "{{decode}} s for {{audio}} s of audio"
     }
   },
   "agentChip": {

@@ -48,10 +48,8 @@ function model(id: string, name: string, over: Partial<LocalSTTModelInfo> = {}, 
     size_bytes: 100_000_000,
     accuracy_rating: 3,
     speed_rating: 3,
-    is_streaming: true,
     is_downloaded: true,
-    can_check_speed: true,
-    info: { license: "MIT", license_url: "https://example.com/l", ram_mb: 500, live: true, languages: [], ...info },
+    info: { license: "MIT", license_url: "https://example.com/l", ram_mb: 500, languages: [], ...info },
     ...over,
   };
 }
@@ -62,7 +60,7 @@ const big = model("big", "Big Multilingual", { size_bytes: 900_000_000, accuracy
   ram_mb: 1500,
   benchmarks: [{ metric: "WER", dataset: "LibriSpeech test-clean", percent: 2.1, note: "greedy", source: "Model card", source_url: "https://example.com/card" }],
 });
-const filesOnly = model("nemo", "NeMo Files Model", { engine: "parakeet_tdt", is_streaming: false, accuracy_rating: 4, speed_rating: 3 }, { live: false, languages: ["en", "de"] });
+const nemo = model("nemo", "NeMo European", { engine: "parakeet_tdt", accuracy_rating: 4, speed_rating: 3 }, { languages: ["en", "de"] });
 const mine = model("custom-nemo-ctc-mine-abc123", "mine", { custom: true, accuracy_rating: 0, speed_rating: 0 }, { languages: [], languages_known: false, license: "Unknown", license_url: "" });
 
 function engines(...models: LocalSTTModelInfo[]): LocalSTTEngineInfo[] {
@@ -79,7 +77,7 @@ const names = () => rows().map((row) => within(row).getAllByText(/./)[0].textCon
 
 beforeEach(() => {
   saved.clear();
-  ipc.list.mockReset().mockResolvedValue(engines(big, small, filesOnly, mine));
+  ipc.list.mockReset().mockResolvedValue(engines(big, small, nemo, mine));
   ipc.importModel.mockReset();
   ipc.checkSpeed.mockReset();
   ipc.remove.mockReset().mockResolvedValue(undefined);
@@ -91,31 +89,27 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("sort and filter", () => {
-  it("lists Recommended first by default: live and accurate before Files only", async () => {
+  it("lists Recommended first by default", async () => {
     render(<LocalModelManager />);
     await screen.findByText("Small English");
-    expect(names()).toEqual(["Big Multilingual", "Small English", "mine", "NeMo Files Model"]);
+    expect(names()).toEqual(["Big Multilingual", "NeMo European", "Small English", "mine"]);
   });
 
   it("sorts as asked and remembers the choice", async () => {
     render(<LocalModelManager />);
     await screen.findByText("Small English");
     await choose("Sort", "Size");
-    expect(names()).toEqual(["Small English", "NeMo Files Model", "mine", "Big Multilingual"]);
+    expect(names()).toEqual(["Small English", "NeMo European", "mine", "Big Multilingual"]);
     await waitFor(() => expect(saved.get("modelPickerPrefs")).toMatchObject({ sort: "size" }));
     await choose("Sort", "Name");
-    expect(names()).toEqual(["Big Multilingual", "mine", "NeMo Files Model", "Small English"]);
+    expect(names()).toEqual(["Big Multilingual", "mine", "NeMo European", "Small English"]);
   });
 
-  it("filters by Live / Files only, by language (Multilingual and a language) and downloaded only", async () => {
+  it("filters by language (Multilingual and a language) and downloaded only", async () => {
     render(<LocalModelManager />);
     await screen.findByText("Small English");
-    await choose("Use", "Files only");
-    expect(names()).toEqual(["NeMo Files Model"]);
-    await choose("Use", "Live and Files only");
-
     await choose("Language", "Multilingual");
-    expect(names()).toEqual(["Big Multilingual", "NeMo Files Model"]);
+    expect(names()).toEqual(["Big Multilingual", "NeMo European"]);
     await choose("Language", "Japanese");
     expect(names()).toEqual(["Big Multilingual"]);
     await choose("Language", "Any");
@@ -128,40 +122,19 @@ describe("sort and filter", () => {
   });
 
   it("shows what the saved choice was when the page opens", async () => {
-    useConfigStore.setState({ modelPickerPrefs: { sort: "name", language: "any", availability: "live", downloadedOnly: true } });
+    useConfigStore.setState({ modelPickerPrefs: { sort: "name", language: "any", downloadedOnly: true } });
     render(<LocalModelManager />);
     await screen.findByText("Small English");
-    expect(names()).toEqual(["mine", "Small English"]);
+    expect(names()).toEqual(["mine", "NeMo European", "Small English"]);
     expect(screen.getByRole("combobox", { name: "Sort" })).toHaveTextContent("Name");
     expect(screen.getByRole("switch", { name: "Downloaded only" })).toBeChecked();
-  });
-});
-
-describe("live pickers", () => {
-  it("show a Files-only model with Activate disabled and the reason", async () => {
-    render(<LocalModelManager />);
-    await screen.findByText("NeMo Files Model");
-    const row = rows().find((r) => within(r).queryByText("NeMo Files Model"))!;
-    const activate = within(row).getByRole("button", { name: /Activate/ });
-    expect(activate).toBeDisabled();
-    expect(within(row).getByTestId("model-disabled-reason")).toHaveTextContent("Files only: it reads a finished recording");
-    const live = rows().find((r) => within(r).queryByText("Small English"))!;
-    expect(within(live).getByRole("button", { name: /Activate/ })).toBeEnabled();
-  });
-
-  it("a picker for files can choose it", async () => {
-    render(<LocalModelManager context="files" />);
-    await screen.findByText("NeMo Files Model");
-    const row = rows().find((r) => within(r).queryByText("NeMo Files Model"))!;
-    expect(within(row).getByRole("button", { name: /Activate/ })).toBeEnabled();
-    expect(within(row).queryByTestId("model-disabled-reason")).toBeNull();
   });
 });
 
 describe("adding your own model", () => {
   it("tests the chosen folder, then lists the model", async () => {
     dialog.open.mockResolvedValue("D:/models/my-onnx");
-    ipc.importModel.mockResolvedValue({ engine: "parakeet_tdt", model_id: "x", name: "my-onnx", live: true, kind: "NeMo CTC" });
+    ipc.importModel.mockResolvedValue({ engine: "parakeet_tdt", model_id: "x", name: "my-onnx", kind: "NeMo CTC" });
     render(<LocalModelManager />);
     await screen.findByText("Small English");
     await userEvent.click(screen.getByRole("button", { name: /Add model folder/ }));
@@ -224,7 +197,6 @@ describe("check speed on this PC", () => {
     audio_secs: 23.6,
     decode_secs: 3.5,
     load_secs: 2,
-    live_capable: true,
     verdict: "keeps_up_live",
     ...over,
   });
@@ -260,8 +232,7 @@ describe("check speed on this PC", () => {
     expect(within(bigRow).queryByRole("button", { name: "Check speed on this PC" })).toBeNull();
   });
 
-  it("is disabled during a meeting, and for SenseVoice (a separate program)", async () => {
-    ipc.list.mockResolvedValue(engines(small, { ...model("sense-voice-small", "SenseVoice"), can_check_speed: false }));
+  it("is disabled during a meeting", async () => {
     useMeetingStore.setState({ activeMeeting: { id: "m" } as never });
     render(<LocalModelManager />);
     await screen.findByText("Small English");
@@ -270,8 +241,6 @@ describe("check speed on this PC", () => {
     expect(button.parentElement).toHaveAttribute("data-has-tooltip");
     fireEvent.mouseEnter(button.parentElement!);
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Not during a meeting");
-    const sense = rows().find((r) => within(r).queryByText("SenseVoice"))!;
-    expect(within(sense).queryByRole("button", { name: /Check speed/ })).toBeNull();
   });
 });
 

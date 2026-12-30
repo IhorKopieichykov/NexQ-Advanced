@@ -198,43 +198,6 @@ pub fn extract_tar_bz2(archive_path: &std::path::Path, dest_dir: &std::path::Pat
     Ok(dest_dir.to_path_buf())
 }
 
-/// Extract the pinned, flat GigaAM archive into a new model directory.
-/// Only its five regular files are accepted; a partial extraction never becomes ready.
-pub fn extract_gigaam(archive_path: &Path, model_dir: &Path) -> Result<std::path::PathBuf, UserError> {
-    use std::collections::HashSet;
-    use std::fs::{self, File};
-    let install_failed = |e: &dyn std::fmt::Display| UserError::because("model.installFailed", e);
-    let parent = model_dir.parent().ok_or_else(|| install_failed(&"the model path has no parent folder"))?;
-    let staging = parent.join(format!(".gigaam-{}", uuid::Uuid::new_v4()));
-    fs::create_dir(&staging).map_err(|e| install_failed(&e))?;
-    let result = (|| {
-        let expected = ["frontend.onnx", "step.onnx", "decoder.onnx", "joint.onnx", "pieces.txt"];
-        let mut seen = HashSet::new();
-        let mut archive = tar::Archive::new(File::open(archive_path).map_err(|e| install_failed(&e))?);
-        for entry in archive.entries().map_err(|e| install_failed(&e))? {
-            let mut entry = entry.map_err(|e| install_failed(&e))?;
-            let path = entry.path().map_err(|e| install_failed(&e))?.into_owned();
-            let name = path.to_str().ok_or_else(|| UserError::new("model.packageUnexpected"))?;
-            if !expected.contains(&name) || !entry.header().entry_type().is_file() || !seen.insert(name.to_string()) {
-                log::error!("Unexpected GigaAM archive entry: {name}");
-                return Err(UserError::new("model.packageUnexpected"));
-            }
-            let mut output = File::create(staging.join(name)).map_err(|e| install_failed(&e))?;
-            std::io::copy(&mut entry, &mut output).map_err(|e| install_failed(&e))?;
-        }
-        if seen.len() != expected.len() { return Err(UserError::new("model.packageUnexpected")); }
-        crate::stt::local::streaming::gigaam::validate(&staging).map_err(|e| UserError::because("model.filesUnreadable", e))?;
-        // A folder left by an earlier, incomplete install would block the rename.
-        if model_dir.exists() {
-            fs::remove_dir_all(model_dir).map_err(|e| install_failed(&e))?;
-        }
-        fs::rename(&staging, model_dir).map_err(|e| install_failed(&e))?;
-        Ok(model_dir.to_path_buf())
-    })();
-    if result.is_err() { let _ = fs::remove_dir_all(&staging); }
-    result
-}
-
 /// Lowercase hex of a digest (sha2 0.11's output type has no `{:x}`).
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
@@ -244,30 +207,6 @@ fn hex(bytes: &[u8]) -> String {
 mod tests {
     use super::*;
     use sha2::{Digest, Sha256};
-
-    #[test]
-    fn gigaam_archive_is_published_only_when_all_expected_files_are_present() {
-        let root = std::env::temp_dir().join(format!("nexq-gigaam-extract-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir(&root).unwrap();
-        let archive = root.join("model.tar");
-        let write_archive = |names: &[&str]| {
-            let mut tar = tar::Builder::new(std::fs::File::create(&archive).unwrap());
-            for name in names {
-                let mut header = tar::Header::new_gnu();
-                header.set_size(1); header.set_mode(0o644); header.set_cksum();
-                tar.append_data(&mut header, name, &b"x"[..]).unwrap();
-            }
-            tar.finish().unwrap();
-        };
-        let dest = root.join("model");
-        write_archive(&["frontend.onnx"]);
-        assert!(extract_gigaam(&archive, &dest).is_err());
-        assert!(!dest.exists());
-        write_archive(&["frontend.onnx", "step.onnx", "decoder.onnx", "joint.onnx", "pieces.txt"]);
-        assert_eq!(extract_gigaam(&archive, &dest).unwrap(), dest);
-        assert!(crate::stt::local::streaming::gigaam::validate(&dest).is_ok());
-        std::fs::remove_dir_all(root).unwrap();
-    }
 
     #[test]
     fn sha256_hex_matches_the_standard_test_vector() {

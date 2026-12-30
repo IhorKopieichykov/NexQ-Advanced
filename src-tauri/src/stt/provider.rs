@@ -92,7 +92,7 @@ pub struct TranscriptResult {
     pub speaker: Option<String>,
     pub language: Option<String>,
     /// Optional segment ID — when set, the IPC layer uses this directly
-    /// instead of generating one from a counter. Used by dual-pass whisper.cpp.
+    /// instead of generating one from a counter.
     #[serde(skip)]
     pub segment_id: Option<String>,
     /// How long the recognized speech lasts (ms from `timestamp_ms`), when
@@ -133,62 +133,11 @@ pub fn diarized_speaker_id(tag: &str) -> Option<String> {
     Some(format!("speaker_{}", n.checked_sub(1)?))
 }
 
-/// Runtime configuration for whisper.cpp dual-pass transcription.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DualPassConfig {
-    /// Fast-pass chunk duration in seconds (default 1.0)
-    pub short_chunk_secs: f32,
-    /// Correction-pass chunk duration in seconds (default 3.0)
-    pub long_chunk_secs: f32,
-    /// Silence duration before finalizing a line (default 1.5)
-    pub pause_secs: f32,
-}
-
-impl Default for DualPassConfig {
-    fn default() -> Self {
-        Self {
-            short_chunk_secs: 1.0,
-            long_chunk_secs: 3.0,
-            pause_secs: 1.5,
-        }
-    }
-}
-
-/// Configuration common to all STT providers.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct STTProviderConfig {
-    pub language: String,
-    pub api_key: Option<String>,
-}
-
-impl Default for STTProviderConfig {
-    fn default() -> Self {
-        Self {
-            language: "en-US".to_string(),
-            api_key: None,
-        }
-    }
-}
-
 /// Supported STT provider types.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum STTProviderType {
-    GigaAm,
+    /// Deepgram Flux over WebSocket, with Flux's own turn detection.
     Deepgram,
-    /// Sub-PRD 9: OpenAI Whisper REST API
-    WhisperApi,
-    /// Sub-PRD 9: Azure Cognitive Services
-    AzureSpeech,
-    /// Microsoft's MAI-Transcribe-2-Streaming via the Speech SDK.
-    AzureMaiStreaming,
-    /// Sub-PRD 9: Groq Whisper
-    GroqWhisper,
-    /// Local Whisper.cpp engine — runs inference on a dedicated thread.
-    WhisperCpp,
-    /// Sherpa-ONNX models: Zipformer in-process, SenseVoice through the sherpa-onnx offline program.
-    SherpaOnnx,
-    /// Streaming transducers (Nemotron, Zipformer) in-process on ONNX Runtime.
-    OrtStreaming,
     /// The Parakeet models (TDT v3, Orukeet, CTC 110M) in-process on ONNX Runtime. They take a
     /// whole piece of audio at a time; `local::buffered` runs them in a meeting.
     ParakeetTdt,
@@ -199,15 +148,7 @@ pub enum STTProviderType {
 impl STTProviderType {
     pub fn as_str(&self) -> &str {
         match self {
-            STTProviderType::GigaAm => "gigaam",
             STTProviderType::Deepgram => "deepgram",
-            STTProviderType::WhisperApi => "whisper_api",
-            STTProviderType::AzureSpeech => "azure_speech",
-            STTProviderType::AzureMaiStreaming => super::cloud::azure_mai_streaming::ID,
-            STTProviderType::GroqWhisper => "groq_whisper",
-            STTProviderType::WhisperCpp => "whisper_cpp",
-            STTProviderType::SherpaOnnx => "sherpa_onnx",
-            STTProviderType::OrtStreaming => "ort_streaming",
             STTProviderType::ParakeetTdt => "parakeet_tdt",
             STTProviderType::Cartesia => "cartesia",
         }
@@ -217,15 +158,7 @@ impl STTProviderType {
     #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Option<Self> {
         match s {
-            "gigaam" => Some(STTProviderType::GigaAm),
-            "whisper_cpp" => Some(STTProviderType::WhisperCpp),
             "deepgram" => Some(STTProviderType::Deepgram),
-            "whisper_api" => Some(STTProviderType::WhisperApi),
-            "azure_speech" => Some(STTProviderType::AzureSpeech),
-            super::cloud::azure_mai_streaming::ID => Some(STTProviderType::AzureMaiStreaming),
-            "groq_whisper" => Some(STTProviderType::GroqWhisper),
-            "sherpa_onnx" => Some(STTProviderType::SherpaOnnx),
-            "ort_streaming" => Some(STTProviderType::OrtStreaming),
             "parakeet_tdt" => Some(STTProviderType::ParakeetTdt),
             "cartesia" => Some(STTProviderType::Cartesia),
             _ => None,
