@@ -67,7 +67,6 @@ export function LocalSpeechCard() {
         ...current,
         you: { ...current.you, stt_provider: FRESH_INSTALL_ENGINE, local_model_id: id },
         them: { ...current.them, stt_provider: FRESH_INSTALL_ENGINE, local_model_id: id },
-        preset_name: null,
       });
       setActiveModelForEngine(FRESH_INSTALL_ENGINE, id);
     },

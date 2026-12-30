@@ -69,7 +69,6 @@ const config = (themProvider: STTProviderType): MeetingAudioConfig => ({
   you: { role: "You", device_id: "default", is_input_device: true, stt_provider: "deepgram" },
   them: { role: "Them", device_id: "default", is_input_device: false, stt_provider: themProvider },
   recording_enabled: false,
-  preset_name: null,
 });
 
 const initial = useConfigStore.getState();

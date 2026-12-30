@@ -71,7 +71,7 @@ const emit = (name: string, payload: unknown) =>
 
 const you = (device_id = "default"): PartyAudioConfig => ({ role: "You", device_id, is_input_device: true, stt_provider: "deepgram" });
 const them = (device_id = "default", is_input_device = false): PartyAudioConfig => ({ role: "Them", device_id, is_input_device, stt_provider: "deepgram" });
-const audio = (y: PartyAudioConfig, t: PartyAudioConfig): MeetingAudioConfig => ({ you: y, them: t, recording_enabled: false, preset_name: null });
+const audio = (y: PartyAudioConfig, t: PartyAudioConfig): MeetingAudioConfig => ({ you: y, them: t, recording_enabled: false });
 const app = (exe: string, name: string, over: Partial<AudioApp> = {}): AudioApp => ({ exe, name, call_app: false, playing: false, icon: null, ...over });
 
 const BROWSERS = [

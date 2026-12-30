@@ -218,12 +218,6 @@
       "reason": "Sample meeting title for the dev-only preview (port 5173 with ?demo), never shipped UI."
     },
     {
-      "file": "settings/presets.ts",
-      "kind": "prose",
-      "match": "Local Only (Parakeet)",
-      "reason": "The saved id of a preset (`preset_name`), kept so a saved choice still matches. Its shown name is in the audio catalog."
-    },
-    {
       "file": "stores/configStore.ts",
       "kind": "prose",
       "match": "Model activated",

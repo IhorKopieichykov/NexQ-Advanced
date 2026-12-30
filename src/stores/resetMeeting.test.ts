@@ -96,7 +96,6 @@ describe("people in a room follows the Room engine, not the You engine", () => {
       you: { role: "You", device_id: "default", is_input_device: true, stt_provider: you },
       them: { role: "Them", device_id: "default", is_input_device: true, stt_provider: them },
       recording_enabled: false,
-      preset_name: null,
     }) as never;
   const set = (over: Record<string, unknown>) => {
     const config = useConfigStore.getState();

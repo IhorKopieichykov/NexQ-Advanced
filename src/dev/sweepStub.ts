@@ -310,7 +310,6 @@ export function installSweepStub(): void {
       you: { role: "You", device_id: youMic, is_input_device: true, stt_provider: "deepgram" },
       them: { role: "Them", device_id: themMic, is_input_device: them === "mic", stt_provider: "deepgram" },
       recording_enabled: false,
-      preset_name: null,
     };
     if (them === "app") state.store.themAudioSource = { mode: "app", exe: "chrome.exe", name: "Google Chrome" };
     if (them === "auto") state.store.themAudioSource = { mode: "call_app_auto" };

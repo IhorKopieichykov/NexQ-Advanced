@@ -478,11 +478,10 @@ describe("configStore: a saved STT config loads exactly as saved", () => {
     stt_provider: provider,
     ...(model ? { local_model_id: model } : {}),
   });
-  const v310 = (you: Side, them: Side, preset: string | null = "My preset") => ({
+  const v310 = (you: Side, them: Side) => ({
     you,
     them,
     recording_enabled: false,
-    preset_name: preset,
   });
 
   const engines = (downloaded: boolean) =>
@@ -501,7 +500,7 @@ describe("configStore: a saved STT config loads exactly as saved", () => {
     "web_speech + windows_native (Them on system audio)": v310(side("You", "web_speech", true), side("Them", "windows_native", false)),
     "deepgram + whisper_cpp": v310(side("You", "deepgram", true), side("Them", "whisper_cpp", false, "base")),
     "whisper_cpp + deepgram": v310(side("You", "whisper_cpp", true, "base"), side("Them", "deepgram", false)),
-    "In-Person preset on whisper_cpp": v310(side("You", "web_speech", true), side("Them", "whisper_cpp", true, "base"), "In-Person"),
+    "two microphones, Them on whisper_cpp": v310(side("You", "web_speech", true), side("Them", "whisper_cpp", true, "base")),
   };
 
   for (const downloaded of [true, false]) {
@@ -933,7 +932,6 @@ describe("configStore: audio source for Them", () => {
       you: { role: "You", device_id: "mic", is_input_device: true, stt_provider: "deepgram" },
       them: { role: "Them", device_id: "default", is_input_device: false, stt_provider: "deepgram" },
       recording_enabled: true,
-      preset_name: null,
     });
     const store = await freshStore();
     await store.getState().loadConfig();

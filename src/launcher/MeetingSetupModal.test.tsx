@@ -168,7 +168,6 @@ describe("MeetingSetupModal room microphone", () => {
         you: { role: "You", device_id: "usb-mic", is_input_device: true, stt_provider: "deepgram" },
         them: { role: "Them", device_id: "speakers", is_input_device: false, stt_provider: "deepgram" },
         recording_enabled: false,
-        preset_name: null,
       },
     });
     mockIPC((cmd) => (cmd === "list_audio_devices" ? JSON.stringify(devices) : []));

@@ -55,7 +55,6 @@ function configWith(them: PartyAudioConfig): MeetingAudioConfig {
     you: { role: "You", device_id: "default", is_input_device: true, stt_provider: "deepgram" },
     them,
     recording_enabled: false,
-    preset_name: null,
   };
 }
 

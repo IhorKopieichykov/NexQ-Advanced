@@ -221,7 +221,7 @@ describe("an in-person meeting's room microphone", () => {
     const { useConfigStore } = await import("./configStore");
     savedAudio = useConfigStore.getState().meetingAudioConfig;
     useConfigStore.setState({
-      meetingAudioConfig: { you: { ...you }, them: { ...them }, recording_enabled: false, preset_name: null },
+      meetingAudioConfig: { you: { ...you }, them: { ...them }, recording_enabled: false },
     });
   });
 

@@ -44,7 +44,6 @@ const config: MeetingAudioConfig = {
   you: { role: "You", device_id: "default", is_input_device: true, stt_provider: "web_speech" },
   them: { role: "Them", device_id: "default", is_input_device: false, stt_provider: "deepgram" },
   recording_enabled: false,
-  preset_name: null,
 };
 
 beforeEach(() => {

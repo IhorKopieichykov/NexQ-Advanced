@@ -1,35 +1,5 @@
 {
   "intro": "Elige lo que NexQ oye en cada lado de una reunión y qué motor lo escribe.",
-  "presets": {
-    "label": "Ajustes predefinidos",
-    "applied": "Ajuste predefinido \"{{name}}\" aplicado",
-    "free": {
-      "name": "Gratis",
-      "description": "Web Speech para ti (sin clave, pero el audio de tu micrófono va a un servicio en la nube), Parakeet TDT en tu equipo para la otra parte (descarga única del modelo)"
-    },
-    "bestQuality": {
-      "name": "Mejor calidad (en línea)",
-      "description": "Deepgram en la nube, el más rápido y preciso. El audio de tu reunión va a Deepgram."
-    },
-    "fullyOffline": {
-      "name": "Totalmente sin conexión",
-      "description": "Sherpa-ONNX: no necesita internet",
-      "badge": "Gratis"
-    },
-    "allCloud": {
-      "name": "Todo en la nube",
-      "description": "Deepgram para ambas partes"
-    },
-    "localOnly": {
-      "name": "Solo local (Parakeet)",
-      "description": "Parakeet TDT para ambas partes, sin conexión y gratis (descarga única del modelo)",
-      "badge": "Recomendado"
-    },
-    "inPerson": {
-      "name": "Presencial",
-      "description": "Ambas partes usan entrada de micrófono: Web Speech para ti, Parakeet TDT para el segundo micrófono (descarga única del modelo)"
-    }
-  },
   "language": {
     "label": "Idioma de transcripción",
     "help": "El idioma en que se escriben ambos lados, salvo que un lado elija el suyo. La detección automática solo funciona con unos pocos motores.",

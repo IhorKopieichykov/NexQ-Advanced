@@ -963,7 +963,6 @@ export interface MeetingAudioConfig {
   you: PartyAudioConfig;
   them: PartyAudioConfig;
   recording_enabled: boolean;
-  preset_name: string | null;
   audio_mode?: AudioMode;
   noise_preset?: string;
 }

@@ -28,7 +28,6 @@ const audioConfig: MeetingAudioConfig = {
   you: { role: "You", device_id: "mic", is_input_device: true, stt_provider: "web_speech" },
   them: { role: "Them", device_id: "out", is_input_device: false, stt_provider: "parakeet_tdt" },
   recording_enabled: false,
-  preset_name: null,
 };
 
 /** Feed `seconds` of audio for a source, one level event every 150 ms. */

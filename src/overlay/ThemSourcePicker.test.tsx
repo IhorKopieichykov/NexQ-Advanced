@@ -153,7 +153,6 @@ describe("ThemSourcePicker", () => {
         you: { role: "You", device_id: "default", is_input_device: true, stt_provider: "web_speech" },
         them: { role: "Them", device_id: "default", is_input_device: true, stt_provider: "parakeet_tdt" },
         recording_enabled: false,
-        preset_name: null,
       },
     });
     try {

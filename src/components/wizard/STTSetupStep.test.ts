@@ -30,7 +30,6 @@ function configWith(you: string, them: string) {
     you: { role: "You", device_id: "default", is_input_device: true, stt_provider: you },
     them: { role: "Them", device_id: "default", is_input_device: false, stt_provider: them },
     recording_enabled: false,
-    preset_name: null,
   };
 }
 

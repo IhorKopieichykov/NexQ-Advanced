@@ -96,7 +96,6 @@ export function docsStoreDefaults(params: URLSearchParams): Record<string, unkno
       you: { role: "You", device_id: DOCS_MIC, is_input_device: true, stt_provider: "parakeet_tdt" },
       them: { role: "Them", device_id: DOCS_SPEAKERS, is_input_device: false, stt_provider: "parakeet_tdt" },
       recording_enabled: true,
-      preset_name: null,
     },
     ai_action_configs: {
       instructionPresets: { tone: "Professional", format: "bullets", length: "standard", opinion: null },

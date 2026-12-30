@@ -50,7 +50,6 @@ export function freshInstallAudioConfig(devices: { micDeviceId?: string | null; 
       local_model_id: FRESH_INSTALL_MODEL,
     },
     recording_enabled: devices.recordingEnabled ?? false,
-    preset_name: null,
   };
 }
 
@@ -97,20 +96,18 @@ export function legacyDeviceAudioConfig(saved: {
 /**
  * A saved config can name an engine this platform can't run: Windows Speech on macOS or Linux, Web Speech
  * on Linux (3.6.0 offered both, so a config saved there may hold them). Each such engine, in the audio
- * config (either side), in the saved top-level provider and in the custom presets, becomes the engine a
- * fresh install starts on (Parakeet on this PC; "needs setup" until its model is downloaded). Everything
+ * config (either side) and in the saved top-level provider, becomes the engine a fresh install starts on
+ * (Parakeet on this PC; "needs setup" until its model is downloaded). Everything
  * else in the config stays. `changed` says whether anything moved, so the caller saves and tells once.
  */
 export function withoutUnrunnableEngines(
   saved: {
     meetingAudioConfig: MeetingAudioConfig | null;
-    customPresets: MeetingAudioConfig[] | undefined;
     sttProvider: STTProviderType | undefined;
   },
   offered: (provider: STTProviderType) => boolean,
 ): {
   meetingAudioConfig: MeetingAudioConfig | null;
-  customPresets: MeetingAudioConfig[] | undefined;
   sttProvider: STTProviderType | undefined;
   changed: boolean;
 } {
@@ -125,15 +122,13 @@ export function withoutUnrunnableEngines(
     const fixed = { ...config, you: side(config.you), them: side(config.them) };
     if (!moved) return config;
     changed = true;
-    // It no longer is the preset it was saved as.
-    return { ...fixed, preset_name: null };
+    return fixed;
   };
   const meetingAudioConfig = saved.meetingAudioConfig ? fixConfig(saved.meetingAudioConfig) : saved.meetingAudioConfig;
-  const customPresets = Array.isArray(saved.customPresets) ? saved.customPresets.map(fixConfig) : saved.customPresets;
   let sttProvider = saved.sttProvider;
   if (sttProvider && !offered(sttProvider)) {
     sttProvider = FRESH_INSTALL_ENGINE;
     changed = true;
   }
-  return { meetingAudioConfig, customPresets, sttProvider, changed };
+  return { meetingAudioConfig, sttProvider, changed };
 }

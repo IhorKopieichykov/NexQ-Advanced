@@ -46,7 +46,7 @@ const side = (role: "You" | "Them", provider: string, input: boolean, model?: st
   stt_provider: provider,
   ...(model ? { local_model_id: model } : {}),
 });
-const audio = (you: ReturnType<typeof side>, them: ReturnType<typeof side>) => ({ you, them, recording_enabled: false, preset_name: null });
+const audio = (you: ReturnType<typeof side>, them: ReturnType<typeof side>) => ({ you, them, recording_enabled: false });
 
 const deepgram = (over: Record<string, unknown> = {}) => ({
   model: "nova-3",

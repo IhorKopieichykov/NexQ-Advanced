@@ -82,7 +82,6 @@ export function STTSetupStep() {
     const updated: MeetingAudioConfig = {
       ...current,
       [side]: { ...party, stt_provider: provider, local_model_id: undefined },
-      preset_name: null,
     };
     setMeetingAudioConfig(updated);
   };

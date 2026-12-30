@@ -1,35 +1,5 @@
 {
   "intro": "选择 NexQ 在会议两方各听什么，以及用哪个引擎把它记录下来。",
-  "presets": {
-    "label": "预设",
-    "applied": "已应用预设“{{name}}”",
-    "free": {
-      "name": "免费",
-      "description": "你用 Web Speech（无需密钥，但你的麦克风音频会发送到云服务），对方用本机的 Parakeet TDT（需一次性下载模型）"
-    },
-    "bestQuality": {
-      "name": "最佳质量（在线）",
-      "description": "Deepgram 云端，最快也最准确。你的会议音频会发送给 Deepgram。"
-    },
-    "fullyOffline": {
-      "name": "完全离线",
-      "description": "Sherpa-ONNX：无需联网",
-      "badge": "免费"
-    },
-    "allCloud": {
-      "name": "全部云端",
-      "description": "两方都用 Deepgram"
-    },
-    "localOnly": {
-      "name": "仅本地（Parakeet）",
-      "description": "两方都用 Parakeet TDT，离线且免费（需一次性下载模型）",
-      "badge": "推荐"
-    },
-    "inPerson": {
-      "name": "线下",
-      "description": "两方都使用麦克风输入：你用 Web Speech，第二个麦克风用 Parakeet TDT（需一次性下载模型）"
-    }
-  },
   "language": {
     "label": "转录语言",
     "help": "两方所用的书写语言，除非某一方自行选择语言。自动检测只适用于少数引擎。",

@@ -52,7 +52,6 @@ const setup = (youProvider: STTProviderType, themProvider: STTProviderType, mode
   you: { role: "You", device_id: "default", is_input_device: true, stt_provider: youProvider },
   them: { role: "Them", device_id: "default", is_input_device: false, stt_provider: themProvider },
   recording_enabled: true,
-  preset_name: null,
   audio_mode: mode,
 });
 

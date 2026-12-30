@@ -27,7 +27,6 @@ const config: MeetingAudioConfig = {
   you: { role: "You", device_id: "mic", is_input_device: true, stt_provider: "deepgram" },
   them: { role: "Them", device_id: "out", is_input_device: false, stt_provider: "deepgram" },
   recording_enabled: false,
-  preset_name: null,
 };
 
 describe("the speech-to-text quick switcher in the footer", () => {

@@ -1,35 +1,5 @@
 {
   "intro": "会議の各側でNexQが何を聞き取るか、どのエンジンが文字に起こすかを選びます。",
-  "presets": {
-    "label": "プリセット",
-    "applied": "プリセット「{{name}}」を適用しました",
-    "free": {
-      "name": "無料",
-      "description": "自分はWeb Speech（キー不要ですが、マイクの音声はクラウドサービスに送られます）、相手側はこのPC上のParakeet TDT（モデルの初回ダウンロードのみ）"
-    },
-    "bestQuality": {
-      "name": "最高品質（オンライン）",
-      "description": "Deepgramクラウドで、最速かつ最も高精度です。会議の音声はDeepgramに送信されます。"
-    },
-    "fullyOffline": {
-      "name": "完全オフライン",
-      "description": "Sherpa-ONNX: インターネット接続は不要です",
-      "badge": "無料"
-    },
-    "allCloud": {
-      "name": "すべてクラウド",
-      "description": "両側ともDeepgram"
-    },
-    "localOnly": {
-      "name": "ローカルのみ（Parakeet）",
-      "description": "両側ともParakeet TDT。オフラインで無料です（モデルの初回ダウンロードのみ）",
-      "badge": "推奨"
-    },
-    "inPerson": {
-      "name": "対面",
-      "description": "両側ともマイク入力：自分はWeb Speech、2本目のマイクはParakeet TDT（モデルの初回ダウンロードのみ）"
-    }
-  },
   "language": {
     "label": "文字起こしの言語",
     "help": "両側の文字起こしに使う言語です。側ごとに言語を選んだ場合はそちらが優先されます。自動検出に対応しているエンジンは一部のみです。",

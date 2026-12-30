@@ -248,7 +248,6 @@ export function ServiceStatusBar({ compact = false }: { compact?: boolean }) {
     setMeetingAudioConfig({
       ...meetingAudioConfig,
       [party]: { ...meetingAudioConfig[party], ...updates },
-      preset_name: null,
     });
     setPickerOpen(null);
   }, [meetingAudioConfig, setMeetingAudioConfig]);

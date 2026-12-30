@@ -24,7 +24,7 @@ export function updatePartyConfig(
 ): MeetingAudioConfig {
   const merged = { ...config[party], ...updates };
   if (!merged.language) delete merged.language;
-  return { ...config, [party]: merged, preset_name: null };
+  return { ...config, [party]: merged };
 }
 
 export interface SideProblems {

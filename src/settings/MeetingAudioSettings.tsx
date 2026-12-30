@@ -46,7 +46,6 @@ import {
   Cpu,
   Info,
 } from "lucide-react";
-import { type MeetingPreset, applyPreset, presetsOffered } from "./presets";
 import { ThemListenTo } from "./ThemListenTo";
 import { AudioLevelsBox } from "./AudioLevelsBox";
 import { changeListenTo, changeThemDevice } from "./listenTo";
@@ -344,19 +343,6 @@ export function MeetingAudioSettings() {
     }
   }
 
-  function handlePresetSelect(preset: MeetingPreset) {
-    const allDevices = [...devices.inputs, ...devices.outputs];
-    const resolved = applyPreset(preset, allDevices);
-    // A preset picks devices and providers; the languages people chose stay.
-    for (const side of ["you", "them"] as const) {
-      const language = config[side].language;
-      const gigaam_context_ms = config[side].gigaam_context_ms;
-      if (language || gigaam_context_ms) resolved[side] = { ...resolved[side], language, gigaam_context_ms };
-    }
-    setMeetingAudioConfig(resolved);
-    showToast(t("presets.applied", { name: t(`presets.${preset.id}.name`) }), "success");
-  }
-
   // "You": one control for the source (a microphone, or an output a virtual cable plays on).
   const youOptions: SelectOption[] = [
     { value: `in:${DEFAULT_DEVICE}`, label: loadingDevices ? t("device.loading") : t("device.defaultMic") },
@@ -399,35 +385,7 @@ export function MeetingAudioSettings() {
     <div className="flex flex-col gap-4">
       <p className="ui-meta text-muted-foreground">{t("intro")}</p>
 
-      {/* ── Quick Presets ── */}
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/20 bg-card/40 px-4 py-2.5">
-        <div role="group" aria-label={t("presets.label")} className="flex min-w-0 flex-1 basis-72 flex-wrap items-center gap-2">
-          <span className="mr-1 shrink-0 text-meta font-semibold uppercase tracking-wider text-muted-foreground/60">
-            {t("presets.label")}
-          </span>
-          {presetsOffered().map((preset) => (
-            <Tooltip key={preset.name} content={t(`presets.${preset.id}.description`)}>
-              <button
-                type="button"
-                onClick={() => handlePresetSelect(preset)}
-                disabled={controlsDisabled}
-                aria-pressed={config.preset_name === preset.name}
-                className={`cursor-pointer rounded-lg border px-3 py-1 text-xs font-medium transition-all duration-150 active:scale-95 disabled:cursor-default disabled:opacity-50 disabled:active:scale-100 ${
-                  config.preset_name === preset.name
-                    ? "border-primary/50 bg-primary/10 text-primary shadow-sm shadow-primary/10"
-                    : "border-border/30 text-muted-foreground/70 hover:border-border/60 hover:bg-accent/40 hover:text-foreground"
-                }`}
-              >
-                {t(`presets.${preset.id}.name`)}
-                {preset.badge && (
-                  <span className="ml-1.5 rounded-full bg-primary/10 px-1.5 py-0.5 text-meta font-medium text-primary">
-                    {t(`presets.${preset.id}.badge`)}
-                  </span>
-                )}
-              </button>
-            </Tooltip>
-          ))}
-        </div>
         <div data-help-row className="flex shrink-0 items-center gap-1">
           <span className="ui-meta font-semibold uppercase tracking-wider text-muted-foreground/60">{t("language.label")}</span>
           <Select

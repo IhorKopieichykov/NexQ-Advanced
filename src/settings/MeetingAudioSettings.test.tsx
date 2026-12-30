@@ -43,7 +43,6 @@ const initialConfig: MeetingAudioConfig = {
   you: { role: "You", device_id: 'Studio: USB "Audio"', is_input_device: true, stt_provider: "deepgram" },
   them: { role: "Them", device_id: 'Studio: USB "Audio"', is_input_device: true, stt_provider: "deepgram" },
   recording_enabled: false,
-  preset_name: null,
 };
 
 /** Open one of our selects by its name and pick an option by the start of its name. */
@@ -155,7 +154,6 @@ it("selects Auto-detect and identifies the channel that needs a different STT en
 
 describe("the controls wait for the saved settings to load", () => {
   const gatedControls = () => [
-    ...within(screen.getByRole("group", { name: "Presets" })).getAllByRole("button"),
     screen.getByRole("combobox", { name: "You source" }),
     screen.getByRole("button", { name: "You speech-to-text provider" }),
     screen.getByRole("button", { name: "Them speech-to-text provider" }),
@@ -168,7 +166,7 @@ describe("the controls wait for the saved settings to load", () => {
     const user = userEvent.setup();
     render(<MeetingAudioSettings />);
     const controls = gatedControls();
-    expect(controls.length).toBeGreaterThan(5);
+    expect(controls).toHaveLength(4);
     for (const control of controls) expect(control).toBeDisabled();
 
     // Clicking a disabled control does nothing: nothing is saved over the placeholder config.
@@ -348,22 +346,6 @@ describe("a language for each side", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     await act(async () => useConfigStore.setState({ sttLanguage: "uk-UA" }));
     expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  it("keeps the chosen languages when a preset is applied", async () => {
-    useConfigStore.setState({
-      meetingAudioConfig: {
-        ...initialConfig,
-        you: { ...initialConfig.you, language: "en-US" },
-        them: { ...initialConfig.them, language: "es-ES" },
-      },
-    });
-    const user = userEvent.setup();
-    render(<MeetingAudioSettings />);
-    await user.click(screen.getByRole("button", { name: "All Cloud" }));
-    const saved = useConfigStore.getState().meetingAudioConfig!;
-    expect(saved.preset_name).toBe("All Cloud");
-    expect([saved.you.language, saved.them.language]).toEqual(["en-US", "es-ES"]);
   });
 });
 

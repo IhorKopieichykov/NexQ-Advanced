@@ -307,7 +307,7 @@ describe("the download: progress, cancel, try again", () => {
 
 describe("a config saved by an earlier version", () => {
   const side = (role: "You" | "Them", provider: string, input: boolean) => ({ role, device_id: "default", is_input_device: input, stt_provider: provider });
-  const audio = (preset: string | null) => ({ you: side("You", "web_speech", true), them: side("Them", "deepgram", false), recording_enabled: false, preset_name: preset });
+  const audio = (preset: string | null) => ({ you: side("You", "web_speech", true), them: side("Them", "deepgram", false), recording_enabled: false });
   // v3.1.0: Web Speech for You and Deepgram for Them, an AI provider, a finished first run.
   // v3.3.0 adds the Them source, a proxy and the name of the preset that was applied.
   const V310 = () => new Map<string, unknown>([["sttProvider", "deepgram"], ["llmProvider", "openai"], ["firstRunCompleted", true], ["meetingAudioConfig", audio(null)]]);

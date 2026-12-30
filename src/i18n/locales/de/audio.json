@@ -1,35 +1,5 @@
 {
   "intro": "Legen Sie fest, was NexQ auf jeder Seite eines Meetings hört und welche Engine es aufschreibt.",
-  "presets": {
-    "label": "Voreinstellungen",
-    "applied": "Voreinstellung „{{name}}“ angewendet",
-    "free": {
-      "name": "Kostenlos",
-      "description": "Web Speech für Sie (kein Schlüssel, aber das Audio Ihres Mikrofons geht an einen Clouddienst), Parakeet TDT auf Ihrem Computer für die andere Seite (einmaliger Modell-Download)"
-    },
-    "bestQuality": {
-      "name": "Beste Qualität (online)",
-      "description": "Deepgram Cloud, am schnellsten und genauesten. Das Audio Ihres Meetings geht an Deepgram."
-    },
-    "fullyOffline": {
-      "name": "Komplett offline",
-      "description": "Sherpa-ONNX: kein Internet nötig",
-      "badge": "Kostenlos"
-    },
-    "allCloud": {
-      "name": "Alles in der Cloud",
-      "description": "Deepgram für beide Seiten"
-    },
-    "localOnly": {
-      "name": "Nur lokal (Parakeet)",
-      "description": "Parakeet TDT für beide Seiten, offline und kostenlos (einmaliger Modell-Download)",
-      "badge": "Empfohlen"
-    },
-    "inPerson": {
-      "name": "Vor Ort",
-      "description": "Beide Seiten nutzen einen Mikrofoneingang: Web Speech für Sie, Parakeet TDT für das zweite Mikrofon (einmaliger Modell-Download)"
-    }
-  },
   "language": {
     "label": "Transkriptionssprache",
     "help": "Die Sprache, in der beide Seiten geschrieben werden, sofern eine Seite nicht ihre eigene wählt. Die automatische Erkennung funktioniert nur mit einigen Engines.",

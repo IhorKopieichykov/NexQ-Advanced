@@ -494,7 +494,6 @@ interface ConfigState {
   meetingAudioConfig: MeetingAudioConfig | null;
 
   // User-saved custom presets (persisted)
-  customPresets: MeetingAudioConfig[];
 
   // Local STT — globally active whisper model (e.g., "base", "small")
   activeWhisperModel: string | null;
@@ -717,8 +716,6 @@ interface ConfigState {
   setSystemDeviceId: (id: string | null) => void;
   setRecordingEnabled: (enabled: boolean) => void;
   setMeetingAudioConfig: (config: MeetingAudioConfig) => void;
-  saveCustomPreset: (name: string) => void;
-  deleteCustomPreset: (name: string) => void;
   setActiveWhisperModel: (modelId: string | null) => void;
   setActiveModelForEngine: (engineId: string, modelId: string | null) => void;
   getActiveModelForEngine: (engineId: string) => string | null;
@@ -853,7 +850,6 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
   systemDeviceId: null,
   recordingEnabled: false,
   meetingAudioConfig: null,
-  customPresets: [],
   activeWhisperModel: null,
   activeModelPerEngine: {},
   verifiedCloudProviders: [],
@@ -1104,25 +1100,6 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
     persistValue("recordingEnabled", config.recording_enabled);
     // A side's engine decides who tells speakers apart.
     pushLocalDiarization(get());
-  },
-  saveCustomPreset: (name) => {
-    const state = useConfigStore.getState();
-    if (!state.meetingAudioConfig) return;
-    const preset: MeetingAudioConfig = {
-      ...state.meetingAudioConfig,
-      preset_name: name,
-    };
-    // Replace if exists, else append
-    const existing = state.customPresets.filter((p) => p.preset_name !== name);
-    const updated = [...existing, preset];
-    set({ customPresets: updated });
-    persistValue("customPresets", updated);
-  },
-  deleteCustomPreset: (name) => {
-    const state = useConfigStore.getState();
-    const updated = state.customPresets.filter((p) => p.preset_name !== name);
-    set({ customPresets: updated });
-    persistValue("customPresets", updated);
   },
   setActiveWhisperModel: (modelId) => {
     set({ activeWhisperModel: modelId });
@@ -1643,7 +1620,6 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       const systemDeviceId = await store.get<string | null>("systemDeviceId");
       const recordingEnabled = await store.get<boolean>("recordingEnabled");
       const meetingAudioConfig = await store.get<MeetingAudioConfig>("meetingAudioConfig");
-      const customPresets = await store.get<MeetingAudioConfig[]>("customPresets");
       const autoTrigger = await store.get<boolean>("autoTrigger");
       const autoSummary = await store.get<boolean>("autoSummary");
       const aiTitles = await store.get<boolean>("aiTitles");
@@ -1854,18 +1830,15 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       // A config saved by 3.6.0 on Linux or macOS can hold an engine that platform can't run (Windows Speech,
       // Web Speech on Linux). Those move once to the fresh-install engine, saved so the next load finds nothing
       // to move; the rest of the config stays as it was. A quiet notice says so (first load only).
-      let resolvedCustomPresets = customPresets;
       if (!alreadyLoaded) {
         const moved = withoutUnrunnableEngines(
-          { meetingAudioConfig: resolvedMeetingConfig, customPresets, sttProvider: resolvedSttProvider },
+          { meetingAudioConfig: resolvedMeetingConfig, sttProvider: resolvedSttProvider },
           (provider) => sttEngineOffered(provider),
         );
         if (moved.changed) {
           resolvedMeetingConfig = moved.meetingAudioConfig;
-          resolvedCustomPresets = moved.customPresets;
           resolvedSttProvider = moved.sttProvider;
           if (resolvedMeetingConfig) await store.set("meetingAudioConfig", resolvedMeetingConfig);
-          if (resolvedCustomPresets != null) await store.set("customPresets", resolvedCustomPresets);
           if (resolvedSttProvider) await store.set("sttProvider", resolvedSttProvider);
           console.log("[configStore] Moved a speech engine this platform can't run to Parakeet TDT");
           void import("./toastStore").then(({ showToast }) => showToast(i18n.t("app:config.engineMoved"), "info"));
@@ -1911,7 +1884,6 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         ...(systemDeviceId !== undefined && { systemDeviceId }),
         ...(recordingEnabled != null && { recordingEnabled }),
         ...(resolvedMeetingConfig != null && { meetingAudioConfig: resolvedMeetingConfig }),
-        ...(resolvedCustomPresets != null && { customPresets: resolvedCustomPresets }),
         ...(autoTrigger != null && { autoTrigger }),
         ...(autoSummary != null && { autoSummary }),
         ...(aiTitles != null && { aiTitles }),

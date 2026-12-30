@@ -89,7 +89,7 @@ async function mountHook(label: "launcher" | "overlay", config: Record<string, u
     ({ role, device_id: "default", is_input_device, stt_provider: "deepgram" as const, is_recording: false });
   useConfigStore.setState({
     stealthShortcut: "",
-    meetingAudioConfig: { you: side("You", true), them: side("Them", false), recording_enabled: false, preset_name: null },
+    meetingAudioConfig: { you: side("You", true), them: side("Them", false), recording_enabled: false },
     ...config,
   });
   stores.push(useMeetingStore);
@@ -606,7 +606,7 @@ describe("voice note shortcut", () => {
     await mountHook("launcher", {
       globalShortcutsOn: ["voiceNote"],
       voiceNoteEngine: { id: "parakeet_tdt", model: "parakeet-v3" },
-      meetingAudioConfig: { you, them: { ...you, role: "Them", device_id: "out", is_input_device: false }, recording_enabled: false, preset_name: null },
+      meetingAudioConfig: { you, them: { ...you, role: "Them", device_id: "out", is_input_device: false }, recording_enabled: false },
     });
     await waitFor(() => expect(shortcuts.has("CmdOrCtrl+Shift+U")).toBe(true));
     await act(async () => { shortcuts.get("CmdOrCtrl+Shift+U")!({ state: "Pressed" }); });

@@ -21,7 +21,6 @@ const cfg = (you: STTProviderType, them: STTProviderType, themInput = false): Me
   you: party("You", you, true),
   them: party("Them", them, themInput),
   recording_enabled: false,
-  preset_name: null,
 });
 
 describe("sttSetupIssues", () => {

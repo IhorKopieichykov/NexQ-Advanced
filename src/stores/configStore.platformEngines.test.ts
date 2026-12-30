@@ -32,21 +32,19 @@ const party = (role: "You" | "Them", provider: STTProviderType, input: boolean, 
   language: "de",
   ...(model ? { local_model_id: model } : {}),
 });
-const config = (you: STTProviderType, them: STTProviderType, name: string | null = "Free"): MeetingAudioConfig => ({
+const config = (you: STTProviderType, them: STTProviderType): MeetingAudioConfig => ({
   you: party("You", you, true),
   them: party("Them", them, false),
   recording_enabled: true,
-  preset_name: name,
 });
 
 const linux = (provider: STTProviderType) => provider !== "web_speech" && provider !== "windows_native";
 
 describe("withoutUnrunnableEngines", () => {
-  it("moves an engine the platform can't run to Parakeet, in both sides, the top-level provider and the presets", () => {
+  it("moves an engine the platform can't run to Parakeet, in both sides and the top-level provider", () => {
     const out = withoutUnrunnableEngines(
       {
         meetingAudioConfig: config("web_speech", "windows_native"),
-        customPresets: [config("web_speech", "parakeet_tdt", "Mine"), config("deepgram", "deepgram", "Cloud")],
         sttProvider: "windows_native",
       },
       linux,
@@ -57,24 +55,20 @@ describe("withoutUnrunnableEngines", () => {
       you: { stt_provider: "parakeet_tdt", local_model_id: "parakeet-tdt-0.6b-v3-int8", language: "de", device_id: "default" },
       them: { stt_provider: "parakeet_tdt", local_model_id: "parakeet-tdt-0.6b-v3-int8" },
       recording_enabled: true,
-      preset_name: null,
     });
-    expect(out.customPresets?.[0]).toMatchObject({ you: { stt_provider: "parakeet_tdt" }, preset_name: null });
-    // A preset with nothing to move stays as it was, name included.
-    expect(out.customPresets?.[1]).toEqual(config("deepgram", "deepgram", "Cloud"));
   });
 
   it("changes nothing when every engine runs here", () => {
-    const input = { meetingAudioConfig: config("deepgram", "parakeet_tdt"), customPresets: [config("whisper_cpp", "whisper_cpp")], sttProvider: "deepgram" as const };
+    const input = { meetingAudioConfig: config("deepgram", "parakeet_tdt"), sttProvider: "deepgram" as const };
     const out = withoutUnrunnableEngines(input, linux);
     expect(out.changed).toBe(false);
     expect(out.meetingAudioConfig).toBe(input.meetingAudioConfig);
     expect(out.sttProvider).toBe("deepgram");
   });
 
-  it("copes with a config that has no presets or no audio config", () => {
-    const out = withoutUnrunnableEngines({ meetingAudioConfig: null, customPresets: undefined, sttProvider: undefined }, linux);
-    expect(out).toEqual({ meetingAudioConfig: null, customPresets: undefined, sttProvider: undefined, changed: false });
+  it("copes with a config that has no audio config", () => {
+    const out = withoutUnrunnableEngines({ meetingAudioConfig: null, sttProvider: undefined }, linux);
+    expect(out).toEqual({ meetingAudioConfig: null, sttProvider: undefined, changed: false });
   });
 });
 
@@ -94,7 +88,6 @@ describe("configStore: an old saved config on Linux", () => {
 
   function oldLinuxConfig() {
     saved.set("meetingAudioConfig", config("web_speech", "windows_native"));
-    saved.set("customPresets", [config("web_speech", "parakeet_tdt", "Mine")]);
     saved.set("sttProvider", "web_speech");
     saved.set("firstRunCompleted", true);
   }
@@ -107,10 +100,8 @@ describe("configStore: an old saved config on Linux", () => {
     expect(state.meetingAudioConfig?.them.stt_provider).toBe("parakeet_tdt");
     expect(state.meetingAudioConfig?.you.language).toBe("de");
     expect(state.sttProvider).toBe("parakeet_tdt");
-    expect(state.customPresets[0].you.stt_provider).toBe("parakeet_tdt");
     expect((saved.get("meetingAudioConfig") as MeetingAudioConfig).you.stt_provider).toBe("parakeet_tdt");
     expect(saved.get("sttProvider")).toBe("parakeet_tdt");
-    expect((saved.get("customPresets") as MeetingAudioConfig[])[0].you.stt_provider).toBe("parakeet_tdt");
 
     const { useToastStore } = await import("../stores/toastStore");
     await vi.waitFor(() => expect(useToastStore.getState().toasts.map((t) => t.type)).toEqual(["info"]));
@@ -128,12 +119,12 @@ describe("configStore: an old saved config on Linux", () => {
   });
 
   it("leaves a config that runs here exactly as it was saved", async () => {
-    const cfg = config("deepgram", "parakeet_tdt", "Mine");
+    const cfg = config("deepgram", "parakeet_tdt");
     saved.set("meetingAudioConfig", cfg);
     saved.set("sttProvider", "deepgram");
     saved.set("firstRunCompleted", true);
     const store = await openWindow();
-    expect(store.getState().meetingAudioConfig).toMatchObject({ you: { stt_provider: "deepgram" }, preset_name: "Mine" });
+    expect(store.getState().meetingAudioConfig).toMatchObject({ you: { stt_provider: "deepgram" } });
     expect(saved.get("sttProvider")).toBe("deepgram");
   });
 });

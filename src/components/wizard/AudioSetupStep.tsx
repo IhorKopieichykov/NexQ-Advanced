@@ -105,7 +105,6 @@ export function AudioSetupStep() {
         device_id: deviceId,
         is_input_device: isInput,
       },
-      preset_name: null,
     };
     setMeetingAudioConfig(updated);
 

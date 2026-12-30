@@ -66,7 +66,6 @@ const audio = (over: Partial<MeetingAudioConfig> = {}): MeetingAudioConfig => ({
   you,
   them,
   recording_enabled: false,
-  preset_name: null,
   ...over,
 });
 
