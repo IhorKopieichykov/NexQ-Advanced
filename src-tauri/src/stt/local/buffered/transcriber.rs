@@ -1,12 +1,19 @@
 //! Turns the cues of a side into text. The audio of the open turn is recognized
-//! again and again, so the model can still correct itself; a sentence that came
-//! out the same twice, with others after it, is confirmed and its audio is cut
-//! off. A cut never ends the turn, only the [`Listener`](super::listener) does.
+//! again and again, so the model can still correct itself.
+//!
+//! The model puts a mark at the end of almost anything it is given, so a mark
+//! counts for something else depending on what comes after it:
+//! - words: the sentence is over if later runs leave its end where it is. Two are
+//!   enough, or three when something speaks against it ([`Turn::waits_for`]). It
+//!   is confirmed and its audio cut off; the turn goes on.
+//! - silence: only the turn detector can tell. When it says finished and the text
+//!   has an end, the last sentence goes on at once, and the turn ends with the
+//!   listener's [`Cue::MayEnd`]. Otherwise it waits for more, up to [`Cue::End`].
 
 use std::ops::Range;
 
-use super::listener::Cue;
-use super::words::{self, Seam};
+use super::listener::{Cue, CLOSE_AFTER, MIN_SPEECH, PREROLL};
+use super::words::{self, Seam, SentenceEnd};
 use super::change::change;
 use super::{BufferedModel, Word};
 use crate::pipeline::trace;
@@ -22,6 +29,10 @@ const RUN_EVERY: usize = ms(600);
 const EMPTY_RETRY: usize = ms(150);
 /// Only a safeguard: speech without a sentence end is cut here all the same.
 const MAX_BUFFER: usize = ms(30_000);
+/// Runs in a row that must have a sentence end before it is confirmed, and the
+/// number that is enough whatever speaks against it.
+const SEEN: usize = 2;
+const SEEN_ENOUGH: usize = 3;
 
 struct Turn {
     number: u64,
@@ -36,19 +47,19 @@ struct Turn {
     confirmed: String,
     /// Where each confirmed word ends in it, and when it was said (epoch ms), for the log.
     said: Vec<(usize, u64)>,
-    /// Runs since the last cut, and since when a sentence end has been held back.
+    /// Runs since the last cut, for the log.
     runs: usize,
-    held_since: Option<u64>,
-    /// The words of the last run.
+    /// The words of the last run, and the sentence ends among them.
     open: Vec<Word>,
+    ends: Vec<SentenceEnd>,
     seam: Option<Seam>,
-    /// Pauses at which the detector said the speaker hadn't finished.
+    /// Pauses at which the speaker didn't seem to have finished.
     unfinished: Vec<Range<usize>>,
     last_run_at: Option<usize>,
     spoke_since_run: bool,
     /// The speaker is quiet and the rest of their words isn't recognized yet.
     rest_due: bool,
-    /// The detector's last answer, while the pause lasts.
+    /// Whether the speaker seems to have finished, while the pause lasts.
     finished: Option<bool>,
     eager: bool,
     reported: (String, usize),
@@ -56,6 +67,31 @@ struct Turn {
 }
 
 impl Turn {
+    fn new(number: u64, audio: Vec<f32>, start_ms: u64) -> Self {
+        Self {
+            number,
+            start_ms,
+            audio,
+            base: 0,
+            speech: 0,
+            speech_end: 0,
+            confirmed: String::new(),
+            said: Vec::new(),
+            runs: 0,
+            open: Vec::new(),
+            ends: Vec::new(),
+            seam: None,
+            unfinished: Vec::new(),
+            last_run_at: None,
+            spoke_since_run: false,
+            rest_due: false,
+            finished: None,
+            eager: false,
+            reported: Default::default(),
+            shown: String::new(),
+        }
+    }
+
     fn at(&self) -> usize {
         self.base + self.audio.len()
     }
@@ -98,12 +134,31 @@ impl Turn {
         }
     }
 
-    /// Whether the words around the sentence end lie around a pause at which the
-    /// speaker hadn't finished: the model tends to put a period there.
-    fn ends_at_unfinished_pause(&self, end: usize) -> bool {
-        let (before, after) = (&self.open[end - 1], &self.open[end]);
-        let slack = ms(300);
-        self.unfinished.iter().any(|pause| before.start < pause.start + slack && after.start + slack > pause.end)
+    /// Why the sentence end isn't settled yet. `None` when it is.
+    fn waits_for(&self, end: &SentenceEnd) -> Option<String> {
+        if end.seen >= SEEN_ENOUGH {
+            return None;
+        }
+        if end.seen < SEEN {
+            return Some("it is new".into());
+        }
+        if !end.same_words {
+            return Some("the words of its sentence changed".into());
+        }
+        // The model tends to put a mark at a pause in mid-sentence.
+        let pause = self.unfinished_pause(end.count)?;
+        Some(format!("the speaker hadn't finished at the pause {:.2}-{:.2} s", seconds(pause.start), seconds(pause.end)))
+    }
+
+    /// The pause after the first `count` open words, if the speaker didn't seem to
+    /// have finished there. Its middle tells which words it is between: the times
+    /// of the words aren't exact, and a pause may be as short as a word.
+    fn unfinished_pause(&self, count: usize) -> Option<&Range<usize>> {
+        let (before, after) = (&self.open[count - 1], &self.open[count]);
+        self.unfinished.iter().find(|pause| {
+            let middle = (pause.start + pause.end) / 2;
+            before.start < middle && middle < after.start
+        })
     }
 }
 
@@ -114,47 +169,40 @@ pub struct Transcriber<'a> {
     side: String,
     language: Option<String>,
     turn: Option<Turn>,
+    /// The last audio since the turn ended, while the listener's hasn't: the
+    /// pre-roll of a turn that starts with [`Cue::Resume`].
+    preroll: Vec<f32>,
+    /// Whether the model writes punctuation: without any, a text has no end.
+    writes_marks: bool,
     turns: u64,
     segments: u64,
 }
 
 impl<'a> Transcriber<'a> {
     pub fn new(model: Box<dyn BufferedModel>, side: &str, language: Option<String>, send: impl FnMut(SttEvent) + 'a) -> Self {
-        Self { model, send: Box::new(send), side: side.into(), language, turn: None, turns: 0, segments: 0 }
+        Self { model, send: Box::new(send), side: side.into(), language, turn: None, preroll: Vec::new(), writes_marks: false, turns: 0, segments: 0 }
     }
 
-    /// Takes the next cue. An end recognizes what is left first.
+    /// Takes the next cue. What may end the turn recognizes the rest of it first.
     pub fn take(&mut self, cue: Cue) {
-        if let Cue::Start { audio, start_ms } = cue {
-            self.turns += 1;
-            log::debug!("{} speech {}: START at {}", self.side, self.turns, clock_time(start_ms));
-            self.turn = Some(Turn {
-                number: self.turns,
-                start_ms,
-                audio,
-                base: 0,
-                speech: 0,
-                speech_end: 0,
-                confirmed: String::new(),
-                said: Vec::new(),
-                runs: 0,
-                held_since: None,
-                open: Vec::new(),
-                seam: None,
-                unfinished: Vec::new(),
-                last_run_at: None,
-                spoke_since_run: false,
-                rest_due: false,
-                finished: None,
-                eager: false,
-                reported: Default::default(),
-                shown: String::new(),
-            });
-            return;
-        }
-        let Some(turn) = &mut self.turn else { return };
         match cue {
-            Cue::Start { .. } => {}
+            Cue::Start { audio, start_ms } => return self.start(audio, start_ms),
+            Cue::Resume { silence, at_ms } => return self.resume(silence, at_ms),
+            _ => {}
+        }
+        let Some(turn) = &mut self.turn else {
+            match cue {
+                Cue::Audio { window, .. } => {
+                    self.preroll.extend_from_slice(&window);
+                    self.preroll.drain(..self.preroll.len().saturating_sub(PREROLL));
+                }
+                Cue::End(_) => self.preroll.clear(),
+                _ => {}
+            }
+            return;
+        };
+        match cue {
+            Cue::Start { .. } | Cue::Resume { .. } => {}
             Cue::Audio { window, speech } => {
                 turn.audio.extend_from_slice(&window);
                 if speech {
@@ -164,7 +212,7 @@ impl<'a> Transcriber<'a> {
                 }
             }
             Cue::Pause => {
-                turn.rest_due = turn.spoke_since_run;
+                turn.rest_due = turn.spoke_since_run && turn.speech >= MIN_SPEECH;
             }
             Cue::Verdict { probability, took_ms } => {
                 let finished = probability >= super::smart_turn::FINISHED;
@@ -173,39 +221,91 @@ impl<'a> Transcriber<'a> {
                 let verdict = if finished { "finished" } else { "not finished" };
                 self.log_event(&format!("PAUSE, the turn detector says {verdict} ({probability:.2}), it took {took_ms} ms"));
             }
-            Cue::Resume { silence } => {
-                if turn.finished.take() == Some(false) {
-                    turn.unfinished.push(turn.at() - silence..turn.at());
-                }
-                turn.rest_due = false;
-                if std::mem::take(&mut turn.eager) {
-                    (self.send)(ProviderTurn::Resumed.into());
-                }
-                self.log_event(&format!("RESUMED after {} ms of silence", silence / ms(1)));
-            }
-            Cue::End(why) => self.end(why),
-            Cue::Discard => {
-                self.log("DROPPED as noise");
-                self.turn = None;
+            Cue::MayEnd => self.may_end(),
+            Cue::End(why) => {
+                self.end(why);
+                self.preroll.clear();
             }
         }
     }
 
+    fn start(&mut self, audio: Vec<f32>, start_ms: u64) {
+        self.turns += 1;
+        log::debug!("{} speech {}: START at {}", self.side, self.turns, clock_time(start_ms));
+        self.turn = Some(Turn::new(self.turns, audio, start_ms));
+        self.preroll.clear();
+    }
+
+    /// The speaker goes on, after so much silence: in the same turn, or in a new
+    /// one if that has ended.
+    fn resume(&mut self, silence: usize, at_ms: u64) {
+        if self.turn.as_ref().is_some_and(|turn| turn.speech < MIN_SPEECH) && silence >= CLOSE_AFTER {
+            self.end("a pause");
+        }
+        let Some(turn) = &mut self.turn else {
+            let audio = std::mem::take(&mut self.preroll);
+            let start_ms = at_ms.saturating_sub((audio.len() / ms(1)) as u64);
+            return self.start(audio, start_ms);
+        };
+        if turn.finished.take() == Some(false) {
+            turn.unfinished.push(turn.at() - silence..turn.at());
+        }
+        turn.rest_due = false;
+        if std::mem::take(&mut turn.eager) {
+            (self.send)(ProviderTurn::Resumed.into());
+        }
+        self.log_event(&format!("RESUMED after {} ms of silence", silence / ms(1)));
+    }
+
+    /// The turn ends here if its text does. A text that breaks off means that the
+    /// detector was wrong: the turn waits for more, as after "not finished". All
+    /// this goes by the audio up to here, however late the recognizer gets to it.
+    fn may_end(&mut self) {
+        self.recognize_rest();
+        let Some(turn) = &self.turn else { return };
+        if turn.speech < MIN_SPEECH || turn.text().is_empty() || self.looks_whole(turn) {
+            return self.end("the turn detector says finished");
+        }
+        if let Some(turn) = &mut self.turn {
+            turn.finished = Some(false);
+        }
+        self.log("KEPT OPEN: the turn detector says finished, but the text has no end");
+    }
+
+    /// Whether the text ends like a sentence, as far as this model shows it.
+    fn looks_whole(&self, turn: &Turn) -> bool {
+        !self.writes_marks || words::has_end(&turn.text())
+    }
+
     /// Does what is due after the cues so far: at most one run of the model.
     pub fn work(&mut self) {
-        let Some(turn) = &self.turn else { return };
-        if turn.run_due() {
+        if self.turn.as_ref().is_some_and(Turn::run_due) {
             self.run();
         }
-        let Some(turn) = &mut self.turn else { return };
-        // A finished turn's last sentence goes on at once; the turn stays open
-        // for a moment in case the speaker does.
-        if turn.finished == Some(true) && !turn.eager && !turn.spoke_since_run && !turn.text().is_empty() {
+    }
+
+    /// Hands on a finished turn's last sentence at once; the turn stays open for a
+    /// moment in case the speaker goes on. Call it with every cue so far taken.
+    pub fn announce(&mut self) {
+        let Some(turn) = &self.turn else { return };
+        if turn.finished != Some(true) || turn.eager || turn.spoke_since_run || turn.text().is_empty() || !self.looks_whole(turn) {
+            return;
+        }
+        let report = ProviderTurn::EagerEnd { text: turn.text(), start_ms: turn.start_ms, end_ms: Some(turn.epoch_ms(turn.speech_end)) };
+        trace::heard(&self.side, turn.start_ms, turn.word_ends());
+        (self.send)(report.into());
+        self.log("PROBABLY OVER: the last sentence goes on, the turn stays open");
+        if let Some(turn) = &mut self.turn {
             turn.eager = true;
-            let report = ProviderTurn::EagerEnd { text: turn.text(), start_ms: turn.start_ms, end_ms: Some(turn.epoch_ms(turn.speech_end)) };
-            trace::heard(&self.side, turn.start_ms, turn.word_ends());
-            (self.send)(report.into());
-            self.log("PROBABLY OVER: the last sentence goes on, the turn stays open");
+        }
+    }
+
+    /// Recognizes what was said since the last run, if anything was.
+    fn recognize_rest(&mut self) {
+        let Some(turn) = &mut self.turn else { return };
+        if turn.spoke_since_run && turn.speech >= MIN_SPEECH {
+            turn.rest_due = true;
+            self.run();
         }
     }
 
@@ -226,6 +326,8 @@ impl<'a> Transcriber<'a> {
             Ok(words) => words,
             Err(error) => {
                 log::warn!("{} speech {}: the model failed: {error}", self.side, turn.number);
+                self.limit(usize::MAX);
+                self.report();
                 return;
             }
         };
@@ -242,44 +344,55 @@ impl<'a> Transcriber<'a> {
         // The model sometimes writes next to nothing for a long piece of clear speech.
         if new.len() < turn.open.len() && words::looks_collapsed(new.len(), turn.audio.len()) {
             self.log(&format!("{what} | COLLAPSED, the earlier text stays | \"{new_text}\""));
+            self.limit(usize::MAX);
+            self.report();
             return;
         }
         let line = format!("{what} | {} | \"{new_text}\"", change(&old_text, &new_text));
-        let old = std::mem::replace(&mut turn.open, new);
+        let same = words::agreed(&turn.open, &new);
+        self.writes_marks |= new.iter().any(|word| words::has_end(&word.text));
+        turn.open = new;
         self.log(&line);
-        self.settle(&old);
+        self.log_words();
+        // What settles shortens the buffer, and the words both runs agree on with it.
+        let open = |transcriber: &Self| transcriber.turn.as_ref().map_or(0, |turn| turn.open.len());
+        let before = open(self);
+        self.settle();
+        self.limit(same.saturating_sub(before - open(self)));
         self.report();
     }
 
-    /// Confirms the sentences that `old`, the words of the run before, has as well.
-    fn settle(&mut self, old: &[Word]) {
+    /// Confirms the sentences up to the last settled end. Those before it need not
+    /// be settled themselves: with a whole sentence after them they hardly change.
+    fn settle(&mut self) {
+        let Some(turn) = &mut self.turn else { return };
+        turn.ends = words::follow_ends(&turn.ends, &turn.open, epoch_ms());
+        let turn = &*turn;
+        if let Some(end) = turn.ends.iter().rev().find(|end| turn.waits_for(end).is_none()) {
+            let count = end.count;
+            let cut = words::cut_between(&turn.audio, turn.base, &turn.open[count - 1], &turn.open[count]);
+            let why = format!("its end was there {} times in {} ms", end.seen, epoch_ms().saturating_sub(end.since_ms));
+            self.confirm(count, cut, &why);
+        }
         let Some(turn) = &self.turn else { return };
-        let ends = words::settled_ends(old, &turn.open);
-        if let Some(&end) = ends.iter().rev().find(|&&end| !turn.ends_at_unfinished_pause(end)) {
-            let cut = words::cut_between(&turn.audio, turn.base, &turn.open[end - 1], &turn.open[end]);
-            self.confirm(end, cut, "the same twice");
-        } else if !ends.is_empty() {
-            let held: Vec<String> = ends.iter().map(|&end| format!("\"{}\"", turn.open[end - 1].text)).collect();
-            let now = epoch_ms();
-            let since = turn.held_since.unwrap_or(now);
-            if let Some(turn) = &mut self.turn {
-                turn.held_since = Some(since);
+        for end in &turn.ends {
+            if let Some(why) = turn.waits_for(end) {
+                let (before, after) = (&turn.open[end.count - 1], &turn.open[end.count]);
+                self.log(&format!(
+                    "WAITING for {} ms, run {} | \"{} | {}\" at {:.2}-{:.2} s | {why}",
+                    epoch_ms().saturating_sub(end.since_ms), end.seen, before.text, after.text, seconds(before.end), seconds(after.start)
+                ));
             }
-            self.log(&format!(
-                "WAITING for {} ms: a settled sentence ends (after {}) at a pause where the speaker hadn't finished",
-                now.saturating_sub(since),
-                held.join(", ")
-            ));
         }
-        let Some(turn) = &self.turn else { return };
-        if turn.audio.len() < MAX_BUFFER {
-            return;
-        }
-        // No sentence end in all this: cut at the widest gap between settled
-        // words of the second half, or wherever it is quiet.
+    }
+
+    /// Cuts a full buffer where there is no sentence end: at the widest gap between
+    /// words of the second half, or wherever it is quiet. The first `same` open
+    /// words are those the last two runs agree on.
+    fn limit(&mut self, same: usize) {
+        let Some(turn) = self.turn.as_ref().filter(|turn| turn.audio.len() >= MAX_BUFFER) else { return };
         let half = turn.base + turn.audio.len() / 2;
-        let same = words::agreed(old, &turn.open).min(turn.open.len().saturating_sub(1));
-        let gap = (1..=same)
+        let gap = (1..=same.min(turn.open.len().saturating_sub(1)))
             .filter(|&end| turn.open[end].start > half)
             .max_by_key(|&end| turn.open[end].start.saturating_sub(turn.open[end - 1].end));
         let (end, cut) = match gap {
@@ -299,13 +412,14 @@ impl<'a> Transcriber<'a> {
         let was = turn.audio.len();
         turn.seam = words.last().and(turn.open.first()).map(|next| Seam::new(&words, next));
         turn.unfinished.retain(|pause| pause.end > cut);
+        turn.ends.retain(|end| end.count > count);
+        turn.ends.iter_mut().for_each(|end| end.count -= count);
         turn.audio.drain(..cut - turn.base);
         let from = std::mem::replace(&mut turn.base, cut);
         let line = format!(
-            "CONFIRMED, {why} | {} ms after its last word, {} runs, held back {} ms | cut at {:.2} s, buffer {:.1} -> {:.1} s | \"{}\"",
+            "CONFIRMED, {why} | {} ms after its last word, {} runs | cut at {:.2} s, buffer {:.1} -> {:.1} s | \"{}\"",
             words.last().map_or(0, |word| epoch_ms().saturating_sub(turn.epoch_ms(word.end))),
             std::mem::take(&mut turn.runs),
-            turn.held_since.take().map_or(0, |since| epoch_ms().saturating_sub(since)),
             seconds(cut),
             seconds(was),
             seconds(turn.audio.len()),
@@ -355,13 +469,16 @@ impl<'a> Transcriber<'a> {
         }
     }
 
+    /// Ends the turn; one with hardly any speech was only noise.
     fn end(&mut self, why: &str) {
+        self.recognize_rest();
         let Some(turn) = &mut self.turn else { return };
-        if turn.spoke_since_run {
-            turn.rest_due = true;
-            self.run();
+        self.preroll = turn.audio[turn.audio.len().saturating_sub(PREROLL)..].to_vec();
+        if turn.speech < MIN_SPEECH {
+            self.log("DROPPED as noise");
+            self.turn = None;
+            return;
         }
-        let Some(turn) = &mut self.turn else { return };
         let (text, open, base) = (turn.text(), std::mem::take(&mut turn.open), turn.base);
         let (start_ms, end_ms) = (turn.start_ms, turn.epoch_ms(turn.speech_end));
         // Text first shown and then taken back is noise the turn has to be closed for, too.
@@ -383,6 +500,13 @@ impl<'a> Transcriber<'a> {
         let Some(turn) = &self.turn else { return };
         let since = epoch_ms().saturating_sub(turn.epoch_ms(turn.speech_end));
         log::debug!("{}: {what} | {since} ms after speech", self.name(turn));
+    }
+
+    /// When each open word was said, in seconds of the turn, like the cuts and pauses.
+    fn log_words(&self) {
+        let Some(turn) = self.turn.as_ref().filter(|turn| !turn.open.is_empty()) else { return };
+        let words: Vec<String> = turn.open.iter().map(|word| format!("{} {:.2}-{:.2}", word.text, seconds(word.start), seconds(word.end))).collect();
+        log::debug!("{}: WORDS | {}", self.name(turn), words.join(" | "));
     }
 
     /// The same for something the listener noticed: it is told here only once the
@@ -457,12 +581,21 @@ mod tests {
         /// The final transcript lines.
         lines: Vec<String>,
         runs: Vec<(f64, bool)>,
+        /// When each turn started, in ms of the script.
+        starts: Vec<u64>,
     }
+
+    const T0: u64 = 1_800_000_000_000;
 
     enum Then {
         Speech(usize),
         Quiet(usize),
         Say(Cue),
+        /// The speaker goes on after so many ms of silence.
+        GoOn(usize),
+        /// The model is slow: the cues from here on pile up, until it is `Free`.
+        Busy,
+        Free,
     }
     use Then::*;
 
@@ -476,15 +609,30 @@ mod tests {
         let sink = Rc::clone(&events);
         let model = Box::new(Script { texts, runs: Rc::clone(&runs) });
         let mut transcriber = Transcriber::new(model, "Them", None, move |event| sink.borrow_mut().push(event));
-        transcriber.take(Cue::Start { audio: Vec::new(), start_ms: 1_800_000_000_000 });
-        let mut at = 0;
+        transcriber.take(Cue::Start { audio: Vec::new(), start_ms: T0 });
+        let (mut at, mut busy) = (0, false);
+        let respond = |transcriber: &mut Transcriber, busy: bool| {
+            if !busy {
+                transcriber.work();
+                transcriber.announce();
+            }
+        };
         for then in script {
             let (speech, length) = match then {
                 Speech(length) => (true, length),
                 Quiet(length) => (false, length),
-                Say(cue) => {
-                    transcriber.take(cue);
-                    transcriber.work();
+                Busy | Free => {
+                    busy = matches!(then, Busy);
+                    respond(&mut transcriber, busy);
+                    continue;
+                }
+                Say(_) | GoOn(_) => {
+                    transcriber.take(match then {
+                        Say(cue) => cue,
+                        GoOn(silence) => Cue::Resume { silence: ms(silence), at_ms: T0 + (at / ms(1)) as u64 },
+                        _ => unreachable!(),
+                    });
+                    respond(&mut transcriber, busy);
                     continue;
                 }
             };
@@ -492,17 +640,20 @@ mod tests {
                 let window = (0..WINDOW).map(|i| ((at + i) / ms(1)) as f32).collect();
                 at += WINDOW;
                 transcriber.take(Cue::Audio { window, speech });
-                transcriber.work();
+                respond(&mut transcriber, busy);
             }
         }
         drop(transcriber);
         let (mut turns, mut sentences) = (TurnTracker::new(Party::Them), SentenceTracker::default());
-        let (mut log, mut lines) = (Vec::new(), Vec::new());
+        let (mut log, mut lines, mut starts) = (Vec::new(), Vec::new(), Vec::new());
         for event in events.take() {
             match event {
                 SttEvent::Transcript(line) if line.is_final => lines.push(line.text),
                 SttEvent::Turn(report) => {
                     for turn in turns.apply(report) {
+                        if turn.kind == TurnKind::Started {
+                            starts.push(turn.start_ms - T0);
+                        }
                         if !matches!(turn.kind, TurnKind::Started | TurnKind::Updated) {
                             log.push(format!("{:?}: {}", turn.kind, turn.text));
                         }
@@ -519,7 +670,7 @@ mod tests {
             }
         }
         let runs = runs.take();
-        Heard { log, lines, runs }
+        Heard { log, lines, runs, starts }
     }
 
     const END: fn() -> Then = || Say(Cue::End("test"));
@@ -556,7 +707,7 @@ mod tests {
                 Say(Cue::Pause),
                 verdict(0.1),
                 Quiet(2_304),
-                Say(Cue::Resume { silence: ms(2_304) }),
+                GoOn(2_304),
                 Speech(1_700),
                 Say(Cue::Pause),
                 verdict(0.9),
@@ -574,7 +725,7 @@ mod tests {
         let both = vec![(100, "How"), (400, "do"), (700, "you"), (1_000, "test"), (1_900, "your"), (2_300, "services?")];
         let heard = hear(
             vec![(0, first), (2_000, both)],
-            vec![Speech(1_300), Say(Cue::Pause), verdict(0.9), Quiet(480), Say(Cue::Resume { silence: ms(480) }), Speech(800), Say(Cue::Pause), verdict(0.9), END()],
+            vec![Speech(1_300), Say(Cue::Pause), verdict(0.9), Quiet(480), GoOn(480), Speech(800), Say(Cue::Pause), verdict(0.9), END()],
         );
         assert_eq!(
             heard.log,
@@ -606,6 +757,116 @@ mod tests {
         assert_eq!(heard.lines.join(" "), said, "no word is lost or repeated");
         assert!(heard.lines[0].ends_with(" w39"), "{}", heard.lines[0]);
         assert!(heard.runs.iter().all(|run| run.0 < 31.0));
+    }
+
+    /// `text` said from `from` ms on, a word every 300 ms.
+    fn said(text: &'static str, from: usize) -> Vec<(usize, &'static str)> {
+        text.split(' ').enumerate().map(|(i, word)| (from + i * 300, word)).collect()
+    }
+
+    /// The question waited for 10 s: at every pause the speaker was about to go on.
+    #[test]
+    fn a_question_doesnt_wait_for_a_speaker_who_never_finishes() {
+        let mut words = said("Would you use microservices?", 100);
+        words.extend(said("Okay, okay, okay, no, no, no, let's start with a monolith.", 1_600));
+        let mut script = vec![Speech(1_312), Say(Cue::Pause), verdict(0.02), Quiet(288), GoOn(288)];
+        script.extend([Speech(3_400), Busy, END()]);
+        let heard = hear(vec![(0, words)], script);
+        assert_eq!(heard.log[0], "ready Would you use microservices?");
+        assert_eq!(heard.lines[0], "Would you use microservices?");
+        // Cut at the third run that had words after it: the next one is shorter.
+        let lengths: Vec<f64> = heard.runs.iter().map(|run| run.0).collect();
+        let cut = lengths.windows(2).position(|pair| pair[1] < pair[0]);
+        assert_eq!(cut, Some(5), "{lengths:?}");
+    }
+
+    #[test]
+    fn a_pause_speaks_only_against_the_sentence_end_it_is_at() {
+        let word = |text: &str, start: usize, end: usize| Word { text: text.into(), start: ms(start), end: ms(end) };
+        let mut turn = Turn::new(1, Vec::new(), T0);
+        // From the stress test: a short pause, "Right.", a pause, "Interesting."
+        turn.open = vec![word("M.", 700, 780), word("Right.", 1_240, 1_500), word("Interesting.", 2_150, 2_600)];
+        turn.unfinished = vec![ms(1_000)..ms(1_256)];
+        assert!(turn.unfinished_pause(1).is_some());
+        assert!(turn.unfinished_pause(2).is_none(), "the pause is before \"Right.\", not after it");
+    }
+
+    /// "with another database which can" + 0.6 s of silence + "fail."
+    fn broken_off(then: Vec<Then>) -> Heard {
+        let early = said("Sync it with another.", 100);
+        let first = said("Sync it with another database which can", 100);
+        let mut whole = first.clone();
+        whole.extend(said("fail.", 3_000));
+        let mut script = vec![Speech(2_240), Say(Cue::Pause), verdict(0.96), Quiet(608), Say(Cue::MayEnd)];
+        script.extend(then);
+        hear(vec![(0, early), (1_900, first), (2_900, whole)], script)
+    }
+
+    #[test]
+    fn a_text_that_breaks_off_keeps_the_turn_open_whatever_the_detector_says() {
+        let whole = "Sync it with another database which can fail.";
+        let heard = broken_off(vec![GoOn(608), Speech(500), Say(Cue::Pause), verdict(0.9), Quiet(608), Say(Cue::MayEnd)]);
+        assert_eq!(heard.log, [format!("EagerEnd: {whole}"), format!("ready {whole}"), format!("Ended: {whole}")]);
+
+        let heard = broken_off(vec![END()]);
+        let text = "Sync it with another database which can";
+        assert_eq!(heard.log, [format!("Ended: {text}"), format!("ready {text}")], "nothing more came");
+    }
+
+    #[test]
+    fn a_model_without_punctuation_ends_its_turns_all_the_same() {
+        let script = vec![Speech(1_312), Say(Cue::Pause), verdict(0.9), Quiet(608), Say(Cue::MayEnd)];
+        let heard = hear(vec![(0, said("how do you test", 100))], script);
+        assert_eq!(heard.log, ["EagerEnd: how do you test", "ready how do you test", "Ended: how do you test"]);
+    }
+
+    /// Where a turn ends goes by the audio, not by when the model gets to it.
+    #[test]
+    fn a_slow_model_splits_the_turns_where_a_fast_one_does() {
+        for slow in [false, true] {
+            let mut words = said("Companies create vacancies.", 100);
+            words.extend(said("Candidates upload resumes.", 1_700));
+            let mut script = if slow { vec![Busy] } else { vec![] };
+            script.extend([Speech(960), Say(Cue::Pause), verdict(0.97), Quiet(640), Say(Cue::MayEnd)]);
+            script.extend([GoOn(640), Speech(960), Say(Cue::Pause), verdict(0.97), Quiet(608), Say(Cue::MayEnd), END(), Free]);
+            let heard = hear(vec![(0, words)], script);
+            let ended: Vec<_> = heard.log.iter().filter(|line| line.starts_with("Ended")).collect();
+            assert_eq!(ended, ["Ended: Companies create vacancies.", "Ended: Candidates upload resumes."], "slow: {slow}");
+            assert_eq!(heard.starts, [0, 1_300], "the second one starts with the pre-roll");
+        }
+    }
+
+    #[test]
+    fn a_sentence_isnt_announced_when_the_speaker_has_already_gone_on() {
+        let mut words = said("They go on processing new.", 100);
+        words.extend(said("requests", 2_000));
+        let script = |late: bool| {
+            let mut script = vec![Speech(1_600)];
+            script.extend(late.then_some(Busy));
+            script.extend([Say(Cue::Pause), verdict(0.99), Quiet(320), GoOn(320), Free, Speech(200), Busy, END()]);
+            script
+        };
+        assert!(hear(vec![(0, words.clone())], script(false)).log[0].starts_with("EagerEnd"));
+        assert!(hear(vec![(0, words)], script(true)).log[0].starts_with("Ended"));
+    }
+
+    #[test]
+    fn a_noise_after_the_turn_is_no_turn() {
+        let words = said("How do you test?", 100);
+        let mut script = vec![Speech(1_312), Say(Cue::Pause), verdict(0.9), Quiet(640), Say(Cue::MayEnd)];
+        script.extend([GoOn(640), Speech(64), Say(Cue::Pause), verdict(0.9), Quiet(608), Say(Cue::MayEnd), END()]);
+        let heard = hear(vec![(0, words)], script);
+        assert_eq!(heard.log.last().unwrap(), "Ended: How do you test?");
+        assert_eq!(heard.starts, [0]);
+    }
+
+    #[test]
+    fn a_model_that_stops_writing_doesnt_make_the_buffer_grow() {
+        let names: Vec<&'static str> = (0..50).map(|i| &*format!("w{i}").leak()).collect();
+        let words: Vec<_> = names.iter().enumerate().map(|(i, name)| (i * 500 + 100, *name)).collect();
+        let heard = hear(vec![(0, words), (25_000, Vec::new())], vec![Speech(60_000), END()]);
+        assert!(heard.runs.iter().all(|run| run.0 < 31.0), "{:?}", heard.runs.iter().map(|run| run.0).fold(0.0, f64::max));
+        assert!(heard.lines.join(" ").starts_with("w0 w1 w2 "));
     }
 
     #[test]

@@ -155,12 +155,13 @@ impl STTProvider for BufferedStt {
             let mut transcriber = Transcriber::new(model, &side, language, |event| send(&result_tx, event));
             while let Ok(cue) = cue_rx.recv() {
                 transcriber.take(cue);
-                while let Ok(cue) = cue_rx.try_recv() {
-                    transcriber.take(cue);
-                }
+                cue_rx.try_iter().for_each(|cue| transcriber.take(cue));
                 // While stopping only the end of the turn is worth a run.
                 if !stopping.load(Ordering::SeqCst) {
                     transcriber.work();
+                    // The run took a while: the speaker may have gone on by now.
+                    cue_rx.try_iter().for_each(|cue| transcriber.take(cue));
+                    transcriber.announce();
                 }
             }
         })?;
@@ -287,8 +288,8 @@ mod tests {
                 Cue::Pause => out.push("pause".into()),
                 Cue::Verdict { probability, .. } => out.push(format!("verdict {probability}")),
                 Cue::Resume { .. } => out.push("resume".into()),
+                Cue::MayEnd => out.push("may end".into()),
                 Cue::End(why) => out.push(format!("end: {why}")),
-                Cue::Discard => out.push("discard".into()),
             });
             out
         });
@@ -312,7 +313,7 @@ mod tests {
         });
         assert_eq!(
             heard,
-            ["start", "pause", "verdict 0.1", "resume", "pause", "verdict 0.9", "end: the turn detector says finished"]
+            ["start", "pause", "verdict 0.1", "resume", "pause", "verdict 0.9", "may end", "end: the recognizer was stopped"]
         );
     }
 

@@ -1,5 +1,7 @@
 //! Follows a side's audio, whatever the recognizer is busy with: where speech
-//! starts and pauses, whether a pause ends the turn, and when the turn is over.
+//! starts and pauses, what the turn detector makes of a pause, and how long it
+//! lasts. It doesn't know the text, so where that matters it only says that the
+//! turn may end; the [`Transcriber`](super::transcriber) decides.
 //!
 //! Every wait is counted in audio time from the last window with speech, so
 //! they run side by side and never add up.
@@ -10,15 +12,15 @@ use crate::stt::vad::{Vad, WINDOW};
 
 /// Silence after which the detector is asked whether the turn is finished.
 const ASK_AFTER: usize = ms(200);
-/// Silence that closes a finished turn: speech before that continues it. Also
-/// the pause that ends a turn when the detector doesn't work.
-const CLOSE_AFTER: usize = ms(600);
-/// Silence that ends a turn the detector takes for unfinished.
+/// Silence after which a finished turn may end: speech before that continues it.
+/// Also the pause that ends a turn when the detector doesn't work.
+pub const CLOSE_AFTER: usize = ms(600);
+/// Silence that ends any turn, also one that seems unfinished.
 const GIVE_UP_AFTER: usize = ms(5_000);
 /// Speech a turn needs; anything shorter is noise.
-const MIN_SPEECH: usize = ms(200);
+pub const MIN_SPEECH: usize = ms(200);
 /// Audio kept from before the VAD noticed speech, so a word's start isn't cut.
-const PREROLL: usize = ms(300);
+pub const PREROLL: usize = ms(300);
 
 /// What happened, in order.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,11 +33,20 @@ pub enum Cue {
     Pause,
     /// What the detector made of the pause. Not sent when it doesn't work.
     Verdict { probability: f32, took_ms: u64 },
-    /// The speaker went on after a pause of so many samples.
-    Resume { silence: usize },
+    /// The speaker went on after a pause of so many samples, at `at_ms` (epoch).
+    Resume { silence: usize, at_ms: u64 },
+    /// The detector says finished, and the pause is long enough to end the turn.
+    /// Speech after this comes as a `Resume`, whether the turn was ended or not.
+    MayEnd,
+    /// Nothing more belongs to the turn.
     End(&'static str),
-    /// It was noise.
-    Discard,
+}
+
+/// What a pause leads to once it is long enough.
+#[derive(Debug, Clone, Copy)]
+enum Then {
+    MayEnd,
+    End(&'static str),
 }
 
 pub struct Listener {
@@ -47,13 +58,15 @@ pub struct Listener {
     in_turn: bool,
     speech: usize,
     silence: usize,
-    /// The silence that ends the turn, once the pause was judged.
-    end: Option<(usize, &'static str)>,
+    /// The silence to wait for, once the pause was judged.
+    then: Option<(usize, Then)>,
+    /// The turn may have ended in this pause.
+    may_have_ended: bool,
 }
 
 impl Listener {
     pub fn new(vad: Box<dyn Vad>, detector: Option<Box<dyn TurnEnd>>) -> Self {
-        Self { vad, detector, recent: Vec::new(), in_turn: false, speech: 0, silence: 0, end: None }
+        Self { vad, detector, recent: Vec::new(), in_turn: false, speech: 0, silence: 0, then: None, may_have_ended: false }
     }
 
     pub fn in_turn(&self) -> bool {
@@ -69,14 +82,19 @@ impl Listener {
                 return;
             }
             self.in_turn = true;
-            (self.speech, self.silence, self.end) = (0, 0, None);
+            (self.speech, self.silence, self.then, self.may_have_ended) = (0, 0, None, false);
             let before = (self.recent.len() + window.len()) as u64 * 1000 / SAMPLE_RATE as u64;
             cue(Cue::Start { audio: self.recent.clone(), start_ms: end_ms.saturating_sub(before) });
         }
         self.keep(window, smart_turn::WINDOW);
         if speech {
-            if self.end.take().is_some() {
-                cue(Cue::Resume { silence: self.silence });
+            if self.then.take().is_some() {
+                let window_ms = (WINDOW / ms(1)) as u64;
+                cue(Cue::Resume { silence: self.silence, at_ms: end_ms.saturating_sub(window_ms) });
+            }
+            if std::mem::take(&mut self.may_have_ended) {
+                // What the detector hears next is a turn of its own.
+                self.keep(&[], PREROLL + WINDOW);
             }
             self.speech += WINDOW;
             self.silence = 0;
@@ -85,38 +103,44 @@ impl Listener {
         }
         cue(Cue::Audio { window: window.to_vec(), speech });
 
-        if self.end.is_none() && self.silence >= ASK_AFTER {
-            self.end = Some(self.judge(cue));
+        if self.then.is_none() && self.silence >= ASK_AFTER {
+            self.then = Some(self.judge(cue));
         }
-        if let Some((_, why)) = self.end.filter(|(after, _)| self.silence >= *after) {
-            self.finish(why, cue);
+        match self.then {
+            Some((after, Then::End(why))) if self.silence >= after => self.finish(why, cue),
+            Some((after, Then::MayEnd)) if self.silence >= after => {
+                self.may_have_ended = true;
+                self.then = Some((GIVE_UP_AFTER, Then::End("the text has no end, but nothing more was said")));
+                cue(Cue::MayEnd);
+            }
+            _ => {}
         }
     }
 
-    /// How long the pause may last, and why the turn ends then.
-    fn judge(&mut self, cue: &mut impl FnMut(Cue)) -> (usize, &'static str) {
+    /// How long the pause may last, and what happens then.
+    fn judge(&mut self, cue: &mut impl FnMut(Cue)) -> (usize, Then) {
         if self.speech < MIN_SPEECH {
-            return (CLOSE_AFTER, "a pause");
+            return (CLOSE_AFTER, Then::End("a pause"));
         }
         // First, so the recognizer works on the rest while the detector listens.
         cue(Cue::Pause);
         let Some(detector) = &mut self.detector else {
-            return (CLOSE_AFTER, "a pause (no turn detector)");
+            return (CLOSE_AFTER, Then::End("a pause (no turn detector)"));
         };
         let started = std::time::Instant::now();
         match detector.finished(&self.recent) {
             Ok(probability) => {
                 cue(Cue::Verdict { probability, took_ms: started.elapsed().as_millis() as u64 });
                 if probability >= smart_turn::FINISHED {
-                    (CLOSE_AFTER, "the turn detector says finished")
+                    (CLOSE_AFTER, Then::MayEnd)
                 } else {
-                    (GIVE_UP_AFTER, "unfinished, but nothing more was said")
+                    (GIVE_UP_AFTER, Then::End("unfinished, but nothing more was said"))
                 }
             }
             Err(error) => {
                 log::warn!("Turn detector failed ({error}); turns end at pauses from now on");
                 self.detector = None;
-                (CLOSE_AFTER, "a pause (no turn detector)")
+                (CLOSE_AFTER, Then::End("a pause (no turn detector)"))
             }
         }
     }
@@ -124,7 +148,7 @@ impl Listener {
     /// Ends the open turn, if there is one.
     pub fn finish(&mut self, why: &'static str, cue: &mut impl FnMut(Cue)) {
         if std::mem::take(&mut self.in_turn) {
-            cue(if self.speech < MIN_SPEECH { Cue::Discard } else { Cue::End(why) });
+            cue(Cue::End(why));
             self.keep(&[], PREROLL);
         }
     }
@@ -170,7 +194,7 @@ pub mod tests {
                     Cue::Audio { .. } => {}
                     Cue::Start { audio, start_ms } => out.push((now, format!("start {start_ms} +{}", audio.len() / ms(1)))),
                     Cue::Verdict { probability, .. } => out.push((now, format!("verdict {probability}"))),
-                    Cue::Resume { silence } => out.push((now, format!("resume after {}", silence / ms(1)))),
+                    Cue::Resume { silence, at_ms } => out.push((now, format!("resume after {} at {at_ms}", silence / ms(1)))),
                     Cue::End(why) => out.push((now, format!("end: {why}"))),
                     other => out.push((now, format!("{other:?}"))),
                 });
@@ -184,16 +208,55 @@ pub mod tests {
     }
 
     #[test]
-    fn a_finished_turn_closes_600_ms_after_the_speech() {
+    fn a_finished_turn_may_end_600_ms_after_the_speech() {
         assert_eq!(
             play(Some(vec![Ok(0.9)]), &[(false, 640), (true, 960), (false, 1_600)]),
             [
                 cue(672, "start 340 +300"),
                 cue(1824, "Pause"),
                 cue(1824, "verdict 0.9"),
-                cue(2208, "end: the turn detector says finished"),
+                cue(2208, "MayEnd"),
             ]
         );
+    }
+
+    #[test]
+    fn speech_after_a_turn_that_may_have_ended_resumes_and_silence_ends_it_for_good() {
+        assert_eq!(
+            play(Some(vec![Ok(0.9), Ok(0.9)]), &[(true, 960), (false, 640), (true, 960), (false, 6_400)]),
+            [
+                cue(32, "start 0 +0"),
+                cue(1184, "Pause"),
+                cue(1184, "verdict 0.9"),
+                cue(1568, "MayEnd"),
+                cue(1632, "resume after 640 at 1600"),
+                cue(2784, "Pause"),
+                cue(2784, "verdict 0.9"),
+                cue(3168, "MayEnd"),
+                cue(2560 + 5_024, "end: the text has no end, but nothing more was said"),
+            ]
+        );
+    }
+
+    /// Remembers how much audio it was given.
+    struct Hears(std::sync::Arc<std::sync::Mutex<Vec<usize>>>);
+    impl TurnEnd for Hears {
+        fn finished(&mut self, turn: &[f32]) -> Result<f32, String> {
+            self.0.lock().unwrap().push(turn.len() / ms(1));
+            Ok(0.9)
+        }
+    }
+
+    #[test]
+    fn the_detector_hears_a_new_turn_without_the_one_before() {
+        let heard = std::sync::Arc::default();
+        let mut listener = Listener::new(Box::new(Loud), Some(Box::new(Hears(std::sync::Arc::clone(&heard)))));
+        for (speech, length) in [(true, 960), (false, 640), (true, 960), (false, 640)] {
+            for _ in 0..ms(length) / WINDOW {
+                listener.window(&[speech as u8 as f32; WINDOW], 0, &mut |_| {});
+            }
+        }
+        assert_eq!(*heard.lock().unwrap(), [960 + 224, 300 + 960 + 224]);
     }
 
     #[test]
@@ -204,10 +267,10 @@ pub mod tests {
                 cue(32, "start 0 +0"),
                 cue(1184, "Pause"),
                 cue(1184, "verdict 0.1"),
-                cue(4192, "resume after 3200"),
+                cue(4192, "resume after 3200 at 4160"),
                 cue(5344, "Pause"),
                 cue(5344, "verdict 0.9"),
-                cue(5728, "end: the turn detector says finished"),
+                cue(5728, "MayEnd"),
             ]
         );
     }
@@ -229,10 +292,10 @@ pub mod tests {
     }
 
     #[test]
-    fn a_blip_is_noise_and_nobody_is_asked() {
+    fn nobody_is_asked_about_a_blip() {
         assert_eq!(
             play(Some(vec![]), &[(true, 96), (false, 960)]),
-            [cue(32, "start 0 +0"), cue(704, "Discard")]
+            [cue(32, "start 0 +0"), cue(704, "end: a pause")]
         );
     }
 }

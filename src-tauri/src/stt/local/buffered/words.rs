@@ -44,10 +44,52 @@ fn sentence_ends(words: &[Word]) -> Vec<usize> {
     ends
 }
 
-/// The sentence ends of `new` that `old` has too, after the same words.
-pub fn settled_ends(old: &[Word], new: &[Word]) -> Vec<usize> {
-    let (same, before) = (agreed(old, new), sentence_ends(old));
-    sentence_ends(new).into_iter().filter(|end| *end <= same && before.contains(end)).collect()
+/// How far the word after a sentence end may move between two runs. The times
+/// come in steps of 80 ms.
+const SAME_PLACE: usize = ms(250);
+
+/// A sentence end with words after it, followed from run to run. It is known by
+/// its place in the audio: the words around it, or far before it, may be
+/// written differently every time.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SentenceEnd {
+    /// How many words there are up to it.
+    pub count: usize,
+    /// How many runs in a row have had it, and since when (epoch ms).
+    pub seen: usize,
+    pub since_ms: u64,
+    /// Whether the last two runs wrote its sentence with the same words.
+    pub same_words: bool,
+    sentence: Vec<String>,
+    next_start: usize,
+}
+
+/// The sentence ends in the words of a new run, given those of the run before.
+pub fn follow_ends(before: &[SentenceEnd], words: &[Word], now_ms: u64) -> Vec<SentenceEnd> {
+    let mut start = 0;
+    let follow = |count: usize| {
+        let sentence: Vec<String> = words[start..count].iter().map(plain).collect();
+        start = count;
+        let next_start = words[count].start;
+        let known = before
+            .iter()
+            .filter(|end| end.next_start.abs_diff(next_start) <= SAME_PLACE)
+            .min_by_key(|end| end.next_start.abs_diff(next_start));
+        SentenceEnd {
+            count,
+            seen: known.map_or(1, |end| end.seen + 1),
+            since_ms: known.map_or(now_ms, |end| end.since_ms),
+            same_words: known.is_some_and(|end| end.sentence == sentence),
+            sentence,
+            next_start,
+        }
+    };
+    sentence_ends(words).into_iter().filter(|&count| count < words.len()).map(follow).collect()
+}
+
+/// Whether `text` ends like a sentence. The semicolon is the Greek question mark.
+pub fn has_end(text: &str) -> bool {
+    text.trim_end_matches(['"', '\'', '”', '»', ')']).ends_with(['.', '?', '!', '…', ';'])
 }
 
 const FRAME: usize = ms(30);
@@ -110,18 +152,46 @@ pub mod tests {
             .collect()
     }
 
-    fn settled(old: &str, new: &str) -> Vec<usize> {
-        settled_ends(&said(old, 0), &said(new, 0))
+    /// The sentence ends after the last of `runs`: up to which word, how often
+    /// seen, and whether the sentence's words stayed the same.
+    fn followed(runs: &[&str]) -> Vec<(usize, usize, bool)> {
+        let ends = runs.iter().fold(Vec::new(), |ends, run| follow_ends(&ends, &said(run, 0), 0));
+        ends.iter().map(|end| (end.count, end.seen, end.same_words)).collect()
     }
 
     #[test]
-    fn a_sentence_settles_when_it_stays_the_same_and_others_follow() {
-        assert_eq!(settled("We have two services.", "We have two services. They"), [0usize; 0], "nothing followed it before");
-        assert_eq!(settled("We have two services. They", "We have two services. They talk"), [4]);
-        assert_eq!(settled("We have too services. They", "We have two services. They talk"), [0usize; 0]);
-        assert_eq!(settled("we have two services. They", "We have two services? They talk"), [4], "case and marks don't count");
-        assert_eq!(settled("Как вы храните. Данные", "Как вы храните данные между сервисами"), [0usize; 0]);
-        assert_eq!(settled("Да. Как вы храните? И", "Да. Как вы храните? И ещё"), [1, 4]);
+    fn a_sentence_end_counts_once_words_follow_it() {
+        assert_eq!(followed(&["We have two services."]), []);
+        assert_eq!(followed(&["We have two services.", "We have two services. They"]), [(4, 1, false)]);
+        assert_eq!(followed(&["We have two services. They", "We have two services. They talk"]), [(4, 2, true)]);
+        assert_eq!(followed(&["we have two services. They", "We have two services? They talk"]), [(4, 2, true)], "case and marks don't count");
+        assert_eq!(followed(&["We have too services. They", "We have two services. They talk"]), [(4, 2, false)]);
+        assert_eq!(followed(&["Как вы храните. Данные", "Как вы храните данные между сервисами"]), []);
+        assert_eq!(followed(&["Да. Как вы храните? И", "Да. Как вы храните? И ещё"]), [(1, 2, true), (4, 2, true)]);
+        assert_eq!(followed(&["Is it. Then", "Is it then", "Is it. Then what"]), [(2, 1, false)], "it was gone in between");
+    }
+
+    #[test]
+    fn a_change_in_another_sentence_doesnt_matter() {
+        // "Hmm" and "Mmm" took turns for seconds after a question that never changed.
+        assert_eq!(followed(&["Hmm. Did it work? And", "Mmm. Did it work? And how"]), [(1, 2, false), (4, 2, true)]);
+        // One word became two: the end is one word further, but at the same time.
+        let old = said("At SoftBlues. What", 0);
+        let mut new = said("At Soft Blues. What did", 0);
+        (new[1].end, new[2].start, new[2].end) = (ms(550), ms(550), ms(700));
+        (new[3].start, new[4].start) = (ms(800), ms(1_200));
+        let ends = follow_ends(&follow_ends(&[], &old, 5), &new, 9);
+        assert_eq!((ends[0].count, ends[0].seen, ends[0].same_words, ends[0].since_ms), (3, 2, false, 5));
+    }
+
+    #[test]
+    fn a_text_has_an_end_or_not() {
+        for text in ["Why?", "It works.", "He said \"no.\"", "Стоп!"] {
+            assert!(has_end(text), "{text}");
+        }
+        for text in ["another database which can", "one, two,", ""] {
+            assert!(!has_end(text), "{text}");
+        }
     }
 
     #[test]
