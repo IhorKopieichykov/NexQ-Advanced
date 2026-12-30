@@ -3,12 +3,13 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 
 use crate::audio::PartyAudioConfig;
 use crate::state::AppState;
 use crate::user_error::UserError;
 
+use super::local::parakeet::one_copy::OnMoved;
 use super::provider::{STTProvider, STTProviderType};
 use super::{catalog, cloud, emit_stt_debug, local};
 
@@ -71,13 +72,24 @@ pub async fn create(
             check_auto_language(&language, &stt_type, &model_id, party_role)?;
             emit_stt_debug(app, "info", "stt",
                 &format!("[{party_role}] Parakeet model from {} (lang={language})", model_dir.display()));
-            let load = move |threads| local::parakeet::load(&model_dir, threads);
+            let moved = moved_to_the_processor(app.clone(), stt_type.as_str(), party_role);
+            let load = move |threads| local::parakeet::load(&model_dir, threads, moved.clone());
             let mut p = local::buffered::BufferedStt::new(stt_type, party_role, Arc::new(load));
             p.set_language(&language);
             p.set_app_handle(app.clone());
             Ok(Some(Box::new(p)))
         }
     }
+}
+
+/// Tells the person that the video card can't run the model and the processor does. It is said
+/// once per meeting, by the side that noticed: both sides share the model.
+fn moved_to_the_processor(app: AppHandle, provider: &'static str, party_role: &str) -> OnMoved {
+    let party = party_role.to_string();
+    Arc::new(move |why| {
+        emit_stt_debug(&app, "warn", "stt", &format!("[{party}] The video card can't run the speech model, the processor does: {why}"));
+        let _ = app.emit("stt_connection_status", super::status_json(provider, &party, "on_processor", &UserError::new("stt.onProcessor")));
+    })
 }
 
 /// The Parakeet model to run and its folder: the wanted one, else any that is downloaded.

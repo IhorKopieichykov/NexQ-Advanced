@@ -712,6 +712,7 @@
     "keyMissing": "Add your {{provider}} API key in Settings, STT Providers.",
     "keyRejected": "{{provider}} rejected the API key. Check it in Settings, STT Providers.",
     "notReady": "Speech-to-text isn't ready. Restart NexQ and try again.",
+    "onProcessor": "The video card can't run the speech model. Speech recognition goes on with the processor.",
     "rateLimited": "{{provider}} is limiting requests right now. Wait a moment and try again.",
     "startFailed": "Couldn't start speech-to-text: {{reason}}",
     "unknownProvider": "NexQ doesn't know the speech-to-text provider \"{{provider}}\".",

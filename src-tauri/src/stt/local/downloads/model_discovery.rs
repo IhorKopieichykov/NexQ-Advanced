@@ -151,19 +151,43 @@ pub fn discover_offline_model_files(model_dir: &Path) -> Result<OfflineModelFile
     })
 }
 
+/// The files of a transducer whose decoder and joiner are one graph.
+#[derive(Debug, Clone)]
+pub struct JointModelFiles {
+    pub encoder: PathBuf,
+    pub decoder_joint: PathBuf,
+    pub tokens: PathBuf,
+}
+
+/// The names NexQ gives these files when it downloads them (see `model_registry`).
+pub const JOINT_ENCODER: &str = "encoder.int8.onnx";
+pub const JOINT_DECODER: &str = "decoder_joint.int8.onnx";
+pub const JOINT_TOKENS: &str = "tokens.txt";
+
+fn joint_model_files(model_dir: &Path) -> Option<JointModelFiles> {
+    let file = |name: &str| Some(model_dir.join(name)).filter(|path| path.is_file());
+    Some(JointModelFiles { encoder: file(JOINT_ENCODER)?, decoder_joint: file(JOINT_DECODER)?, tokens: file(JOINT_TOKENS)? })
+}
+
 /// Check if a directory contains the expected model files (transducer or non-transducer).
 pub fn has_model_files(model_dir: &Path) -> bool {
     discover_model_files(model_dir).is_ok() || discover_offline_model_files(model_dir).is_ok()
 }
 
 /// Which model layout a model directory holds: a transducer (encoder +
-/// decoder + joiner) or a single-file CTC encoder (no decoder/joiner).
+/// decoder + joiner), one with decoder and joiner in one file, or a
+/// single-file CTC encoder (no decoder/joiner).
 pub enum DiscoveredModel {
     Transducer(ModelFiles),
+    /// The models for the video card.
+    Joint(JointModelFiles),
     Ctc(OfflineModelFiles),
 }
 
 pub fn discover(model_dir: &Path) -> Result<DiscoveredModel, String> {
+    if let Some(files) = joint_model_files(model_dir) {
+        return Ok(DiscoveredModel::Joint(files));
+    }
     match discover_model_files(model_dir) {
         Ok(files) => Ok(DiscoveredModel::Transducer(files)),
         Err(transducer_err) => {
@@ -193,6 +217,13 @@ mod tests {
     fn a_transducer_directory_is_discovered_as_a_transducer() {
         let dir = model_dir("transducer", &["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"]);
         assert!(matches!(discover(&dir), Ok(DiscoveredModel::Transducer(_))));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_decoder_and_joiner_in_one_file_are_discovered() {
+        let dir = model_dir("joint", &[JOINT_ENCODER, JOINT_DECODER, JOINT_TOKENS]);
+        assert!(matches!(discover(&dir), Ok(DiscoveredModel::Joint(_))));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

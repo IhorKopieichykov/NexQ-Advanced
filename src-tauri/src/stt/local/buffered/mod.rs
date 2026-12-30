@@ -17,7 +17,7 @@ use std::sync::{mpsc as std_mpsc, Arc};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc;
 
 use crate::audio::AudioChunk;
@@ -26,6 +26,7 @@ use crate::stt::local::runtime::probe::ModelProbe;
 use crate::stt::provider::{reported_language, STTProvider, STTProviderType, SttEvent};
 use crate::stt::time::{epoch_ms, ms};
 use crate::stt::vad::WINDOW;
+use crate::user_error::UserError;
 
 use listener::Listener;
 use smart_turn::{SmartTurn, TurnEnd};
@@ -130,6 +131,7 @@ impl STTProvider for BufferedStt {
 
         let (load, side, probe, app) = (Arc::clone(&self.load), self.side.clone(), Arc::clone(&self.probe), self.app_handle.clone());
         let (language, stopping, threads) = (reported_language(&self.language), Arc::clone(&self.stopping), speaking_threads());
+        let provider = self.provider_type.as_str();
         let transcribe = std::thread::Builder::new().name(format!("stt-transcribe-{}", self.side)).spawn(move || {
             let mut model = match load(threads) {
                 Ok(model) => model,
@@ -138,6 +140,8 @@ impl STTProvider for BufferedStt {
                     log::error!("[{side}] The speech model could not be loaded: {error}");
                     if let Some(app) = &app {
                         crate::stt::emit_stt_debug(app, "error", "stt", &format!("[{side}] The speech model could not be loaded: {error}"));
+                        let status = crate::stt::status_json(provider, &side, "error", &UserError::because("stt.startFailed", &error));
+                        let _ = app.emit("stt_connection_status", status);
                     }
                     return;
                 }

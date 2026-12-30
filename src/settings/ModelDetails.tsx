@@ -96,15 +96,16 @@ export function ModelDetails({ info }: { info: LocalSTTModelDetails }) {
   const languagesKnown = info.languages_known !== false;
   const multilingual = languagesKnown && info.languages.length > 0;
   const estimated = (info.ram_source ?? "").toLowerCase().startsWith("estimated");
+  const memory = t(info.video_card ? "details.videoMemory" : "details.memoryPerSide", { size: formatRam(info.ram_mb) });
   return (
     <div className="mt-0.5 space-y-0.5 text-meta text-muted-foreground" data-testid="model-details">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <span>
           {estimated ? "~" : ""}
-          {t("details.memoryPerSide", { size: formatRam(info.ram_mb) })}
+          {memory}
           <HelpTip
-            label={t("details.memoryPerSide", { size: formatRam(info.ram_mb) })}
-            body={<MemoryHelp source={info.ram_source} />}
+            label={memory}
+            body={info.video_card ? info.ram_source : <MemoryHelp source={info.ram_source} />}
             className="-my-1 ml-0.5"
           />
         </span>

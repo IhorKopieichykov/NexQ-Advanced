@@ -57,6 +57,18 @@ pub fn validation_clip() -> Vec<i16> {
     with_padding(&clip[..end])
 }
 
+/// What is said in the validation clip.
+const FIRST_UTTERANCE: &str =
+    "after early nightfall the yellow lamps would light up here and there the squalid quarter of the brothels";
+
+/// Whether `text` is what a working model writes for the validation clip. A few words may differ.
+pub fn says_the_validation_clip(text: &str) -> bool {
+    let heard: Vec<String> = text.split_whitespace().map(|word| word.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()).collect();
+    let words: Vec<&str> = FIRST_UTTERANCE.split(' ').collect();
+    let found = words.iter().filter(|word| heard.iter().any(|heard| heard == *word)).count();
+    found * 4 >= words.len() * 3 && heard.len() <= words.len() * 2
+}
+
 /// The clip the speed is measured on: all of it.
 pub fn speed_clip() -> Vec<i16> {
     with_padding(&bundled_clip())
@@ -171,6 +183,15 @@ mod tests {
             let end = (from + (secs * SAMPLE_RATE as f64) as usize).min(clip.len());
             let run = transcribe_clip(Path::new(&dir), "en", &with_padding(&clip[from..end])).expect("the model decodes the piece");
             println!("second utterance, first {secs} s: {}", run.text);
+        }
+    }
+
+    #[test]
+    fn a_working_model_is_told_from_one_that_writes_nonsense() {
+        assert!(says_the_validation_clip("After early nightfall, the yellow lamps would light up here and there, the squalid quarter of the brothels."));
+        assert!(says_the_validation_clip("After early nightfall the yellow lamps would light up here and there the squalled quarter of the brothers"));
+        for wrong in ["", "the the the the the the", "After early nightfall"] {
+            assert!(!says_the_validation_clip(wrong), "{wrong}");
         }
     }
 

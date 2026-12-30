@@ -34,6 +34,12 @@ describe("ModelDetails", () => {
     expect(screen.queryByText("Languages")).toBeNull();
   });
 
+  it("says that a model for the video card needs its memory once for both sides", () => {
+    render(<ModelDetails info={{ ...english, video_card: true }} />);
+    expect(screen.getByText("750 MB video memory, once for both sides")).toBeTruthy();
+    expect(screen.queryByText(/per side/)).toBeNull();
+  });
+
   it("opens the licence in the browser, not inside the app", async () => {
     render(<ModelDetails info={english} />);
     await userEvent.click(screen.getByRole("link", { name: "NVIDIA Open Model License" }));

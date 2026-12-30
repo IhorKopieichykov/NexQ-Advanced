@@ -28,7 +28,7 @@ export function useDevLog() {
         const level =
           e.status === "error"
             ? "error"
-            : e.status === "reconnecting"
+            : e.status === "reconnecting" || e.status === "on_processor"
               ? "warn"
               : "info";
         addEntry(

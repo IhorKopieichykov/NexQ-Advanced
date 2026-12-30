@@ -5,7 +5,7 @@ pub mod model_registry;
 pub mod validate;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
@@ -14,7 +14,8 @@ use tauri::{AppHandle, Emitter};
 
 use custom_models::{CustomModel, CustomModels};
 use crate::user_error::UserError;
-use model_registry::{get_engines, get_model, get_models_for_engine, ModelDefinition, ModelInfo, PublishedWer};
+use model_registry::{get_engines, get_model, get_models_for_engine, Download, ModelDefinition, ModelInfo, PublishedWer, RemoteFile};
+use downloader::{Part, Report};
 
 /// The error for an engine and model the registry does not list.
 fn unknown_model(engine: &str, model_id: &str) -> UserError {
@@ -61,13 +62,7 @@ impl ModelManager {
             return true;
         }
         if let Some(def) = get_model(engine, model_id) {
-            let path = self.model_file_path(engine, def.filename);
-            if def.is_archive {
-                // Archive models are extracted to a directory
-                path.is_dir()
-            } else {
-                path.exists()
-            }
+            is_there(def, &self.model_file_path(engine, def.filename))
         } else {
             false
         }
@@ -80,19 +75,7 @@ impl ModelManager {
         }
         let def = get_model(engine, model_id)?;
         let path = self.model_file_path(engine, def.filename);
-        if def.is_archive {
-            if path.is_dir() {
-                Some(path)
-            } else {
-                None
-            }
-        } else {
-            if path.exists() {
-                Some(path)
-            } else {
-                None
-            }
-        }
+        is_there(def, &path).then_some(path)
     }
 
     /// Start downloading a model. Spawns an async task that emits progress events.
@@ -113,186 +96,51 @@ impl ModelManager {
 
         let download_key = format!("{}:{}", engine, model_id);
         if self.active_downloads.contains_key(&download_key) {
-            // Check if the download or extraction is actually still running
-            let check_path = if def.is_archive {
-                engine_dir.join(format!("{}.tar.bz2", def.filename))
-            } else {
-                self.model_file_path(engine, def.filename)
-            };
-            let tmp_path = check_path.with_extension("download");
-            // Still downloading (temp file exists) or still extracting (archive exists)
-            if tmp_path.exists() {
+            // Still downloading (the unfinished file or folder exists) or unpacking (the archive exists)
+            if unfinished(def, &engine_dir).exists() {
                 return Err(UserError::new("model.downloadRunning"));
             }
-            if def.is_archive && check_path.exists() {
+            if matches!(def.download, Download::Archive(_)) && archive_path(def, &engine_dir).exists() {
                 return Err(UserError::new("model.unpackRunning"));
             }
             // Stale entry — previous download finished, clean up
             self.active_downloads.remove(&download_key);
         }
 
-        let is_archive = def.is_archive;
-        let dest_path = if is_archive {
-            // Download the archive to a .tar.bz2 file, extract afterward
-            engine_dir.join(format!("{}.tar.bz2", def.filename))
-        } else {
-            self.model_file_path(engine, def.filename)
-        };
-
         let cancel_flag = Arc::new(AtomicBool::new(false));
         self.active_downloads
             .insert(download_key, Arc::clone(&cancel_flag));
 
-        let url = def.download_url.to_string();
-        let sha256 = def.sha256.to_string();
-        let engine_str = engine.to_string();
-        let model_id_str = model_id.to_string();
-
-        // Also capture the expected model directory path for cleanup of old files
-        let model_dir_path = engine_dir.join(def.filename);
-
         tokio::spawn(async move {
-            let result = downloader::download_file(
-                &url,
-                &dest_path,
-                &sha256,
-                &engine_str,
-                &model_id_str,
-                cancel_flag,
-                app_handle.clone(),
-            )
-            .await;
-
-            if let Err(e) = result {
-                log::error!(
-                    "Model download failed ({}:{}): {}",
-                    engine_str,
-                    model_id_str,
-                    e
-                );
-                let progress = downloader::DownloadProgress {
-                    engine: engine_str,
-                    model_id: model_id_str,
-                    downloaded_bytes: 0,
-                    total_bytes: 0,
-                    percent: 0.0,
-                    status: "error".to_string(),
-                };
-                // A download the person cancelled is not a failure to explain.
-                if e.is("model.downloadCancelled") {
-                    let _ = app_handle.emit("model_download_progress", &progress);
-                } else {
-                    let _ = app_handle.emit("model_download_progress", &downloader::DownloadFailure { progress, error: e });
+            let progress = |percent: f32, status: &str| downloader::DownloadProgress {
+                engine: def.engine.to_string(),
+                model_id: def.model_id.to_string(),
+                downloaded_bytes: 0,
+                total_bytes: 0,
+                percent,
+                status: status.to_string(),
+            };
+            const EVENT: &str = "model_download_progress";
+            let window = app_handle.clone();
+            let report: Report = Arc::new(move |progress| drop(window.emit(EVENT, &progress)));
+            match fetch(def, &engine_dir, cancel_flag, report, || {
+                let _ = app_handle.emit(EVENT, &progress(100.0, "extracting"));
+            })
+            .await
+            {
+                Ok(()) => {
+                    let _ = app_handle.emit(EVENT, &progress(100.0, "complete"));
                 }
-                return;
-            }
-
-            // Post-download extraction for archive models
-            if is_archive {
-                // Emit "extracting" status
-                let _ = app_handle.emit(
-                    "model_download_progress",
-                    &downloader::DownloadProgress {
-                        engine: engine_str.clone(),
-                        model_id: model_id_str.clone(),
-                        downloaded_bytes: 0,
-                        total_bytes: 0,
-                        percent: 100.0,
-                        status: "extracting".to_string(),
-                    },
-                );
-
-                // Remove any old raw file at the model directory path
-                // (leftover from previous buggy downloads that saved the archive as a file)
-                if model_dir_path.is_file() {
-                    log::info!(
-                        "Removing stale raw archive file at: {}",
-                        model_dir_path.display()
-                    );
-                    let _ = tokio::fs::remove_file(&model_dir_path).await;
-                }
-
-                let archive_for_extract = dest_path.clone();
-                let extract_dest = engine_dir;
-
-                let extract_result =
-                    tokio::task::spawn_blocking(move || downloader::extract_tar_bz2(&archive_for_extract, &extract_dest)).await;
-
-                match extract_result {
-                    Ok(Ok(dir)) => {
-                        // Delete the archive file
-                        let _ = tokio::fs::remove_file(&dest_path).await;
-                        log::info!("Model extracted to: {}", dir.display());
-                        let _ = app_handle.emit(
-                            "model_download_progress",
-                            &downloader::DownloadProgress {
-                                engine: engine_str,
-                                model_id: model_id_str,
-                                downloaded_bytes: 0,
-                                total_bytes: 0,
-                                percent: 100.0,
-                                status: "complete".to_string(),
-                            },
-                        );
-                    }
-                    Ok(Err(e)) => {
-                        log::error!(
-                            "Extraction failed ({}:{}): {}",
-                            engine_str,
-                            model_id_str,
-                            e
-                        );
-                        let _ = app_handle.emit(
-                            "model_download_progress",
-                            &downloader::DownloadFailure {
-                                progress: downloader::DownloadProgress {
-                                    engine: engine_str,
-                                    model_id: model_id_str,
-                                    downloaded_bytes: 0,
-                                    total_bytes: 0,
-                                    percent: 0.0,
-                                    status: "error".to_string(),
-                                },
-                                error: e,
-                            },
-                        );
-                    }
-                    Err(e) => {
-                        log::error!(
-                            "Extraction task panicked ({}:{}): {}",
-                            engine_str,
-                            model_id_str,
-                            e
-                        );
-                        let _ = app_handle.emit(
-                            "model_download_progress",
-                            &downloader::DownloadFailure {
-                                progress: downloader::DownloadProgress {
-                                    engine: engine_str,
-                                    model_id: model_id_str,
-                                    downloaded_bytes: 0,
-                                    total_bytes: 0,
-                                    percent: 0.0,
-                                    status: "error".to_string(),
-                                },
-                                error: UserError::because("model.unpackStopped", e),
-                            },
-                        );
+                Err(error) => {
+                    log::error!("Model download failed ({}:{}): {error}", def.engine, def.model_id);
+                    let progress = progress(0.0, "error");
+                    // Cancelling is what the person asked for: the event has no text to show.
+                    if error.is("model.downloadCancelled") {
+                        let _ = app_handle.emit(EVENT, &progress);
+                    } else {
+                        let _ = app_handle.emit(EVENT, &downloader::DownloadFailure { progress, error });
                     }
                 }
-            } else {
-                // Non-archive: download is the final step, emit complete
-                let _ = app_handle.emit(
-                    "model_download_progress",
-                    &downloader::DownloadProgress {
-                        engine: engine_str,
-                        model_id: model_id_str,
-                        downloaded_bytes: 0,
-                        total_bytes: 0,
-                        percent: 100.0,
-                        status: "complete".to_string(),
-                    },
-                );
             }
         });
 
@@ -370,6 +218,82 @@ impl ModelManager {
     }
 }
 
+/// Whether the model is at `path`, where it belongs.
+fn is_there(def: &ModelDefinition, path: &Path) -> bool {
+    match def.download {
+        Download::File(_) => path.exists(),
+        Download::Archive(_) | Download::Folder(_) => path.is_dir(),
+    }
+}
+
+fn archive_path(def: &ModelDefinition, engine_dir: &Path) -> PathBuf {
+    engine_dir.join(format!("{}.tar.bz2", def.filename))
+}
+
+/// What exists while a download of the model runs.
+fn unfinished(def: &ModelDefinition, engine_dir: &Path) -> PathBuf {
+    match def.download {
+        Download::Archive(_) => archive_path(def, engine_dir).with_extension("download"),
+        Download::File(_) => engine_dir.join(def.filename).with_extension("download"),
+        Download::Folder(_) => engine_dir.join(format!("{}.download", def.filename)),
+    }
+}
+
+/// Downloads the model and puts it where it belongs. `unpacking` is called when an archive arrived.
+async fn fetch(
+    def: &ModelDefinition, engine_dir: &Path, cancel: Arc<AtomicBool>, report: Report, unpacking: impl FnOnce(),
+) -> Result<(), UserError> {
+    let get = |file: &RemoteFile, to: PathBuf, part: Part| {
+        let (url, sha256, cancel, report) = (file.url, file.sha256, Arc::clone(&cancel), Arc::clone(&report));
+        async move { downloader::download_file(url, &to, sha256, def.engine, def.model_id, part, cancel, report).await }
+    };
+    match &def.download {
+        Download::File(file) => get(file, engine_dir.join(def.filename), Part::default()).await,
+        Download::Archive(file) => {
+            let archive = archive_path(def, engine_dir);
+            get(file, archive.clone(), Part::default()).await?;
+            unpacking();
+            unpack(archive, engine_dir.join(def.filename)).await
+        }
+        Download::Folder(files) => {
+            // The folder gets its name when every file is there.
+            let folder = unfinished(def, engine_dir);
+            let result = async {
+                let _ = tokio::fs::remove_dir_all(&folder).await;
+                tokio::fs::create_dir_all(&folder).await.map_err(|e| UserError::because("model.folderFailed", e))?;
+                let mut part = Part { before: 0, of: Some(def.size_bytes) };
+                for file in *files {
+                    let to = folder.join(file.name);
+                    get(file, to.clone(), part).await?;
+                    part.before += tokio::fs::metadata(&to).await.map_or(0, |file| file.len());
+                }
+                tokio::fs::rename(&folder, engine_dir.join(def.filename)).await.map_err(|e| UserError::because("model.downloadFinishFailed", e))
+            }
+            .await;
+            if result.is_err() {
+                let _ = tokio::fs::remove_dir_all(&folder).await;
+            }
+            result
+        }
+    }
+}
+
+/// Unpacks the archive, which makes `model_dir`, and deletes it.
+async fn unpack(archive: PathBuf, model_dir: PathBuf) -> Result<(), UserError> {
+    // An older version left the raw archive under the folder's name.
+    if model_dir.is_file() {
+        log::info!("Removing stale raw archive file at: {}", model_dir.display());
+        let _ = tokio::fs::remove_file(&model_dir).await;
+    }
+    let (from, to) = (archive.clone(), model_dir.parent().map(Path::to_path_buf).unwrap_or_default());
+    let dir = tokio::task::spawn_blocking(move || downloader::extract_tar_bz2(&from, &to))
+        .await
+        .map_err(|e| UserError::because("model.unpackStopped", e))??;
+    let _ = tokio::fs::remove_file(&archive).await;
+    log::info!("Model extracted to: {}", dir.display());
+    Ok(())
+}
+
 /// A model as the settings page gets it: the built-in registry entries and the models the user
 /// added share this shape.
 #[derive(Debug, Clone, Serialize)]
@@ -378,12 +302,8 @@ pub struct ModelDefinitionView {
     pub model_id: String,
     pub display_name: String,
     pub size_bytes: u64,
-    pub download_url: String,
-    pub sha256: String,
     pub accuracy_rating: u8,
     pub speed_rating: u8,
-    pub filename: String,
-    pub is_archive: bool,
     pub info: Option<ModelInfoView>,
     /// Added by the user from their own file (can be removed, has no published numbers).
     pub custom: bool,
@@ -394,6 +314,8 @@ pub struct ModelInfoView {
     pub license: String,
     pub license_url: String,
     pub ram_mb: u32,
+    /// It runs on the video card: `ram_mb` is video memory, once for both sides.
+    pub video_card: bool,
     pub ram_source: String,
     pub languages: Vec<String>,
     /// False for a model the user added: its languages are not known.
@@ -407,6 +329,7 @@ impl ModelInfoView {
             license: info.license.to_string(),
             license_url: info.license_url.to_string(),
             ram_mb: info.ram_mb,
+            video_card: info.video_card,
             ram_source: info.ram_source.to_string(),
             languages: info.languages.iter().map(|l| l.to_string()).collect(),
             languages_known: true,
@@ -422,12 +345,8 @@ impl ModelDefinitionView {
             model_id: def.model_id.to_string(),
             display_name: def.display_name.to_string(),
             size_bytes: def.size_bytes,
-            download_url: def.download_url.to_string(),
-            sha256: def.sha256.to_string(),
             accuracy_rating: def.accuracy_rating,
             speed_rating: def.speed_rating,
-            filename: def.filename.to_string(),
-            is_archive: def.is_archive,
             info: def.info.as_ref().map(ModelInfoView::from_registry),
             custom: false,
         }
@@ -440,16 +359,13 @@ impl ModelDefinitionView {
             model_id: model.id.clone(),
             display_name: model.name.clone(),
             size_bytes: model.size_bytes,
-            download_url: String::new(),
-            sha256: String::new(),
             accuracy_rating: 0,
             speed_rating: 0,
-            filename: model.id.clone(),
-            is_archive: false,
             info: Some(ModelInfoView {
                 license: "Unknown".to_string(),
                 license_url: String::new(),
                 ram_mb: (mb * 1.3).ceil() as u32,
+                video_card: false,
                 ram_source: "Estimated from the model files (about 1.3 times their size), not measured".to_string(),
                 languages: model.languages.clone(),
                 languages_known: false,
@@ -528,12 +444,79 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// A server that has `files` (path and content), and where it is.
+    fn serve(files: Vec<(&'static str, &'static [u8])>) -> String {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut lines = BufReader::new(stream.try_clone().unwrap()).lines().map_while(Result::ok);
+                let path = lines.next().unwrap_or_default().split(' ').nth(1).unwrap_or_default().to_string();
+                lines.find(|line| line.is_empty());
+                let (status, body) = files.iter().find(|(name, _)| *name == path).map_or(("404 Not Found", &b""[..]), |(_, body)| ("200 OK", *body));
+                let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                let _ = stream.write_all(body);
+            }
+        });
+        address
+    }
+
+    /// The SHA-256 of "abc", and of nothing in particular.
+    const ABC: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    const OTHER: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+
+    async fn fetch_folder(name: &str, second_sha256: &'static str) -> (Result<(), UserError>, PathBuf, Vec<(u64, u64, String)>) {
+        let address = serve(vec![("/one", b"abc"), ("/two", b"abc")]);
+        let url = |path: &str| -> &'static str { Box::leak(format!("{address}/{path}").into_boxed_str()) };
+        let files = [
+            RemoteFile { name: "encoder.int8.onnx", url: url("one"), sha256: ABC },
+            RemoteFile { name: "tokens.txt", url: url("two"), sha256: second_sha256 },
+        ];
+        let def = ModelDefinition {
+            engine: "parakeet_tdt", model_id: "m", display_name: "m", size_bytes: 6,
+            download: Download::Folder(Box::leak(Box::new(files))),
+            accuracy_rating: 1, speed_rating: 1, filename: "the-model", info: None,
+        };
+        let dir = temp_dir(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let report: Report = {
+            let seen = Arc::clone(&seen);
+            Arc::new(move |p| seen.lock().unwrap().push((p.downloaded_bytes, p.total_bytes, p.status)))
+        };
+        let result = fetch(&def, &dir, Arc::default(), report, || panic!("nothing to unpack")).await;
+        let seen = seen.lock().unwrap().clone();
+        (result, dir, seen)
+    }
+
+    #[tokio::test]
+    async fn the_files_of_a_folder_are_one_download() {
+        let (result, dir, seen) = fetch_folder("folder", ABC).await;
+        result.unwrap();
+        for file in ["encoder.int8.onnx", "tokens.txt"] {
+            assert_eq!(std::fs::read(dir.join("the-model").join(file)).unwrap(), b"abc");
+        }
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "nothing unfinished is left");
+        assert!(seen.iter().all(|(_, total, _)| *total == 6) && seen.windows(2).all(|two| two[0].0 <= two[1].0), "{seen:?}");
+        assert_eq!(seen.last().unwrap().0, 6);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn a_folder_with_a_damaged_file_leaves_nothing_behind() {
+        let (result, dir, _) = fetch_folder("folder-damaged", OTHER).await;
+        assert!(result.unwrap_err().is("model.downloadDamaged"));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn a_models_folder_from_before_custom_models_lists_only_the_built_in_ones() {
         let root = temp_dir("legacy");
         let engines = ModelManager::new(root.join("models")).list_engines_with_status();
         assert!(engines.iter().flat_map(|e| &e.models).all(|m| !m.definition.custom));
-        assert_eq!(engines.iter().find(|e| e.engine == "parakeet_tdt").unwrap().models.len(), 3);
+        assert_eq!(engines.iter().find(|e| e.engine == "parakeet_tdt").unwrap().models.len(), 6);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

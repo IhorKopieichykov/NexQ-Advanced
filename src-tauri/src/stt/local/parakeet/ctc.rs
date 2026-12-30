@@ -7,7 +7,7 @@
 use crate::stt::local::buffered::{BufferedModel, Word};
 use crate::stt::local::downloads::model_discovery::OfflineModelFiles;
 use crate::stt::local::runtime::lat_probe;
-use crate::stt::local::runtime::onnx::{argmax, load_session, load_tokens};
+use crate::stt::local::runtime::onnx::{argmax, load_session, load_tokens, RunOn};
 use super::features::Features;
 use super::words;
 use ort::session::Session;
@@ -86,7 +86,7 @@ pub struct Ctc {
 impl Ctc {
     pub fn load(files: &OfflineModelFiles, threads: usize) -> Result<Self, String> {
         let vocab = load_tokens(&files.tokens)?;
-        let encoder = load_session(&files.model, threads)?;
+        let encoder = load_session(&files.model, RunOn::Processor { threads })?;
         let head = read_head(&encoder, &vocab)?;
         Ok(Self { encoder, vocab, head, features: Features::new(80) })
     }

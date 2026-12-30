@@ -172,6 +172,13 @@ const PARAKEET_V3_LANGUAGES = [
   "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk",
 ];
 
+/** What a model with those languages is called in a hint. */
+const parakeetName = (model: string | null | undefined): string =>
+  model?.startsWith("orukeet") ? "Orukeet"
+    : model?.startsWith("parakeet-ultra") ? "Parakeet Ultra"
+      : model?.startsWith("transcribepsy2") ? "TranscribePsy2"
+        : "Parakeet TDT 0.6B v3";
+
 const languageCode = (language: string): string => language.split("-")[0].toLowerCase();
 
 export interface SideLanguageHint {
@@ -210,7 +217,7 @@ export function sideLanguageHint(
         return {
           tone: "warning",
           text: i18n.t("audio:sttHint.parakeetV3", {
-            model: model?.startsWith("orukeet") ? "Orukeet" : "Parakeet TDT 0.6B v3",
+            model: parakeetName(model),
           }),
         };
       }

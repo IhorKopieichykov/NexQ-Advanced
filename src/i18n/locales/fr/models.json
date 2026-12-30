@@ -14,6 +14,7 @@
   },
   "details": {
     "memoryPerSide": "{{size}} de mémoire par côté",
+    "videoMemory": "{{size}} de mémoire vidéo pour les deux côtés",
     "languagesUnknown": "Langues : inconnues",
     "languageCount": "{{count}} langues",
     "englishOnly": "Anglais uniquement",

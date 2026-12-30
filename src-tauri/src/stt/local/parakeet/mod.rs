@@ -1,11 +1,14 @@
 //! NVIDIA's Parakeet models and what is trained from them. They take a whole piece
 //! of audio at a time; `buffered` runs them in a meeting, `clips` over a recording.
 //!
-//! - [`tdt`]: Parakeet TDT 0.6B v3 and Orukeet;
-//! - [`ctc`]: Parakeet CTC 110M.
+//! - [`tdt`]: Parakeet TDT 0.6B v3, Orukeet, Parakeet Ultra and TranscribePsy2;
+//! - [`ctc`]: Parakeet CTC 110M;
+//! - [`one_copy`]: how those for the video card are shared, and what happens when it fails.
 
 pub mod ctc;
+mod decoder;
 pub mod features;
+pub mod one_copy;
 pub mod tdt;
 
 use std::collections::HashMap;
@@ -13,16 +16,19 @@ use std::path::Path;
 
 use super::buffered::{BufferedModel, Word};
 use super::downloads::model_discovery::{discover, DiscoveredModel};
+use one_copy::OnMoved;
 
-/// The model in `model_dir`, whichever of the two it is.
-pub fn load(model_dir: &Path, threads: usize) -> Result<Box<dyn BufferedModel>, String> {
-    load_files(&discover(model_dir)?, threads)
+/// The model in `model_dir`, whichever it is. `moved` is told when a model for the video card has to
+/// run on the processor instead.
+pub fn load(model_dir: &Path, threads: usize, moved: OnMoved) -> Result<Box<dyn BufferedModel>, String> {
+    load_files(&discover(model_dir)?, threads, moved)
 }
 
 /// The model of these files.
-pub fn load_files(files: &DiscoveredModel, threads: usize) -> Result<Box<dyn BufferedModel>, String> {
+pub fn load_files(files: &DiscoveredModel, threads: usize, moved: OnMoved) -> Result<Box<dyn BufferedModel>, String> {
     Ok(match files {
         DiscoveredModel::Transducer(files) => Box::new(tdt::Tdt::load(files, threads)?),
+        DiscoveredModel::Joint(files) => Box::new(one_copy::open(files, threads, moved)?),
         DiscoveredModel::Ctc(files) => Box::new(ctc::Ctc::load(files, threads)?),
     })
 }

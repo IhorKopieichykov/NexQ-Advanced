@@ -2,23 +2,31 @@
 
 use std::collections::HashMap;
 
-/// Load an ORT session from a file, running its operators on `threads` threads.
-pub fn load_session(path: &std::path::Path, threads: usize) -> Result<ort::session::Session, String> {
+/// Where a session runs its operators.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunOn {
+    Processor { threads: usize },
+    VideoCard,
+}
+
+/// Load an ORT session from a file.
+pub fn load_session(path: &std::path::Path, run_on: RunOn) -> Result<ort::session::Session, String> {
     let filename = path.file_name().unwrap_or_default().to_string_lossy();
 
     crate::ort_runtime::ensure_loaded()?;
-    let session = ort::session::Session::builder()
-        .map_err(|e| format!("Session builder error: {}", e))?
-        .with_intra_threads(threads)
-        .map_err(|e| format!("Thread config error: {}", e))?
-        .commit_from_file(path)
-        .map_err(|e| format!("Failed to load {}: {}", filename, e))?;
+    let builder = ort::session::Session::builder().map_err(|e| format!("Session builder error: {}", e))?;
+    let mut builder = match run_on {
+        RunOn::Processor { threads } => builder.with_intra_threads(threads).map_err(|e| format!("Thread config error: {}", e))?,
+        RunOn::VideoCard => super::video_card::add_to(builder)?,
+    };
+    let session = builder.commit_from_file(path).map_err(|e| format!("Failed to load {}: {}", filename, e))?;
 
     log::info!(
-        "Loaded {} ({} inputs, {} outputs)",
+        "Loaded {} ({} inputs, {} outputs, {:?})",
         filename,
         session.inputs().len(),
         session.outputs().len(),
+        run_on,
     );
     Ok(session)
 }

@@ -7,7 +7,7 @@ describe("check-model-downloads (offline parts)", () => {
   const models = parseRegistry(readFileSync("src-tauri/src/stt/local/downloads/model_registry.rs", "utf8")) as { id: string; url: string; sha256: string }[];
 
   it("reads every pinned download of the registry", () => {
-    expect(models.length).toBeGreaterThanOrEqual(4);
+    expect(models.length).toBeGreaterThanOrEqual(13);
     const parakeet = models.find((m) => m.id === "parakeet-tdt-0.6b-v3-int8");
     expect(parakeet?.url).toContain("/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2");
     expect(parakeet?.sha256).toMatch(/^[0-9a-f]{64}$/);

@@ -8,22 +8,22 @@
 // Run it before every release (needs the network, not run in CI):
 //   node scripts/check-model-downloads.mjs        (set GITHUB_TOKEN to avoid the API rate limit)
 // Exit code 1 when a pinned checksum differs from the host's; a file the host gives no digest for
-// (older GitHub assets) is listed as "no digest" and does not fail the run. Nothing is downloaded.
+// (older GitHub assets, small Hugging Face files) is listed as "no digest" and does not fail the run. Nothing is downloaded.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const REGISTRY = join(dirname(fileURLToPath(import.meta.url)), "..", "src-tauri", "src", "stt", "local", "downloads", "model_registry.rs");
 
-/** Every `ModelDefinition { ... }` that has a model_id, a download_url and a sha256. */
+/** Every file of every `ModelDefinition { ... }`: its url and the sha256 that follows it. */
 export function parseRegistry(source) {
   const models = [];
   for (const block of source.split("ModelDefinition {").slice(1)) {
     const id = /model_id:\s*(?:"([^"]+)"|([A-Z_]+))/.exec(block);
-    const url = /download_url:\s*"([^"]+)"/.exec(block);
-    const sha = /sha256:\s*"([0-9a-f]{64})"/.exec(block);
-    if (!id || !url || !sha) continue;
-    models.push({ id: id[1] ?? id[2], url: url[1], sha256: sha[1] });
+    if (!id) continue;
+    for (const [, url, sha256] of block.matchAll(/\burl:\s*"([^"]+)",\s*sha256:\s*"([0-9a-f]{64})"/g)) {
+      models.push({ id: id[1] ?? id[2], url, sha256 });
+    }
   }
   return models;
 }
@@ -63,7 +63,9 @@ async function currentDigest(where, cache) {
   }
   const res = await fetch(where.url, { method: "HEAD", redirect: "manual", headers: { "user-agent": headers["user-agent"] } });
   if (res.status >= 400) throw new Error(`Hugging Face answered ${res.status}`);
-  return (res.headers.get("x-linked-etag") ?? "").replaceAll('"', "").toLowerCase();
+  // A small file outside LFS has a git hash there instead; its URL is pinned to a commit anyway.
+  const etag = (res.headers.get("x-linked-etag") ?? "").replaceAll('"', "").toLowerCase();
+  return /^[0-9a-f]{64}$/.test(etag) ? etag : "";
 }
 
 async function main() {

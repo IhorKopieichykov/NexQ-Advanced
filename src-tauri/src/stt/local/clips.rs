@@ -13,7 +13,7 @@ use crate::stt::time::SAMPLE_RATE;
 
 use super::buffered;
 use super::downloads::model_discovery::{discover, DiscoveredModel};
-use super::parakeet;
+use super::parakeet::{self, one_copy::OnMoved};
 use super::runtime::probe::ModelProbe;
 use super::runtime::threads::session_threads;
 use super::runtime::worker::{AudioMessage, Worker, SYNCED};
@@ -28,7 +28,8 @@ fn run(model: &DiscoveredModel, worker: &Worker, partials: bool) {
 }
 
 fn run_model(model: &DiscoveredModel, worker: &Worker, partials: bool) -> Result<(), String> {
-    let mut model = parakeet::load_files(model, worker.threads)?;
+    let moved: OnMoved = Arc::new(|why: &str| log::warn!("The video card can't run the speech model, the processor does: {why}"));
+    let mut model = parakeet::load_files(model, worker.threads, moved)?;
     let _resident = worker.probe.mark_loaded();
     let cfg = SegmenterConfig { partials, redecode_collapsed_partial: true, ..SegmenterConfig::default() };
     segment_loop(&worker.stop, &worker.audio, &worker.results, worker.segment, &worker.language, cfg, |audio, last| {

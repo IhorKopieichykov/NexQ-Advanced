@@ -2,21 +2,18 @@
 //! many frames to skip after each token.
 
 use crate::stt::local::buffered::{looks_collapsed, BufferedModel, Word};
-use crate::stt::local::downloads::model_discovery::ModelFiles;
+use crate::stt::local::downloads::model_discovery::{JointModelFiles, ModelFiles};
 use crate::stt::local::runtime::lat_probe;
-use crate::stt::local::runtime::onnx::{argmax, load_session, load_tokens};
+use crate::stt::local::runtime::onnx::{argmax, load_session, load_tokens, RunOn};
 use crate::stt::time::SAMPLE_RATE;
+use super::decoder::{Decoder, Joint, Split};
 use super::features::Features;
 use super::words;
 use ort::session::Session;
-use ort::value::{DynValue, Tensor, TensorRef, ValueType};
+use ort::value::TensorRef;
 use std::collections::HashMap;
 
-fn joiner_shape(dim: usize) -> [usize; 3] {
-    [1, dim, 1]
-}
-
-pub fn gather_encoder_frame(data: &[f32], time: usize, t: usize, frame: &mut [f32]) {
+fn gather_encoder_frame(data: &[f32], time: usize, t: usize, frame: &mut [f32]) {
     for (channel, value) in frame.iter_mut().enumerate() {
         *value = data[channel * time + t];
     }
@@ -34,33 +31,9 @@ fn tdt_step(logits: &[f32], vocab_size: usize, blank: usize, tokens_this_frame: 
     Ok((token, skip))
 }
 
-pub struct Prediction {
-    pub embedding: DynValue,
-    pub states: [DynValue; 2],
-}
-
-pub fn predict(decoder: &mut Session, token: i32, states: &[DynValue]) -> Result<Prediction, String> {
-    let targets = [token];
-    let length = [1i32];
-    let target_tensor = TensorRef::from_array_view(([1, 1], &targets[..])).map_err(|e| e.to_string())?;
-    let length_tensor = TensorRef::from_array_view(([1], &length[..])).map_err(|e| e.to_string())?;
-    let outputs = decoder.run(ort::inputs![target_tensor, length_tensor, &states[0], &states[1]])
-        .map_err(|e| format!("NeMo decoder: {e}"))?;
-    let mut outputs = outputs.into_iter().map(|(_, value)| value);
-    let embedding = outputs.next().ok_or("NeMo decoder missing embedding")?;
-    outputs.next().ok_or("NeMo decoder missing lengths")?;
-    let states = [
-        outputs.next().ok_or("NeMo decoder missing hidden state")?,
-        outputs.next().ok_or("NeMo decoder missing cell state")?,
-    ];
-    if outputs.next().is_some() { return Err("NeMo decoder returned extra states".into()); }
-    Ok(Prediction { embedding, states })
-}
-
 /// The tokens the model writes for `samples`, each with the encoder frame it is written at.
 fn recognize(
-    encoder: &mut Session, decoder: &mut Session, joiner: &mut Session,
-    features: &Features, samples: &[f32], blank: usize,
+    encoder: &mut Session, decoder: &mut dyn Decoder, features: &Features, samples: &[f32], blank: usize,
 ) -> Result<Vec<(i64, usize)>, String> {
     let (frames, features) = features.extract(samples, true);
     if frames == 0 { return Ok(Vec::new()); }
@@ -76,33 +49,23 @@ fn recognize(
     let (_, encoded_lengths) = encoded[1].try_extract_tensor::<i64>().map_err(|e| e.to_string())?;
     let valid = *encoded_lengths.first().ok_or("NeMo encoder returned no length")?;
     if valid < 0 || valid as usize > time { return Err(format!("Invalid NeMo encoded length {valid} for {time} frames")); }
-    let mut states = Vec::new();
-    for input in decoder.inputs().iter().skip(2) {
-        let ValueType::Tensor { shape, .. } = input.dtype() else { return Err("NeMo decoder state is not a tensor".into()); };
-        let shape: Vec<usize> = shape.iter().map(|&n| n.max(1) as usize).collect();
-        let size = shape.iter().product();
-        states.push(Tensor::from_array((shape, vec![0.0f32; size])).map_err(|e| e.to_string())?.into_dyn());
-    }
-    if states.len() != 2 { return Err("NeMo decoder requires hidden and cell state inputs".into()); }
-    let mut prediction = predict(decoder, blank as i32, &states)?;
+    decoder.start(blank as i32)?;
     let mut tokens = Vec::new();
-    let mut frame = vec![0.0; 1024];
+    let (mut frame, mut scores) = (vec![0.0; 1024], Vec::new());
     let mut t = 0;
     let mut tokens_this_frame = 0;
     while t < valid as usize {
         gather_encoder_frame(data, time, t, &mut frame);
-        let encoder_tensor = TensorRef::from_array_view((joiner_shape(frame.len()), &frame[..])).map_err(|e| e.to_string())?;
-        let logits = joiner.run(ort::inputs![encoder_tensor, &prediction.embedding]).map_err(|e| format!("NeMo joiner: {e}"))?;
-        let (_, values) = logits[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
-        let (token, skip) = tdt_step(values, blank + 1, blank, tokens_this_frame)?;
+        decoder.scores(&frame, &mut scores)?;
+        let (token, skip) = tdt_step(&scores, blank + 1, blank, tokens_this_frame)?;
         #[cfg(test)]
         if std::env::var_os("NEXQ_EVAL_TRACE").is_some() {
-            let raw_skip = argmax(&values[blank + 1..]);
+            let raw_skip = argmax(&scores[blank + 1..]);
             eprintln!("t={t} token={token} skip={skip} raw_skip={raw_skip} valid={valid}");
         }
         if token != blank {
             tokens.push((token as i64, t));
-            prediction = predict(decoder, token as i32, &prediction.states)?;
+            decoder.write(token as i32)?;
             tokens_this_frame += 1;
         }
         if skip > 0 { tokens_this_frame = 0; }
@@ -132,11 +95,10 @@ pub fn runs() -> u64 {
     RUNS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Parakeet TDT 0.6B v3 or Orukeet.
+/// Parakeet TDT 0.6B v3 and the models trained from it.
 pub struct Tdt {
     encoder: Session,
-    decoder: Session,
-    joiner: Session,
+    decoder: Box<dyn Decoder>,
     vocab: HashMap<i64, String>,
     blank: usize,
     features: Features,
@@ -145,29 +107,39 @@ pub struct Tdt {
 
 impl Tdt {
     pub fn load(files: &ModelFiles, threads: usize) -> Result<Self, String> {
-        let encoder = load_session(&files.encoder, threads)?;
+        let encoder = load_session(&files.encoder, RunOn::Processor { threads })?;
         let vocab = load_tokens(&files.tokens)?;
         let blank = check_contract(&encoder, &vocab)?;
-        Ok(Self {
-            encoder,
-            decoder: load_session(&files.decoder, threads)?,
-            joiner: load_session(&files.joiner, threads)?,
-            vocab,
-            blank,
-            features: Features::new(128),
-            retry: retry_mode(),
-        })
+        let decoder = Box::new(Split::load(&files.decoder, &files.joiner, threads)?);
+        Ok(Self::new(encoder, decoder, vocab, blank))
+    }
+
+    /// A model with one file for decoder and joiner. `threads` is for what runs on the processor.
+    pub fn load_joint(files: &JointModelFiles, run_on: RunOn, threads: usize) -> Result<Self, String> {
+        let encoder = load_session(&files.encoder, run_on)?;
+        let vocab = load_tokens(&files.tokens)?;
+        // These exports say nothing about themselves: the token table is all there is.
+        let blank = vocab.len().checked_sub(1).ok_or("The model has no tokens")?;
+        if vocab.get(&(blank as i64)).map(String::as_str) != Some("<blk>") {
+            return Err("Unsupported NeMo TDT vocabulary: its last token isn't the blank".into());
+        }
+        let decoder = Box::new(Joint::load(&files.decoder_joint, threads)?);
+        Ok(Self::new(encoder, decoder, vocab, blank))
+    }
+
+    fn new(encoder: Session, decoder: Box<dyn Decoder>, vocab: HashMap<i64, String>, blank: usize) -> Self {
+        Self { encoder, decoder, vocab, blank, features: Features::new(128), retry: retry_mode() }
     }
 }
 
 impl BufferedModel for Tdt {
     fn recognize(&mut self, audio: &[f32], speech: usize, thorough: bool) -> Result<Vec<Word>, String> {
-        let Self { encoder, decoder, joiner, vocab, blank, features, retry } = self;
+        let Self { encoder, decoder, vocab, blank, features, retry } = self;
         lat_probe::timed(|| {
             recognize_robust(audio, speech, thorough, *retry, |piece, quiet_secs| {
                 #[cfg(test)]
                 RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let tokens = recognize(encoder, decoder, joiner, features, piece, *blank)?;
+                let tokens = recognize(encoder, decoder.as_mut(), features, piece, *blank)?;
                 let shift = (quiet_secs * SAMPLE_RATE as f64) as usize;
                 Ok(words(&tokens, vocab, SUBSAMPLING, shift, audio.len()))
             })
@@ -293,15 +265,9 @@ mod tests {
             .filter_map(|v| v.trim().parse().ok())
             .collect();
         let files = crate::stt::local::downloads::model_discovery::discover_model_files(&dir).unwrap();
-        crate::ort_runtime::ensure_loaded().unwrap();
-        let mut encoder = load_session(&files.encoder, 4).unwrap();
-        let mut decoder = load_session(&files.decoder, 4).unwrap();
-        let mut joiner = load_session(&files.joiner, 4).unwrap();
-        let vocab = load_tokens(&files.tokens).unwrap();
-        let blank: usize = encoder.metadata().unwrap().custom("vocab_size").unwrap().parse().unwrap();
+        let mut model = Tdt::load(&files, 4).unwrap();
         let mut reader = hound::WavReader::open(wav).unwrap();
         let samples: Vec<f32> = reader.samples::<i16>().map(|s| s.unwrap() as f32 / 32768.0).collect();
-        let features = Features::new(128);
         let from = (at * 16_000.0) as usize;
         for secs in lengths {
             let to = (from + (secs * 16_000.0) as usize).min(samples.len());
@@ -330,9 +296,9 @@ mod tests {
             padded.extend_from_slice(&piece);
             padded.extend(pad(secs_env("NEXQ_EVAL_PAD_BACK_S"), 2));
             let piece = padded;
-            let tokens = recognize(&mut encoder, &mut decoder, &mut joiner, &features, &piece, blank).unwrap();
-            let text = crate::stt::local::buffered::text(&words(&tokens, &vocab, SUBSAMPLING, 0, piece.len()));
-            let (frames, raw) = features.extract(&piece, false);
+            let tokens = recognize(&mut model.encoder, model.decoder.as_mut(), &model.features, &piece, model.blank).unwrap();
+            let text = crate::stt::local::buffered::text(&words(&tokens, &model.vocab, SUBSAMPLING, 0, piece.len()));
+            let (frames, raw) = model.features.extract(&piece, false);
             let stds: Vec<f64> = raw
                 .chunks_exact(frames)
                 .map(|c| {
@@ -447,7 +413,6 @@ mod tests {
         let mut frame = vec![0.0; 3];
         gather_encoder_frame(&[1.0, 2.0, 10.0, 20.0, 100.0, 200.0], 2, 1, &mut frame);
         assert_eq!(frame, [2.0, 20.0, 200.0]);
-        assert_eq!(joiner_shape(1024), [1, 1024, 1]);
     }
 
     #[test]

@@ -19,6 +19,8 @@ export function useSTTStatus() {
 
         if (event.status === "error" && event.message) {
           showToast(i18n.t("app:sttStatus.error", { party: event.party, message: backendTextNow(event) }), "error");
+        } else if (event.status === "on_processor") {
+          showToast(backendTextNow(event), "warning");
         } else if (event.status === "connected") {
           const key = `${event.provider}_${event.party}`;
           if (!connectedRef.current.has(key)) {

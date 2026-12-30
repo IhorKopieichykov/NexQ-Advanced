@@ -14,6 +14,7 @@
   },
   "details": {
     "memoryPerSide": "每方占用 {{size}} 内存",
+    "videoMemory": "双方共占用 {{size}} 显存",
     "languagesUnknown": "语言：未知",
     "languageCount": "{{count}} 种语言",
     "englishOnly": "仅限英语",

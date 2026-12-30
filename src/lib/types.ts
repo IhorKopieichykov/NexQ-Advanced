@@ -791,6 +791,8 @@ export interface LocalSTTModelDetails {
   license_url: string;
   /** Memory one running copy needs, in MB; each side of a meeting runs its own. */
   ram_mb: number;
+  /** It runs on the video card: `ram_mb` is video memory, and both sides share one copy. */
+  video_card?: boolean;
   /** Two-letter language codes it transcribes; empty means English only (unless `languages_known` is false). */
   languages: string[];
   /** Where `ram_mb` comes from (measured, published, or estimated). */
@@ -1480,7 +1482,8 @@ export interface AllActionConfigs {
 export interface STTConnectionStatusEvent {
   provider: string;
   party: string;
-  status: "connecting" | "connected" | "error" | "disconnected" | "reconnecting";
+  /** "on_processor": the video card can't run the model, the processor goes on. */
+  status: "connecting" | "connected" | "error" | "disconnected" | "reconnecting" | "on_processor";
   message?: string;
 }
 

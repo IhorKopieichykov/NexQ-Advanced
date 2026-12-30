@@ -17,6 +17,24 @@
       "source_url": "https://huggingface.co/oruk/orukeet"
     }
   ],
+  "parakeet_tdt/parakeet-tdt-0.6b-v3-gpu-int8": [
+    {
+      "dataset": "LibriSpeech test-clean",
+      "metric": "WER",
+      "note": "",
+      "percent": 1.93,
+      "source": "Model card",
+      "source_url": "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"
+    },
+    {
+      "dataset": "LibriSpeech test-other",
+      "metric": "WER",
+      "note": "",
+      "percent": 3.59,
+      "source": "Model card",
+      "source_url": "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"
+    }
+  ],
   "parakeet_tdt/parakeet-tdt-0.6b-v3-int8": [
     {
       "dataset": "LibriSpeech test-clean",
@@ -51,6 +69,34 @@
       "percent": 5.2,
       "source": "Model card",
       "source_url": "https://huggingface.co/nvidia/parakeet-tdt_ctc-110m"
+    }
+  ],
+  "parakeet_tdt/parakeet-ultra-0.6b-gpu-int8": [
+    {
+      "dataset": "FLEURS validation, 25 languages, average",
+      "metric": "WER",
+      "note": "this int8 file, self-reported",
+      "percent": 10.95,
+      "source": "Model card",
+      "source_url": "https://huggingface.co/Olicorne/parakeet-tdt-0.6b-v3-ultra-onnx"
+    }
+  ],
+  "parakeet_tdt/transcribepsy2-0.6b-gpu-int8": [
+    {
+      "dataset": "Open ASR Leaderboard, 7 English test sets, average",
+      "metric": "WER",
+      "note": "original weights, self-reported",
+      "percent": 5.5,
+      "source": "Model card",
+      "source_url": "https://huggingface.co/qvac/TranscribePsy2-0.6B-ggufs"
+    },
+    {
+      "dataset": "Common Voice 25.0, 24 languages, average",
+      "metric": "WER",
+      "note": "original weights, self-reported",
+      "percent": 13.18,
+      "source": "Model card",
+      "source_url": "https://huggingface.co/qvac/TranscribePsy2-0.6B-ggufs"
     }
   ]
 }

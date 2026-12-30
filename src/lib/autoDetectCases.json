@@ -8,6 +8,9 @@
     { "provider": "parakeet_tdt", "model": "parakeet-tdt-0.6b-v3-int8", "supported": true },
     { "provider": "parakeet_tdt", "model": "parakeet-tdt-ctc-110m-int8", "supported": false, "name": "Parakeet CTC 110M" },
     { "provider": "parakeet_tdt", "model": "orukeet-v0.1.0-int8", "supported": true },
+    { "provider": "parakeet_tdt", "model": "transcribepsy2-0.6b-gpu-int8", "supported": true },
+    { "provider": "parakeet_tdt", "model": "parakeet-ultra-0.6b-gpu-int8", "supported": true },
+    { "provider": "parakeet_tdt", "model": "parakeet-tdt-0.6b-v3-gpu-int8", "supported": true },
     { "provider": "cartesia", "model": "", "supported": true }
   ]
 }

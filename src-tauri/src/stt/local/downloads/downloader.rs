@@ -5,7 +5,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
 
 use crate::user_error::UserError;
 
@@ -29,6 +28,18 @@ pub struct DownloadFailure {
     pub error: UserError,
 }
 
+/// Gets the progress of a download.
+pub type Report = Arc<dyn Fn(DownloadProgress) + Send + Sync>;
+
+/// Which part of a download one file is, for the progress shown.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Part {
+    /// Bytes of the files before it.
+    pub before: u64,
+    /// Bytes of all the files, when it isn't the only one.
+    pub of: Option<u64>,
+}
+
 /// Download a file with progress reporting and optional SHA256 verification.
 pub async fn download_file(
     url: &str,
@@ -36,8 +47,9 @@ pub async fn download_file(
     sha256_expected: &str,
     engine: &str,
     model_id: &str,
+    part: Part,
     cancel_flag: Arc<AtomicBool>,
-    app_handle: AppHandle,
+    report: Report,
 ) -> Result<(), UserError> {
     use futures::StreamExt;
     use sha2::{Digest, Sha256};
@@ -46,22 +58,20 @@ pub async fn download_file(
     log::info!("Starting download: {} -> {}", url, dest.display());
 
     let emit = |downloaded: u64, total: u64, status: &str| {
+        let (downloaded, total) = (part.before + downloaded, part.of.unwrap_or(total));
         let percent = if total > 0 {
             (downloaded as f32 / total as f32) * 100.0
         } else {
             0.0
         };
-        let _ = app_handle.emit(
-            "model_download_progress",
-            &DownloadProgress {
-                engine: engine.to_string(),
-                model_id: model_id.to_string(),
-                downloaded_bytes: downloaded,
-                total_bytes: total,
-                percent,
-                status: status.to_string(),
-            },
-        );
+        report(DownloadProgress {
+            engine: engine.to_string(),
+            model_id: model_id.to_string(),
+            downloaded_bytes: downloaded,
+            total_bytes: total,
+            percent,
+            status: status.to_string(),
+        });
     };
 
     // Start the HTTP request
