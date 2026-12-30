@@ -21,7 +21,7 @@ use tauri::AppHandle;
 use tokio::sync::mpsc;
 
 use crate::audio::AudioChunk;
-use crate::stt::local::runtime::threads::{session_threads, LocalSession};
+use crate::stt::local::runtime::threads::{speaking_threads, LocalSession};
 use crate::stt::local::runtime::probe::ModelProbe;
 use crate::stt::provider::{reported_language, STTProvider, STTProviderType, SttEvent};
 use crate::stt::time::{epoch_ms, ms};
@@ -73,7 +73,7 @@ pub struct BufferedStt {
     threads: Vec<std::thread::JoinHandle<()>>,
     stopping: Arc<AtomicBool>,
     probe: Arc<ModelProbe>,
-    /// Counts this provider as a live local session (decides the thread count).
+    /// Counts this provider as a live local session (decides the thread count of the others).
     _local_session: LocalSession,
 }
 
@@ -133,7 +133,7 @@ impl STTProvider for BufferedStt {
         self.threads.push(listen);
 
         let (load, side, probe, app) = (Arc::clone(&self.load), self.side.clone(), Arc::clone(&self.probe), self.app_handle.clone());
-        let (language, stopping, threads) = (reported_language(&self.language), Arc::clone(&self.stopping), session_threads());
+        let (language, stopping, threads) = (reported_language(&self.language), Arc::clone(&self.stopping), speaking_threads());
         let transcribe = std::thread::Builder::new().name(format!("stt-transcribe-{}", self.side)).spawn(move || {
             let mut model = match load(threads) {
                 Ok(model) => model,

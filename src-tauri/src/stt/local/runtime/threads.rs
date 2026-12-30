@@ -29,9 +29,20 @@ impl Drop for LocalSession {
 /// Threads for a session that starts now. Read when a stream starts, when both
 /// sides' providers already exist.
 pub fn session_threads() -> usize {
-    let live = LIVE_LOCAL_SESSIONS.load(Ordering::SeqCst);
+    threads_here(LIVE_LOCAL_SESSIONS.load(Ordering::SeqCst))
+}
+
+/// Threads for a session that only works while its side speaks, whatever other
+/// sessions there are: the sides mostly take turns. Measured with Parakeet v3 on
+/// 6 cores, 4 threads instead of 2: 21 % faster when one side speaks, and still
+/// 10 % when both do.
+pub fn speaking_threads() -> usize {
+    threads_here(1)
+}
+
+fn threads_here(live_sessions: usize) -> usize {
     let cpus = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
-    threads_for(live, cpus, std::env::var("NEXQ_ORT_THREADS").ok().as_deref())
+    threads_for(live_sessions, cpus, std::env::var("NEXQ_ORT_THREADS").ok().as_deref())
 }
 
 /// The decision itself: `NEXQ_ORT_THREADS` wins; otherwise 4 threads for a
