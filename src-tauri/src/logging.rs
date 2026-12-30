@@ -480,7 +480,7 @@ mod tests {
     fn formats_one_line_per_record() {
         assert_eq!(
             format_line("2026-10-24 10:00:00.000", Level::Warn, "nexq_lib::stt::cloud::deepgram", "closed"),
-            "2026-10-24 10:00:00.000 WARN  [stt::deepgram] closed\n"
+            "2026-10-24 10:00:00.000 WARN  [stt::cloud::deepgram] closed\n"
         );
     }
 
