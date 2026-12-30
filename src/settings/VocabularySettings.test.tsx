@@ -215,10 +215,9 @@ describe("VocabularySettings", () => {
     ipc.usage.mockResolvedValue(usage({ total: 150, deepgram: 100, whisper: 40, ai: 90 }));
     render(<VocabularySettings />);
     expect(await screen.findByText(/Uses the first 100: 100 of your 150/)).toBeInTheDocument();
-    expect(screen.getAllByText(/about 224 tokens: 40 of 150/)).toHaveLength(2); // Groq and OpenAI-compatible, and whisper.cpp
     expect(screen.getAllByText(/the first 90 of 150/)).toHaveLength(2); // the "Used now" line and the provider table
     const unsupported = screen.getByText("Not supported").parentElement as HTMLElement;
-    for (const name of ["Azure Speech", "Cartesia", "Nemotron", "Web Speech", "Windows Speech"]) {
+    for (const name of ["Cartesia", "Parakeet"]) {
       expect(within(unsupported).getByText(new RegExp(name))).toBeInTheDocument();
     }
   });
@@ -233,7 +232,7 @@ describe("VocabularySettings", () => {
     render(<VocabularySettings />);
     const used = await screen.findByTestId("vocabulary-used-now");
     await waitFor(() => expect(used).toHaveTextContent("Deepgram Nova-3: 37 keyterms (first 100)."));
-    expect(used).toHaveTextContent("Parakeet can't use a word list.");
+    expect(used).toHaveTextContent("Parakeet TDT can't use a word list.");
     expect(within(used).getByText("You")).toBeInTheDocument();
     expect(within(used).getByText("Them")).toBeInTheDocument();
     // The full table is below the card, in a fold that starts closed.
@@ -247,19 +246,19 @@ describe("VocabularySettings", () => {
     backend();
     // The mode lives in the meeting store (the Audio page reads it there), not in the saved setup.
     useMeetingStore.setState({ audioMode: "in_person" });
-    useConfigStore.setState({ meetingAudioConfig: setup("parakeet_tdt", "groq_whisper") });
+    useConfigStore.setState({ meetingAudioConfig: setup("parakeet_tdt", "cartesia") });
     render(<VocabularySettings />);
     const used = await screen.findByTestId("vocabulary-used-now");
     expect(within(used).getByText("Room")).toBeInTheDocument();
     expect(within(used).queryByText("Them")).toBeNull();
     expect(used).toHaveTextContent("Not transcribed in a meeting in person.");
-    expect(used).toHaveTextContent("Groq Whisper: sent as the prompt");
+    expect(used).toHaveTextContent("Cartesia can't use a word list.");
   });
 
   it("says You and Them for an online meeting", async () => {
     backend();
     useMeetingStore.setState({ audioMode: "online" });
-    useConfigStore.setState({ meetingAudioConfig: setup("parakeet_tdt", "groq_whisper") });
+    useConfigStore.setState({ meetingAudioConfig: setup("parakeet_tdt", "cartesia") });
     render(<VocabularySettings />);
     const used = await screen.findByTestId("vocabulary-used-now");
     expect(within(used).getByText("Them")).toBeInTheDocument();

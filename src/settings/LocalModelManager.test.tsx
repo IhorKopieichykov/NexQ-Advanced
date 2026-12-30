@@ -63,7 +63,7 @@ const big = model("big", "Big Multilingual", { size_bytes: 900_000_000, accuracy
   benchmarks: [{ metric: "WER", dataset: "LibriSpeech test-clean", percent: 2.1, note: "greedy", source: "Model card", source_url: "https://example.com/card" }],
 });
 const filesOnly = model("nemo", "NeMo Files Model", { engine: "parakeet_tdt", is_streaming: false, accuracy_rating: 4, speed_rating: 3 }, { live: false, languages: ["en", "de"] });
-const mine = model("custom-whisper-ml-mine-abc123", "mine", { custom: true, accuracy_rating: 0, speed_rating: 0 }, { languages: [], languages_known: false, license: "Unknown", license_url: "" });
+const mine = model("custom-nemo-ctc-mine-abc123", "mine", { custom: true, accuracy_rating: 0, speed_rating: 0 }, { languages: [], languages_known: false, license: "Unknown", license_url: "" });
 
 function engines(...models: LocalSTTModelInfo[]): LocalSTTEngineInfo[] {
   return [{ engine: "ort_streaming", name: "ORT Streaming", description: "", models }];
@@ -85,7 +85,7 @@ beforeEach(() => {
   ipc.remove.mockReset().mockResolvedValue(undefined);
   ipc.idle.mockReset().mockResolvedValue(undefined);
   dialog.open.mockReset();
-  useConfigStore.setState({ modelPickerPrefs: DEFAULT_PICKER_PREFS, modelIdleMinutes: 10, activeModelPerEngine: {}, activeWhisperModel: null });
+  useConfigStore.setState({ modelPickerPrefs: DEFAULT_PICKER_PREFS, modelIdleMinutes: 10, activeModelPerEngine: {} });
   useMeetingStore.setState({ activeMeeting: null, meetingStarting: false });
 });
 afterEach(cleanup);
@@ -159,38 +159,28 @@ describe("live pickers", () => {
 });
 
 describe("adding your own model", () => {
-  it("tests the file, then lists it; a Files-only result says it cannot be used live", async () => {
-    dialog.open.mockResolvedValue("D:/models/ggml-mine.bin");
-    ipc.importModel.mockResolvedValue({ engine: "whisper_cpp", model_id: "custom-whisper-ml-mine-abc123", name: "ggml-mine", live: true, kind: "whisper.cpp model" });
-    render(<LocalModelManager />);
-    await screen.findByText("Small English");
-    await userEvent.click(screen.getByRole("button", { name: /Add model file/ }));
-    expect(dialog.open).toHaveBeenCalledWith(expect.objectContaining({ directory: false, multiple: false, filters: [{ name: expect.stringContaining("whisper.cpp"), extensions: ["bin"] }] }));
-    await waitFor(() => expect(ipc.importModel).toHaveBeenCalledWith("D:/models/ggml-mine.bin"));
-    await waitFor(() => expect(ipc.list).toHaveBeenCalledTimes(2));
-  });
-
-  it("a folder is chosen with the folder dialog", async () => {
+  it("tests the chosen folder, then lists the model", async () => {
     dialog.open.mockResolvedValue("D:/models/my-onnx");
-    ipc.importModel.mockResolvedValue({ engine: "parakeet_tdt", model_id: "x", name: "my-onnx", live: false, kind: "NeMo CTC" });
+    ipc.importModel.mockResolvedValue({ engine: "parakeet_tdt", model_id: "x", name: "my-onnx", live: true, kind: "NeMo CTC" });
     render(<LocalModelManager />);
     await screen.findByText("Small English");
     await userEvent.click(screen.getByRole("button", { name: /Add model folder/ }));
     expect(dialog.open).toHaveBeenCalledWith(expect.objectContaining({ directory: true }));
     await waitFor(() => expect(ipc.importModel).toHaveBeenCalledWith("D:/models/my-onnx"));
+    await waitFor(() => expect(ipc.list).toHaveBeenCalledTimes(2));
   });
 
   it("cancelling the dialog does nothing, and a refusal is shown in words", async () => {
     dialog.open.mockResolvedValueOnce(null);
     render(<LocalModelManager />);
     await screen.findByText("Small English");
-    await userEvent.click(screen.getByRole("button", { name: /Add model file/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Add model folder/ }));
     expect(ipc.importModel).not.toHaveBeenCalled();
 
-    dialog.open.mockResolvedValueOnce("D:/junk.bin");
-    ipc.importModel.mockRejectedValueOnce("This is not a whisper.cpp ggml model: the file does not start with the ggml marker.");
-    await userEvent.click(screen.getByRole("button", { name: /Add model file/ }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("not a whisper.cpp ggml model");
+    dialog.open.mockResolvedValueOnce("D:/junk");
+    ipc.importModel.mockRejectedValueOnce("NexQ did not find a model it can run in this folder.");
+    await userEvent.click(screen.getByRole("button", { name: /Add model folder/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("did not find a model it can run");
     await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -199,7 +189,6 @@ describe("adding your own model", () => {
     useMeetingStore.setState({ meetingStarting: true });
     render(<LocalModelManager />);
     await screen.findByText("Small English");
-    expect(screen.getByRole("button", { name: /Add model file/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /Add model folder/ })).toBeDisabled();
   });
 
@@ -211,7 +200,7 @@ describe("adding your own model", () => {
     expect(within(row).getByText("Languages: Unknown")).toBeInTheDocument();
     expect(within(row).getByTestId("model-accuracy")).toHaveTextContent(/Published accuracy.*not published/);
     await userEvent.click(within(row).getByRole("button", { name: "Remove model" }));
-    await waitFor(() => expect(ipc.remove).toHaveBeenCalledWith("ort_streaming", "custom-whisper-ml-mine-abc123"));
+    await waitFor(() => expect(ipc.remove).toHaveBeenCalledWith("ort_streaming", "custom-nemo-ctc-mine-abc123"));
   });
 });
 

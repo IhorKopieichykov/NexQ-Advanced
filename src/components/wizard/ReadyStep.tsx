@@ -2,9 +2,8 @@ import { Mic, Keyboard, Rocket, ArrowRight, FileText, CheckCircle, Volume2 } fro
 import { useConfigStore } from "../../stores/configStore";
 import { shortcutName } from "../../lib/shortcuts";
 import { useShortcutLabel } from "../../hooks/useShortcutLabel";
-import { STT_LABELS } from "../ServiceStatusBar";
 import { useSttSetupIssues } from "../../hooks/useSttSetupIssues";
-import { MODEL_ENGINES } from "../../lib/sttSetup";
+import { needsModel, sttEngine } from "../../lib/sttEngines";
 import { FRESH_INSTALL_ENGINE } from "../../lib/freshInstall";
 import { isBusy, selectDownload, useLocalDownloadStore } from "../../stores/localDownloadStore";
 import { useT } from "../../i18n";
@@ -48,10 +47,9 @@ export function ReadyStep({ onStartMeeting, onGoToLauncher, onOpenContext, onFix
   const issues = useSttSetupIssues();
   const byKey = useLocalDownloadStore((s) => s.byKey);
 
-  // A side that cannot run (no model yet, or an engine that cannot hear that audio): Start says why.
+  // A side that cannot run (no model yet): Start says why.
   const blockedSides = (["you", "them"] as const).filter((side) => issues[side]);
   const blocked = blockedSides.length > 0;
-  const reason = blockedSides.some((side) => issues[side]?.reason === "model") ? "model" : "other";
   const sides = t(`ready.blocked.sides.${blockedSides.length === 2 ? "both" : (blockedSides[0] ?? "both")}`);
   const running = (["you", "them"] as const)
     .map((side) => meetingAudioConfig?.[side])
@@ -60,8 +58,8 @@ export function ReadyStep({ onStartMeeting, onGoToLauncher, onOpenContext, onFix
     .find(isBusy);
 
   const sideLabel = (provider: STTProviderType) => {
-    const name = provider === "web_speech" ? "Web Speech API" : STT_LABELS[provider] || provider.replaceAll("_", " ");
-    return t(MODEL_ENGINES.includes(provider) ? "ready.onThisPc" : "ready.online", { name });
+    const name = sttEngine(provider)?.label ?? provider;
+    return t(needsModel(provider) ? "ready.onThisPc" : "ready.online", { name });
   };
   const needsSetup = (
     <span className="rounded-md border border-warning/30 bg-warning/10 px-1.5 py-0.5 text-meta font-semibold text-warning">{t("ready.needsSetup")}</span>
@@ -125,7 +123,7 @@ export function ReadyStep({ onStartMeeting, onGoToLauncher, onOpenContext, onFix
         {/* Why Start is off */}
         {blocked && (
           <div id="wizard-start-blocked" role="status" className="rounded-xl border border-warning/30 bg-warning/5 px-4 py-3 text-xs leading-relaxed text-foreground">
-            <p>{running ? t("ready.blocked.downloading", { percent: Math.round(running.percent) }) : t(`ready.blocked.${reason}`, { sides })}</p>
+            <p>{running ? t("ready.blocked.downloading", { percent: Math.round(running.percent) }) : t("ready.blocked.model", { sides })}</p>
             {onFixSetup && (
               <span data-help-row="" className="mt-2 inline-flex items-center">
                 <Button variant="quiet" size="sm" onClick={onFixSetup}>

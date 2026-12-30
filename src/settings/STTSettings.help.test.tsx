@@ -34,35 +34,16 @@ vi.mock("../lib/ipc", async (importOriginal) => ({
 import { DEEPGRAM_PRESETS, STTSettings } from "./STTSettings";
 import { useConfigStore } from "../stores/configStore";
 import { useMeetingStore } from "../stores/meetingStore";
+import { useSttSetupStore } from "../stores/sttSetupStore";
 import { expectHelpOnEveryControl } from "../test/helpCoverage";
 import { expectNoAxeViolations } from "../test/axe";
 import { findTitleAttributes } from "../test/titleAttr";
 import { englishText, type Namespace } from "../i18n";
-
-const GROQ_DEFAULT = {
-  model: "whisper-large-v3-turbo",
-  temperature: 0,
-  response_format: "json" as const,
-  timestamp_granularities: [] as ("segment" | "word")[],
-  segment_duration_secs: 5,
-};
+import { STT_ENGINES } from "../lib/sttEngines";
 
 const en = (ns: Namespace, key: string) => englishText(ns, key);
 
-const ALL: STTProviderType[] = [
-  "web_speech",
-  "windows_native",
-  "sherpa_onnx",
-  "ort_streaming",
-  "whisper_cpp",
-  "parakeet_tdt",
-  "deepgram",
-  "whisper_api",
-  "azure_speech",
-  "azure_mai_streaming",
-  "groq_whisper",
-  "cartesia",
-];
+const ALL = STT_ENGINES.map((e) => e.id);
 
 function audio(provider: STTProviderType): MeetingAudioConfig {
   return {
@@ -84,13 +65,14 @@ function use(provider: STTProviderType, extra: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   creds.map.clear();
-  // The store outlives a test: start each one from the default Deepgram and Groq settings.
-  useConfigStore.setState({ deepgramConfig: DEEPGRAM_PRESETS[0].config, groqConfig: { ...useConfigStore.getState().groqConfig, ...GROQ_DEFAULT } });
+  // The store outlives a test: start each one from the default Deepgram settings.
+  useConfigStore.setState({ deepgramConfig: DEEPGRAM_PRESETS[0].config });
   useMeetingStore.setState({ audioMode: "online" });
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 afterEach(() => {
   cleanup();
+  useSttSetupStore.setState({ engines: null });
   vi.restoreAllMocks();
 });
 
@@ -155,41 +137,22 @@ describe("STT settings: help on every control (no allowlist)", () => {
     expectHelpOnEveryControl(container, {});
   });
 
-  it("Groq with the Advanced settings open and Verbose JSON", async () => {
-    use("groq_whisper");
-    const { container } = render(<STTSettings />);
-    await settled();
-    await userEvent.click(screen.getByRole("button", { name: "Advanced Settings" }));
-    await userEvent.click(screen.getByRole("radio", { name: "Verbose JSON" }));
-    expect(useConfigStore.getState().groqConfig.response_format).toBe("verbose_json");
-    await screen.findByRole("switch", { name: "Word Timestamps" });
-    expectHelpOnEveryControl(container, {});
-  });
-
-  it("Whisper API with your own server (optional key, http warning)", async () => {
-    creds.map.set("whisper_api_base_url", "http://192.168.1.20:8000/v1");
-    creds.map.set("whisper_api_custom_key", "server-key");
-    use("whisper_api");
-    const { container } = render(<STTSettings />);
-    await screen.findByText(/the key is sent unencrypted/);
-    expect(screen.getByLabelText("API key for this server (optional)", { selector: "input" })).toBeInTheDocument();
-    expectHelpOnEveryControl(container, {});
-  });
-
   it("Auto-detect warnings", async () => {
-    use("web_speech", { sttLanguage: "auto" });
+    const english = { ...audio("parakeet_tdt"), you: { ...audio("parakeet_tdt").you, local_model_id: "parakeet-tdt-ctc-110m-int8" } };
+    use("parakeet_tdt", { sttLanguage: "auto", meetingAudioConfig: english });
     const { container } = render(<STTSettings />);
     await settled();
-    expect(screen.getByText(/Auto-detect doesn't work with Web Speech/)).toBeInTheDocument();
+    expect(screen.getByText(/Auto-detect doesn't work with Parakeet CTC 110M/)).toBeInTheDocument();
     expectHelpOnEveryControl(container, {});
   });
 
   it("the Needs setup notice for a side that cannot run", async () => {
-    use("windows_native", { meetingAudioConfig: { ...audio("windows_native"), you: { ...audio("windows_native").you, is_input_device: false } } });
+    useSttSetupStore.setState({ engines: [{ engine: "parakeet_tdt", name: "Parakeet TDT", description: "", models: [] }] });
+    use("parakeet_tdt");
     const { container } = render(<STTSettings />);
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Needs setup. Download the model or choose a provider.");
-    expect(alert).toHaveTextContent("You (Windows Speech): Listens to a microphone only");
+    expect(alert).toHaveTextContent("You (Parakeet TDT):");
     expectHelpOnEveryControl(container, {});
   });
 
@@ -204,14 +167,11 @@ describe("STT settings: help on every control (no allowlist)", () => {
 });
 
 describe("STT settings: axe", () => {
-  for (const provider of ["web_speech", "whisper_cpp", "deepgram", "whisper_api", "azure_mai_streaming", "groq_whisper"] as const) {
+  for (const provider of ALL) {
     it(`${provider} has no violations`, async () => {
       use(provider);
       const { container } = render(<STTSettings />);
       await settled();
-      if (provider === "groq_whisper") {
-        await userEvent.click(screen.getByRole("button", { name: "Advanced Settings" }));
-      }
       await expectNoAxeViolations(container);
     });
   }
@@ -222,8 +182,8 @@ describe("STT settings: no title attribute, words in the catalog", () => {
     for (const file of [
       "STTSettings.tsx",
       "SttDeepgramCard.tsx",
-      "SttGroqCard.tsx",
-      "SttWhisperTuning.tsx",
+      "SettingRows.tsx",
+      "PauseThresholdSetting.tsx",
     ]) {
       const source = readFileSync(`src/settings/${file}`, "utf8");
       expect(findTitleAttributes(source), file).toEqual([]);
@@ -231,8 +191,6 @@ describe("STT settings: no title attribute, words in the catalog", () => {
   });
 
   it("the catalog says the same as the shared libraries' own catalog words", () => {
-    expect(en("settings-stt", "provider.whisper_cpp.description")).toBe(en("audio", "whisper.liveNote"));
-    expect(en("settings-stt", "whisperApi.endpointError")).toBe("Endpoint must start with http:// or https:// (for example http://127.0.0.1:8000/v1)");
     expect(en("settings-stt", "setup.body")?.split(". ")[0]).toBe(en("audio", "setup.block"));
     expect(en("settings-stt", "setup.title")).toBe("Needs setup.");
   });

@@ -122,21 +122,17 @@ describe("speech step on a fresh install", () => {
     expect(net.download).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(JSON.stringify(useConfigStore.getState().meetingAudioConfig)).toBe(before);
-    for (const radio of screen.getAllByRole("radio", { name: /Deepgram|Web Speech|Whisper API|Groq|Cartesia|Azure/ })) {
+    for (const radio of screen.getAllByRole("radio", { name: /Deepgram|Cartesia/ })) {
       expect(radio).toHaveAttribute("aria-checked", "false");
     }
   });
 
-  it("says where the audio goes for every online engine, Web Speech included", async () => {
+  it("says where the audio goes for every online engine", async () => {
     await freshInstall();
     render(<STTSetupStep />);
     await screen.findByRole("region", { name: /On this PC/ });
     const where: Array<[RegExp, RegExp]> = [
-      [/Web Speech API/, /microphone audio goes to an online speech service/],
       [/Deepgram/, /Audio goes to Deepgram, online/],
-      [/Whisper API/, /Audio goes to OpenAI/],
-      [/Azure MAI Streaming/, /Audio goes to Microsoft Azure/],
-      [/Groq Whisper/, /Audio goes to Groq/],
       [/Cartesia/, /Audio goes to Cartesia/],
     ];
     for (const [name, line] of where) {
@@ -144,20 +140,6 @@ describe("speech step on a fresh install", () => {
       expect(radios.length).toBeGreaterThan(0);
       expect(radios[0]).toHaveTextContent(line);
     }
-    const mai = screen.getAllByRole("radio", { name: /Azure MAI Streaming/ });
-    expect(mai).toHaveLength(2);
-    for (const choice of mai) expect(choice).toHaveTextContent("Public Preview");
-  });
-
-  it("Web Speech is not offered for Them", async () => {
-    await freshInstall();
-    render(<STTSetupStep />);
-    const groups = await screen.findAllByRole("radiogroup");
-    // the model group, You, Them
-    expect(groups).toHaveLength(3);
-    expect(within(groups[1]).getByRole("radio", { name: /Web Speech API/ })).toBeInTheDocument();
-    expect(within(groups[2]).queryByRole("radio", { name: /Web Speech API/ })).toBeNull();
-    expect(screen.getByText(/Web Speech is not offered for Them/)).toBeInTheDocument();
   });
 
   it("picking an online engine for one side changes only that side, on a click", async () => {
@@ -307,13 +289,12 @@ describe("the download: progress, cancel, try again", () => {
 
 describe("a config saved by an earlier version", () => {
   const side = (role: "You" | "Them", provider: string, input: boolean) => ({ role, device_id: "default", is_input_device: input, stt_provider: provider });
-  const audio = (preset: string | null) => ({ you: side("You", "web_speech", true), them: side("Them", "deepgram", false), recording_enabled: false });
-  // v3.1.0: Web Speech for You and Deepgram for Them, an AI provider, a finished first run.
-  // v3.3.0 adds the Them source, a proxy and the name of the preset that was applied.
-  const V310 = () => new Map<string, unknown>([["sttProvider", "deepgram"], ["llmProvider", "openai"], ["firstRunCompleted", true], ["meetingAudioConfig", audio(null)]]);
+  const audio = { you: side("You", "cartesia", true), them: side("Them", "deepgram", false), recording_enabled: false };
+  // v3.1.0: Cartesia for You and Deepgram for Them, an AI provider, a finished first run.
+  // v3.3.0 adds the Them source and a proxy.
+  const V310 = () => new Map<string, unknown>([["sttProvider", "deepgram"], ["llmProvider", "openai"], ["firstRunCompleted", true], ["meetingAudioConfig", audio]]);
   const V330 = () => {
     const m = V310();
-    m.set("meetingAudioConfig", audio("Best Quality"));
     m.set("themAudioSource", { kind: "all" });
     m.set("proxy", { mode: "system" });
     return m;
@@ -330,7 +311,7 @@ describe("a config saved by an earlier version", () => {
 
       render(<STTSetupStep />);
       const groups = await screen.findAllByRole("radiogroup");
-      expect(within(groups[1]).getByRole("radio", { name: /Web Speech API/ })).toHaveAttribute("aria-checked", "true");
+      expect(within(groups[1]).getByRole("radio", { name: /Cartesia/ })).toHaveAttribute("aria-checked", "true");
       expect(within(groups[2]).getByRole("radio", { name: /Deepgram/ })).toHaveAttribute("aria-checked", "true");
       expect(screen.getByText("Not used yet. Both sides are set to an online service below.")).toBeInTheDocument();
       await waitFor(() => expect(screen.getAllByRole("img", { name: /API key/ }).length).toBeGreaterThan(0));

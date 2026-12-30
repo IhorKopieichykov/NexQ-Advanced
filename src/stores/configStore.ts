@@ -31,9 +31,7 @@ import type {
   HotkeyConfig,
   MeetingAudioConfig,
   ContextStrategy,
-  WhisperDualPassConfig,
   DeepgramConfig,
-  GroqConfig,
   AudioMode,
   AIScenario,
   ClaudeCliConfig,
@@ -70,8 +68,7 @@ import { DEFAULT_AUTO_EXPORT, normalizeAutoExport, savedAutoExport } from "../li
 import { DEFAULT_RETENTION, normalizeRetention } from "../lib/retentionConfig";
 import { ALL_SYSTEM_AUDIO, normalizeThemAudioSource } from "../lib/themSource";
 import { DEFAULT_SPEAKERS, localDiarizationWanted, migrateSpeakers, readSpeakers, speakerMemoryWanted, withDerivedDiarize } from "../lib/speakers";
-import { freshInstallAudioConfig, isFreshInstall, legacyDeviceAudioConfig, withoutUnrunnableEngines } from "../lib/freshInstall";
-import { sttEngineOffered } from "../lib/sttGroups";
+import { FRESH_INSTALL_ENGINE, freshInstallAudioConfig, isFreshInstall, legacyDeviceAudioConfig, withoutRemovedEngines } from "../lib/freshInstall";
 import { DEFAULT_UI_LANGUAGE, normalizeUiLanguage, type UiLanguage } from "../lib/uiLanguage";
 import { DEFAULT_STATS_PERIOD, DEFAULT_STATS_SCOPE, normalizeStatsPeriod, normalizeStatsScope } from "../lib/statsPrefs";
 import { setLanguage } from "../i18n/setLanguage";
@@ -93,16 +90,6 @@ const DEFAULT_DEEPGRAM_CONFIG: DeepgramConfig = {
   dictation: false,
   vad_events: true,
   keyterms: [],
-};
-
-const DEFAULT_GROQ_CONFIG: GroqConfig = {
-  model: "whisper-large-v3-turbo",
-  language: "en",
-  temperature: 0,
-  response_format: "json",
-  timestamp_granularities: [],
-  prompt: "",
-  segment_duration_secs: 5.0,
 };
 
 const STORE_FILE = "config.json";
@@ -495,24 +482,18 @@ interface ConfigState {
 
   // User-saved custom presets (persisted)
 
-  // Local STT — globally active whisper model (e.g., "base", "small")
-  activeWhisperModel: string | null;
 
   // Per-engine active models — each engine independently selects its own model
-  // Keys are engine IDs (e.g., "sherpa_onnx", "ort_streaming", "whisper_cpp")
+  // Keys are engine IDs ("parakeet_tdt")
   activeModelPerEngine: Record<string, string>;
 
   // Cloud providers that have been tested and verified (persisted)
   verifiedCloudProviders: string[];
 
-  // Whisper dual-pass config
-  whisperDualPass: WhisperDualPassConfig;
 
   // Deepgram model/feature config
   deepgramConfig: DeepgramConfig;
 
-  // Groq Whisper config
-  groqConfig: GroqConfig;
 
   // Universal pause threshold for transcript line-breaking (ms)
   pauseThresholdMs: number;
@@ -716,12 +697,9 @@ interface ConfigState {
   setSystemDeviceId: (id: string | null) => void;
   setRecordingEnabled: (enabled: boolean) => void;
   setMeetingAudioConfig: (config: MeetingAudioConfig) => void;
-  setActiveWhisperModel: (modelId: string | null) => void;
   setActiveModelForEngine: (engineId: string, modelId: string | null) => void;
   getActiveModelForEngine: (engineId: string) => string | null;
-  setWhisperDualPass: (config: WhisperDualPassConfig) => void;
   setDeepgramConfig: (config: DeepgramConfig) => void;
-  setGroqConfig: (config: GroqConfig) => void;
   setPauseThresholdMs: (ms: number) => void;
   setAutoTrigger: (enabled: boolean) => void;
   setAutoSummary: (enabled: boolean) => void;
@@ -834,7 +812,7 @@ function followFallback(provider: string): void {
 
 export const useConfigStore = create<ConfigState>((set, get) => ({
   theme: "dark",
-  sttProvider: "windows_native",
+  sttProvider: FRESH_INSTALL_ENGINE,
   sttLanguage: "en-US",
   llmProvider: "ollama",
   llmModel: "",
@@ -850,12 +828,9 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
   systemDeviceId: null,
   recordingEnabled: false,
   meetingAudioConfig: null,
-  activeWhisperModel: null,
   activeModelPerEngine: {},
   verifiedCloudProviders: [],
-  whisperDualPass: { shortChunkSecs: 1.0, longChunkSecs: 3.0, pauseSecs: 1.5 },
   deepgramConfig: DEFAULT_DEEPGRAM_CONFIG,
-  groqConfig: DEFAULT_GROQ_CONFIG,
   pauseThresholdMs: 3000,
   autoTrigger: true,
   autoSummary: true,
@@ -1101,28 +1076,6 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
     // A side's engine decides who tells speakers apart.
     pushLocalDiarization(get());
   },
-  setActiveWhisperModel: (modelId) => {
-    set({ activeWhisperModel: modelId });
-    persistValue("activeWhisperModel", modelId);
-    // Also update local_model_id on any party using whisper_cpp
-    const state = useConfigStore.getState();
-    if (state.meetingAudioConfig && modelId) {
-      const cfg = { ...state.meetingAudioConfig };
-      let changed = false;
-      if (cfg.you.stt_provider === "whisper_cpp") {
-        cfg.you = { ...cfg.you, local_model_id: modelId };
-        changed = true;
-      }
-      if (cfg.them.stt_provider === "whisper_cpp") {
-        cfg.them = { ...cfg.them, local_model_id: modelId };
-        changed = true;
-      }
-      if (changed) {
-        set({ meetingAudioConfig: cfg });
-        persistValue("meetingAudioConfig", cfg);
-      }
-    }
-  },
   setActiveModelForEngine: (engineId, modelId) => {
     const state = useConfigStore.getState();
     const updated = { ...state.activeModelPerEngine };
@@ -1170,15 +1123,6 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
     const state = useConfigStore.getState();
     return state.activeModelPerEngine[engineId] ?? null;
   },
-  setWhisperDualPass: (config) => {
-    set({ whisperDualPass: config });
-    persistValue("whisperDualPass", config);
-    // Apply immediately to Rust backend
-    import("../lib/ipc").then(({ updateWhisperDualPassConfig }) =>
-      updateWhisperDualPassConfig(config.shortChunkSecs, config.longChunkSecs, config.pauseSecs)
-        .catch((e) => console.warn("[configStore] Failed to update whisper dual-pass config:", e))
-    );
-  },
   setDeepgramConfig: (rawConfig) => {
     // `diarize` follows the Speakers setting whatever the caller passes.
     const config = withDerivedDiarize(rawConfig, get().speakers);
@@ -1189,15 +1133,6 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
     import("../lib/ipc").then(({ updateDeepgramConfig }) =>
       updateDeepgramConfig(config)
         .catch((e) => console.warn("[configStore] Failed to update Deepgram config:", e))
-    );
-  },
-  setGroqConfig: (config) => {
-    set({ groqConfig: config });
-    persistValue("groqConfig", config);
-    // Apply immediately to Rust backend
-    import("../lib/ipc").then(({ updateGroqConfig }) =>
-      updateGroqConfig(config)
-        .catch((e) => console.warn("[configStore] Failed to update Groq config:", e))
     );
   },
   setPauseThresholdMs: (ms) => {
@@ -1633,12 +1568,9 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       const savedHotkeys = await store.get<unknown>("hotkeys");
       // Older versions saved bindings nothing read (Ctrl+1..5 after a Reset): fix them here.
       const hotkeys = migrateSavedHotkeys(savedHotkeys);
-      const activeWhisperModel = await store.get<string | null>("activeWhisperModel");
-      const whisperDualPass = await store.get<WhisperDualPassConfig>("whisperDualPass");
       const contextStrategy = await store.get<ContextStrategy>("contextStrategy");
       const verifiedCloudProviders = await store.get<string[]>("verifiedCloudProviders");
       const deepgramConfig = await store.get<DeepgramConfig>("deepgramConfig");
-      const groqConfig = await store.get<GroqConfig>("groqConfig");
       const pauseThresholdMs = await store.get<number>("pauseThresholdMs");
       const activeModelPerEngine = await store.get<Record<string, string>>("activeModelPerEngine");
       const rememberedMeetingSetup = await store.get<{ audioMode: AudioMode; scenario: AIScenario } | null>("rememberedMeetingSetup");
@@ -1795,9 +1727,8 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       // A saved config is loaded exactly as it was saved. Loading never moves a side to another engine,
       // and never to an online one: a choice that cannot run (no model downloaded, two sides on the one
       // microphone engine, a microphone-only engine on the other side's audio) stays, shows "needs setup"
-      // (src/lib/sttSetup.ts) and the meeting does not start on it. Earlier versions rewrote whisper_cpp
-      // to Web Speech or Deepgram and a second microphone engine to Deepgram here, because whisper_cpp
-      // used to be batch only; it is a live engine now and those rewrites sent audio online unasked.
+      // (src/lib/sttSetup.ts) and the meeting does not start on it. Only an engine this version no longer
+      // has moves, and then to the one on this PC.
 
       // The top-level provider is only a default for configs that never had one, and that default is local.
       let resolvedSttProvider = sttProvider;
@@ -1831,9 +1762,8 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       // Web Speech on Linux). Those move once to the fresh-install engine, saved so the next load finds nothing
       // to move; the rest of the config stays as it was. A quiet notice says so (first load only).
       if (!alreadyLoaded) {
-        const moved = withoutUnrunnableEngines(
+        const moved = withoutRemovedEngines(
           { meetingAudioConfig: resolvedMeetingConfig, sttProvider: resolvedSttProvider },
-          (provider) => sttEngineOffered(provider),
         );
         if (moved.changed) {
           resolvedMeetingConfig = moved.meetingAudioConfig;
@@ -1901,9 +1831,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         captureShortcut: loadedBindings.capture,
         globalShortcutsOff,
         globalShortcutsOn,
-        ...(activeWhisperModel !== undefined && { activeWhisperModel }),
         ...(activeModelPerEngine != null && { activeModelPerEngine }),
-        ...(whisperDualPass != null && { whisperDualPass }),
         ...(contextStrategy != null && { contextStrategy }),
         ...(verifiedCloudProviders != null && { verifiedCloudProviders }),
         deepgramConfig: effectiveDeepgram,
@@ -1914,7 +1842,6 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         uiLanguage,
         statsScope,
         statsPeriod,
-        ...(groqConfig != null && { groqConfig }),
         ...(pauseThresholdMs != null && { pauseThresholdMs }),
         ...(rememberedMeetingSetup !== undefined && { rememberedMeetingSetup: rememberedMeetingSetup ?? null }),
         // A config saved before this setting has no key: nothing is remembered, the default is offered.
@@ -1995,9 +1922,6 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       store.onKeyChange<MeetingAudioConfig>("meetingAudioConfig", (val) => {
         if (val != null) set({ meetingAudioConfig: val });
       });
-      store.onKeyChange<string>("activeWhisperModel", (val) => {
-        if (val !== undefined) set({ activeWhisperModel: val ?? null });
-      });
       store.onKeyChange<Record<string, string>>("activeModelPerEngine", (val) => {
         if (val != null) set({ activeModelPerEngine: val });
       });
@@ -2067,9 +1991,6 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       });
       store.onKeyChange<ContextStrategy>("contextStrategy", (val) => {
         if (val != null) set({ contextStrategy: val });
-      });
-      store.onKeyChange<WhisperDualPassConfig>("whisperDualPass", (val) => {
-        if (val != null) set({ whisperDualPass: val });
       });
       store.onKeyChange<ContextScopeSetting>("contextScope", (val) => {
         if (val != null) set({ contextScope: normalizeContextScope(val) });
@@ -2183,17 +2104,6 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
           .catch((e) => console.warn("[configStore] Failed to sync STT language on load:", e))
       );
 
-      // Sync persisted dual-pass config to Rust backend on startup.
-      // The Rust side starts with DualPassConfig::default(); this pushes saved values.
-      const loadedDualPass = whisperDualPass ?? { shortChunkSecs: 1.0, longChunkSecs: 3.0, pauseSecs: 1.5 };
-      import("../lib/ipc").then(({ updateWhisperDualPassConfig }) =>
-        updateWhisperDualPassConfig(
-          loadedDualPass.shortChunkSecs,
-          loadedDualPass.longChunkSecs,
-          loadedDualPass.pauseSecs,
-        ).catch((e) => console.warn("[configStore] Failed to sync dual-pass config on load:", e))
-      );
-
       // Sync persisted Deepgram config to Rust backend on startup.
       const loadedDgConfig = effectiveDeepgram;
       import("../lib/ipc").then(({ updateDeepgramConfig }) =>
@@ -2207,13 +2117,6 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       // One vocabulary: the Deepgram keyterms move into the global list, once (retried next load if it fails).
       // It also runs when the marker is set but keyterms are in the config again (nothing is stranded).
       if (!vocabularyMergedSaved || cleanStringList(effectiveDeepgram.keyterms).length > 0) void moveKeytermsToVocabulary();
-
-      // Sync persisted Groq config to Rust backend on startup.
-      const loadedGroqConfig = groqConfig ?? DEFAULT_GROQ_CONFIG;
-      import("../lib/ipc").then(({ updateGroqConfig }) =>
-        updateGroqConfig(loadedGroqConfig)
-          .catch((e) => console.warn("[configStore] Failed to sync Groq config on load:", e))
-      );
 
       // Sync persisted pause threshold to Rust backend on startup.
       const loadedPauseThreshold = pauseThresholdMs ?? 3000;

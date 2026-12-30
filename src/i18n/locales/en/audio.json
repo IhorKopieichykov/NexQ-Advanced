@@ -7,7 +7,6 @@
     "defaultOption": "Default: {{language}}",
     "autoWontWorkOne": "Auto-detect won't work for {{sides}}. See its card below, or pick a language.",
     "autoWontWorkMany": "Auto-detect won't work for {{sides}}. See their cards below, or pick a language.",
-    "autoMai": "Azure MAI Streaming uses multilingual mode with automatic language detection by default.",
     "autoSwitching": "For speech that switches languages mid-sentence, use Deepgram Nova-3."
   },
   "party": {
@@ -81,14 +80,7 @@
     "body": "In online meetings, You is your microphone and Them is the sound from this PC (or one app). In in-person meetings, one microphone hears the room, and Speakers & People can name the voices."
   },
   "provider": {
-    "noFallback": "No fallback STT engine available. Configure an API key or download a local model first.",
-    "moved": "{{engine}} moved to {{side}}. {{other}} fell back to {{fallback}}.",
-    "inUse": "In use by {{side}}",
     "none": "No providers ready: configure in the STT Providers tab",
-    "stealPrompt": "can only run on one source at a time. Switch to this party? The other party will fall back to {{fallback}}.",
-    "noEngine": "no available engine",
-    "switch": "Switch",
-    "cancel": "Cancel",
     "parakeetBest": "Parakeet TDT (Best Local)"
   },
   "listen": {
@@ -170,7 +162,6 @@
     "statusFailed": "The voice model did not finish downloading",
     "statusReadFailed": "Couldn't check whether the voice model is on this PC.",
     "retryHelp": "Checks again whether the voice model is on this PC. Nothing is downloaded by this.",
-    "statusOutOfReach": "{{side}}: this engine listens outside NexQ, so voices can't be told apart. Pick another engine for {{side}}.",
     "statusLocalOff": "{{side}}: this engine can't tell speakers apart",
     "inPersonNone": "Speakers are on, but this engine can't tell voices apart yet, so everything is labeled Room.",
     "download": "Download",
@@ -184,57 +175,36 @@
     "short": "Needs setup",
     "block": "Download the model or choose a provider",
     "blockFor": "{{who}}: {{message}}",
-    "model": "Model not downloaded",
-    "microphoneOnly": "Listens to a microphone only",
-    "sharedMicrophone": "Both sides cannot share one microphone engine"
+    "model": "Model not downloaded"
   },
   "group": {
     "device": {
       "menu": "On this computer"
     },
-    "builtin": {
-      "menu": "Built-in · online"
-    },
     "cloud": {
       "menu": "Cloud"
     }
   },
-  "whisper": {
-    "liveNote": "Can lag behind on most PCs. Parakeet is faster for live.",
-    "tooSlow": "Too slow for live on most PCs",
-    "tinyLabel": "May keep up on fast PCs"
-  },
   "sttHint": {
-    "parakeetVietnamese": "The included Parakeet models do not support Vietnamese. Choose a multilingual Whisper model, Deepgram Nova-3, or Azure Speech.",
+    "parakeetVietnamese": "The included Parakeet models do not support Vietnamese. Choose Deepgram Flux Multilingual or Cartesia.",
     "parakeetCtcEnglish": "Parakeet CTC 110M is English-only. Choose Parakeet TDT 0.6B v3 for multilingual transcription.",
-    "parakeetV3": "{{model}} transcribes 25 European languages only. Choose a multilingual Whisper model, Deepgram Nova-3, or Azure Speech for this language.",
+    "parakeetV3": "{{model}} transcribes 25 European languages only. Choose Deepgram Flux Multilingual or Cartesia for this language.",
     "fluxEnglishOnlyMulti": "Flux transcribes English only. Switch to Flux Multilingual or Nova-3 for this language.",
     "fluxEnglishOnly": "Flux transcribes English only. Switch to Nova-3 for this language.",
     "fluxMultiNoCover": "Flux Multilingual doesn't cover this language. Switch to Nova-3.",
     "deepgramVietnamese": "Select a Deepgram model that supports Vietnamese, such as Nova-3.",
-    "nemotronNoCover": "Nemotron 3.5 ASR Streaming doesn't cover this language. Choose a multilingual Whisper model, Deepgram Nova-3, or Azure Speech.",
-    "ortEnglishOnly": "This ORT Streaming model is English-only. Choose Nemotron 3.5 ASR Streaming, or another provider, for this language.",
-    "sherpaSenseVoice": "This Sherpa-ONNX model doesn't cover this language. Choose SenseVoice Small, or another provider for this language.",
-    "sherpaOther": "This Sherpa-ONNX model doesn't cover this language. Choose another provider for this language.",
-    "whisperEnglishOnly": "The {{model}} Whisper model is English-only. Choose a multilingual Whisper model (Tiny, Base, Small, Medium or Large v3 Turbo) for this language.",
-    "cartesia": "Cartesia doesn't cover this language. Choose another provider for it.",
-    "gigaam": "GigaAM Streaming transcribes Russian and English only. Choose Russian or English for this source, or another provider."
+    "cartesia": "Cartesia doesn't cover this language. Choose another provider for it."
   },
   "autoDetect": {
     "refusal": "Auto-detect doesn't work with {{name}}, used for {{side}}. {{advice}}",
-    "adviceDefault": "Choose Deepgram Nova-3, Parakeet TDT 0.6B v3, Groq Whisper or Whisper API for that side, or pick a language.",
-    "adviceWhisper": "Choose a multilingual Whisper model (Tiny, Base, Small, Medium or Large v3 Turbo), or pick a language.",
-    "thisProvider": "this speech-to-text provider",
-    "thisModel": "(this model)",
-    "whisperModel": "the {{model}} Whisper model",
-    "whisperSelected": "the selected Whisper model"
+    "adviceDefault": "Choose Parakeet TDT 0.6B v3, Deepgram Flux Multilingual or Cartesia for that side, or pick a language.",
+    "thisModel": "(this model)"
   },
   "people": {
     "switchLabel": "Recognize people I've named",
     "switchDescription": "Remembers the voice of each person you name, and your own voice from online meetings, so meetings name them for you as they happen.",
     "switchHelp": "Keeps a short voice signature for each person you name, and for you (learned from your microphone in online meetings): a list of numbers, not audio. It stays on this PC and is never sent to an AI or an online service. Turn it off any time, then keep or forget what is stored.",
     "reasonModel": "Needs the {{size}} voice model on this PC.",
-    "reasonEngine": "This engine listens outside NexQ, so voices can't be remembered.",
     "offTitle": "Forget remembered voices too?",
     "offBody": "Recognize people is off. People still remembered on this PC: {{count}}.",
     "offKeep": "Keep remembered voices",

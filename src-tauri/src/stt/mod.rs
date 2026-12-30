@@ -2,8 +2,7 @@
 //! gives a provider audio and gets events back, whatever recognizes the speech.
 //!
 //! - `local`: models that run on this computer, and what they need to run;
-//! - `cloud`: services that need a key;
-//! - `system`: the speech recognition the system brings.
+//! - `cloud`: services that need a key.
 
 pub mod catalog;
 pub mod cloud;
@@ -12,7 +11,6 @@ mod eval;
 pub mod factory;
 pub mod local;
 pub mod provider;
-pub mod system;
 pub mod time;
 // Voice activity detection (Silero, adaptive energy fallback)
 pub mod vad;
@@ -20,7 +18,6 @@ pub mod vad;
 use cloud::{azure_speech, cartesia, deepgram, groq_whisper, whisper_api};
 use local::streaming::gigaam;
 use provider::{STTProvider, STTProviderType};
-use system::windows_native;
 use crate::user_error::UserError;
 
 /// The error a provider returned as a `UserError`: the one it boxed (a coded message of the
@@ -236,21 +233,10 @@ impl STTRouter {
         let failed = |e: Box<dyn std::error::Error + Send + Sync>| user_error_or(e.as_ref(), "stt.connectionTestFailed");
         let key_missing = |provider: &str| UserError::new("stt.keyMissing").with("provider", provider);
         match provider_type {
-            STTProviderType::WebSpeech => {
-                // WebSpeech is always available in Chromium-based WebView
-                Ok(true)
-            }
             STTProviderType::WhisperCpp => {
                 // WhisperCpp engine is always available; model availability
                 // is checked at capture time.
                 Ok(true)
-            }
-            STTProviderType::WindowsNative => {
-                let provider = windows_native::WindowsNativeSTT::new();
-                provider
-                    .test_connection()
-                    .await
-                    .map_err(failed)
             }
             STTProviderType::Deepgram => {
                 let key = self

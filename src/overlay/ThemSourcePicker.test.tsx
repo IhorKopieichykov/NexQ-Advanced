@@ -150,7 +150,7 @@ describe("ThemSourcePicker", () => {
   it("on a microphone the chip says so and points to Settings instead of offering apps", async () => {
     useConfigStore.setState({
       meetingAudioConfig: {
-        you: { role: "You", device_id: "default", is_input_device: true, stt_provider: "web_speech" },
+        you: { role: "You", device_id: "default", is_input_device: true, stt_provider: "deepgram" },
         them: { role: "Them", device_id: "default", is_input_device: true, stt_provider: "parakeet_tdt" },
         recording_enabled: false,
       },

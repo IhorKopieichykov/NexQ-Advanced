@@ -21,7 +21,6 @@
     "deepgram_many": "{{engine}}: {{count}} de términos clave (los primeros {{max}}).",
     "deepgram_other": "{{engine}}: {{count}} términos clave (los primeros {{max}}).",
     "deepgramNoList": "{{engine}} no tiene términos clave. Elige Nova-3 o Flux en Proveedores de STT.",
-    "whisper": "{{engine}}: se envía como prompt, {{n}} de {{total}} términos (unos {{tokens}} tokens).",
     "noList": "{{engine}} no puede usar una lista de palabras.",
     "notTranscribed": "No se transcribe en una reunión presencial."
   },
@@ -32,26 +31,12 @@
     "deepgramDetail": "Usa los primeros {{max}}.",
     "deepgramDetailCount": "Usa los primeros {{max}}: {{n}} de tus {{total}}.",
     "deepgramNoList": "Tu modelo de Deepgram no tiene términos clave. Elige Nova-3 o Flux en Proveedores de STT.",
-    "groqName": "Groq Whisper y Whisper compatible con OpenAI",
-    "groqDetail": "Se envía como prompt, unos {{tokens}} tokens. Primero va el texto de prompt adicional y después la lista.",
-    "groqDetailCount": "Se envía como prompt, unos {{tokens}} tokens: {{n}} de {{total}}. Primero va el texto de prompt adicional y después la lista.",
-    "whisperName": "Whisper local (whisper.cpp)",
-    "whisperDetail": "Se envía como prompt inicial, unos {{tokens}} tokens.",
-    "whisperDetailCount": "Se envía como prompt inicial, unos {{tokens}} tokens: {{n}} de {{total}}.",
     "aiName": "Respuestas de IA, resúmenes y chat",
     "unsupported": "No admitido",
-    "azure": "Azure Speech",
-    "azureWhy": "su API web de reconocimiento de voz no tiene lista de frases",
-    "mai": "Azure MAI Transcribe",
-    "maiWhy": "no admite lista de frases",
     "cartesia": "Cartesia",
     "cartesiaWhy": "no admite lista de palabras",
-    "local": "Modelos de streaming locales (Zipformer, Nemotron, Parakeet, Sherpa)",
-    "localWhy": "no se les pueden dar palabras que favorecer",
-    "webSpeech": "Web Speech",
-    "webSpeechWhy": "el motor de voz del navegador no admite aquí una lista",
-    "windows": "Windows Speech",
-    "windowsWhy": "el motor de Windows no admite aquí una lista"
+    "local": "Modelos locales (Parakeet)",
+    "localWhy": "no se les pueden dar palabras que favorecer"
   },
   "scope": {
     "label": "Lista",
@@ -155,10 +140,5 @@
     "noModel": "Este modelo de Deepgram no admite términos clave. Nova-3 y Flux sí. Proceden de tu Vocabulario.",
     "edit": "Editar vocabulario",
     "editHelp": "Abre Configuración, Vocabulario, donde está la lista."
-  },
-  "engine": {
-    "whisperLocal": "Whisper en este PC",
-    "zipformerLocal": "Zipformer en este PC",
-    "nemotronLocal": "Nemotron en este PC"
   }
 }

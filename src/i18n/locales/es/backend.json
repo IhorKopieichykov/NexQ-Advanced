@@ -726,13 +726,12 @@
     "autoDetect": {
       "notTranscribed": "\"{{side}}\" no se transcribirá: {{name}} no puede detectar el idioma. Cámbialo en Audio y dispositivos o elige un idioma.",
       "notTranscribedWhisper": "\"{{side}}\" no se transcribirá: el modelo Whisper {{model}} no puede detectar el idioma. Cámbialo en Audio y dispositivos o elige un idioma.",
-      "refused": "La detección automática no funciona con {{name}}, que se usa para \"{{side}}\". Elige Deepgram Nova-3, Parakeet TDT 0.6B v3, Groq Whisper o Whisper API para ese lado, o elige un idioma.",
-      "refusedBoth": "La detección automática no funciona con los proveedores de reconocimiento de voz elegidos para \"{{side}}\" y \"{{otherSide}}\". Elige un idioma, o elige para ambos lados Deepgram Nova-3, Parakeet TDT 0.6B v3, Groq Whisper, Whisper API o un modelo Whisper multilingüe.",
+      "refused": "La detección automática no funciona con {{name}}, que se usa para \"{{side}}\". Elige Parakeet TDT 0.6B v3, Deepgram Flux Multilingual o Cartesia para ese lado, o elige un idioma.",
+      "refusedBoth": "La detección automática no funciona con los proveedores de reconocimiento de voz elegidos para \"{{side}}\" y \"{{otherSide}}\". Elige un idioma, o elige para ambos lados Parakeet TDT 0.6B v3, Deepgram Flux Multilingual o Cartesia.",
       "refusedWhisper": "La detección automática no funciona con el modelo Whisper {{model}}, que se usa para \"{{side}}\". Elige un modelo Whisper multilingüe (Tiny, Base, Small, Medium o Large v3 Turbo), o elige un idioma."
     },
     "cartesiaKeyInvalid": "La clave de API de Cartesia contiene caracteres no válidos. Revísala en Configuración, Proveedores de STT.",
     "cartesiaKeyRefused": "Cartesia rechazó la clave de API o la cuenta. Revísala en Configuración, Proveedores de STT.",
-    "comFailed": "No se pudo iniciar Windows Speech.",
     "connectFailed": "No se pudo conectar con {{provider}}: {{reason}}",
     "connectionTestFailed": "La prueba de conexión falló: {{reason}}",
     "endpointHost": "Al punto de conexión de Whisper le falta el nombre de host.",
@@ -758,7 +757,6 @@
     "maiRegionUnsupported": "Elige una región compatible de Azure MAI Streaming en Configuración, Proveedores de STT.",
     "maiSdk": "Azure MAI Streaming no pudo iniciar o terminar una sesión de Speech SDK.",
     "maiSessionClosed": "La sesión de Azure MAI Streaming está cerrada.",
-    "micUnavailable": "Micrófono no disponible. Revisa Configuración, Audio y dispositivos.",
     "notReady": "El reconocimiento de voz no está listo. Reinicia NexQ e inténtalo de nuevo.",
     "openaiRefusedKey": "OpenAI rechazó la clave (HTTP {{status}}).",
     "rateLimited": "{{provider}} está limitando las solicitudes en este momento. Espera un momento e inténtalo de nuevo.",
@@ -772,14 +770,6 @@
     "serverUnreachable": "No se pudo acceder a {{url}}. ¿Está en marcha el servidor?",
     "startFailed": "No se pudo iniciar el reconocimiento de voz: {{reason}}",
     "unknownProvider": "NexQ no conoce el proveedor de reconocimiento de voz \"{{provider}}\".",
-    "winKeepsTimingOut": "Windows Speech sigue agotando el tiempo de espera. Prueba con otro proveedor de reconocimiento de voz para este dispositivo.",
-    "winLanguageUnavailable": "El idioma de Windows Speech \"{{language}}\" no está disponible. Instala ese paquete de idioma de voz en Configuración de Windows > Hora e idioma > Voz, o usa Deepgram para este idioma.",
-    "winLanguageUnsupported": "El idioma \"{{language}}\" no es compatible con el dictado. Instala el paquete de idioma de voz en Configuración de Windows > Hora e idioma > Voz.",
-    "winNetworkFailure": "Error de red al preparar el reconocimiento de voz. Puede que el reconocimiento de voz en línea esté desactivado. Ve a Configuración de Windows > Privacidad y seguridad > Voz.",
-    "winPrivacyPolicy": "No se ha aceptado la directiva de privacidad de voz. Ve a Configuración de Windows > Privacidad y seguridad > Voz y activa el reconocimiento de voz en línea.",
-    "winSessionEnded": "Windows Speech dejó de escuchar: {{reason}}",
-    "winSetupFailed": "Falló la configuración de Windows Speech ({{status}}). Puede que el reconocimiento de voz no dé resultados.",
-    "winSpeechUnavailable": "El reconocimiento de voz de Windows no está disponible. Puede que tengas que instalar el paquete de idioma en Configuración de Windows > Hora e idioma > Voz.",
     "writeError": "No se pudo enviar el audio al servicio de voz: {{reason}}"
   },
   "transcript": {

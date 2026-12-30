@@ -93,16 +93,9 @@ export function isDeepgramNova3(model?: string | null): boolean {
   return model === "nova-3" || model === "nova-3-general";
 }
 
-const MULTILINGUAL_WHISPER_MODELS = ["tiny", "base", "small", "medium", "large-v3-turbo"];
-
-/** "ggml-small.bin" and "small" are the same Whisper model. */
-function whisperModelId(model: string): string {
-  return model.replace(/^ggml-/, "").replace(/\.bin$/, "");
-}
-
 /**
  * Whether a provider (and its model) can detect the spoken language itself.
- * Mirrors `supports_auto_language` in src-tauri/src/commands/audio_commands.rs,
+ * Mirrors `detects_language` in src-tauri/src/stt/catalog.rs,
  * which refuses a meeting start for the same cases; AUTO_DETECT_CASES in the
  * tests is the table both sides are checked against.
  */
@@ -113,44 +106,18 @@ export function supportsSTTAutoDetection(
   switch (provider) {
     case "deepgram":
       return isDeepgramNova3(model) || model === "flux-general-multi";
-    case "whisper_cpp":
-      return model == null || MULTILINGUAL_WHISPER_MODELS.includes(whisperModelId(model));
     case "parakeet_tdt":
       return !model || (!model.includes("parakeet") && !model.includes("nemo") && !model.startsWith("orukeet"))
         || model.startsWith("parakeet-tdt-0.6b-v3") || model.startsWith("orukeet");
-    case "ort_streaming":
-      return isMultilingualNemotron(model);
-    case "whisper_api":
-    case "groq_whisper":
     case "cartesia":
-    case "azure_mai_streaming":
       return true;
-    default:
-      return false;
   }
 }
-
-/** Nemotron 3.5 ASR Streaming: the one ORT Streaming model that handles many languages and can detect them. */
-export function isMultilingualNemotron(model?: string | null): boolean {
-  return !!model && model.startsWith("nemotron-3.5-asr-streaming");
-}
-
-/**
- * Languages (two-letter codes) Nemotron 3.5 ASR Streaming transcribes: its 19 transcription-ready
- * and 13 broad-coverage locales. Mirrors NEMOTRON_ML_LANGUAGES in
- * src-tauri/src/stt/local/downloads/model_registry.rs.
- */
-export const NEMOTRON_35_LANGUAGES = [
-  "en", "es", "fr", "it", "pt", "nl", "de", "tr", "ru", "ar", "hi", "ja", "ko", "vi", "uk",
-  "pl", "sv", "cs", "nb", "da", "bg", "fi", "hr", "sk", "zh", "hu", "ro", "et",
-];
 
 /** The models a side falls back to when its own config doesn't name one. */
 export interface AutoDetectModels {
   deepgram?: string | null;
-  whisperCpp?: string | null;
   parakeet?: string | null;
-  ortStreaming?: string | null;
 }
 
 export interface AutoDetectSide {
@@ -163,30 +130,12 @@ export function autoDetectModelFor(side: AutoDetectSide, models: AutoDetectModel
   switch (side.provider) {
     case "deepgram":
       return models.deepgram;
-    case "whisper_cpp":
-      return side.localModel ?? models.whisperCpp;
     case "parakeet_tdt":
       return side.localModel ?? models.parakeet;
-    case "ort_streaming":
-      return side.localModel ?? models.ortStreaming;
     default:
       return undefined;
   }
 }
-
-const PROVIDER_NAMES: Partial<Record<STTProviderType, string>> = {
-  web_speech: "Web Speech",
-  windows_native: "Windows Speech",
-  azure_speech: "Azure Speech",
-  azure_mai_streaming: "Azure MAI Streaming",
-  gigaam: "GigaAM Streaming",
-  sherpa_onnx: "Sherpa-ONNX",
-  ort_streaming: "ORT Streaming",
-};
-
-/** Whisper.cpp models as people know them; other models show their id. */
-export const WHISPER_MODEL_LABELS: Record<string, string> = { "distil-large-v3": "Distil Large v3" };
-const whisperLabel = (id: string): string => WHISPER_MODEL_LABELS[id] ?? id;
 
 /** Deepgram models as the STT Providers picker names them. */
 export const DEEPGRAM_MODEL_LABELS: Record<string, string> = {
@@ -204,17 +153,8 @@ export const DEEPGRAM_MODEL_LABELS: Record<string, string> = {
 function autoDetectProviderName(side: AutoDetectSide, models: AutoDetectModels): string | null {
   const model = autoDetectModelFor(side, models);
   if (supportsSTTAutoDetection(side.provider, model)) return null;
-  let name = PROVIDER_NAMES[side.provider] ?? i18n.t("audio:autoDetect.thisProvider");
-  if (side.provider === "deepgram") {
-    name = `Deepgram ${(model && DEEPGRAM_MODEL_LABELS[model]) || model || i18n.t("audio:autoDetect.thisModel")}`;
-  }
-  if (side.provider === "whisper_cpp") {
-    name = model
-      ? i18n.t("audio:autoDetect.whisperModel", { model: whisperLabel(whisperModelId(model)) })
-      : i18n.t("audio:autoDetect.whisperSelected");
-  }
-  if (side.provider === "parakeet_tdt") name = "Parakeet CTC 110M";
-  return name;
+  if (side.provider === "parakeet_tdt") return "Parakeet CTC 110M";
+  return `Deepgram ${(model && DEEPGRAM_MODEL_LABELS[model]) || model || i18n.t("audio:autoDetect.thisModel")}`;
 }
 
 /**
@@ -234,7 +174,7 @@ export function autoDetectProblem(
   const advice =
     options.advice === false
       ? ""
-      : i18n.t(side.provider === "whisper_cpp" ? "audio:autoDetect.adviceWhisper" : "audio:autoDetect.adviceDefault");
+      : i18n.t("audio:autoDetect.adviceDefault");
   return i18n.t("audio:autoDetect.refusal", { name, side: label, advice }).trim();
 }
 
@@ -254,17 +194,6 @@ const PARAKEET_V3_LANGUAGES = [
  * checked against autoDetectCases.json by a Rust test.
  */
 export const FLUX_MULTI_LANGUAGES: string[] = cases.fluxMultiLanguages;
-
-/** SenseVoice Small: Chinese, English, Japanese, Korean (and Cantonese, which the app has no entry for). */
-const SENSE_VOICE_LANGUAGES = ["zh", "en", "ja", "ko"];
-
-/** The languages a Sherpa-ONNX model covers; undefined for a model this table doesn't know. */
-function sherpaModelLanguages(model: string): string[] | undefined {
-  if (model.includes("-en-")) return ["en"]; // streaming-zipformer-en-20M, -en-compact
-  if (model === "streaming-zipformer-multi") return ["zh"]; // zh-hans, not English
-  if (model === "sense-voice-small") return SENSE_VOICE_LANGUAGES;
-  return undefined;
-}
 
 const languageCode = (language: string): string => language.split("-")[0].toLowerCase();
 
@@ -287,10 +216,6 @@ export function sideLanguageHint(
   if (language === AUTO_STT_LANGUAGE) return null;
   const model = autoDetectModelFor(side, models);
   switch (side.provider) {
-    case "gigaam":
-      return ["ru", "en"].includes(languageCode(language))
-        ? null
-        : { tone: "warning", text: i18n.t("audio:sttHint.gigaam") };
     case "parakeet_tdt":
       if (language === "vi-VN") {
         return {
@@ -335,43 +260,6 @@ export function sideLanguageHint(
       }
       return null;
     }
-    case "ort_streaming":
-      // The zipformers and Nemotron Speech Streaming EN are English; Nemotron 3.5 covers NEMOTRON_35_LANGUAGES.
-      if (isMultilingualNemotron(model)) {
-        return NEMOTRON_35_LANGUAGES.includes(languageCode(language))
-          ? null
-          : {
-              tone: "warning",
-              text: i18n.t("audio:sttHint.nemotronNoCover"),
-            };
-      }
-      return languageCode(language) === "en"
-        ? null
-        : {
-            tone: "warning",
-            text: i18n.t("audio:sttHint.ortEnglishOnly"),
-          };
-    case "sherpa_onnx": {
-      // What each Sherpa-ONNX model transcribes (model_registry.rs); an unknown model gets no hint.
-      const sherpaModel = side.localModel ?? "streaming-zipformer-en-20M";
-      const covered = sherpaModelLanguages(sherpaModel);
-      const code = languageCode(language);
-      if (!covered || covered.includes(code)) return null;
-      return {
-        tone: "warning",
-        text: SENSE_VOICE_LANGUAGES.includes(code)
-          ? i18n.t("audio:sttHint.sherpaSenseVoice")
-          : i18n.t("audio:sttHint.sherpaOther"),
-      };
-    }
-    case "whisper_cpp":
-      // The same models that can't detect the language are the English-only ones.
-      return languageCode(language) !== "en" && model && !supportsSTTAutoDetection("whisper_cpp", model)
-        ? {
-            tone: "warning",
-            text: i18n.t("audio:sttHint.whisperEnglishOnly", { model: whisperLabel(whisperModelId(model)) }),
-          }
-        : null;
     case "cartesia":
       return cartesiaSupportsLanguage(language)
         ? null
@@ -379,8 +267,6 @@ export function sideLanguageHint(
             tone: "warning",
             text: i18n.t("audio:sttHint.cartesia"),
           };
-    default:
-      return null;
   }
 }
 

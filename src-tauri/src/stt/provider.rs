@@ -173,7 +173,6 @@ impl Default for STTProviderConfig {
 /// Supported STT provider types.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum STTProviderType {
-    WindowsNative,
     GigaAm,
     Deepgram,
     /// Sub-PRD 9: OpenAI Whisper REST API
@@ -184,9 +183,6 @@ pub enum STTProviderType {
     AzureMaiStreaming,
     /// Sub-PRD 9: Groq Whisper
     GroqWhisper,
-    /// Frontend-only Web Speech API — never instantiated in Rust.
-    /// Exists so per-party config can reference it as a valid STT choice.
-    WebSpeech,
     /// Local Whisper.cpp engine — runs inference on a dedicated thread.
     WhisperCpp,
     /// Sherpa-ONNX models: Zipformer in-process, SenseVoice through the sherpa-onnx offline program.
@@ -203,14 +199,12 @@ pub enum STTProviderType {
 impl STTProviderType {
     pub fn as_str(&self) -> &str {
         match self {
-            STTProviderType::WindowsNative => "windows_native",
             STTProviderType::GigaAm => "gigaam",
             STTProviderType::Deepgram => "deepgram",
             STTProviderType::WhisperApi => "whisper_api",
             STTProviderType::AzureSpeech => "azure_speech",
             STTProviderType::AzureMaiStreaming => super::cloud::azure_mai_streaming::ID,
             STTProviderType::GroqWhisper => "groq_whisper",
-            STTProviderType::WebSpeech => "web_speech",
             STTProviderType::WhisperCpp => "whisper_cpp",
             STTProviderType::SherpaOnnx => "sherpa_onnx",
             STTProviderType::OrtStreaming => "ort_streaming",
@@ -223,7 +217,6 @@ impl STTProviderType {
     #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Option<Self> {
         match s {
-            "windows_native" => Some(STTProviderType::WindowsNative),
             "gigaam" => Some(STTProviderType::GigaAm),
             "whisper_cpp" => Some(STTProviderType::WhisperCpp),
             "deepgram" => Some(STTProviderType::Deepgram),
@@ -231,7 +224,6 @@ impl STTProviderType {
             "azure_speech" => Some(STTProviderType::AzureSpeech),
             super::cloud::azure_mai_streaming::ID => Some(STTProviderType::AzureMaiStreaming),
             "groq_whisper" => Some(STTProviderType::GroqWhisper),
-            "web_speech" => Some(STTProviderType::WebSpeech),
             "sherpa_onnx" => Some(STTProviderType::SherpaOnnx),
             "ort_streaming" => Some(STTProviderType::OrtStreaming),
             "parakeet_tdt" => Some(STTProviderType::ParakeetTdt),

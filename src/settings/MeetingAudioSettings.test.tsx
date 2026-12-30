@@ -36,7 +36,6 @@ import { MeetingAudioSettings } from "./MeetingAudioSettings";
 import { AudioSetupStep } from "../components/wizard/AudioSetupStep";
 import { useConfigStore } from "../stores/configStore";
 import { useMeetingStore } from "../stores/meetingStore";
-import { whisperLiveNote } from "../lib/whisperLive";
 import { sttLanguageOptions } from "../lib/sttLanguages";
 
 const initialConfig: MeetingAudioConfig = {
@@ -63,49 +62,21 @@ afterEach(() => {
   useConfigStore.setState({ deepgramConfig: initialDeepgramConfig });
 });
 
-it("offers Azure MAI Streaming in each side's cloud provider picker when its key is saved", async () => {
-  savedApiKeys.add("azure_mai_streaming");
-  savedApiKeys.add("azure_mai_streaming_region");
+it("offers a cloud engine on each side once its key is saved, and keeps the model of the local one", async () => {
+  savedApiKeys.add("cartesia");
   const user = userEvent.setup();
   render(<MeetingAudioSettings />);
+  const you = () => useConfigStore.getState().meetingAudioConfig!.you;
 
-  for (const side of ["You", "Them"] as const) {
-    await user.click(screen.getByRole("button", { name: `${side} speech-to-text provider` }));
-    const maiChoice = await screen.findByRole("button", { name: "Azure MAI Streaming" });
-    await user.click(maiChoice);
-    expect(useConfigStore.getState().meetingAudioConfig?.[side.toLowerCase() as "you" | "them"].stt_provider)
-      .toBe("azure_mai_streaming");
-  }
-});
+  await user.click(screen.getByRole("button", { name: "You speech-to-text provider" }));
+  await user.click(await screen.findByRole("button", { name: "Cartesia" }));
+  expect(you().stt_provider).toBe("cartesia");
 
-it("tells the person whisper.cpp may lag, on the side that uses it and only there", () => {
-  useConfigStore.setState({
-    meetingAudioConfig: { ...initialConfig, them: { ...initialConfig.them, stt_provider: "whisper_cpp" } },
-  });
-  render(<MeetingAudioSettings />);
-  expect(screen.getByTestId("whisper-live-note-them")).toHaveTextContent(whisperLiveNote());
-  expect(screen.queryByTestId("whisper-live-note-you")).toBeNull();
-});
-
-it("uses MAI multilingual Auto-detect by default and keeps explicit per-side language selection", async () => {
-  useConfigStore.setState({
-    sttLanguage: "auto",
-    meetingAudioConfig: {
-      ...initialConfig,
-      you: { ...initialConfig.you, stt_provider: "azure_mai_streaming" },
-      them: { ...initialConfig.them, stt_provider: "azure_mai_streaming" },
-    },
-  });
-  const user = userEvent.setup();
-  render(<MeetingAudioSettings />);
-
-  expect(screen.getByText("Azure MAI Streaming uses multilingual mode with automatic language detection by default."))
-    .toBeInTheDocument();
-  expect(screen.queryByRole("alert")).toBeNull();
-
-  await choose(user, "You language", "French");
-  expect(useConfigStore.getState().meetingAudioConfig?.you.language).toBe("fr-FR");
-  expect(screen.queryByRole("alert")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "You speech-to-text provider" }));
+  // Deepgram has no key here, so it is not offered.
+  expect(screen.queryByRole("button", { name: "Deepgram" })).toBeNull();
+  await user.click(await screen.findByRole("button", { name: "Parakeet TDT (Best Local)" }));
+  expect(you()).toMatchObject({ stt_provider: "parakeet_tdt", local_model_id: "parakeet-tdt-0.6b-v3-int8" });
 });
 
 it.each([
@@ -125,8 +96,8 @@ it("selects Auto-detect and identifies the channel that needs a different STT en
     sttLanguage: "en-US",
     meetingAudioConfig: {
       ...initialConfig,
-      you: { ...initialConfig.you, stt_provider: "web_speech" },
-      them: { ...initialConfig.them, stt_provider: "groq_whisper" },
+      you: { ...initialConfig.you, stt_provider: "parakeet_tdt", local_model_id: "parakeet-tdt-ctc-110m-int8" },
+      them: { ...initialConfig.them, stt_provider: "cartesia" },
     },
   });
   const user = userEvent.setup();
@@ -142,8 +113,8 @@ it("selects Auto-detect and identifies the channel that needs a different STT en
   const alerts = screen.getAllByRole("alert");
   expect(alerts).toHaveLength(1);
   expect(alerts[0]).toHaveTextContent(
-    "Auto-detect doesn't work with Web Speech, used for You. " +
-    "Choose Deepgram Nova-3, Parakeet TDT 0.6B v3, Groq Whisper or Whisper API for that side, or pick a language."
+    "Auto-detect doesn't work with Parakeet CTC 110M, used for You. " +
+    "Choose Parakeet TDT 0.6B v3, Deepgram Flux Multilingual or Cartesia for that side, or pick a language."
   );
 
   await choose(user, /Transcription language/i, "American English");
@@ -296,20 +267,20 @@ describe("a language for each side", () => {
       sttLanguage: "auto",
       meetingAudioConfig: {
         ...initialConfig,
-        you: { ...initialConfig.you, stt_provider: "web_speech", language: "en-US" },
-        them: { ...initialConfig.them, stt_provider: "azure_speech" },
+        you: { ...initialConfig.you, stt_provider: "parakeet_tdt", local_model_id: "parakeet-tdt-ctc-110m-int8", language: "en-US" },
+        them: { ...initialConfig.them, stt_provider: "parakeet_tdt", local_model_id: "parakeet-tdt-ctc-110m-int8" },
       },
     });
     render(<MeetingAudioSettings />);
     let alerts = screen.getAllByRole("alert");
     expect(alerts).toHaveLength(1);
-    expect(alerts[0]).toHaveTextContent("Auto-detect doesn't work with Azure Speech, used for Them.");
+    expect(alerts[0]).toHaveTextContent("Auto-detect doesn't work with Parakeet CTC 110M, used for Them.");
     expect(screen.getByRole("combobox", { name: /Transcription language/i })).toHaveAccessibleDescription(
       "Auto-detect won't work for Them. See its card below, or pick a language.",
     );
 
     // Them picks a language: nothing left to refuse.
-    await pick("Them", "Spanish");
+    await pick("Them", "American English");
     expect(screen.queryByRole("alert")).toBeNull();
 
     // A fixed shared language, but You picks Auto-detect on a provider that can't.
@@ -317,7 +288,7 @@ describe("a language for each side", () => {
     await pick("You", "Auto-detect");
     alerts = screen.getAllByRole("alert");
     expect(alerts).toHaveLength(1);
-    expect(alerts[0]).toHaveTextContent("Auto-detect doesn't work with Web Speech, used for You.");
+    expect(alerts[0]).toHaveTextContent("Auto-detect doesn't work with Parakeet CTC 110M, used for You.");
   });
 
   it("uses the side's language for the provider hints", async () => {
@@ -347,28 +318,4 @@ describe("a language for each side", () => {
     await act(async () => useConfigStore.setState({ sttLanguage: "uk-UA" }));
     expect(screen.queryByRole("alert")).toBeNull();
   });
-});
-
-
-it("stores the GigaAM interval independently for each source", async () => {
-  useConfigStore.setState({
-    meetingAudioConfig: { ...initialConfig, you: { ...initialConfig.you, stt_provider: "gigaam" }, them: { ...initialConfig.them, stt_provider: "gigaam" } },
-  });
-  const user = userEvent.setup();
-  render(<MeetingAudioSettings />);
-  const you = screen.getByRole("combobox", { name: "You GigaAM processing interval" });
-  const them = screen.getByRole("combobox", { name: "Them GigaAM processing interval" });
-  expect(you).toHaveTextContent("160 ms");
-  expect(them).toHaveTextContent("160 ms");
-  await user.click(you);
-  const list = await screen.findByRole("listbox");
-  expect(within(list).getAllByRole("option").map((o) => o.textContent)).toEqual([
-    "160 ms (updates soonest)",
-    "320 ms",
-    "640 ms (updates least often)",
-  ]);
-  await user.click(within(list).getByRole("option", { name: /^640/ }));
-  await choose(user, "Them GigaAM processing interval", /^320/);
-  expect(useConfigStore.getState().meetingAudioConfig?.you.gigaam_context_ms).toBe(640);
-  expect(useConfigStore.getState().meetingAudioConfig?.them.gigaam_context_ms).toBe(320);
 });

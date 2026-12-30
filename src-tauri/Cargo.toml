@@ -90,15 +90,11 @@ windows = { version = "0.101", features = [
     "Win32_Security_Credentials",
     "Win32_Foundation",
     "Win32_UI_WindowsAndMessaging",
-    "Media_SpeechRecognition",
-    "Media_Core",
     "Foundation",
     "Foundation_Collections",
     "Storage_Streams",
     "Globalization",
-    # SAPI 5.x for Windows Native STT (supports custom audio streams)
-    "Win32_Media_Speech",
-    # COM initialization for SAPI thread
+    # COM initialization
     "Win32_System_Com",
     # Audio session enumeration + peak meters (IAudioMeterInformation)
     "Win32_Media_Audio",

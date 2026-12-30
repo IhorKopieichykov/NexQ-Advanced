@@ -24,7 +24,6 @@ use crate::llm::provider::{
 };
 use crate::llm::{create_provider, ProviderConfig, ProviderType};
 use crate::pipeline::questions::list::Asking;
-use crate::pipeline::side::events::Line;
 use crate::rag::{self, config::RagConfig, search::ScoredChunk};
 use crate::state::AppState;
 
@@ -1822,55 +1821,6 @@ pub async fn set_context_window_seconds(
     Ok(())
 }
 
-/// A line Web Speech recognized in the frontend, interim or final.
-#[command]
-// Every argument is a separate input; a parameter struct would only restate them.
-#[allow(clippy::too_many_arguments)]
-pub async fn push_transcript(
-    meeting_id: String,
-    id: String,
-    text: String,
-    speaker: String,
-    timestamp_ms: u64,
-    is_final: bool,
-    confidence: f32,
-    state: State<'_, AppState>,
-) -> Result<(), UserError> {
-    let line = Line { id, text, speaker_tag: None, timestamp_ms, is_final, confidence };
-    take_web_speech_line(&state, &meeting_id, &speaker, line);
-    Ok(())
-}
-
-/// Hands a line of Web Speech to everyone who reads it. A line that arrives
-/// after its meeting ended goes nowhere. That is asked under the side's lock: a
-/// new meeting starts by taking the same lock, so none gets in between.
-fn take_web_speech_line(state: &AppState, meeting_id: &str, speaker: &str, line: Line) {
-    let running = || state.live_transcript.of(meeting_id).is_some();
-    if let Ok(mut side) = state.web_speech_side.lock() {
-        if let Some(side) = side.as_mut().filter(|_| running()) {
-            side.push(line.clone());
-        }
-    }
-    if !line.is_final || !running() {
-        return;
-    }
-
-    // Feed transcript to RAG indexer if enabled
-    if let Some(rag_arc) = state.rag.as_ref() {
-        if let Ok(mut rag_mgr) = rag_arc.lock() {
-            if rag_mgr.config().enabled && rag_mgr.config().include_transcript {
-                if let Some(indexer) = rag_mgr.transcript_indexer_mut().filter(|indexer| indexer.owner() == Some(meeting_id)) {
-                    indexer.push_segment(&line.text, speaker, line.timestamp_ms);
-                }
-            }
-        }
-    }
-    // Live notes and the brief take the same final line (two channel sends, never blocking).
-    if let Some(rt) = crate::live_runtime::global() {
-        rt.feed(meeting_id, speaker, &line.text, line.timestamp_ms);
-    }
-}
-
 /// Update action configs from the frontend.
 /// Frontend is the source of truth — this syncs to backend IntelligenceEngine.
 #[command]
@@ -2525,26 +2475,4 @@ mod tests {
         assert!(!capped.contains("LATE_CANARY") && kept.len() == 1);
     }
 
-    #[test]
-    fn a_late_line_of_web_speech_never_reaches_the_next_meeting() {
-        use crate::pipeline::side::{subscribers::Transcribe, web_speech::WebSpeechSide, Party};
-        use crate::transcript::Place;
-        let state = AppState::new();
-        let start = |id: &str| {
-            state.live_transcript.start(id, Place::Online, Box::new(|_| {}));
-            let transcribe = Transcribe(state.live_transcript.current());
-            *state.web_speech_side.lock().unwrap() = Some(WebSpeechSide::new(Party::Them, vec![Box::new(transcribe)]));
-        };
-        // How many lines are in the transcript then.
-        let say = |meeting: &str, id: &str| {
-            let line = Line { id: id.into(), text: "Why did you choose Rust?".into(), speaker_tag: None, timestamp_ms: 1_000, is_final: true, confidence: 1.0 };
-            take_web_speech_line(&state, meeting, "Them", line);
-            state.live_transcript.get().map_or(0, |transcript| transcript.read(|t| t.lines().len()))
-        };
-        start("next");
-        assert_eq!(say("previous", "a"), 0);
-        assert_eq!(say("next", "b"), 1);
-        state.live_transcript.end("next");
-        assert_eq!(say("next", "c"), 0);
-    }
 }

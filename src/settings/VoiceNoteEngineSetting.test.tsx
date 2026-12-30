@@ -42,7 +42,7 @@ beforeEach(() => {
   listed.meetings = { name: "Deepgram", uploads: true };
   listed.options = [
     option({ id: "parakeet_tdt", model: "v3", label: "Parakeet" }),
-    option({ id: "groq_whisper", model: "w", label: "Groq (w)", local: false, uploads: true }),
+    option({ id: "deepgram", model: "nova-3", label: "Deepgram (nova-3)", local: false, uploads: true }),
   ];
   useConfigStore.setState({ voiceNoteEngine: null, sttLanguage: "de-DE", meetingAudioConfig: null, sttProvider: "deepgram", activeModelPerEngine: {} });
 });
@@ -81,16 +81,16 @@ it("saves the best model on this PC apart from the default, and a service only w
   await pick(/Best model on this PC/);
   expect(useConfigStore.getState().voiceNoteEngine).toEqual({ id: "best_local", model: null });
   expect(screen.getByText("The audio of your notes stays on this PC.")).toBeTruthy();
-  await pick(/Groq/);
-  expect(useConfigStore.getState().voiceNoteEngine).toEqual({ id: "groq_whisper", model: "w" });
-  expect(await screen.findByText("The audio of your notes is sent to Groq.")).toBeTruthy();
+  await pick(/^Deepgram/);
+  expect(useConfigStore.getState().voiceNoteEngine).toEqual({ id: "deepgram", model: "nova-3" });
+  expect(await screen.findByText("The audio of your notes is sent to Deepgram.")).toBeTruthy();
   await pick(/Same as your meetings/);
   expect(useConfigStore.getState().voiceNoteEngine).toBeNull();
 });
 
 it("keeps a chosen service when its model changes", async () => {
-  useConfigStore.setState({ voiceNoteEngine: { id: "groq_whisper", model: "an-older-model" } });
+  useConfigStore.setState({ voiceNoteEngine: { id: "deepgram", model: "an-older-model" } });
   render(<VoiceNoteEngineSetting />);
-  expect(await screen.findByText("The audio of your notes is sent to Groq.")).toBeTruthy();
-  expect(engineList().textContent).toContain("Groq (w)");
+  expect(await screen.findByText("The audio of your notes is sent to Deepgram.")).toBeTruthy();
+  expect(engineList().textContent).toContain("Deepgram (nova-3)");
 });

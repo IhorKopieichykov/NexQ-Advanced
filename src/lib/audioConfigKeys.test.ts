@@ -29,7 +29,7 @@ it("counts each side's effective language, own or shared", () => {
 
 it("is null when anything but a language differs", () => {
   const provider = {
-    cfg: { ...cfg, them: { ...cfg.them, language: "es-ES", stt_provider: "groq_whisper" as const } },
+    cfg: { ...cfg, them: { ...cfg.them, language: "es-ES", stt_provider: "cartesia" as const } },
     shared: "en-US",
   };
   expect(languageOnlyChange(running, provider)).toBeNull();
@@ -50,10 +50,7 @@ it("is null when both sides' languages change", () => {
   expect(languageOnlyChange(running, both)).toBeNull();
 });
 
-
-it("restarts capture when the GigaAM interval changes", () => {
-  const initial: MeetingAudioConfig = { ...cfg, you: { ...cfg.you, stt_provider: "gigaam" } };
-  const changed: MeetingAudioConfig = { ...initial, you: { ...initial.you, gigaam_context_ms: 640 } };
-  expect(captureKey(initial, "ru-RU")).not.toBe(captureKey(changed, "ru-RU"));
-  expect(languageOnlyChange({ cfg: initial, shared: "ru-RU" }, { cfg: changed, shared: "ru-RU" })).toBeNull();
+it("restarts the capture when a side changes its model", () => {
+  const changed = { ...cfg, you: { ...cfg.you, local_model_id: "another" } };
+  expect(captureKey(changed, "en-US")).not.toBe(captureKey(cfg, "en-US"));
 });

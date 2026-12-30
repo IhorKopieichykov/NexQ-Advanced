@@ -726,13 +726,12 @@
     "autoDetect": {
       "notTranscribed": "Rien ne sera transcrit pour « {{side}} » : {{name}} ne peut pas détecter la langue. Changez cela dans Audio et appareils ou choisissez une langue.",
       "notTranscribedWhisper": "Rien ne sera transcrit pour « {{side}} » : le modèle Whisper {{model}} ne peut pas détecter la langue. Changez cela dans Audio et appareils ou choisissez une langue.",
-      "refused": "La détection automatique ne fonctionne pas avec {{name}}, utilisé pour « {{side}} ». Choisissez Deepgram Nova-3, Parakeet TDT 0.6B v3, Groq Whisper ou Whisper API pour ce côté, ou choisissez une langue.",
-      "refusedBoth": "La détection automatique ne fonctionne pas avec les fournisseurs de reconnaissance vocale choisis pour « {{side}} » et « {{otherSide}} ». Choisissez une langue, ou choisissez pour ces deux côtés Deepgram Nova-3, Parakeet TDT 0.6B v3, Groq Whisper, Whisper API ou un modèle Whisper multilingue.",
+      "refused": "La détection automatique ne fonctionne pas avec {{name}}, utilisé pour « {{side}} ». Choisissez Parakeet TDT 0.6B v3, Deepgram Flux Multilingual ou Cartesia pour ce côté, ou choisissez une langue.",
+      "refusedBoth": "La détection automatique ne fonctionne pas avec les fournisseurs de reconnaissance vocale choisis pour « {{side}} » et « {{otherSide}} ». Choisissez une langue, ou choisissez pour ces deux côtés Parakeet TDT 0.6B v3, Deepgram Flux Multilingual ou Cartesia.",
       "refusedWhisper": "La détection automatique ne fonctionne pas avec le modèle Whisper {{model}}, utilisé pour « {{side}} ». Choisissez un modèle Whisper multilingue (Tiny, Base, Small, Medium ou Large v3 Turbo), ou choisissez une langue."
     },
     "cartesiaKeyInvalid": "La clé d'API Cartesia contient des caractères non valides. Vérifiez-la dans Paramètres, Fournisseurs STT.",
     "cartesiaKeyRefused": "Cartesia a refusé la clé d'API ou le compte. Vérifiez-les dans Paramètres, Fournisseurs STT.",
-    "comFailed": "Windows Speech n'a pas pu démarrer.",
     "connectFailed": "Impossible de se connecter à {{provider}} : {{reason}}",
     "connectionTestFailed": "Le test de connexion a échoué : {{reason}}",
     "endpointHost": "Le point de terminaison Whisper n'a pas de nom d'hôte.",
@@ -758,7 +757,6 @@
     "maiRegionUnsupported": "Choisissez une région Azure MAI Streaming prise en charge dans Paramètres, Fournisseurs STT.",
     "maiSdk": "Azure MAI Streaming n'a pas pu démarrer ou terminer une session Speech SDK.",
     "maiSessionClosed": "La session Azure MAI Streaming est fermée.",
-    "micUnavailable": "Microphone indisponible. Vérifiez Paramètres, Audio et appareils.",
     "notReady": "La reconnaissance vocale n'est pas prête. Redémarrez NexQ, puis réessayez.",
     "openaiRefusedKey": "OpenAI a refusé la clé (HTTP {{status}}).",
     "rateLimited": "{{provider}} limite actuellement les requêtes. Patientez un instant, puis réessayez.",
@@ -772,14 +770,6 @@
     "serverUnreachable": "Impossible de joindre {{url}}. Le serveur est-il en marche ?",
     "startFailed": "Impossible de démarrer la reconnaissance vocale : {{reason}}",
     "unknownProvider": "NexQ ne connaît pas le fournisseur de reconnaissance vocale « {{provider}} ».",
-    "winKeepsTimingOut": "Windows Speech dépasse sans cesse le délai. Essayez un autre fournisseur de reconnaissance vocale pour cet appareil.",
-    "winLanguageUnavailable": "La langue « {{language}} » n'est pas disponible pour Windows Speech. Installez ce pack de langue vocale dans Paramètres > Heure et langue > Voix, ou utilisez Deepgram pour cette langue.",
-    "winLanguageUnsupported": "La langue « {{language}} » n'est pas prise en charge pour la dictée. Installez le pack de langue vocale dans Paramètres > Heure et langue > Voix.",
-    "winNetworkFailure": "Erreur réseau pendant la préparation de la reconnaissance vocale. La reconnaissance vocale en ligne est peut-être désactivée. Ouvrez Paramètres > Confidentialité et sécurité > Voix.",
-    "winPrivacyPolicy": "La politique de confidentialité de la reconnaissance vocale n'est pas acceptée. Ouvrez Paramètres > Confidentialité et sécurité > Voix et activez la reconnaissance vocale en ligne.",
-    "winSessionEnded": "Windows Speech a cessé d'écouter : {{reason}}",
-    "winSetupFailed": "La configuration de Windows Speech a échoué ({{status}}). La reconnaissance vocale risque de ne produire aucun résultat.",
-    "winSpeechUnavailable": "La reconnaissance vocale Windows n'est pas disponible. Vous devrez peut-être installer le pack de langue dans Paramètres > Heure et langue > Voix.",
     "writeError": "Impossible d'envoyer l'audio au service de reconnaissance vocale : {{reason}}"
   },
   "transcript": {

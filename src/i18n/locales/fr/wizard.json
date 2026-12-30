@@ -74,33 +74,13 @@
       "headingHelp": "Les services en ligne peuvent être un peu plus rapides ou meilleurs avec certains accents, et vous les payez ou utilisez leur quota gratuit. En contrepartie, votre audio quitte ce PC.",
       "you": "Vous (votre microphone)",
       "them": "Autres (l'autre partie)",
-      "themNoWebSpeech": "Web Speech n'est pas proposé pour l'autre partie : il n'écoute qu'un microphone.",
       "keyOk": "Clé d'API enregistrée",
       "keyMissing": "Clé d'API manquante",
       "needsKey": "{{name}} nécessite une clé d'API. Ajoutez-la dans Paramètres > Fournisseurs STT. Ou utilisez l'option sur ce PC ci-dessus, qui n'en demande aucune.",
-      "needsKeyMai": "{{name}} nécessite une clé d'API testée et une région de ressource Speech. Définissez les deux dans Paramètres > Fournisseurs STT. Ou utilisez l'option sur ce PC ci-dessus, qui n'en demande aucune.",
-      "free": "Gratuit",
-      "preview": "Préversion publique",
       "provider": {
-        "web_speech": {
-          "audio": "L'audio de votre microphone est envoyé à un service de reconnaissance vocale en ligne intégré au moteur du navigateur.",
-          "help": "Gratuit et sans clé, mais uniquement pour votre microphone. Votre voix quitte ce PC."
-        },
         "deepgram": {
           "audio": "L'audio est envoyé à Deepgram, en ligne.",
           "help": "Reconnaissance vocale en streaming très précise. Nécessite votre clé Deepgram, facturée à l'heure d'audio."
-        },
-        "whisper_api": {
-          "audio": "L'audio est envoyé à OpenAI, ou à l'adresse de serveur que vous saisissez.",
-          "help": "Fonctionne avec OpenAI ou tout serveur compatible, y compris le vôtre. Une clé est nécessaire pour OpenAI."
-        },
-        "azure_mai_streaming": {
-          "audio": "L'audio est envoyé à Microsoft Azure, en ligne.",
-          "help": "Le modèle MAI-Transcribe-2-Streaming de Microsoft, en préversion publique. Nécessite une clé et une région de ressource Speech."
-        },
-        "groq_whisper": {
-          "audio": "L'audio est envoyé à Groq, en ligne.",
-          "help": "Whisper très rapide. Nécessite votre clé Groq ; il travaille par courts fragments, les lignes arrivent donc un peu plus tard qu'avec les services en streaming."
         },
         "cartesia": {
           "audio": "L'audio est envoyé à Cartesia, en ligne.",
@@ -130,7 +110,6 @@
     "resumeHelp": "Termine la configuration et ouvre les paramètres pour que vous puissiez ajouter votre CV ou d'autres documents.",
     "blocked": {
       "model": "Démarrer est désactivé tant que le modèle vocal pour {{sides}} n'est pas téléchargé.",
-      "other": "Démarrer est désactivé tant que le moteur de reconnaissance vocale pour {{sides}} ne peut pas fonctionner.",
       "downloading": "Le modèle se télécharge ({{percent}} %). Démarrer se débloque à la fin.",
       "fix": "Retourner à l'étape vocale",
       "fixHelp": "Ouvre l'étape vocale pour télécharger le modèle ou choisir un service en ligne.",

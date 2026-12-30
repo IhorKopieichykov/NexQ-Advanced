@@ -350,15 +350,7 @@
       "them": "O áudio do outro lado voltou."
     },
     "keepsSetup": "Sua reunião continua com a configuração atual.",
-    "switchFailed": "Não foi possível trocar o reconhecimento de fala: {{error}}",
-    "side": {
-      "you": "Você",
-      "them": "Outros",
-      "room": "Sala"
-    },
-    "webSpeechAdvice": "Escolha um idioma (vale na hora) ou outro provedor para \"{{side}}\".",
-    "webSpeechStopped": "A transcrição de \"{{side}}\" parou: o Web Speech não consegue detectar o idioma. {{advice}}",
-    "webSpeechNotStarted": "\"{{side}}\" não será transcrito: o Web Speech não consegue detectar o idioma. {{advice}}"
+    "switchFailed": "Não foi possível trocar o reconhecimento de fala: {{error}}"
   },
   "scope": {
     "chip": {

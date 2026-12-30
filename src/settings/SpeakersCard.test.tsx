@@ -139,7 +139,7 @@ describe("SpeakersCard: the one place that switches speakers", () => {
 
   it("without the voice model it says so and fetches it when the switch goes on", async () => {
     model.downloaded = false;
-    useConfigStore.setState({ meetingAudioConfig: config("groq_whisper") });
+    useConfigStore.setState({ meetingAudioConfig: config("cartesia") });
     const user = userEvent.setup();
     render(<SpeakersCard />);
     await waitFor(() => expect(useConfigStore.getState().speakerModelReady).toBe(false));
@@ -155,12 +155,6 @@ describe("SpeakersCard: the one place that switches speakers", () => {
     useConfigStore.setState({ meetingAudioConfig: config("parakeet_tdt"), speakers: { enabled: true, localOnly: false, recognizePeople: false } });
     render(<SpeakersCard />);
     await waitFor(() => expect(status()).toBe("Room: this PC"));
-  });
-
-  it("an engine that listens outside NexQ is told why voices can't be told apart", async () => {
-    useConfigStore.setState({ meetingAudioConfig: config("web_speech"), speakers: { enabled: true, localOnly: false, recognizePeople: false } });
-    render(<SpeakersCard />);
-    await waitFor(() => expect(status()).toMatch(/can't be told apart/));
   });
 
   it("states what the voice model is, once", () => {
@@ -240,14 +234,6 @@ describe("SpeakersCard: Recognize people I've named", () => {
     await waitFor(() => expect(row).toBeDisabled());
     expect(screen.getByText("Needs the 30 MB voice model on this PC.")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Download" }).length).toBeGreaterThan(0);
-  });
-
-  it("is unavailable for an engine NexQ cannot listen to, and says why", async () => {
-    useConfigStore.setState({ meetingAudioConfig: config("web_speech"), speakers: on, speakerModelReady: true });
-    render(<SpeakersCard />);
-    const row = await screen.findByRole("switch", { name: switchName });
-    expect(row).toBeDisabled();
-    expect(screen.getByText("This engine listens outside NexQ, so voices can't be remembered.")).toBeInTheDocument();
   });
 
   it("switching it off asks whether to keep the remembered voices", async () => {

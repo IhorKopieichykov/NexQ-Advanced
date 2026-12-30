@@ -11,7 +11,7 @@ import { TruncatedText } from "../ui/TruncatedText";
 import { SettingsSection } from "./SettingsSection";
 import { KeytermsFromVocabularyRow } from "./KeytermsFromVocabularyRow";
 import { SpeakersLinkRow } from "./SpeakersLinkRow";
-import { SliderRow, ToggleRow } from "./SttWhisperTuning";
+import { SliderRow, ToggleRow } from "./SettingRows";
 
 // ── Deepgram models (names are product names; the descriptions are in the catalog) ──
 

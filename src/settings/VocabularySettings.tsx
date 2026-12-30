@@ -6,7 +6,6 @@ import {
   DEEPGRAM_MAX_KEYTERMS,
   MAX_TERMS_PER_LIST,
   MAX_TERM_CHARS,
-  WHISPER_PROMPT_TOKENS,
   cleanTerm,
   previewCsv,
   previewTerms,
@@ -29,12 +28,8 @@ const GLOBAL = "";
 
 /** Providers that have no way to use a list: the name and the reason, as catalog keys. */
 const UNSUPPORTED = [
-  { name: "providers.azure", why: "providers.azureWhy" },
-  { name: "providers.mai", why: "providers.maiWhy" },
   { name: "providers.cartesia", why: "providers.cartesiaWhy" },
   { name: "providers.local", why: "providers.localWhy" },
-  { name: "providers.webSpeech", why: "providers.webSpeechWhy" },
-  { name: "providers.windows", why: "providers.windowsWhy" },
 ] as const;
 
 /** Settings → Meeting → Vocabulary: names, jargon and company terms for better recognition. */
@@ -416,24 +411,6 @@ export function VocabularySettings() {
                     : t("providers.deepgramDetail", { max: DEEPGRAM_MAX_KEYTERMS })
               }
               active={!usage || usage.deepgram_model_supported}
-            />
-            <Use
-              name={t("providers.groqName")}
-              detail={
-                usage
-                  ? t("providers.groqDetailCount", { tokens: WHISPER_PROMPT_TOKENS, n: usage.whisper, total: usage.total })
-                  : t("providers.groqDetail", { tokens: WHISPER_PROMPT_TOKENS })
-              }
-              active
-            />
-            <Use
-              name={t("providers.whisperName")}
-              detail={
-                usage
-                  ? t("providers.whisperDetailCount", { tokens: WHISPER_PROMPT_TOKENS, n: usage.whisper, total: usage.total })
-                  : t("providers.whisperDetail", { tokens: WHISPER_PROMPT_TOKENS })
-              }
-              active
             />
             <Use
               name={t("providers.aiName")}

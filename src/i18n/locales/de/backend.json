@@ -725,13 +725,12 @@
     "autoDetect": {
       "notTranscribed": "„{{side}}“ wird nicht transkribiert: {{name}} kann die Sprache nicht erkennen. Ändern Sie das unter „Audio und Geräte“ oder wählen Sie eine Sprache.",
       "notTranscribedWhisper": "„{{side}}“ wird nicht transkribiert: Das Whisper-Modell „{{model}}“ kann die Sprache nicht erkennen. Ändern Sie das unter „Audio und Geräte“ oder wählen Sie eine Sprache.",
-      "refused": "Die automatische Erkennung funktioniert nicht mit „{{name}}“, das für „{{side}}“ verwendet wird. Wählen Sie für diese Seite Deepgram Nova-3, Parakeet TDT 0.6B v3, Groq Whisper oder Whisper API oder wählen Sie eine Sprache.",
-      "refusedBoth": "Die automatische Erkennung funktioniert nicht mit den Anbietern für die Spracherkennung, die für „{{side}}“ und „{{otherSide}}“ gewählt sind. Wählen Sie eine Sprache oder wählen Sie für beide Deepgram Nova-3, Parakeet TDT 0.6B v3, Groq Whisper, Whisper API oder ein mehrsprachiges Whisper-Modell.",
+      "refused": "Die automatische Erkennung funktioniert nicht mit „{{name}}“, das für „{{side}}“ verwendet wird. Wählen Sie für diese Seite Parakeet TDT 0.6B v3, Deepgram Flux Multilingual oder Cartesia oder wählen Sie eine Sprache.",
+      "refusedBoth": "Die automatische Erkennung funktioniert nicht mit den Anbietern für die Spracherkennung, die für „{{side}}“ und „{{otherSide}}“ gewählt sind. Wählen Sie eine Sprache oder wählen Sie für beide Parakeet TDT 0.6B v3, Deepgram Flux Multilingual oder Cartesia.",
       "refusedWhisper": "Die automatische Erkennung funktioniert nicht mit dem Whisper-Modell „{{model}}“, das für „{{side}}“ verwendet wird. Wählen Sie ein mehrsprachiges Whisper-Modell (Tiny, Base, Small, Medium oder Large v3 Turbo) oder wählen Sie eine Sprache."
     },
     "cartesiaKeyInvalid": "Der API-Schlüssel von Cartesia enthält ungültige Zeichen. Prüfen Sie ihn in den Einstellungen unter „STT-Anbieter“.",
     "cartesiaKeyRefused": "Cartesia hat den API-Schlüssel oder das Konto abgelehnt. Prüfen Sie den Schlüssel in den Einstellungen unter „STT-Anbieter“.",
-    "comFailed": "Windows Speech konnte nicht gestartet werden.",
     "connectFailed": "Die Verbindung zu {{provider}} ist fehlgeschlagen: {{reason}}",
     "connectionTestFailed": "Der Verbindungstest ist fehlgeschlagen: {{reason}}",
     "endpointHost": "Beim Whisper-Endpunkt fehlt der Hostname.",
@@ -757,7 +756,6 @@
     "maiRegionUnsupported": "Wählen Sie in den Einstellungen unter „STT-Anbieter“ eine unterstützte Region für Azure MAI Streaming.",
     "maiSdk": "Azure MAI Streaming konnte eine Speech-SDK-Sitzung nicht starten oder abschließen.",
     "maiSessionClosed": "Die Sitzung von Azure MAI Streaming ist geschlossen.",
-    "micUnavailable": "Das Mikrofon ist nicht verfügbar. Prüfen Sie die Einstellungen unter „Audio und Geräte“.",
     "notReady": "Die Spracherkennung ist nicht bereit. Starten Sie NexQ neu und versuchen Sie es erneut.",
     "openaiRefusedKey": "OpenAI hat den Schlüssel abgelehnt (HTTP {{status}}).",
     "rateLimited": "{{provider}} begrenzt Anfragen gerade. Warten Sie einen Moment und versuchen Sie es erneut.",
@@ -771,14 +769,6 @@
     "serverUnreachable": "Die Adresse {{url}} ist nicht erreichbar. Läuft der Server?",
     "startFailed": "Die Spracherkennung konnte nicht gestartet werden: {{reason}}",
     "unknownProvider": "NexQ kennt den Anbieter „{{provider}}“ für die Spracherkennung nicht.",
-    "winKeepsTimingOut": "Bei Windows Speech tritt immer wieder eine Zeitüberschreitung auf. Versuchen Sie für dieses Gerät einen anderen Anbieter für die Spracherkennung.",
-    "winLanguageUnavailable": "Die Sprache „{{language}}“ ist für Windows Speech nicht verfügbar. Installieren Sie das Sprachpaket unter Einstellungen > Zeit und Sprache > Spracherkennung oder verwenden Sie für diese Sprache Deepgram.",
-    "winLanguageUnsupported": "Die Sprache „{{language}}“ wird für das Diktieren nicht unterstützt. Installieren Sie das Sprachpaket unter Einstellungen > Zeit und Sprache > Spracherkennung.",
-    "winNetworkFailure": "Netzwerkfehler bei der Vorbereitung der Spracherkennung. Möglicherweise ist die Online-Spracherkennung ausgeschaltet. Öffnen Sie Einstellungen > Datenschutz und Sicherheit > Spracherkennung.",
-    "winPrivacyPolicy": "Die Datenschutzrichtlinie für die Spracherkennung ist nicht akzeptiert. Öffnen Sie Einstellungen > Datenschutz und Sicherheit > Spracherkennung und schalten Sie die Online-Spracherkennung ein.",
-    "winSessionEnded": "Windows Speech hat aufgehört zuzuhören: {{reason}}",
-    "winSetupFailed": "Die Einrichtung von Windows Speech ist fehlgeschlagen ({{status}}). Die Spracherkennung liefert möglicherweise keine Ergebnisse.",
-    "winSpeechUnavailable": "Windows Speech ist nicht verfügbar. Möglicherweise müssen Sie das Sprachpaket unter Einstellungen > Zeit und Sprache > Spracherkennung installieren.",
     "writeError": "Das Audio konnte nicht an den Sprachdienst gesendet werden: {{reason}}"
   },
   "transcript": {

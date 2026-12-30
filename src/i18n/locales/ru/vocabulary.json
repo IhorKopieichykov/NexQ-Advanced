@@ -23,7 +23,6 @@
     "deepgram_many": "{{engine}}: {{count}} ключевых терминов (первые {{max}}).",
     "deepgram_other": "{{engine}}: {{count}} ключевого термина (первые {{max}}).",
     "deepgramNoList": "У {{engine}} нет ключевых терминов. Выберите Nova-3 или Flux в разделе «Поставщики STT».",
-    "whisper": "{{engine}}: отправляется как промпт, {{n}} из {{total}} терминов (около {{tokens}} токенов).",
     "noList": "{{engine}} не поддерживает список слов.",
     "notTranscribed": "На очной встрече расшифровка не ведётся."
   },
@@ -34,26 +33,12 @@
     "deepgramDetail": "Использует первые {{max}}.",
     "deepgramDetailCount": "Использует первые {{max}}: {{n}} из ваших {{total}}.",
     "deepgramNoList": "У вашей модели Deepgram нет ключевых терминов. Выберите Nova-3 или Flux в разделе «Поставщики STT».",
-    "groqName": "Groq Whisper и совместимый с OpenAI Whisper",
-    "groqDetail": "Отправляется как промпт, около {{tokens}} токенов. Сначала идёт ваш дополнительный текст промпта, затем список.",
-    "groqDetailCount": "Отправляется как промпт, около {{tokens}} токенов: {{n}} из {{total}}. Сначала идёт ваш дополнительный текст промпта, затем список.",
-    "whisperName": "Локальный Whisper (whisper.cpp)",
-    "whisperDetail": "Отправляется как начальный промпт, около {{tokens}} токенов.",
-    "whisperDetailCount": "Отправляется как начальный промпт, около {{tokens}} токенов: {{n}} из {{total}}.",
     "aiName": "Ответы ИИ, сводки и чат",
     "unsupported": "Не поддерживается",
-    "azure": "Azure Speech",
-    "azureWhy": "у его веб-API преобразования речи в текст нет списка фраз",
-    "mai": "Azure MAI Transcribe",
-    "maiWhy": "он не принимает список фраз",
     "cartesia": "Cartesia",
     "cartesiaWhy": "он не принимает список слов",
-    "local": "Локальные потоковые модели (Zipformer, Nemotron, Parakeet, Sherpa)",
-    "localWhy": "им нельзя передать слова, которым нужно отдавать предпочтение",
-    "webSpeech": "Web Speech",
-    "webSpeechWhy": "речевой движок браузера не принимает здесь список",
-    "windows": "Windows Speech",
-    "windowsWhy": "движок Windows не принимает здесь список"
+    "local": "Локальные модели (Parakeet)",
+    "localWhy": "им нельзя передать слова, которым нужно отдавать предпочтение"
   },
   "scope": {
     "label": "Список",
@@ -166,10 +151,5 @@
     "noModel": "Эта модель Deepgram не принимает ключевые термины. Nova-3 и Flux принимают. Они берутся из вашего словаря.",
     "edit": "Изменить словарь",
     "editHelp": "Открывает раздел «Словарь» в настройках, где хранится список."
-  },
-  "engine": {
-    "whisperLocal": "Whisper на этом ПК",
-    "zipformerLocal": "Zipformer на этом ПК",
-    "nemotronLocal": "Nemotron на этом ПК"
   }
 }

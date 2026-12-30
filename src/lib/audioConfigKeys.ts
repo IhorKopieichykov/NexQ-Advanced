@@ -1,5 +1,4 @@
-// Keys that say when the running audio capture has to be restarted, and what the
-// Windows default-microphone override depends on.
+// Keys that say when the running audio capture has to be restarted.
 
 import type { MeetingAudioConfig } from "./types";
 import { AUTO_STT_LANGUAGE, sideLanguage } from "./sttLanguages";
@@ -51,15 +50,4 @@ export function languageOnlyChange(
   const themChanged = sideLanguage(applied.cfg.them, applied.shared) !== sideLanguage(next.cfg.them, next.shared);
   if (youChanged === themChanged) return null;
   return youChanged ? "you" : "them";
-}
-
-/**
- * What Rust's default-microphone override depends on, for Web Speech to wait for:
- * each side's provider and device, whether it is on Auto-detect, and whether
- * "You" is skipped (in-person). Other changes (a language, a model) leave it be.
- */
-export function overrideKey(cfg: MeetingAudioConfig | null, sharedLanguage: string, youSkipped: boolean): string {
-  if (!cfg) return "none";
-  const side = (s: MeetingAudioConfig["you"]) => [s.stt_provider, s.device_id, s.is_input_device];
-  return JSON.stringify([side(cfg.you), side(cfg.them), autoSides(cfg, sharedLanguage), youSkipped]);
 }

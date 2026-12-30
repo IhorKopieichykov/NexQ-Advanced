@@ -16,9 +16,6 @@ import { isDeepgramNova } from "./speakers";
  */
 export const LOCAL_SPEAKERS_AVAILABLE = true;
 
-/** The engines whose audio never reaches NexQ (the browser or Windows does the listening). */
-const ENGINES_OUT_OF_REACH: STTProviderType[] = ["web_speech", "windows_native"];
-
 export type SpeakerMethod =
   /** Speakers are off. */
   | { kind: "off" }
@@ -28,8 +25,8 @@ export type SpeakerMethod =
   | { kind: "this_pc" }
   /** This PC would do it, but the voice model has not been downloaded. */
   | { kind: "needs_model" }
-  /** Nothing can: the engine listens outside NexQ (Web Speech, Windows Speech), or "this PC" is off. */
-  | { kind: "unavailable"; reason: "engine_out_of_reach" | "local_off" };
+  /** Nothing can: "this PC" is off. */
+  | { kind: "unavailable" };
 
 export interface SpeakerMethodInput {
   enabled: boolean;
@@ -48,9 +45,8 @@ export interface SpeakerMethodInput {
 export function chooseSpeakerMethod(input: SpeakerMethodInput): SpeakerMethod {
   const { enabled, localOnly, provider, deepgramModel, modelReady, localAvailable = LOCAL_SPEAKERS_AVAILABLE } = input;
   if (!enabled) return { kind: "off" };
-  if (provider && ENGINES_OUT_OF_REACH.includes(provider)) return { kind: "unavailable", reason: "engine_out_of_reach" };
   if (provider === "deepgram" && isDeepgramNova(deepgramModel) && !localOnly) return { kind: "provider" };
-  if (!localAvailable) return { kind: "unavailable", reason: "local_off" };
+  if (!localAvailable) return { kind: "unavailable" };
   return modelReady ? { kind: "this_pc" } : { kind: "needs_model" };
 }
 

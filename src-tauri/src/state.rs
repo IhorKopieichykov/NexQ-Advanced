@@ -103,13 +103,6 @@ pub struct AppState {
     /// The microphone's speaker worker of an online meeting (speaker memory on): it only collects voiceprints,
     /// to learn the user's own voice after the meeting.
     pub live_you_diarizer: Arc<Mutex<Option<crate::diarize::session::MeetingDiarizer>>>,
-    /// Original default capture endpoint ID saved before IPolicyConfig override.
-    /// Set when Web Speech / Windows Speech uses a non-default device; restored on stop.
-    pub original_default_device: Arc<Mutex<Option<String>>>,
-    /// Resolved Windows endpoint ID of the IPolicyConfig target device.
-    /// Set alongside original_default_device; used by ensure_ipolicy_override
-    /// to verify the OS default hasn't drifted.
-    pub ipolicy_target_endpoint: Arc<Mutex<Option<String>>>,
     /// Active scenario prompts — pushed by the frontend at meeting start.
     /// Intelligence pipeline reads these for scenario-aware prompt assembly.
     pub active_scenario: Arc<RwLock<ActiveScenario>>,
@@ -125,9 +118,6 @@ pub struct AppState {
     /// Where a language change for one side reaches the running audio loop
     /// (pipeline::side::swap). Replaced at every capture start; None before the first.
     pub side_swap: Mutex<Option<crate::pipeline::side::swap::SideSwapSender>>,
-    /// The turns of the side Web Speech transcribes, whose text the frontend
-    /// pushes. Replaced at every capture start; None when no side uses it.
-    pub web_speech_side: Mutex<Option<crate::pipeline::side::web_speech::WebSpeechSide>>,
     /// The question classifier's settings, pushed by the frontend.
     pub classifier_settings: Mutex<crate::pipeline::questions::settings::ClassifierSettings>,
     /// Completion signal for the active capture's provider and transcript drain.
@@ -260,13 +250,10 @@ impl AppState {
             live_diarizer: Arc::new(Mutex::new(None)),
             ended_meeting: Arc::new(Mutex::new(None)),
             live_you_diarizer: Arc::new(Mutex::new(None)),
-            original_default_device: Arc::new(Mutex::new(None)),
-            ipolicy_target_endpoint: Arc::new(Mutex::new(None)),
             active_scenario: Arc::new(RwLock::new(ActiveScenario::default())),
             pending_recording: Arc::new(Mutex::new(None)),
             auto_refusals: Mutex::new([None, None]),
             side_swap: Mutex::new(None),
-            web_speech_side: Mutex::new(None),
             classifier_settings: Default::default(),
             transcript_drain: tokio::sync::Mutex::new(None),
             openrouter_cache: Arc::new(Mutex::new(None)),

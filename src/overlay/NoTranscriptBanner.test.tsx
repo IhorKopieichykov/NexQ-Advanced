@@ -25,7 +25,7 @@ import { useMeetingStore } from "../stores/meetingStore";
 import { useTranscriptStore } from "../stores/transcriptStore";
 
 const audioConfig: MeetingAudioConfig = {
-  you: { role: "You", device_id: "mic", is_input_device: true, stt_provider: "web_speech" },
+  you: { role: "You", device_id: "mic", is_input_device: true, stt_provider: "cartesia" },
   them: { role: "Them", device_id: "out", is_input_device: false, stt_provider: "parakeet_tdt" },
   recording_enabled: false,
 };

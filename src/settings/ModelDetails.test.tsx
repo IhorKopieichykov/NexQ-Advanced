@@ -107,16 +107,3 @@ describe("helpers", () => {
     expect(languageNames(["not a code!"], "en")).toEqual(["not a code!"]);
   });
 });
-
-describe("ModelDetails for a whisper model that is too slow for live", () => {
-  afterEach(cleanup);
-
-  it("says Files only on most PCs, with the honest reason, instead of Live", () => {
-    render(<ModelDetails info={multilingual} tooSlowForLive />);
-    expect(screen.queryByText("Live")).toBeNull();
-    const badge = screen.getByText("Files only on most PCs");
-    expect(badge).not.toHaveAttribute("title");
-    // The reason is in the help bubble, drawn by the app.
-    expect(within(badge).getByRole("button", { name: "About Files only on most PCs" })).toBeInTheDocument();
-  });
-});

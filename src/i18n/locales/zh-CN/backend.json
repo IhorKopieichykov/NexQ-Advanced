@@ -724,13 +724,12 @@
     "autoDetect": {
       "notTranscribed": "“{{side}}”不会被转录：{{name}} 无法检测语言。请在“音频和设备”中更改它，或选择一种语言。",
       "notTranscribedWhisper": "“{{side}}”不会被转录：Whisper 模型 {{model}} 无法检测语言。请在“音频和设备”中更改它，或选择一种语言。",
-      "refused": "自动检测不适用于 {{name}}（用于“{{side}}”）。请为这一方选择 Deepgram Nova-3、Parakeet TDT 0.6B v3、Groq Whisper 或 Whisper API，或选择一种语言。",
-      "refusedBoth": "自动检测不适用于为“{{side}}”和“{{otherSide}}”选择的语音转文字提供商。请选择一种语言，或为它们选择 Deepgram Nova-3、Parakeet TDT 0.6B v3、Groq Whisper、Whisper API 或多语言 Whisper 模型。",
+      "refused": "自动检测不适用于 {{name}}（用于“{{side}}”）。请为这一方选择 Parakeet TDT 0.6B v3、Deepgram Flux Multilingual 或 Cartesia，或选择一种语言。",
+      "refusedBoth": "自动检测不适用于为“{{side}}”和“{{otherSide}}”选择的语音转文字提供商。请选择一种语言，或为它们选择 Parakeet TDT 0.6B v3、Deepgram Flux Multilingual 或 Cartesia。",
       "refusedWhisper": "自动检测不适用于 Whisper 模型 {{model}}（用于“{{side}}”）。请选择多语言 Whisper 模型（Tiny、Base、Small、Medium 或 Large v3 Turbo），或选择一种语言。"
     },
     "cartesiaKeyInvalid": "Cartesia API 密钥包含无效字符。请在“设置”的“STT 提供商”中检查。",
     "cartesiaKeyRefused": "Cartesia 拒绝了该 API 密钥或账户。请在“设置”的“STT 提供商”中检查。",
-    "comFailed": "Windows Speech 无法启动。",
     "connectFailed": "无法连接到 {{provider}}：{{reason}}",
     "connectionTestFailed": "连接测试失败：{{reason}}",
     "endpointHost": "Whisper 端点缺少主机名。",
@@ -756,7 +755,6 @@
     "maiRegionUnsupported": "请在“设置”的“STT 提供商”中选择受支持的 Azure MAI Streaming 区域。",
     "maiSdk": "Azure MAI Streaming 无法启动或完成 Speech SDK 会话。",
     "maiSessionClosed": "Azure MAI Streaming 会话已关闭。",
-    "micUnavailable": "麦克风不可用。请检查“设置”中的“音频和设备”。",
     "notReady": "语音转文字尚未就绪。请重启 NexQ 后重试。",
     "openaiRefusedKey": "OpenAI 拒绝了该密钥（HTTP {{status}}）。",
     "rateLimited": "{{provider}} 目前正在限制请求。请稍等片刻后重试。",
@@ -770,14 +768,6 @@
     "serverUnreachable": "无法访问 {{url}}。服务器正在运行吗？",
     "startFailed": "无法启动语音转文字：{{reason}}",
     "unknownProvider": "NexQ 不认识语音转文字提供商“{{provider}}”。",
-    "winKeepsTimingOut": "Windows Speech 一再超时。请为此设备试试其他语音转文字提供商。",
-    "winLanguageUnavailable": "Windows Speech 的语言“{{language}}”不可用。请在 Windows 的“设置 > 时间和语言 > 语音”中安装该语音语言包，或为此语言使用 Deepgram。",
-    "winLanguageUnsupported": "听写不支持语言“{{language}}”。请在 Windows 的“设置 > 时间和语言 > 语音”中安装语音语言包。",
-    "winNetworkFailure": "准备语音识别时出现网络错误。联机语音识别可能已被关闭。请前往 Windows 的“设置 > 隐私和安全性 > 语音”。",
-    "winPrivacyPolicy": "尚未接受语音隐私政策。请前往 Windows 的“设置 > 隐私和安全性 > 语音”，开启“联机语音识别”。",
-    "winSessionEnded": "Windows Speech 已停止收听：{{reason}}",
-    "winSetupFailed": "Windows Speech 设置失败（{{status}}）。语音识别可能不会产生结果。",
-    "winSpeechUnavailable": "Windows Speech Recognition 不可用。你可能需要在 Windows 的“设置 > 时间和语言 > 语音”中安装语言包。",
     "writeError": "无法向语音服务发送音频：{{reason}}"
   },
   "transcript": {

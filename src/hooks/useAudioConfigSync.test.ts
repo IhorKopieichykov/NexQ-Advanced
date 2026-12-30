@@ -28,8 +28,8 @@ vi.mock("@tauri-apps/api/event", async (importOriginal) => ({
 // What Rust sends back for a refused swap: a code and the side (the text is only its English fallback).
 const REFUSAL = new BackendError({
   code: "stt.autoDetect.refused",
-  params: { name: "Azure Speech", side: "You" },
-  message: "Auto-detect doesn't work with Azure Speech, used for You. Choose Deepgram Nova-3 for that side, or pick a language.",
+  params: { name: "Parakeet CTC 110M", side: "You" },
+  message: "Auto-detect doesn't work with Parakeet CTC 110M, used for You. Choose Deepgram Nova-3 for that side, or pick a language.",
 });
 
 const config: MeetingAudioConfig = {
@@ -39,7 +39,7 @@ const config: MeetingAudioConfig = {
 };
 const changed: MeetingAudioConfig = {
   ...config,
-  you: { ...config.you, stt_provider: "azure_speech" },
+  you: { ...config.you, stt_provider: "parakeet_tdt", local_model_id: "parakeet-tdt-ctc-110m-int8" },
 };
 
 beforeEach(() => {
@@ -72,7 +72,7 @@ it("tells the user about a refused switch and keeps the running capture's config
   expect(stopCapture).not.toHaveBeenCalled();
   expect(emit).toHaveBeenCalledWith(
     "capture_warning",
-    "Auto-detect doesn't work with Azure Speech, used for You. Your meeting keeps its current setup.",
+    "Auto-detect doesn't work with Parakeet CTC 110M, used for You. Your meeting keeps its current setup.",
   );
 
   // Back to what is still running: nothing to restart.
@@ -85,7 +85,7 @@ it("can switch again after a refusal", async () => {
   renderHook(() => useAudioConfigSync());
 
   await change(changed);
-  const other: MeetingAudioConfig = { ...config, you: { ...config.you, stt_provider: "groq_whisper" } };
+  const other: MeetingAudioConfig = { ...config, you: { ...config.you, stt_provider: "cartesia" } };
   await change(other);
   expect(startCapturePerParty).toHaveBeenCalledTimes(2);
   expect(startCapturePerParty).toHaveBeenLastCalledWith(other.you, other.them, { skipYouStt: false });
@@ -101,7 +101,7 @@ it("applies a change made while a swap is running once that swap ends", async ()
   await change(changed);
   expect(startCapturePerParty).toHaveBeenCalledTimes(1);
 
-  const later: MeetingAudioConfig = { ...config, you: { ...config.you, stt_provider: "groq_whisper" } };
+  const later: MeetingAudioConfig = { ...config, you: { ...config.you, stt_provider: "cartesia" } };
   await change(later);
   expect(startCapturePerParty).toHaveBeenCalledTimes(1); // first swap still running
 
@@ -185,7 +185,7 @@ it("restarts the whole capture when a side's provider changes along with a langu
 
   const both: MeetingAudioConfig = {
     ...config,
-    them: { ...config.them, language: "es-ES", stt_provider: "groq_whisper" },
+    them: { ...config.them, language: "es-ES", stt_provider: "cartesia" },
   };
   await change(both);
   expect(setPartyLanguage).not.toHaveBeenCalled();
@@ -239,21 +239,21 @@ it("falls back to the whole capture when the one-side restart fails, or does not
 
 it("keeps the running config when Rust refuses Auto-detect for the side", async () => {
   vi.mocked(setPartyLanguage).mockRejectedValueOnce(REFUSAL);
-  // The side the refusal names runs on Azure Speech, which can't detect the language.
-  const onAzure = { ...config, you: { ...config.you, stt_provider: "azure_speech" as const } };
-  useConfigStore.setState({ meetingAudioConfig: onAzure });
+  // The side the refusal names runs on Parakeet CTC 110M, which can't detect the language.
+  const english = { ...config, you: { ...config.you, stt_provider: "parakeet_tdt" as const, local_model_id: "parakeet-tdt-ctc-110m-int8" } };
+  useConfigStore.setState({ meetingAudioConfig: english });
   renderHook(() => useAudioConfigSync());
 
-  await change({ ...onAzure, you: { ...onAzure.you, language: "auto" } });
+  await change({ ...english, you: { ...english.you, language: "auto" } });
   expect(setPartyLanguage).toHaveBeenCalledTimes(1);
   expect(startCapturePerParty).not.toHaveBeenCalled(); // a full swap would only be refused again
   expect(emit).toHaveBeenCalledWith(
     "capture_warning",
-    "Auto-detect doesn't work with Azure Speech, used for You. Your meeting keeps its current setup.",
+    "Auto-detect doesn't work with Parakeet CTC 110M, used for You. Your meeting keeps its current setup.",
   );
 
   // Back to what is still running: nothing to restart.
-  await change(onAzure);
+  await change(english);
   expect(setPartyLanguage).toHaveBeenCalledTimes(1);
   expect(startCapturePerParty).not.toHaveBeenCalled();
 });
@@ -272,8 +272,8 @@ it("restarts the whole capture after a failed swap, since what runs is unknown",
 
 // Rust's refusal is English; the toast is built again from the catalog, once, in the UI language.
 it.each([
-  ["de", "Die automatische Erkennung funktioniert nicht mit Azure Speech (verwendet für „Ich“). Ihr Meeting behält die aktuelle Einrichtung."],
-  ["ja", "Azure Speechでは自動検出を使用できません（自分用）。会議は現在の設定のまま続行します。"],
+  ["de", "Die automatische Erkennung funktioniert nicht mit Parakeet CTC 110M (verwendet für „Ich“). Ihr Meeting behält die aktuelle Einrichtung."],
+  ["ja", "Parakeet CTC 110Mでは自動検出を使用できません（自分用）。会議は現在の設定のまま続行します。"],
 ])("words a refused switch in %s, without the English text Rust sent", async (language, expected) => {
   await setLanguage(language);
   try {
@@ -293,7 +293,7 @@ it("words a refusal for both sides, in the order Rust gave them, each with its o
   try {
     const both: MeetingAudioConfig = {
       ...changed,
-      them: { ...changed.them, stt_provider: "web_speech" },
+      them: { ...changed.them, stt_provider: "parakeet_tdt", local_model_id: "parakeet-tdt-ctc-110m-int8" },
     };
     const rust = new BackendError({
       code: "stt.autoDetect.refusedBoth",
@@ -306,7 +306,7 @@ it("words a refusal for both sides, in the order Rust gave them, each with its o
     await change(both);
     expect(emit).toHaveBeenCalledWith(
       "capture_warning",
-      "Die automatische Erkennung funktioniert nicht mit Azure Speech (verwendet für „Ich“). Die automatische Erkennung funktioniert nicht mit Web Speech (verwendet für „Andere“). Ihr Meeting behält die aktuelle Einrichtung.",
+      "Die automatische Erkennung funktioniert nicht mit Parakeet CTC 110M (verwendet für „Ich“). Die automatische Erkennung funktioniert nicht mit Parakeet CTC 110M (verwendet für „Andere“). Ihr Meeting behält die aktuelle Einrichtung.",
     );
   } finally {
     await setLanguage("en");

@@ -1,7 +1,8 @@
 // A fresh install (no saved config at all) starts on this PC: Parakeet TDT 0.6B v3 (int8) on both
 // sides. Nothing is downloaded or sent anywhere by this: both sides show "needs setup" (sttSetup.ts)
 // until the model is downloaded, or the person picks another engine. A saved config never changes.
-import type { MeetingAudioConfig, STTProviderType } from "./types";
+import { sttEngine } from "./sttEngines";
+import type { MeetingAudioConfig, PartyAudioConfig, STTProviderType } from "./types";
 
 export const FRESH_INSTALL_ENGINE = "parakeet_tdt" as const;
 /** 466 MB, 25 languages. */
@@ -53,27 +54,15 @@ export function freshInstallAudioConfig(devices: { micDeviceId?: string | null; 
   };
 }
 
-const KNOWN_ENGINES: readonly STTProviderType[] = [
-  "whisper_cpp", "deepgram", "whisper_api", "azure_speech", "azure_mai_streaming", "groq_whisper",
-  "cartesia", "web_speech", "sherpa_onnx", "ort_streaming", "windows_native", "parakeet_tdt",
-];
-const MIC_ONLY_ENGINES: readonly STTProviderType[] = ["web_speech", "windows_native"];
-const DEFAULT_MODEL_FOR_ENGINE: Partial<Record<STTProviderType, string>> = {
-  sherpa_onnx: "streaming-zipformer-en-20M",
-  ort_streaming: "zipformer-en-20M",
-  parakeet_tdt: FRESH_INSTALL_MODEL,
-};
-
 /**
- * A config saved with devices but no audio config (the oldest layout). It keeps the saved devices. Each side
- * keeps the saved top-level engine when that engine can run on that side (Them never takes Web Speech or
- * Windows Speech: they only hear a microphone), else it starts on this PC (Parakeet). Never an online engine
+ * A config saved with devices but no audio config (the oldest layout). It keeps the saved devices, and the saved
+ * top-level engine when this version has it; else both sides start on this PC (Parakeet). Never an online engine
  * the person did not pick.
  */
 export function legacyDeviceAudioConfig(saved: {
   micDeviceId?: string | null;
   systemDeviceId?: string | null;
-  sttProvider?: unknown;
+  sttProvider?: string | null;
   recordingEnabled?: boolean | null;
 }): MeetingAudioConfig {
   const base = freshInstallAudioConfig({
@@ -81,54 +70,35 @@ export function legacyDeviceAudioConfig(saved: {
     systemDeviceId: saved.systemDeviceId,
     recordingEnabled: saved.recordingEnabled ?? false,
   });
-  const provider = KNOWN_ENGINES.find((p) => p === saved.sttProvider);
-  if (!provider) return base;
-  const model = DEFAULT_MODEL_FOR_ENGINE[provider];
-  const side = (party: MeetingAudioConfig["you"], allowed: boolean) =>
-    allowed ? { ...party, stt_provider: provider, local_model_id: model } : party;
-  return {
-    ...base,
-    you: side(base.you, true),
-    them: side(base.them, !MIC_ONLY_ENGINES.includes(provider)),
-  };
+  const engine = sttEngine(saved.sttProvider);
+  if (!engine) return base;
+  const local_model_id = engine.group === "device" ? FRESH_INSTALL_MODEL : undefined;
+  const side = (party: PartyAudioConfig): PartyAudioConfig => ({ ...party, stt_provider: engine.id, local_model_id });
+  return { ...base, you: side(base.you), them: side(base.them) };
 }
 
 /**
- * A saved config can name an engine this platform can't run: Windows Speech on macOS or Linux, Web Speech
- * on Linux (3.6.0 offered both, so a config saved there may hold them). Each such engine, in the audio
- * config (either side) and in the saved top-level provider, becomes the engine a fresh install starts on
- * (Parakeet on this PC; "needs setup" until its model is downloaded). Everything
- * else in the config stays. `changed` says whether anything moved, so the caller saves and tells once.
+ * A config saved by an older version can name an engine this one no longer has. On either side, and as the saved
+ * top-level provider, it becomes the engine a fresh install starts on (Parakeet on this PC; "needs setup" until its
+ * model is downloaded). Everything else in the config stays. `changed` says whether anything moved, so the caller
+ * saves and tells once.
  */
-export function withoutUnrunnableEngines(
-  saved: {
-    meetingAudioConfig: MeetingAudioConfig | null;
-    sttProvider: STTProviderType | undefined;
-  },
-  offered: (provider: STTProviderType) => boolean,
-): {
+export function withoutRemovedEngines(saved: {
   meetingAudioConfig: MeetingAudioConfig | null;
   sttProvider: STTProviderType | undefined;
-  changed: boolean;
-} {
+}): { meetingAudioConfig: MeetingAudioConfig | null; sttProvider: STTProviderType | undefined; changed: boolean } {
   let changed = false;
-  const fixConfig = (config: MeetingAudioConfig): MeetingAudioConfig => {
-    let moved = false;
-    const side = (party: MeetingAudioConfig["you"]): MeetingAudioConfig["you"] => {
-      if (!party || offered(party.stt_provider)) return party;
-      moved = true;
-      return { ...party, stt_provider: FRESH_INSTALL_ENGINE, local_model_id: FRESH_INSTALL_MODEL };
-    };
-    const fixed = { ...config, you: side(config.you), them: side(config.them) };
-    if (!moved) return config;
+  const side = (party: PartyAudioConfig): PartyAudioConfig => {
+    if (!party || sttEngine(party.stt_provider)) return party;
     changed = true;
-    return fixed;
+    return { ...party, stt_provider: FRESH_INSTALL_ENGINE, local_model_id: FRESH_INSTALL_MODEL };
   };
-  const meetingAudioConfig = saved.meetingAudioConfig ? fixConfig(saved.meetingAudioConfig) : saved.meetingAudioConfig;
+  const audio = saved.meetingAudioConfig;
+  const meetingAudioConfig = audio && { ...audio, you: side(audio.you), them: side(audio.them) };
   let sttProvider = saved.sttProvider;
-  if (sttProvider && !offered(sttProvider)) {
+  if (sttProvider && !sttEngine(sttProvider)) {
     sttProvider = FRESH_INSTALL_ENGINE;
     changed = true;
   }
-  return { meetingAudioConfig, sttProvider, changed };
+  return { meetingAudioConfig: changed ? meetingAudioConfig : audio, sttProvider, changed };
 }

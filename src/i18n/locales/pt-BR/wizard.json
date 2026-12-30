@@ -74,33 +74,13 @@
       "headingHelp": "Os serviços online podem ser um pouco mais rápidos ou melhores com alguns sotaques, e você paga por eles ou usa a cota gratuita deles. Em troca, seu áudio sai deste PC.",
       "you": "\"Você\" (seu microfone)",
       "them": "\"Outros\" (o outro lado)",
-      "themNoWebSpeech": "O Web Speech não é oferecido para \"Outros\": ele só escuta um microfone.",
       "keyOk": "Chave de API salva",
       "keyMissing": "Falta a chave de API",
       "needsKey": "{{name}} precisa de uma chave de API. Adicione em Configurações > Provedores de STT. Ou use a opção Neste PC acima, que não precisa de nenhuma.",
-      "needsKeyMai": "{{name}} precisa de uma chave de API testada e da região do recurso do Speech. Defina as duas em Configurações > Provedores de STT. Ou use a opção Neste PC acima, que não precisa de nenhuma.",
-      "free": "Grátis",
-      "preview": "Versão prévia pública",
       "provider": {
-        "web_speech": {
-          "audio": "O áudio do seu microfone vai para um serviço de fala online embutido no mecanismo do navegador.",
-          "help": "Grátis e sem chave, mas só para o seu microfone. Sua voz sai deste PC."
-        },
         "deepgram": {
           "audio": "O áudio vai para o Deepgram, online.",
           "help": "Reconhecimento de fala em streaming com alta precisão. Precisa da sua chave do Deepgram; a cobrança é por hora de áudio."
-        },
-        "whisper_api": {
-          "audio": "O áudio vai para a OpenAI ou para o endereço de servidor que você informar.",
-          "help": "Funciona com a OpenAI ou qualquer servidor compatível, inclusive um mantido por você. Precisa de uma chave para a OpenAI."
-        },
-        "azure_mai_streaming": {
-          "audio": "O áudio vai para o Microsoft Azure, online.",
-          "help": "O modelo MAI-Transcribe-2-Streaming da Microsoft, em versão prévia pública. Precisa de uma chave e da região de um recurso do Speech."
-        },
-        "groq_whisper": {
-          "audio": "O áudio vai para o Groq, online.",
-          "help": "Whisper muito rápido. Precisa da sua chave do Groq; ele trabalha em pedaços curtos, então as linhas chegam um pouco depois do que nos serviços de streaming."
         },
         "cartesia": {
           "audio": "O áudio vai para a Cartesia, online.",
@@ -130,7 +110,6 @@
     "resumeHelp": "Termina a configuração e abre as Configurações para você adicionar seu currículo ou outros documentos.",
     "blocked": {
       "model": "Iniciar fica desativado até o modelo de fala de {{sides}} ser baixado.",
-      "other": "Iniciar fica desativado até o mecanismo de fala de {{sides}} conseguir rodar.",
       "downloading": "O modelo está sendo baixado ({{percent}}%). Iniciar é liberado quando terminar.",
       "fix": "Voltar para a etapa de fala",
       "fixHelp": "Abre a etapa de fala para baixar o modelo ou escolher um serviço online.",

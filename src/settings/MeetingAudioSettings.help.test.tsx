@@ -176,23 +176,6 @@ describe("Audio & Devices: help on every control and axe (no allowlist)", () => 
     await check(container);
   });
 
-  it("the confirm to take the shared microphone engine", async () => {
-    useConfigStore.setState({
-      meetingAudioConfig: audio({
-        you: { ...you, stt_provider: "web_speech" },
-        them: { ...them, device_id: "mic-1", is_input_device: true, stt_provider: "windows_native" },
-      }),
-    });
-    const { container } = render(<MeetingAudioSettings />);
-    await settled();
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "You speech-to-text provider" }));
-    await user.click(await screen.findByRole("button", { name: /Windows Speech/ }));
-    expect(await screen.findByRole("button", { name: "Switch" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
-    await check(container);
-  });
-
   it("needs setup (the model is not downloaded)", async () => {
     ipc.engines = parakeetMissing;
     useConfigStore.setState({
@@ -210,21 +193,11 @@ describe("Audio & Devices: help on every control and axe (no allowlist)", () => 
   it("the Auto-detect warning", async () => {
     useConfigStore.setState({
       sttLanguage: "auto",
-      meetingAudioConfig: audio({ you: { ...you, stt_provider: "web_speech" }, them: { ...them, stt_provider: "groq_whisper" } }),
+      meetingAudioConfig: audio({ you: { ...you, stt_provider: "parakeet_tdt", local_model_id: "parakeet-tdt-ctc-110m-int8" }, them: { ...them, stt_provider: "cartesia" } }),
     });
     const { container } = render(<MeetingAudioSettings />);
     await settled();
     expect(screen.getAllByRole("alert").length).toBeGreaterThan(0);
-    await check(container);
-  });
-
-  it("the device override warning (Web Speech on a chosen microphone)", async () => {
-    useConfigStore.setState({
-      meetingAudioConfig: audio({ you: { ...you, device_id: "mic-1", stt_provider: "web_speech" } }),
-    });
-    const { container } = render(<MeetingAudioSettings />);
-    await settled();
-    expect(screen.getByText("Device override active.")).toBeInTheDocument();
     await check(container);
   });
 

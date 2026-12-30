@@ -7,7 +7,6 @@
     "defaultOption": "既定：{{language}}",
     "autoWontWorkOne": "{{sides}}では自動検出を使用できません。下のカードを確認するか、言語を選択してください。",
     "autoWontWorkMany": "{{sides}}では自動検出を使用できません。下のカードを確認するか、言語を選択してください。",
-    "autoMai": "Azure MAI Streamingは、既定で多言語モードと自動言語検出を使用します。",
     "autoSwitching": "文の途中で言語が切り替わる音声には、Deepgram Nova-3を使用してください。"
   },
   "party": {
@@ -81,14 +80,7 @@
     "body": "オンライン会議では、「自分」がマイク、「相手」がこのPCの音声（または特定のアプリ）です。対面の会議では、1本のマイクが会場の音を聞き取り、「話者と人物」で声に名前を付けられます。"
   },
   "provider": {
-    "noFallback": "使用できる代替のSTTエンジンがありません。先にAPIキーを設定するか、ローカルモデルをダウンロードしてください。",
-    "moved": "{{engine}}を「{{side}}」に移しました。「{{other}}」は{{fallback}}に切り替わりました。",
-    "inUse": "「{{side}}」が使用中",
     "none": "使用できるプロバイダーがありません。「STTプロバイダー」タブで設定してください",
-    "stealPrompt": "は同時に1つのソースでしか実行できません。この側に切り替えますか？もう一方の側は{{fallback}}に切り替わります。",
-    "noEngine": "使用できるエンジンがありません",
-    "switch": "切り替える",
-    "cancel": "キャンセル",
     "parakeetBest": "Parakeet TDT（ローカルで最高精度）"
   },
   "listen": {
@@ -170,7 +162,6 @@
     "statusFailed": "音声モデルのダウンロードが完了しませんでした",
     "statusReadFailed": "音声モデルがこのPCにあるかどうかを確認できませんでした。",
     "retryHelp": "音声モデルがこのPCにあるかどうかを、もう一度確認します。これによるダウンロードは行われません。",
-    "statusOutOfReach": "{{side}}: このエンジンはNexQの外で聞き取るため、声を区別できません。「{{side}}」には別のエンジンを選択してください。",
     "statusLocalOff": "{{side}}: このエンジンは話者を区別できません",
     "inPersonNone": "話者の区別はオンですが、このエンジンはまだ声を区別できないため、すべて「会場」と表示されます。",
     "download": "ダウンロード",
@@ -184,57 +175,36 @@
     "short": "設定が必要",
     "block": "モデルをダウンロードするか、プロバイダーを選択してください",
     "blockFor": "{{who}}: {{message}}",
-    "model": "モデルが未ダウンロード",
-    "microphoneOnly": "マイクのみ聞き取ります",
-    "sharedMicrophone": "両側で1つのマイクエンジンを共有することはできません"
+    "model": "モデルが未ダウンロード"
   },
   "group": {
     "device": {
       "menu": "このPC上"
     },
-    "builtin": {
-      "menu": "内蔵 · オンライン"
-    },
     "cloud": {
       "menu": "クラウド"
     }
   },
-  "whisper": {
-    "liveNote": "ほとんどのPCでは遅れが出ることがあります。ライブにはParakeetのほうが高速です。",
-    "tooSlow": "ほとんどのPCではライブには遅すぎます",
-    "tinyLabel": "高速なPCでは追いつく場合があります"
-  },
   "sttHint": {
-    "parakeetVietnamese": "付属のParakeetモデルは、ベトナム語に対応していません。多言語のWhisperモデル、Deepgram Nova-3、またはAzure Speechを選択してください。",
+    "parakeetVietnamese": "付属のParakeetモデルは、ベトナム語に対応していません。Deepgram Flux MultilingualまたはCartesiaを選択してください。",
     "parakeetCtcEnglish": "Parakeet CTC 110Mは英語専用です。多言語の文字起こしには、Parakeet TDT 0.6B v3を選択してください。",
-    "parakeetV3": "{{model}}が文字起こしできるのは、ヨーロッパの25言語のみです。この言語には、多言語のWhisperモデル、Deepgram Nova-3、またはAzure Speechを選択してください。",
+    "parakeetV3": "{{model}}が文字起こしできるのは、ヨーロッパの25言語のみです。この言語には、Deepgram Flux MultilingualまたはCartesiaを選択してください。",
     "fluxEnglishOnlyMulti": "Fluxは英語のみ文字起こしできます。この言語には、Flux MultilingualまたはNova-3に切り替えてください。",
     "fluxEnglishOnly": "Fluxは英語のみ文字起こしできます。この言語には、Nova-3に切り替えてください。",
     "fluxMultiNoCover": "Flux Multilingualは、この言語に対応していません。Nova-3に切り替えてください。",
     "deepgramVietnamese": "ベトナム語に対応したDeepgramモデル（Nova-3など）を選択してください。",
-    "nemotronNoCover": "Nemotron 3.5 ASR Streamingは、この言語に対応していません。多言語のWhisperモデル、Deepgram Nova-3、またはAzure Speechを選択してください。",
-    "ortEnglishOnly": "このORT Streamingモデルは英語専用です。この言語には、Nemotron 3.5 ASR Streamingか、別のプロバイダーを選択してください。",
-    "sherpaSenseVoice": "このSherpa-ONNXモデルは、この言語に対応していません。SenseVoice Smallか、この言語に対応した別のプロバイダーを選択してください。",
-    "sherpaOther": "このSherpa-ONNXモデルは、この言語に対応していません。この言語には、別のプロバイダーを選択してください。",
-    "whisperEnglishOnly": "Whisperの{{model}}モデルは英語専用です。この言語には、多言語のWhisperモデル（Tiny、Base、Small、Medium、Large v3 Turbo）を選択してください。",
-    "cartesia": "Cartesiaはこの言語に対応していません。別のプロバイダーを選んでください。",
-    "gigaam": "GigaAM Streamingが文字起こしできるのは、ロシア語と英語のみです。このソースには、ロシア語または英語、あるいは別のプロバイダーを選択してください。"
+    "cartesia": "Cartesiaはこの言語に対応していません。別のプロバイダーを選んでください。"
   },
   "autoDetect": {
     "refusal": "{{name}}では自動検出を使用できません（{{side}}用）。{{advice}}",
-    "adviceDefault": "その側には、Deepgram Nova-3、Parakeet TDT 0.6B v3、Groq Whisper、Whisper APIのいずれかを選択するか、言語を選択してください。",
-    "adviceWhisper": "多言語のWhisperモデル（Tiny、Base、Small、Medium、Large v3 Turbo）を選択するか、言語を選択してください。",
-    "thisProvider": "この音声認識プロバイダー",
-    "thisModel": "（このモデル）",
-    "whisperModel": "Whisperの{{model}}モデル",
-    "whisperSelected": "選択中のWhisperモデル"
+    "adviceDefault": "その側には、Parakeet TDT 0.6B v3、Deepgram Flux Multilingual、Cartesiaのいずれかを選択するか、言語を選択してください。",
+    "thisModel": "（このモデル）"
   },
   "people": {
     "switchLabel": "名前を付けた人を認識",
     "switchDescription": "名前を付けた人の声と、オンライン会議で学習した自分の声を記憶し、会議の最中に自動で名前を付けます。",
     "switchHelp": "名前を付けた人ごと、そして自分（オンライン会議のマイクから学習）の短い声の署名（音声ではなく数値の並び）を保存します。このPCにのみ保存され、AIやオンラインサービスには送信されません。いつでもオフにでき、その際に保存済みの内容を残すか削除するか選べます。",
     "reasonModel": "このPCに{{size}}の音声モデルが必要です。",
-    "reasonEngine": "このエンジンはNexQの外で音声を聞くため、声を記憶できません。",
     "offTitle": "記憶した声も削除しますか？",
     "offBody": "人の認識はオフです。このPCにまだ記憶されている人数：{{count}}",
     "offKeep": "記憶した声を残す",

@@ -487,20 +487,18 @@ describe("configStore: a saved STT config loads exactly as saved", () => {
   const engines = (downloaded: boolean) =>
     JSON.stringify([
       {
-        engine: "whisper_cpp",
-        name: "Whisper.cpp",
+        engine: "parakeet_tdt",
+        name: "Parakeet TDT",
         description: "",
-        models: [{ definition: { model_id: "base", engine: "whisper_cpp", display_name: "Base", size_bytes: 1, accuracy_rating: 3, speed_rating: 3, is_streaming: false }, is_downloaded: downloaded }],
+        models: [{ definition: { model_id: "v3", engine: "parakeet_tdt", display_name: "v3", size_bytes: 1, accuracy_rating: 3, speed_rating: 3, is_streaming: false }, is_downloaded: downloaded }],
       },
     ]);
 
   const fixtures: Record<string, ReturnType<typeof v310>> = {
-    "whisper_cpp on both sides": v310(side("You", "whisper_cpp", true, "base"), side("Them", "whisper_cpp", false, "base")),
-    "web_speech + windows_native (Them on a microphone)": v310(side("You", "web_speech", true), side("Them", "windows_native", true)),
-    "web_speech + windows_native (Them on system audio)": v310(side("You", "web_speech", true), side("Them", "windows_native", false)),
-    "deepgram + whisper_cpp": v310(side("You", "deepgram", true), side("Them", "whisper_cpp", false, "base")),
-    "whisper_cpp + deepgram": v310(side("You", "whisper_cpp", true, "base"), side("Them", "deepgram", false)),
-    "two microphones, Them on whisper_cpp": v310(side("You", "web_speech", true), side("Them", "whisper_cpp", true, "base")),
+    "parakeet_tdt on both sides": v310(side("You", "parakeet_tdt", true, "v3"), side("Them", "parakeet_tdt", false, "v3")),
+    "deepgram + parakeet_tdt": v310(side("You", "deepgram", true), side("Them", "parakeet_tdt", false, "v3")),
+    "parakeet_tdt + cartesia": v310(side("You", "parakeet_tdt", true, "v3"), side("Them", "cartesia", false)),
+    "two microphones, Them on parakeet_tdt": v310(side("You", "deepgram", true), side("Them", "parakeet_tdt", true, "v3")),
   };
 
   for (const downloaded of [true, false]) {
@@ -519,11 +517,9 @@ describe("configStore: a saved STT config loads exactly as saved", () => {
   }
 
   it("never writes a cloud provider onto a side that was local, whatever the pair and the devices", async () => {
-    const cloud = ["deepgram", "groq_whisper", "whisper_api", "azure_speech", "azure_mai_streaming", "cartesia", "web_speech"];
-    const all = [
-      "whisper_cpp", "sherpa_onnx", "ort_streaming", "parakeet_tdt", "windows_native",
-      "web_speech", "deepgram", "groq_whisper", "whisper_api", "azure_speech", "azure_mai_streaming", "cartesia",
-    ];
+    const cloud = ["deepgram", "cartesia"];
+    const removed = ["whisper_cpp", "web_speech", "groq_whisper"];
+    const all = ["parakeet_tdt", ...cloud, ...removed];
     for (const youProvider of all) {
       for (const themProvider of all) {
         for (const themInput of [true, false]) {
@@ -538,23 +534,15 @@ describe("configStore: a saved STT config loads exactly as saved", () => {
             const written = saved.get("meetingAudioConfig") as typeof config;
             for (const [who, was] of [["you", youProvider], ["them", themProvider]] as const) {
               const now = loaded[who].stt_provider;
-              expect(now, `${who}: ${youProvider}/${themProvider}`).toBe(was);
-              expect(written[who].stt_provider).toBe(was);
+              const kept = removed.includes(was) ? "parakeet_tdt" : was;
+              expect(now, `${who}: ${youProvider}/${themProvider}`).toBe(kept);
+              expect(written[who].stt_provider).toBe(kept);
               if (!cloud.includes(was)) expect(cloud, `${who} went from ${was} to ${now}`).not.toContain(now);
             }
           }
         }
       }
     }
-  }, 20_000); // every pair and device combination: slow when the full suite shares the CPU
-
-  it("a top-level whisper_cpp provider stays", async () => {
-    saved.set("sttProvider", "whisper_cpp");
-    saved.set("meetingAudioConfig", v310(side("You", "whisper_cpp", true), side("Them", "whisper_cpp", false)));
-    const store = await freshStore();
-    await store.getState().loadConfig();
-    expect(store.getState().sttProvider).toBe("whisper_cpp");
-    expect(saved.get("sttProvider")).toBe("whisper_cpp");
   });
 });
 
@@ -831,8 +819,8 @@ describe("configStore: the provider last used to add a recording", () => {
     await store.getState().loadConfig();
     expect(store.getState().importProvider).toEqual({ id: "deepgram", model: "nova-3" });
 
-    store.getState().setImportProvider({ id: "whisper_cpp", model: "small" });
-    await vi.waitFor(() => expect(saved.get("importProvider")).toEqual({ id: "whisper_cpp", model: "small" }));
+    store.getState().setImportProvider({ id: "parakeet_tdt", model: "v3" });
+    await vi.waitFor(() => expect(saved.get("importProvider")).toEqual({ id: "parakeet_tdt", model: "v3" }));
     store.getState().setImportProvider(null);
     await vi.waitFor(() => expect(saved.get("importProvider")).toBeNull());
   });
@@ -849,10 +837,10 @@ describe("configStore: the provider last used to add a recording", () => {
   });
 
   it("a choice saved without a model comes back with a null one", async () => {
-    saved.set("importProvider", { id: "groq_whisper" });
+    saved.set("importProvider", { id: "deepgram" });
     const store = await freshStore();
     await store.getState().loadConfig();
-    expect(store.getState().importProvider).toEqual({ id: "groq_whisper", model: null });
+    expect(store.getState().importProvider).toEqual({ id: "deepgram", model: null });
   });
 });
 

@@ -20,7 +20,6 @@ vi.mock("../lib/ipc", async (importOriginal) => ({
 
 import { KeytermsFromVocabularyRow } from "./KeytermsFromVocabularyRow";
 import { SpeakersLinkRow } from "./SpeakersLinkRow";
-import { GroqExtraPrompt } from "./GroqExtraPrompt";
 import { onOpenSettingsTab, openSettingsTab, SPEAKERS_CARD_ID } from "./settingsNav";
 import { DEEPGRAM_PRESETS, configMatchesPreset } from "./STTSettings";
 import { expectHelpOnEveryControl } from "../test/helpCoverage";
@@ -110,19 +109,6 @@ describe("Speakers link row", () => {
     await userEvent.click(screen.getByRole("button", { name: "Open Speakers & People" }));
     stop();
     expect(seen).toEqual([["speakers", SPEAKERS_CARD_ID]]);
-    expectHelpOnEveryControl(container);
-  });
-});
-
-describe("Groq extra prompt", () => {
-  it("is called Extra prompt (optional), shows the token count and passes edits on", async () => {
-    const onChange = vi.fn();
-    const { container, rerender } = render(<GroqExtraPrompt value="" onChange={onChange} />);
-    const box = screen.getByRole("textbox", { name: /Extra prompt \(optional\)/ });
-    fireEvent.change(box, { target: { value: "NexQ" } });
-    expect(onChange).toHaveBeenCalledWith("NexQ");
-    rerender(<GroqExtraPrompt value={"x".repeat(40)} onChange={onChange} />);
-    expect(screen.getByText(/~10 tokens/)).toBeInTheDocument();
     expectHelpOnEveryControl(container);
   });
 });

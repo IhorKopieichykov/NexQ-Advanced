@@ -74,33 +74,13 @@
       "headingHelp": "在线服务可能稍快一些，或对某些口音效果更好，你需要向它们付费，或使用它们的免费额度。代价是你的音频会离开这台电脑。",
       "you": "你（你的麦克风）",
       "them": "对方（另一方）",
-      "themNoWebSpeech": "“对方”不提供 Web Speech：它只能收听麦克风。",
       "keyOk": "API 密钥已保存",
       "keyMissing": "缺少 API 密钥",
       "needsKey": "{{name}} 需要 API 密钥。请在“设置 > STT 提供商”中添加。或者使用上方“在此电脑上”的选项，它不需要密钥。",
-      "needsKeyMai": "{{name}} 需要经过测试的 API 密钥和语音资源区域。请在“设置 > STT 提供商”中设置这两项。或者使用上方“在此电脑上”的选项，它不需要密钥。",
-      "free": "免费",
-      "preview": "公开预览版",
       "provider": {
-        "web_speech": {
-          "audio": "你的麦克风音频会发送到浏览器引擎内置的在线语音服务。",
-          "help": "免费且无需密钥，但只适用于你的麦克风。你的声音会离开这台电脑。"
-        },
         "deepgram": {
           "audio": "音频会发送到 Deepgram（在线）。",
           "help": "流式语音转文字，准确度高。需要你的 Deepgram 密钥，按音频小时数计费。"
-        },
-        "whisper_api": {
-          "audio": "音频会发送到 OpenAI，或你输入的服务器地址。",
-          "help": "适用于 OpenAI 或任何兼容的服务器，包括你自己运行的服务器。使用 OpenAI 需要密钥。"
-        },
-        "azure_mai_streaming": {
-          "audio": "音频会发送到 Microsoft Azure（在线）。",
-          "help": "Microsoft 的 MAI-Transcribe-2-Streaming 模型，处于公开预览阶段。需要密钥和语音资源区域。"
-        },
-        "groq_whisper": {
-          "audio": "音频会发送到 Groq（在线）。",
-          "help": "速度非常快的 Whisper。需要你的 Groq 密钥；它按短片段工作，所以文字出现的时间比流式服务稍晚。"
         },
         "cartesia": {
           "audio": "音频会发送到 Cartesia（在线）。",
@@ -130,7 +110,6 @@
     "resumeHelp": "完成设置，然后打开“设置”，以便添加你的简历或其他文档。",
     "blocked": {
       "model": "在下载好“{{sides}}”的语音模型之前，无法开始。",
-      "other": "在“{{sides}}”的语音引擎可以运行之前，无法开始。",
       "downloading": "模型正在下载（{{percent}}%）。完成后“开始”会解锁。",
       "fix": "回到语音步骤",
       "fixHelp": "打开语音步骤，下载模型或选择在线服务。",

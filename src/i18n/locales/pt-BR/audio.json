@@ -7,7 +7,6 @@
     "defaultOption": "Padrão: {{language}}",
     "autoWontWorkOne": "A detecção automática não funciona para {{sides}}. Veja o cartão dele abaixo ou escolha um idioma.",
     "autoWontWorkMany": "A detecção automática não funciona para {{sides}}. Veja os cartões deles abaixo ou escolha um idioma.",
-    "autoMai": "O Azure MAI Streaming usa o modo multilíngue com detecção automática de idioma por padrão.",
     "autoSwitching": "Para falas que trocam de idioma no meio da frase, use o Deepgram Nova-3."
   },
   "party": {
@@ -81,14 +80,7 @@
     "body": "Em reuniões online, \"Você\" é o seu microfone e \"Outros\" é o som deste PC (ou de um aplicativo). Em reuniões presenciais, um microfone ouve a sala e a página Falantes e pessoas pode nomear as vozes."
   },
   "provider": {
-    "noFallback": "Nenhum mecanismo de STT de reserva disponível. Configure uma chave de API ou baixe um modelo local primeiro.",
-    "moved": "{{engine}} passou para \"{{side}}\". \"{{other}}\" voltou para {{fallback}}.",
-    "inUse": "Em uso por \"{{side}}\"",
     "none": "Nenhum provedor pronto: configure na aba Provedores de STT",
-    "stealPrompt": "só pode funcionar em uma fonte por vez. Mudar para este lado? O outro lado voltará para {{fallback}}.",
-    "noEngine": "nenhum mecanismo disponível",
-    "switch": "Mudar",
-    "cancel": "Cancelar",
     "parakeetBest": "Parakeet TDT (melhor opção local)"
   },
   "listen": {
@@ -170,7 +162,6 @@
     "statusFailed": "O download do modelo de voz não foi concluído",
     "statusReadFailed": "Não foi possível verificar se o modelo de voz está neste PC.",
     "retryHelp": "Verifica de novo se o modelo de voz está neste PC. Isso não baixa nada.",
-    "statusOutOfReach": "{{side}}: este mecanismo escuta fora do NexQ, então não dá para distinguir as vozes. Escolha outro mecanismo para \"{{side}}\".",
     "statusLocalOff": "{{side}}: este mecanismo não distingue falantes",
     "inPersonNone": "A distinção de falantes está ativada, mas este mecanismo ainda não distingue vozes, então tudo é rotulado como \"Sala\".",
     "download": "Baixar",
@@ -184,57 +175,36 @@
     "short": "Requer configuração",
     "block": "Baixe o modelo ou escolha um provedor",
     "blockFor": "{{who}}: {{message}}",
-    "model": "Modelo não baixado",
-    "microphoneOnly": "Escuta somente um microfone",
-    "sharedMicrophone": "Os dois lados não podem compartilhar um mesmo mecanismo de microfone"
+    "model": "Modelo não baixado"
   },
   "group": {
     "device": {
       "menu": "Neste computador"
     },
-    "builtin": {
-      "menu": "Integrado · online"
-    },
     "cloud": {
       "menu": "Nuvem"
     }
   },
-  "whisper": {
-    "liveNote": "Pode atrasar na maioria dos PCs. O Parakeet é mais rápido para uso ao vivo.",
-    "tooSlow": "Lento demais para uso ao vivo na maioria dos PCs",
-    "tinyLabel": "Pode acompanhar em PCs rápidos"
-  },
   "sttHint": {
-    "parakeetVietnamese": "Os modelos Parakeet incluídos não oferecem suporte ao vietnamita. Escolha um modelo Whisper multilíngue, o Deepgram Nova-3 ou o Azure Speech.",
+    "parakeetVietnamese": "Os modelos Parakeet incluídos não oferecem suporte ao vietnamita. Escolha o Deepgram Flux Multilingual ou o Cartesia.",
     "parakeetCtcEnglish": "O Parakeet CTC 110M é somente em inglês. Escolha o Parakeet TDT 0.6B v3 para transcrição multilíngue.",
-    "parakeetV3": "O {{model}} transcreve apenas 25 idiomas europeus. Para este idioma, escolha um modelo Whisper multilíngue, o Deepgram Nova-3 ou o Azure Speech.",
+    "parakeetV3": "O {{model}} transcreve apenas 25 idiomas europeus. Para este idioma, escolha o Deepgram Flux Multilingual ou o Cartesia.",
     "fluxEnglishOnlyMulti": "O Flux transcreve somente em inglês. Para este idioma, mude para o Flux Multilingual ou o Nova-3.",
     "fluxEnglishOnly": "O Flux transcreve somente em inglês. Para este idioma, mude para o Nova-3.",
     "fluxMultiNoCover": "O Flux Multilingual não cobre este idioma. Mude para o Nova-3.",
     "deepgramVietnamese": "Selecione um modelo do Deepgram que ofereça suporte ao vietnamita, como o Nova-3.",
-    "nemotronNoCover": "O Nemotron 3.5 ASR Streaming não cobre este idioma. Escolha um modelo Whisper multilíngue, o Deepgram Nova-3 ou o Azure Speech.",
-    "ortEnglishOnly": "Este modelo ORT Streaming é somente em inglês. Para este idioma, escolha o Nemotron 3.5 ASR Streaming ou outro provedor.",
-    "sherpaSenseVoice": "Este modelo Sherpa-ONNX não cobre este idioma. Para este idioma, escolha o SenseVoice Small ou outro provedor.",
-    "sherpaOther": "Este modelo Sherpa-ONNX não cobre este idioma. Escolha outro provedor para este idioma.",
-    "whisperEnglishOnly": "O modelo Whisper {{model}} é somente em inglês. Para este idioma, escolha um modelo Whisper multilíngue (Tiny, Base, Small, Medium ou Large v3 Turbo).",
-    "cartesia": "O Cartesia não cobre este idioma. Escolha outro provedor para ele.",
-    "gigaam": "O GigaAM Streaming transcreve apenas russo e inglês. Escolha russo ou inglês para esta fonte, ou outro provedor."
+    "cartesia": "O Cartesia não cobre este idioma. Escolha outro provedor para ele."
   },
   "autoDetect": {
     "refusal": "A detecção automática não funciona com {{name}}, usado no lado \"{{side}}\". {{advice}}",
-    "adviceDefault": "Escolha Deepgram Nova-3, Parakeet TDT 0.6B v3, Groq Whisper ou Whisper API para esse lado, ou escolha um idioma.",
-    "adviceWhisper": "Escolha um modelo Whisper multilíngue (Tiny, Base, Small, Medium ou Large v3 Turbo) ou escolha um idioma.",
-    "thisProvider": "este provedor de reconhecimento de fala",
-    "thisModel": "(este modelo)",
-    "whisperModel": "o modelo Whisper {{model}}",
-    "whisperSelected": "o modelo Whisper selecionado"
+    "adviceDefault": "Escolha Parakeet TDT 0.6B v3, Deepgram Flux Multilingual ou Cartesia para esse lado, ou escolha um idioma.",
+    "thisModel": "(este modelo)"
   },
   "people": {
     "switchLabel": "Reconhecer pessoas que nomeei",
     "switchDescription": "Memoriza a voz de cada pessoa que você nomeia, e a sua própria voz das reuniões online, para que as reuniões as nomeiem por você enquanto acontecem.",
     "switchHelp": "Guarda uma assinatura de voz curta de cada pessoa que você nomeia e de você (aprendida pelo seu microfone em reuniões online): uma lista de números, não áudio. Ela fica neste PC e nunca é enviada a uma IA ou a um serviço online. Você pode desativar quando quiser e escolher se o que foi guardado é mantido ou esquecido.",
     "reasonModel": "Requer o modelo de voz de {{size}} neste PC.",
-    "reasonEngine": "Este mecanismo escuta fora do NexQ, então as vozes não podem ser memorizadas.",
     "offTitle": "Esquecer também as vozes memorizadas?",
     "offBody": "Reconhecer pessoas está desativado. Pessoas ainda memorizadas neste PC: {{count}}.",
     "offKeep": "Manter as vozes memorizadas",

@@ -5,14 +5,6 @@
       "description": "すべてのエンジンに共通の1つの設定で、「話者と人物」ページにあります。",
       "help": "相手側の各参加者を「話者1」「話者2」のように区別して表示します。すべてのエンジンに共通で、「話者と人物」ページで1回だけ設定します。",
       "open": "「話者と人物」を開く"
-    },
-    "groqPrompt": {
-      "label": "追加のプロンプト（省略可）",
-      "description": "綴りや文体のヒントを、最大約{{tokens}}トークンまで入力できます。語彙は、この後ろに追加されます。",
-      "help": "綴りやトピックなどのヒントを、音声と同じ言語で、リクエストのたびにGroqに送信します。語彙はこのテキストの後ろに、同じ{{tokens}}トークンの上限内で追加されます。",
-      "default": "空",
-      "placeholder": "例：NexQ、Tauri、WASAPI、文字起こし…",
-      "count": "約{{n}}トークン（最大{{max}}）"
     }
   },
   "accuracy": {
@@ -23,8 +15,6 @@
   "details": {
     "live": "ライブ",
     "filesOnly": "ファイル専用",
-    "filesOnlyMostPcs": "ほとんどのPCではファイル専用",
-    "filesOnlyMostPcsHelp": "{{reason}}。録音済みのファイルの読み取りには向いていますが、会議への追従には、より高速なモデルのほうが適しています。",
     "memoryPerSide": "側ごとに{{size}}のメモリー",
     "languagesUnknown": "言語：不明",
     "languageCount": "{{count}}言語",
@@ -35,10 +25,8 @@
   },
   "manager": {
     "loading": "ローカルモデルを読み込んでいます…",
-    "addFile": "モデルファイルを追加…",
-    "addFileHelp": "whisper.cppのモデルファイル（.bin）を追加します。NexQはサンプルクリップでテストしてから、コピーを保持します。",
     "addFolder": "モデルフォルダーを追加…",
-    "addFolderHelp": "ONNXのモデルフォルダー（ストリーミングzipformer、NeMo CTCまたはTDT、Nemotronのエクスポート）を追加します。NexQは、まずサンプルクリップでテストします。",
+    "addFolderHelp": "ONNXのモデルフォルダー（NeMo CTCまたはTDTのエクスポート。別のParakeetなど）を追加します。NexQは、まずサンプルクリップでテストします。",
     "notInMeeting": "会議中は使用できません。モデルは、まずサンプルクリップでテストされます。",
     "testing": "サンプルクリップでモデルをテストしています。1分ほどかかることがあります…",
     "dismiss": "閉じる",
@@ -72,9 +60,7 @@
       "deleteFailed": "削除に失敗しました：{{error}}",
       "activated": "{{engine}}で「{{name}}」を有効にしました"
     },
-    "pickFolderTitle": "ONNXモデルのフォルダーを選択",
-    "pickFileTitle": "whisper.cppのモデルファイルを選択",
-    "whisperFileFilter": "whisper.cppモデル（ggml .bin）"
+    "pickFolderTitle": "ONNXモデルのフォルダーを選択"
   },
   "toolbar": {
     "group": "モデルの並べ替えと絞り込み",

@@ -5,40 +5,14 @@
 import { useState, useEffect } from "react";
 import { useConfigStore } from "../../stores/configStore";
 import { hasApiKey } from "../../lib/ipc";
-import { hasSttCredential } from "../../lib/whisperApi";
 import type { STTProviderType, MeetingAudioConfig } from "../../lib/types";
 import { useT } from "../../i18n";
 import { HelpTip } from "../../ui";
 import { cn } from "../../lib/utils";
-import { Globe, Cloud, Zap, CheckCircle, AlertCircle } from "lucide-react";
+import { Globe, Cloud, CheckCircle, AlertCircle } from "lucide-react";
 import { LocalSpeechCard } from "./LocalSpeechCard";
 import { radioArrowKeys } from "./radioKeys";
-import { sttEngineOffered } from "../../lib/sttGroups";
-
-export interface ProviderChoice {
-  value: STTProviderType;
-  label: string;
-  icon: React.ReactNode;
-  requiresKey: boolean;
-  free: boolean;
-  preview?: boolean;
-}
-
-// The online engines the first-run step offers (the local ones are chosen in the card above; the other
-// local engines, such as Whisper.cpp, are chosen in Settings). Each one's "where audio goes" line and
-// its help are in the wizard catalog under stt.online.provider.<value>.
-export const WIZARD_STT_PROVIDERS: ProviderChoice[] = [
-  { value: "web_speech", label: "Web Speech API", icon: <Globe className="h-4 w-4" />, requiresKey: false, free: true },
-  { value: "deepgram", label: "Deepgram", icon: <Cloud className="h-4 w-4" />, requiresKey: true, free: false },
-  { value: "whisper_api", label: "Whisper API", icon: <Cloud className="h-4 w-4" />, requiresKey: true, free: false },
-  { value: "azure_mai_streaming", label: "Azure MAI Streaming", icon: <Cloud className="h-4 w-4" />, requiresKey: true, free: false, preview: true },
-  { value: "groq_whisper", label: "Groq Whisper", icon: <Zap className="h-4 w-4" />, requiresKey: true, free: false },
-  { value: "cartesia", label: "Cartesia", icon: <Cloud className="h-4 w-4" />, requiresKey: true, free: false },
-];
-
-// The engines this platform can run (no Web Speech on Linux: WebKitGTK has no SpeechRecognition).
-const youProviders = WIZARD_STT_PROVIDERS.filter((p) => sttEngineOffered(p.value));
-const themProviders = youProviders.filter((p) => p.value !== "web_speech");
+import { enginesIn, sttEngine, type SttEngine } from "../../lib/sttEngines";
 
 export function STTSetupStep() {
   const t = useT("wizard");
@@ -52,18 +26,8 @@ export function STTSetupStep() {
   useEffect(() => {
     let gone = false;
     async function check() {
-      const providers = ["deepgram", "whisper_api", "azure_speech", "azure_mai_streaming", "groq_whisper", "cartesia"];
       const status: Record<string, boolean> = {};
-      for (const p of providers) {
-        try {
-          status[p] = await hasSttCredential(p);
-          if (p === "azure_mai_streaming" && status[p]) {
-            status[p] = await hasApiKey("azure_mai_streaming_region");
-          }
-        } catch {
-          status[p] = false;
-        }
-      }
+      for (const { id } of enginesIn("cloud")) status[id] = await hasApiKey(id).catch(() => false);
       if (gone) return;
       setKeyStatus(status);
       setKeysChecked(true);
@@ -114,7 +78,6 @@ export function STTSetupStep() {
             side="you"
             sideLabel={t("stt.online.you")}
             badgeClass="bg-primary/10 text-primary"
-            providers={youProviders}
             selected={youSTT}
             keyStatus={keyStatus}
             checked={keysChecked}
@@ -126,12 +89,10 @@ export function STTSetupStep() {
             side="them"
             sideLabel={t("stt.online.them")}
             badgeClass="bg-muted text-muted-foreground"
-            providers={themProviders}
             selected={themSTT}
             keyStatus={keyStatus}
             checked={keysChecked}
             onSelect={(p) => choose("them", p)}
-            note={t("stt.online.themNoWebSpeech")}
           />
         </div>
       </div>
@@ -144,27 +105,24 @@ function ProviderGroup({
   side,
   sideLabel,
   badgeClass,
-  providers,
   selected,
   keyStatus,
   checked,
   onSelect,
-  note,
 }: {
   id: string;
   side: "you" | "them";
   sideLabel: string;
   badgeClass: string;
-  providers: ProviderChoice[];
   selected: STTProviderType | undefined;
   keyStatus: Record<string, boolean>;
   checked: boolean;
   onSelect: (p: STTProviderType) => void;
-  note?: string;
 }) {
   const t = useT("wizard");
   const labelId = `${id}-label`;
-  const hasSelection = providers.some((p) => p.value === selected);
+  const engines = enginesIn("cloud");
+  const hasSelection = engines.some((e) => e.id === selected);
   return (
     <div>
       <p id={labelId} className="mb-3 flex items-center gap-2.5 text-sm font-medium text-foreground">
@@ -172,19 +130,18 @@ function ProviderGroup({
         {sideLabel}
       </p>
       <div role="radiogroup" aria-labelledby={labelId} onKeyDown={radioArrowKeys} className="grid grid-cols-1 gap-2">
-        {providers.map((p, i) => (
+        {engines.map((e, i) => (
           <ProviderRow
-            key={p.value}
-            provider={p}
-            selected={selected === p.value}
-            tabStop={selected === p.value || (i === 0 && !hasSelection)}
-            hasKey={p.requiresKey ? keyStatus[p.value] ?? false : true}
-            onSelect={() => onSelect(p.value)}
+            key={e.id}
+            engine={e}
+            selected={selected === e.id}
+            tabStop={selected === e.id || (i === 0 && !hasSelection)}
+            hasKey={keyStatus[e.id] ?? false}
+            onSelect={() => onSelect(e.id)}
           />
         ))}
       </div>
       <MissingKeyNote provider={selected} keyStatus={keyStatus} checked={checked} />
-      {note && <p className="mt-1 text-meta text-muted-foreground">{note}</p>}
     </div>
   );
 }
@@ -192,23 +149,23 @@ function ProviderGroup({
 /** One plain line when the chosen online engine needs an API key that is not saved yet. */
 function MissingKeyNote({ provider, keyStatus, checked }: { provider: STTProviderType | undefined; keyStatus: Record<string, boolean>; checked: boolean }) {
   const t = useT("wizard");
-  const choice = WIZARD_STT_PROVIDERS.find((p) => p.value === provider);
-  if (!checked || !choice?.requiresKey || keyStatus[choice.value]) return null;
+  const engine = sttEngine(provider);
+  if (!checked || engine?.group !== "cloud" || keyStatus[engine.id]) return null;
   return (
     <p role="status" className="mt-2 text-xs leading-relaxed text-amber-700 dark:text-warning">
-      {choice.value === "azure_mai_streaming" ? t("stt.online.needsKeyMai", { name: choice.label }) : t("stt.online.needsKey", { name: choice.label })}
+      {t("stt.online.needsKey", { name: engine.label })}
     </p>
   );
 }
 
 function ProviderRow({
-  provider,
+  engine,
   selected,
   tabStop,
   hasKey,
   onSelect,
 }: {
-  provider: ProviderChoice;
+  engine: SttEngine;
   selected: boolean;
   tabStop: boolean;
   hasKey: boolean;
@@ -231,21 +188,20 @@ function ProviderRow({
         onClick={onSelect}
         className="ui-focus flex min-w-0 flex-1 items-center gap-3.5 rounded-xl px-4 py-3.5 text-left outline-none"
       >
-        <span className={selected ? "text-primary" : "text-muted-foreground"}>{provider.icon}</span>
+        <span className={selected ? "text-primary" : "text-muted-foreground"}><Cloud className="h-4 w-4" /></span>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium text-foreground">{provider.label}</span>
-            {provider.free && <span className="rounded-md bg-success/10 px-1.5 py-0.5 text-meta font-semibold text-success">{t("stt.online.free")}</span>}
-            {provider.preview && (
-              <span className="rounded-md border border-warning/30 bg-warning/10 px-1.5 py-0.5 text-meta font-semibold text-warning">{t("stt.online.preview")}</span>
+            <span className="text-sm font-medium text-foreground">{engine.label}</span>
+            {hasKey ? (
+              <CheckCircle role="img" aria-label={t("stt.online.keyOk")} className="h-3 w-3 text-success" />
+            ) : (
+              <AlertCircle role="img" aria-label={t("stt.online.keyMissing")} className="h-3 w-3 text-amber-700 dark:text-warning" />
             )}
-            {provider.requiresKey && hasKey && <CheckCircle role="img" aria-label={t("stt.online.keyOk")} className="h-3 w-3 text-success" />}
-            {provider.requiresKey && !hasKey && <AlertCircle role="img" aria-label={t("stt.online.keyMissing")} className="h-3 w-3 text-amber-700 dark:text-warning" />}
           </span>
-          <span className="block text-xs text-muted-foreground">{t(`stt.online.provider.${provider.value}.audio`)}</span>
+          <span className="block text-xs text-muted-foreground">{t(`stt.online.provider.${engine.id}.audio`)}</span>
         </span>
       </button>
-      <HelpTip label={provider.label} body={t(`stt.online.provider.${provider.value}.help`)} className="mt-3" />
+      <HelpTip label={engine.label} body={t(`stt.online.provider.${engine.id}.help`)} className="mt-3" />
     </div>
   );
 }

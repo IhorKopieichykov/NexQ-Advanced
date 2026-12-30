@@ -13,7 +13,7 @@ import { useConfigStore } from "../stores/configStore";
 import { useMeetingStore } from "../stores/meetingStore";
 
 const config: MeetingAudioConfig = {
-  you: { role: "You", device_id: "mic", is_input_device: true, stt_provider: "azure_mai_streaming" },
+  you: { role: "You", device_id: "mic", is_input_device: true, stt_provider: "parakeet_tdt", local_model_id: "parakeet-tdt-0.6b-v3-int8" },
   them: { role: "Them", device_id: "out", is_input_device: false, stt_provider: "deepgram" },
   recording_enabled: false,
 };
@@ -29,7 +29,7 @@ function narrowBar(px: number) {
     get(this: HTMLElement) {
       if (!String(this.className).includes("flex-nowrap")) return px;
       const shown = [...this.querySelectorAll("span")].some(
-        (e) => e.children.length === 0 && /Deepgram|Azure MAI|MAI-Transcribe|^You$|^Them$/.test(e.textContent ?? "") && !e.closest(".hidden"),
+        (e) => e.children.length === 0 && /Deepgram|Parakeet|0\.6b|^You$|^Them$/.test(e.textContent ?? "") && !e.closest(".hidden"),
       );
       return shown ? px + 200 : px;
     },
@@ -56,14 +56,14 @@ describe("the meeting footer in a narrow window", () => {
     // icon and dot only: the provider name is not in the layout, the button still has its full name
     expect(screen.getByText("Deepgram").closest(".hidden")).not.toBeNull();
     expect(screen.queryByText(/^You$/)).toBeNull();
-    expect(screen.getByRole("button", { name: /^Your STT: Azure MAI Streaming/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Your STT: Parakeet TDT/ })).toBeInTheDocument();
   });
 
   it("whatever the names, the row gives up model names first and nothing carries a native title", () => {
     narrowBar(500);
     const { container } = render(<ServiceStatusBar compact />);
     expect(container.querySelectorAll("[title]")).toHaveLength(0);
-    expect(screen.queryByText("MAI-Transcribe-2-Streaming")).toBeNull();
-    expect(screen.getByRole("button", { name: /MAI-Transcribe-2-Streaming/ })).toBeInTheDocument();
+    expect(screen.queryByText(/0\.6b/)).toBeNull();
+    expect(screen.getByRole("button", { name: /0\.6b/ })).toBeInTheDocument();
   });
 });

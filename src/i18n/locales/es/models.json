@@ -5,14 +5,6 @@
       "description": "Un solo ajuste para todos los motores, en la página Hablantes y personas.",
       "help": "Etiqueta a cada persona de la otra parte como Hablante 1, 2 y así sucesivamente. Se establece una vez para todos los motores, en la página Hablantes y personas.",
       "open": "Abrir Hablantes y personas"
-    },
-    "groqPrompt": {
-      "label": "Prompt adicional (opcional)",
-      "description": "Pistas de ortografía o estilo, hasta unos {{tokens}} tokens. Tu Vocabulario se agrega después.",
-      "help": "Pistas que se envían a Groq con cada solicitud, como grafías o el tema, en el idioma del audio. Tu Vocabulario se agrega después de este texto, dentro del mismo límite de {{tokens}} tokens.",
-      "default": "Vacío",
-      "placeholder": "p. ej., NexQ, Tauri, WASAPI, transcripción…",
-      "count": "~{{n}} tokens (máx. {{max}})"
     }
   },
   "accuracy": {
@@ -23,8 +15,6 @@
   "details": {
     "live": "En vivo",
     "filesOnly": "Solo archivos",
-    "filesOnlyMostPcs": "Solo archivos en la mayoría de los PC",
-    "filesOnlyMostPcsHelp": "{{reason}}. Lee bien una grabación terminada; un modelo más rápido sigue mejor una reunión.",
     "memoryPerSide": "{{size}} de memoria por lado",
     "languagesUnknown": "Idiomas: desconocidos",
     "languageCount": "{{count}} idiomas",
@@ -35,10 +25,8 @@
   },
   "manager": {
     "loading": "Cargando modelos locales…",
-    "addFile": "Agregar archivo de modelo…",
-    "addFileHelp": "Agrega un archivo de modelo de whisper.cpp (.bin). NexQ lo prueba con un clip de muestra y luego guarda una copia.",
     "addFolder": "Agregar carpeta de modelo…",
-    "addFolderHelp": "Agrega una carpeta de modelo ONNX: un zipformer de streaming, NeMo CTC o TDT, o una exportación de Nemotron. NexQ lo prueba antes con un clip de muestra.",
+    "addFolderHelp": "Agrega una carpeta de modelo ONNX: una exportación de NeMo CTC o TDT, por ejemplo otro Parakeet. NexQ la prueba antes con un clip de muestra.",
     "notInMeeting": "No durante una reunión: el modelo se prueba antes con un clip de muestra.",
     "testing": "Probando el modelo con un clip de muestra, puede tardar un minuto…",
     "dismiss": "Descartar",
@@ -72,9 +60,7 @@
       "deleteFailed": "No se pudo eliminar: {{error}}",
       "activated": "Se activó \"{{name}}\" para {{engine}}"
     },
-    "pickFolderTitle": "Elige la carpeta con el modelo ONNX",
-    "pickFileTitle": "Elige un archivo de modelo de whisper.cpp",
-    "whisperFileFilter": "Modelo de whisper.cpp (ggml .bin)"
+    "pickFolderTitle": "Elige la carpeta con el modelo ONNX"
   },
   "toolbar": {
     "group": "Ordenar y filtrar modelos",

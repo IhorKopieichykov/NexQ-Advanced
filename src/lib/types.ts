@@ -34,12 +34,6 @@ export interface AudioLevel {
   peak: number;
 }
 
-export interface IpolicyStatus {
-  active: boolean;
-  was_drifted: boolean;
-  current_device?: string;
-}
-
 // == TRANSCRIPT TYPES ==
 
 export interface TranscriptSegment {
@@ -773,43 +767,13 @@ export interface RenameOutcome {
 
 // == GROQ CONFIG ==
 
-export interface GroqConfig {
-  /** Model ID: "whisper-large-v3" | "whisper-large-v3-turbo" */
-  model: string;
-  /** ISO 639-1 language code. Empty = auto-detect. */
-  language: string;
-  /** Sampling temperature (0.0–1.0). 0 = deterministic. */
-  temperature: number;
-  /** Response format: "json" | "verbose_json" | "text" */
-  response_format: string;
-  /** Timestamp granularities: ["segment"] | ["word"] | ["segment","word"] */
-  timestamp_granularities: string[];
-  /** Optional prompt to guide style/spelling (up to 224 tokens). */
-  prompt: string;
-  /** Batch segment duration in seconds (how much audio to accumulate). */
-  segment_duration_secs: number;
-}
-
 // == STT PROVIDER TYPES ==
 
-export type STTProviderType =
-  | "whisper_cpp"
-  | "deepgram"
-  | "whisper_api"
-  | "azure_speech"
-  | "azure_mai_streaming"
-  | "groq_whisper"
-  | "cartesia"
-  | "web_speech"
-  | "gigaam"
-  | "sherpa_onnx"
-  | "ort_streaming"
-  | "windows_native"
-  | "parakeet_tdt";
+export type STTProviderType = "parakeet_tdt" | "deepgram" | "cartesia";
 
 // == LOCAL STT ENGINE TYPES ==
 
-export type LocalSTTEngine = "gigaam" | "whisper_cpp" | "sherpa_onnx" | "ort_streaming" | "parakeet_tdt" | "moonshine";
+export type LocalSTTEngine = "parakeet_tdt";
 
 export interface LocalSTTModelInfo {
   id: string;
@@ -904,12 +868,6 @@ export interface LocalSTTEngineInfo {
   models: LocalSTTModelInfo[];
 }
 
-export interface WhisperDualPassConfig {
-  shortChunkSecs: number;
-  longChunkSecs: number;
-  pauseSecs: number;
-}
-
 /** The speaker model behind "Tell speakers apart on this PC" (mirrors SpeakerModelStatus in Rust). */
 export interface SpeakerModelStatus {
   engine: string;
@@ -950,7 +908,6 @@ export interface PartyAudioConfig {
   stt_provider: STTProviderType;
   local_model_id?: string;
   /** GigaAM streaming chunk duration for this audio source; defaults to 160 ms. */
-  gigaam_context_ms?: 160 | 320 | 640;
   /**
    * Transcription language for this side only (an STT_LANGUAGES value, "auto"
    * included). Absent means the shared transcription language, as in configs

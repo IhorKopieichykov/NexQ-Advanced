@@ -17,7 +17,7 @@ import { ModelSection } from "./ModelSection";
 import { PromptCard } from "./PromptCard";
 import { ProviderCard } from "./ProviderCard";
 import { SettingsSection } from "./SettingsSection";
-import { SliderRow } from "./SttWhisperTuning";
+import { SliderRow } from "./SettingRows";
 
 const PROMPT_FIELDS = [
   { field: "prompt", text: "rules" },

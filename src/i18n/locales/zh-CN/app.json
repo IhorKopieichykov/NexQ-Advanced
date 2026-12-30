@@ -338,15 +338,7 @@
       "them": "对方的音频已恢复。"
     },
     "keepsSetup": "你的会议保持当前设置。",
-    "switchFailed": "无法切换语音转文字：{{error}}",
-    "side": {
-      "you": "你",
-      "them": "对方",
-      "room": "现场"
-    },
-    "webSpeechAdvice": "请选择一种语言（立即生效），或为“{{side}}”选择其他提供商。",
-    "webSpeechStopped": "已停止转录“{{side}}”：Web Speech 无法检测语言。{{advice}}",
-    "webSpeechNotStarted": "不会转录“{{side}}”：Web Speech 无法检测语言。{{advice}}"
+    "switchFailed": "无法切换语音转文字：{{error}}"
   },
   "scope": {
     "chip": {

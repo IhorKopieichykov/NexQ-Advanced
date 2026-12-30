@@ -8,18 +8,17 @@ import {
   ChevronUp, CheckCircle, Globe, Monitor, HardDrive, Cloud, ArrowUpCircle,
 } from "lucide-react";
 import { storedProviderConfig, useConfigStore } from "../stores/configStore";
-import { useLiveAudioConfig } from "../stores/liveAudioConfig";
 import { useStreamStore } from "../stores/streamStore";
 import { useMeetingStore } from "../stores/meetingStore";
 import { useSpeakerStore } from "../stores/speakerStore";
 import { useAudioLevel } from "../hooks/useAudioLevel";
 import { hasApiKey, listLocalSTTEngines } from "../lib/ipc";
-import { hasSttCredential } from "../lib/whisperApi";
-import type { STTProviderType, LLMProviderType, LocalSTTEngineInfo } from "../lib/types";
-import { STT_GROUPS, sttEngineOffered, sttGroup, sttGroupMenuLabel, type SttGroupId } from "../lib/sttGroups";
+import type { STTProviderType, LLMProviderType, PartyAudioConfig } from "../lib/types";
+import { enginesIn, needsModel, STT_GROUPS, sttEngine, sttGroupMenuLabel, type SttEngine, type SttGroupId } from "../lib/sttEngines";
+import { FRESH_INSTALL_ENGINE, FRESH_INSTALL_MODEL } from "../lib/freshInstall";
 import { showToast } from "../stores/toastStore";
 import { useSttSetupIssues } from "../hooks/useSttSetupIssues";
-import { sttSetupBlockMessage, sttSetupShort, type SttSetupIssue } from "../lib/sttSetup";
+import { modelReady, sttSetupBlockMessage, sttSetupShort, type SttSetupIssue } from "../lib/sttSetup";
 import { LLM_LABELS } from "../lib/llmLabels";
 import { useUpdaterStore } from "../stores/updaterStore";
 import { useAgentStore } from "../stores/agentStore";
@@ -33,74 +32,17 @@ import { SideLanguagePicker } from "../overlay/SideLanguagePicker";
 import { ThemSourcePicker } from "../overlay/ThemSourcePicker";
 import { AnchoredBox } from "../ui/Popover";
 import { Tooltip } from "../ui/Tooltip";
-import { whisperLiveNote } from "../lib/whisperLive";
 import { usePickerKeys } from "./usePickerKeys";
 import { useElementSize } from "../overlay/useElementSize";
 import { useT } from "../i18n";
 import { TruncatedText } from "../ui/TruncatedText";
 
-// ── Human-friendly provider labels ──
-export const STT_LABELS: Record<string, string> = {
-  web_speech: "Web Speech",
-  whisper_cpp: "Whisper.cpp",
-  deepgram: "Deepgram",
-  whisper_api: "Whisper API",
-  azure_speech: "Azure",
-  azure_mai_streaming: "Azure MAI Streaming",
-  groq_whisper: "Groq STT",
-  cartesia: "Cartesia",
-  gigaam: "GigaAM Streaming",
-  sherpa_onnx: "Sherpa-ONNX",
-  ort_streaming: "ORT Streaming",
-  parakeet_tdt: "Parakeet TDT",
-  windows_native: "Windows Speech",
-};
-
-// ── STT provider options for the quick-swap picker ──
-// Mirrors MeetingAudioSettings.tsx STT_OPTIONS — same availability rules apply.
-const STT_PROVIDER_OPTIONS: {
-  value: STTProviderType;
-  label: string;
-  IconComponent: React.ComponentType<{ className?: string }>;
-  requiresKey: boolean;
-  inputOnly?: boolean;
-  requiresDownload?: string;
-}[] = [
-  { value: "web_speech", label: "Web Speech", IconComponent: Globe, requiresKey: false, inputOnly: true },
-  { value: "windows_native", label: "Windows Speech", IconComponent: Monitor, requiresKey: false, inputOnly: true },
-  { value: "gigaam", label: "GigaAM Streaming", IconComponent: Cpu, requiresKey: false, requiresDownload: "gigaam" },
-  { value: "sherpa_onnx", label: "Sherpa-ONNX", IconComponent: HardDrive, requiresKey: false, requiresDownload: "sherpa_onnx" },
-  { value: "ort_streaming", label: "ORT Streaming", IconComponent: Zap, requiresKey: false, requiresDownload: "ort_streaming" },
-  { value: "parakeet_tdt", label: "Parakeet TDT", IconComponent: Cpu, requiresKey: false, requiresDownload: "parakeet_tdt" },
-  { value: "whisper_cpp", label: "Whisper.cpp", IconComponent: HardDrive, requiresKey: false, requiresDownload: "whisper_cpp" },
-  { value: "deepgram", label: "Deepgram", IconComponent: Cloud, requiresKey: true },
-  { value: "whisper_api", label: "Whisper API", IconComponent: Cloud, requiresKey: true },
-  { value: "azure_speech", label: "Azure Speech", IconComponent: Cloud, requiresKey: true },
-  { value: "azure_mai_streaming", label: "Azure MAI Streaming", IconComponent: Cloud, requiresKey: true },
-  { value: "groq_whisper", label: "Groq Whisper", IconComponent: Zap, requiresKey: true },
-  { value: "cartesia", label: "Cartesia", IconComponent: Cloud, requiresKey: true },
-];
-
 /** Green stays on this computer, blue goes online. */
 const groupColor = (id: SttGroupId) => (id === "device" ? "text-emerald-400" : "text-blue-400");
 
-function GroupIcon({ id }: { id: SttGroupId }) {
-  const Icon = id === "device" ? HardDrive : id === "builtin" ? Globe : Cloud;
-  return <Icon className={`h-2.5 w-2.5 ${groupColor(id)}`} />;
-}
-
-// ── Web Speech / Windows Speech mutual exclusion ──
-// These providers capture from the OS default mic via a single SpeechRecognition instance.
-// Only one can be active across both parties at any time.
-const EXCLUSIVE_PROVIDERS: STTProviderType[] = ["web_speech", "windows_native"];
-
-const EXCLUSIVE_FALLBACK_ORDER: STTProviderType[] = [
-  "deepgram", "groq_whisper", "whisper_api", "azure_speech", "azure_mai_streaming", "cartesia",
-  "sherpa_onnx", "ort_streaming", "parakeet_tdt",
-];
-
-function isExclusiveProvider(provider: string): boolean {
-  return EXCLUSIVE_PROVIDERS.includes(provider as STTProviderType);
+function GroupIcon({ id, className }: { id: SttGroupId; className: string }) {
+  const Icon = id === "device" ? Cpu : Cloud;
+  return <Icon className={className} />;
 }
 
 // ── LLM provider options for quick-swap ──
@@ -143,16 +85,12 @@ function engineLabel(stt: { provider: string; model: string }): string {
   return stt.model ? `${stt.provider} / ${stt.model}` : stt.provider;
 }
 
-function formatSttLabel(provider: string, localModelId?: string): { provider: string; model: string } {
-  const providerLabel = STT_LABELS[provider] || provider;
-  if (provider === "azure_mai_streaming") {
-    return { provider: providerLabel, model: "MAI-Transcribe-2-Streaming" };
-  }
-  const localProviders = ["gigaam", "whisper_cpp", "sherpa_onnx", "ort_streaming", "parakeet_tdt"];
-  if (localProviders.includes(provider) && localModelId) {
-    return { provider: providerLabel, model: formatSttModel(localModelId) };
-  }
-  return { provider: providerLabel, model: "" };
+/** The engine of one side with the model it runs here; a cloud engine shows no model. */
+function sideEngine(party: PartyAudioConfig | undefined, activeModels: Record<string, string>): { provider: string; model: string } {
+  if (!party) return { provider: "—", model: "" };
+  const id = party.stt_provider;
+  const model = needsModel(id) ? party.local_model_id || activeModels[id] || FRESH_INSTALL_MODEL : "";
+  return { provider: sttEngine(id)?.label ?? id, model: formatSttModel(model) };
 }
 
 /**
@@ -171,10 +109,6 @@ export function ServiceStatusBar({ compact = false }: { compact?: boolean }) {
   const llmProvider = useConfigStore((s) => s.llmProvider);
   const llmModel = useConfigStore((s) => s.llmModel);
   const meetingAudioConfig = useConfigStore((s) => s.meetingAudioConfig);
-  // What each side records from in this meeting (in person, the Room is its microphone). Engine changes
-  // below still save from the saved setup, so the room microphone is never written to it.
-  const liveAudio = useLiveAudioConfig();
-  const activeWhisperModel = useConfigStore((s) => s.activeWhisperModel);
   const activeModelPerEngine = useConfigStore((s) => s.activeModelPerEngine);
   const setMeetingAudioConfig = useConfigStore((s) => s.setMeetingAudioConfig);
 
@@ -208,49 +142,26 @@ export function ServiceStatusBar({ compact = false }: { compact?: boolean }) {
   const llmProviderLabel = LLM_LABELS[shownProvider] || shownProvider;
   const llmModelLabel = formatModel(shownModel);
 
-  const DEFAULT_MODEL_PER_ENGINE: Record<string, string> = {
-    sherpa_onnx: "streaming-zipformer-en-20M",
-    ort_streaming: "zipformer-en-20M",
-    parakeet_tdt: "parakeet-tdt-0.6b-v3-int8",
-  };
-
-  const youSttProvider = meetingAudioConfig?.you.stt_provider ?? "web_speech";
-  const youLocalModel = meetingAudioConfig?.you.local_model_id
-    || activeModelPerEngine[youSttProvider]
-    || DEFAULT_MODEL_PER_ENGINE[youSttProvider]
-    || (youSttProvider === "whisper_cpp" ? activeWhisperModel : undefined);
-  const youStt = formatSttLabel(youSttProvider, youLocalModel || undefined);
+  const youSttProvider = meetingAudioConfig?.you.stt_provider ?? FRESH_INSTALL_ENGINE;
+  const youStt = sideEngine(meetingAudioConfig?.you, activeModelPerEngine);
   const youActive = isRecording && !mutedYou && micLevel > 0.02;
 
-  const themSttProvider = meetingAudioConfig?.them.stt_provider ?? "—";
-  const themLocalModel = meetingAudioConfig?.them.local_model_id
-    || activeModelPerEngine[themSttProvider]
-    || DEFAULT_MODEL_PER_ENGINE[themSttProvider]
-    || (themSttProvider === "whisper_cpp" ? activeWhisperModel : undefined);
-  const themStt = formatSttLabel(themSttProvider, themLocalModel || undefined);
+  const themSttProvider = meetingAudioConfig?.them.stt_provider ?? FRESH_INSTALL_ENGINE;
+  const themStt = sideEngine(meetingAudioConfig?.them, activeModelPerEngine);
   const themActive = isRecording && !mutedThem && systemLevel > 0.02;
 
   // ── Provider change handler ──
   // Updates meetingAudioConfig; useAudioConfigSync automatically restarts capture.
   const handleProviderChange = useCallback((party: "you" | "them", provider: STTProviderType) => {
     if (!meetingAudioConfig) return;
-    const updates: Partial<typeof meetingAudioConfig.you> = { stt_provider: provider };
-    if (provider === "sherpa_onnx" || provider === "ort_streaming" || provider === "parakeet_tdt") {
-      const activeModelPerEngine = useConfigStore.getState().activeModelPerEngine;
-      const engineModel = activeModelPerEngine[provider]
-        ?? DEFAULT_MODEL_PER_ENGINE[provider]
-        ?? useConfigStore.getState().activeWhisperModel;
-      if (engineModel) updates.local_model_id = engineModel;
-    } else if (provider === "whisper_cpp") {
-      const model = useConfigStore.getState().activeWhisperModel;
-      if (model) updates.local_model_id = model;
-    }
+    const updates: Partial<PartyAudioConfig> = { stt_provider: provider };
+    if (needsModel(provider)) updates.local_model_id = activeModelPerEngine[provider] ?? FRESH_INSTALL_MODEL;
     setMeetingAudioConfig({
       ...meetingAudioConfig,
       [party]: { ...meetingAudioConfig[party], ...updates },
     });
     setPickerOpen(null);
-  }, [meetingAudioConfig, setMeetingAudioConfig]);
+  }, [meetingAudioConfig, activeModelPerEngine, setMeetingAudioConfig]);
 
   // The meeting footer is one row that can never overlap, whatever the names are. It starts with
   // everything and gives up one thing at a time while the row overflows (measured, not by width):
@@ -359,12 +270,9 @@ export function ServiceStatusBar({ compact = false }: { compact?: boolean }) {
             />
             {pickerOpen === "them" && (
               <STTPickerDropdown
-                currentProvider={themSttProvider as STTProviderType}
-                isInput={liveAudio?.them.is_input_device ?? false}
+                currentProvider={themSttProvider}
                 onSelect={(p) => handleProviderChange("them", p)}
                 onClose={() => setPickerOpen(null)}
-                otherPartyProvider={meetingAudioConfig?.you.stt_provider ?? null}
-                otherPartyLabel={t("audio:party.you")}
               />
             )}
           </div>
@@ -397,12 +305,9 @@ export function ServiceStatusBar({ compact = false }: { compact?: boolean }) {
               />
               {pickerOpen === "you" && (
                 <STTPickerDropdown
-                  currentProvider={youSttProvider as STTProviderType}
-                  isInput={liveAudio?.you.is_input_device ?? true}
+                  currentProvider={youSttProvider}
                   onSelect={(p) => handleProviderChange("you", p)}
                   onClose={() => setPickerOpen(null)}
-                  otherPartyProvider={meetingAudioConfig?.them.stt_provider ?? null}
-                  otherPartyLabel={t("audio:party.them")}
                 />
               )}
             </div>
@@ -436,12 +341,9 @@ export function ServiceStatusBar({ compact = false }: { compact?: boolean }) {
           />
           {pickerOpen === "them" && (
             <STTPickerDropdown
-              currentProvider={themSttProvider as STTProviderType}
-              isInput={liveAudio?.them.is_input_device ?? false}
+              currentProvider={themSttProvider}
               onSelect={(p) => handleProviderChange("them", p)}
               onClose={() => setPickerOpen(null)}
-              otherPartyProvider={meetingAudioConfig?.you.stt_provider ?? null}
-              otherPartyLabel={t("audio:party.you")}
             />
           )}
             </div>
@@ -667,51 +569,32 @@ function MuteButton({
 
 function STTPickerDropdown({
   currentProvider,
-  isInput,
   onSelect,
   onClose,
-  otherPartyProvider,
-  otherPartyLabel,
 }: {
   currentProvider: STTProviderType;
-  isInput: boolean;
   onSelect: (provider: STTProviderType) => void;
   onClose: () => void;
-  otherPartyProvider: STTProviderType | null;
-  otherPartyLabel: string;
 }) {
   const t = useT("overlay");
   const ref = useRef<HTMLDivElement>(null);
   usePickerKeys(ref);
-  const [apiKeyStatus, setApiKeyStatus] = useState<Record<string, boolean>>({});
-  const [localEngines, setLocalEngines] = useState<LocalSTTEngineInfo[]>([]);
+  const [available, setAvailable] = useState<SttEngine[]>([]);
   const [loading, setLoading] = useState(true);
-  const [stealTarget, setStealTarget] = useState<STTProviderType | null>(null);
 
-  // Load availability data on mount (lazy — only when dropdown opens)
+  // What can run now is looked up when the dropdown opens: a downloaded model, a saved key.
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const cloudProviders = ["deepgram", "whisper_api", "azure_speech", "azure_mai_streaming", "groq_whisper", "cartesia"];
-        const [engines, ...keyResults] = await Promise.all([
+        const cloud = enginesIn("cloud");
+        const [local, hasKey] = await Promise.all([
           listLocalSTTEngines(),
-          ...cloudProviders.map(async (p) => {
-            try {
-              const keyExists = await hasSttCredential(p);
-              const regionExists = p !== "azure_mai_streaming" || !keyExists
-                ? true
-                : await hasApiKey("azure_mai_streaming_region");
-              return { p, ok: keyExists && regionExists };
-            }
-            catch { return { p, ok: false }; }
-          }),
+          Promise.all(cloud.map((e) => hasApiKey(e.id).catch(() => false))),
         ]);
         if (cancelled) return;
-        setLocalEngines(engines);
-        const status: Record<string, boolean> = {};
-        for (const k of keyResults) status[k.p] = k.ok;
-        setApiKeyStatus(status);
+        const hasModel = (e: SttEngine) => local.length > 0 && modelReady(local, e.id);
+        setAvailable([...enginesIn("device").filter(hasModel), ...cloud.filter((_, i) => hasKey[i])]);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -722,10 +605,7 @@ function STTPickerDropdown({
   // Click outside to close
   useEffect(() => {
     function handler(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setStealTarget(null);
-        onClose();
-      }
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     }
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
@@ -734,100 +614,13 @@ function STTPickerDropdown({
   // Escape to close
   useEffect(() => {
     function handler(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        setStealTarget(null);
-        onClose();
-      }
+      if (e.key === "Escape") onClose();
     }
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
   }, [onClose]);
 
-  function isLocalEngineReady(engineId: string): boolean {
-    const eng = localEngines.find((e) => e.engine === engineId);
-    if (!eng) return false;
-    return eng.models.some((m) => !m.id.startsWith("binary-") && m.is_downloaded);
-  }
-
-  function isAvailable(opt: (typeof STT_PROVIDER_OPTIONS)[0]): boolean {
-    if (!sttEngineOffered(opt.value)) return false;
-    if (opt.inputOnly && !isInput) return false;
-    if (opt.requiresDownload) return isLocalEngineReady(opt.requiresDownload);
-    // Assume available if key status hasn't loaded yet — prevents false fallbacks
-    if (opt.requiresKey) return apiKeyStatus[opt.value] ?? true;
-    return true;
-  }
-
-  function isExclusiveLocked(opt: (typeof STT_PROVIDER_OPTIONS)[0]): boolean {
-    if (!isExclusiveProvider(opt.value)) return false;
-    if (!otherPartyProvider) return false;
-    return isExclusiveProvider(otherPartyProvider);
-  }
-
-  function findExclusiveFallback(): STTProviderType | null {
-    for (const provider of EXCLUSIVE_FALLBACK_ORDER) {
-      const opt = STT_PROVIDER_OPTIONS.find((o) => o.value === provider);
-      if (opt && isAvailable(opt)) return provider;
-    }
-    return null;
-  }
-
-  function handleStealConfirm() {
-    if (!stealTarget) return;
-    const freshConfig = useConfigStore.getState().meetingAudioConfig;
-    if (!freshConfig) return;
-
-    const thisRole = freshConfig.you.stt_provider === otherPartyProvider ? "them" : "you";
-    const otherRole = thisRole === "you" ? "them" : "you";
-    const otherStillExclusive = isExclusiveProvider(freshConfig[otherRole].stt_provider);
-
-    if (!otherStillExclusive) {
-      onSelect(stealTarget);
-      setStealTarget(null);
-      onClose();
-      return;
-    }
-
-    const fallback = findExclusiveFallback();
-    if (!fallback) {
-      showToast(t("audio:provider.noFallback"), "error");
-      setStealTarget(null);
-      return;
-    }
-
-    const updatedConfig = { ...freshConfig };
-    updatedConfig[thisRole] = {
-      ...updatedConfig[thisRole],
-      stt_provider: stealTarget,
-      local_model_id: undefined,
-    };
-    updatedConfig[otherRole] = {
-      ...updatedConfig[otherRole],
-      stt_provider: fallback,
-      local_model_id: undefined,
-    };
-    useConfigStore.getState().setMeetingAudioConfig(updatedConfig);
-
-    const stealLabel = STT_PROVIDER_OPTIONS.find((o) => o.value === stealTarget)?.label ?? stealTarget;
-    const fallbackLabel = STT_PROVIDER_OPTIONS.find((o) => o.value === fallback)?.label ?? fallback;
-    showToast(
-      t("audio:provider.moved", {
-        engine: stealLabel,
-        side: t(`audio:party.${thisRole}`),
-        other: t(`audio:party.${otherRole}`),
-        fallback: fallbackLabel,
-      }),
-      "info",
-    );
-
-    setStealTarget(null);
-    onClose();
-  }
-
-  const groups = STT_GROUPS.map((group) => ({
-    ...group,
-    options: STT_PROVIDER_OPTIONS.filter((o) => sttGroup(o.value) === group.id && isAvailable(o)),
-  })).filter((group) => group.options.length > 0);
+  const groups = STT_GROUPS.map((id) => ({ id, engines: available.filter((e) => e.group === id) })).filter((g) => g.engines.length > 0);
 
   return (
     <AnchoredBox
@@ -841,42 +634,24 @@ function STTPickerDropdown({
           {groups.map((group, i) => (
             <div key={group.id} className={i > 0 ? "border-t border-border/20" : ""}>
               <div className="flex items-center gap-1.5 bg-muted/20 px-3 py-1.5 border-b border-border/20">
-                <GroupIcon id={group.id} />
+                <GroupIcon id={group.id} className={`h-2.5 w-2.5 ${groupColor(group.id)}`} />
                 <span className="text-meta font-semibold uppercase tracking-wider text-muted-foreground/70">
                   {sttGroupMenuLabel(group.id)}
                 </span>
               </div>
-              {group.options.map((opt) => {
-                const Icon = opt.IconComponent;
-                const selected = currentProvider === opt.value;
-                const locked = isExclusiveLocked(opt);
+              {group.engines.map((engine) => {
+                const selected = currentProvider === engine.id;
                 return (
                   <button
-                    key={opt.value}
-                    onClick={() => {
-                      if (locked) {
-                        setStealTarget(opt.value);
-                      } else {
-                        onSelect(opt.value);
-                      }
-                    }}
+                    key={engine.id}
+                    onClick={() => onSelect(engine.id)}
                     className={`flex w-full items-center gap-2.5 px-3 py-2 text-xs transition-colors cursor-pointer ${
-                      locked ? "opacity-50 hover:opacity-70" : ""
-                    } ${
                       selected ? "bg-primary/10 text-primary" : "text-foreground/80 hover:bg-accent/40"
                     }`}
                   >
-                    <Icon className={`h-3.5 w-3.5 shrink-0 ${selected ? "text-primary" : groupColor(group.id)}`} />
-                    <span className="flex-1 text-left font-medium">
-                      {opt.label}
-                      {locked && (
-                        <span className="block text-meta text-muted-foreground/50">{t("audio:provider.inUse", { side: otherPartyLabel })}</span>
-                      )}
-                      {opt.value === "whisper_cpp" && !locked && (
-                        <span className="block text-meta font-normal text-muted-foreground/60">{whisperLiveNote()}</span>
-                      )}
-                    </span>
-                    {selected && !locked && <CheckCircle className="h-3 w-3 shrink-0 text-primary" />}
+                    <GroupIcon id={group.id} className={`h-3.5 w-3.5 shrink-0 ${selected ? "text-primary" : groupColor(group.id)}`} />
+                    <span className="flex-1 text-left font-medium">{engine.label}</span>
+                    {selected && <CheckCircle className="h-3 w-3 shrink-0 text-primary" />}
                   </button>
                 );
               })}
@@ -887,38 +662,6 @@ function STTPickerDropdown({
             <p className="px-4 py-3 text-meta text-muted-foreground/60">
               {t("statusBar.noProviders")}
             </p>
-          )}
-
-          {stealTarget && (
-            <div className="border-t border-border/20 bg-amber-500/5 px-3 py-2.5">
-              <p className="text-meta leading-relaxed text-amber-200/80 mb-2">
-                <span className="font-semibold text-amber-400">
-                  {STT_PROVIDER_OPTIONS.find((o) => o.value === stealTarget)?.label}
-                </span>{" "}
-                {t("audio:provider.stealPrompt", {
-                  fallback: (() => {
-                    const fb = findExclusiveFallback();
-                    return fb ? (STT_PROVIDER_OPTIONS.find((o) => o.value === fb)?.label ?? fb) : t("audio:provider.noEngine");
-                  })(),
-                })}
-              </p>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={handleStealConfirm}
-                  className="rounded-lg bg-amber-500/20 border border-amber-500/30 px-3 py-1 text-meta font-semibold text-amber-400 hover:bg-amber-500/30 cursor-pointer"
-                >
-                  {t("audio:provider.switch")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStealTarget(null)}
-                  className="rounded-lg bg-muted/30 px-3 py-1 text-meta font-medium text-muted-foreground hover:bg-muted/50 cursor-pointer"
-                >
-                  {t("audio:provider.cancel")}
-                </button>
-              </div>
-            </div>
           )}
         </>
       )}

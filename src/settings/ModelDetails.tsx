@@ -6,7 +6,6 @@ import type { ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-shell";
 import type { LocalSTTModelDetails } from "../lib/types";
 import { groupAccuracy } from "../lib/publishedAccuracy";
-import { whisperTooSlowReason } from "../lib/whisperLive";
 import { useT } from "../i18n";
 import { HelpTip, Term } from "../ui";
 
@@ -92,7 +91,7 @@ export function PublishedAccuracy({ info }: { info: LocalSTTModelDetails }) {
   );
 }
 
-export function ModelDetails({ info, tooSlowForLive = false }: { info: LocalSTTModelDetails; tooSlowForLive?: boolean }) {
+export function ModelDetails({ info }: { info: LocalSTTModelDetails }) {
   const t = useT("models");
   const languagesKnown = info.languages_known !== false;
   const multilingual = languagesKnown && info.languages.length > 0;
@@ -100,14 +99,9 @@ export function ModelDetails({ info, tooSlowForLive = false }: { info: LocalSTTM
   return (
     <div className="mt-0.5 space-y-0.5 text-meta text-muted-foreground" data-testid="model-details">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-        {info.live && !tooSlowForLive ? (
+        {info.live ? (
           <span className="rounded bg-success/15 px-1.5 py-0.5 font-semibold text-success">
             <Term id="liveVsFiles">{t("details.live")}</Term>
-          </span>
-        ) : info.live ? (
-          <span className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground/70">
-            {t("details.filesOnlyMostPcs")}
-            <HelpTip label={t("details.filesOnlyMostPcs")} term="liveVsFiles" body={t("details.filesOnlyMostPcsHelp", { reason: whisperTooSlowReason() })} className="-my-1 ml-0.5" />
           </span>
         ) : (
           <span className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground/70">

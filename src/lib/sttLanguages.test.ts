@@ -4,10 +4,7 @@ import type { STTProviderType } from "./types";
 import cases from "./autoDetectCases.json";
 import {
   FLUX_MULTI_LANGUAGES,
-  NEMOTRON_35_LANGUAGES,
-  autoDetectModelFor,
   DEEPGRAM_MODEL_LABELS,
-  WHISPER_MODEL_LABELS,
   STT_LANGUAGES,
   autoDetectProblem,
   cartesiaSupportsLanguage,
@@ -18,27 +15,24 @@ import {
 
 /**
  * autoDetectCases.json is the provider/model table the Rust side checks too
- * (`supports_auto_language`, in src-tauri/src/commands/audio_commands.rs).
+ * (`detects_language`, in src-tauri/src/stt/catalog.rs).
  */
 const AUTO_DETECT_CASES = cases.cases as {
   provider: STTProviderType;
   model: string;
   supported: boolean;
   name?: string;
-  whisperModel?: string;
 }[];
 
 describe("autoDetectCases.json (shared with Rust)", () => {
-  it.each(AUTO_DETECT_CASES)("$provider / $model", ({ provider, model, supported, name, whisperModel }) => {
+  it.each(AUTO_DETECT_CASES)("$provider / $model", ({ provider, model, supported, name }) => {
     expect(supportsSTTAutoDetection(provider, model)).toBe(supported);
     const problem = autoDetectProblem({ provider, localModel: model || undefined }, { deepgram: model }, "You");
     if (supported) {
       expect(problem).toBeNull();
     } else {
       expect(problem).not.toBeNull();
-      // The refusal names a Whisper model by its label ("the base.en Whisper model"), any other provider by its name.
-      const shown = whisperModel ? `the ${whisperModel} Whisper model` : name;
-      expect(problem!.startsWith(`Auto-detect doesn't work with ${shown}, used for You. `)).toBe(true);
+      expect(problem!.startsWith(`Auto-detect doesn't work with ${name}, used for You. `)).toBe(true);
     }
   });
 });
@@ -46,36 +40,23 @@ describe("autoDetectCases.json (shared with Rust)", () => {
 describe("model labels (shared with Rust)", () => {
   it("uses the labels in autoDetectCases.json", () => {
     expect(DEEPGRAM_MODEL_LABELS).toEqual(cases.deepgramLabels);
-    expect(WHISPER_MODEL_LABELS).toEqual(cases.whisperLabels);
   });
 });
 
 describe("autoDetectProblem", () => {
   it("names the side, the provider and what to change", () => {
-    expect(autoDetectProblem({ provider: "web_speech" }, {}, "You")).toBe(
-      "Auto-detect doesn't work with Web Speech, used for You. " +
-      "Choose Deepgram Nova-3, Parakeet TDT 0.6B v3, Groq Whisper or Whisper API for that side, or pick a language."
+    expect(autoDetectProblem(CTC, {}, "You")).toBe(
+      "Auto-detect doesn't work with Parakeet CTC 110M, used for You. " +
+      "Choose Parakeet TDT 0.6B v3, Deepgram Flux Multilingual or Cartesia for that side, or pick a language."
     );
     expect(autoDetectProblem({ provider: "deepgram" }, { deepgram: "nova-2" }, "Room")).toContain(
       "Deepgram Nova 2, used for Room"
     );
   });
 
-  it("sends a failing Whisper model to a multilingual Whisper model, not to Whisper in general", () => {
-    const problem = autoDetectProblem({ provider: "whisper_cpp", localModel: "ggml-distil-large-v3.bin" }, {}, "Them");
-    expect(problem).toBe(
-      "Auto-detect doesn't work with the Distil Large v3 Whisper model, used for Them. " +
-      "Choose a multilingual Whisper model (Tiny, Base, Small, Medium or Large v3 Turbo), or pick a language."
-    );
-  });
-
   it("uses the model a side falls back to", () => {
-    expect(autoDetectProblem({ provider: "whisper_cpp" }, { whisperCpp: "small" }, "You")).toBeNull();
     expect(autoDetectProblem({ provider: "parakeet_tdt" }, { parakeet: "parakeet-tdt-ctc-110m-int8" }, "You"))
       .toContain("Parakeet CTC 110M");
-    // A Parakeet model name never leaks into another provider's check.
-    expect(autoDetectProblem({ provider: "web_speech" }, { parakeet: "parakeet-tdt-0.6b-v3-int8" }, "You"))
-      .toContain("Web Speech");
   });
 });
 
@@ -84,11 +65,8 @@ describe("supportsSTTAutoDetection", () => {
     expect(supportsSTTAutoDetection("deepgram", "nova-3")).toBe(true);
     expect(supportsSTTAutoDetection("deepgram", "flux-general-multi")).toBe(true);
     expect(supportsSTTAutoDetection("deepgram", "flux-general-en")).toBe(false);
-    expect(supportsSTTAutoDetection("whisper_cpp", "small")).toBe(true);
-    expect(supportsSTTAutoDetection("whisper_cpp", "distil-large-v3")).toBe(false);
     expect(supportsSTTAutoDetection("parakeet_tdt", "parakeet-tdt-0.6b-v3-int8")).toBe(true);
     expect(supportsSTTAutoDetection("parakeet_tdt", "parakeet-tdt-ctc-110m-int8")).toBe(false);
-    expect(supportsSTTAutoDetection("web_speech")).toBe(false);
   });
 });
 
@@ -113,6 +91,9 @@ describe("sideLanguage", () => {
     expect(sideLanguage({}, "auto")).toBe("auto");
   });
 });
+
+/** A side whose model writes English only and can't detect the language. */
+const CTC = { provider: "parakeet_tdt" as const, localModel: "parakeet-tdt-ctc-110m-int8" };
 
 describe("sideLanguageHint", () => {
   const none = {};
@@ -174,76 +155,8 @@ describe("sideLanguageHint", () => {
     expect(sideLanguageHint({ provider: "deepgram" }, "auto", { deepgram: "flux-general-en" })).toBeNull();
   });
 
-  it("warns about English-only local models given another language", () => {
-    expect(sideLanguageHint({ provider: "ort_streaming" }, "es-ES", none)?.text).toMatch(/This ORT Streaming model is English-only/);
-    expect(sideLanguageHint({ provider: "ort_streaming" }, "en-GB", none)).toBeNull();
-    expect(
-      sideLanguageHint({ provider: "ort_streaming", localModel: "nemotron-speech-streaming-en-0.6b-560ms" }, "de-DE", none)?.text,
-    ).toMatch(/English-only. Choose Nemotron 3\.5/);
-    // Whisper.cpp: the models that can't detect the language are the English-only ones.
-    expect(
-      sideLanguageHint({ provider: "whisper_cpp", localModel: "base.en" }, "fr-FR", none)?.text,
-    ).toMatch(/The base\.en Whisper model is English-only/);
-    expect(sideLanguageHint({ provider: "whisper_cpp" }, "fr-FR", { whisperCpp: "ggml-distil-large-v3.bin" })?.text)
-      .toMatch(/The Distil Large v3 Whisper model is English-only/);
-    expect(sideLanguageHint({ provider: "whisper_cpp", localModel: "base.en" }, "en-US", none)).toBeNull();
-    expect(sideLanguageHint({ provider: "whisper_cpp", localModel: "small" }, "fr-FR", none)).toBeNull();
-    expect(sideLanguageHint({ provider: "whisper_cpp" }, "fr-FR", none)).toBeNull();
-    // Sherpa-ONNX: only the English zipformers.
-    expect(sideLanguageHint({ provider: "sherpa_onnx", localModel: "streaming-zipformer-en-20M" }, "de-DE", none)?.tone).toBe("warning");
-    expect(sideLanguageHint({ provider: "sherpa_onnx" }, "de-DE", none)?.tone).toBe("warning");
-    // The multi model is Chinese (zh-hans), not English; SenseVoice Small covers zh, en, ja, ko.
-    const multi = { provider: "sherpa_onnx" as const, localModel: "streaming-zipformer-multi" };
-    const senseVoice = { provider: "sherpa_onnx" as const, localModel: "sense-voice-small" };
-    expect(sideLanguageHint(multi, "de-DE", none)?.text).toMatch(/Choose another provider/);
-    expect(sideLanguageHint(multi, "en-US", none)?.tone).toBe("warning");
-    expect(sideLanguageHint(multi, "ja-JP", none)?.text).toMatch(/Choose SenseVoice Small/);
-    expect(sideLanguageHint(multi, "zh-CN", none)).toBeNull();
-    expect(sideLanguageHint(senseVoice, "de-DE", none)?.text).toMatch(/Choose another provider/);
-    expect(sideLanguageHint(senseVoice, "ja-JP", none)).toBeNull();
-    for (const language of ["zh-CN", "en-GB", "ko-KR"]) expect(sideLanguageHint(senseVoice, language, none)).toBeNull();
-    expect(sideLanguageHint({ provider: "sherpa_onnx", localModel: "streaming-zipformer-en-20M" }, "zh-CN", none)?.text)
-      .toMatch(/Choose SenseVoice Small/);
-    // A model this table doesn't know gets no hint.
-    expect(sideLanguageHint({ provider: "sherpa_onnx", localModel: "some-new-model" }, "de-DE", none)).toBeNull();
-    expect(sideLanguageHint({ provider: "sherpa_onnx", localModel: "streaming-zipformer-en-20M" }, "en-US", none)).toBeNull();
-  });
-
   it("leaves Auto-detect to autoDetectProblem and fine pairs alone", () => {
     expect(sideLanguageHint({ provider: "cartesia" }, "auto", none)).toBeNull();
-    expect(sideLanguageHint({ provider: "web_speech" }, "uk-UA", none)).toBeNull();
-    expect(sideLanguageHint({ provider: "groq_whisper" }, "es-ES", none)).toBeNull();
-  });
-});
-
-describe("Nemotron 3.5 ASR Streaming (ORT Streaming, many languages)", () => {
-  const nemotron = { provider: "ort_streaming" as const, localModel: "nemotron-3.5-asr-streaming-0.6b-560ms" };
-
-  it("is the one ORT Streaming model that can detect the language", () => {
-    expect(supportsSTTAutoDetection("ort_streaming", "nemotron-3.5-asr-streaming-0.6b-560ms")).toBe(true);
-    expect(supportsSTTAutoDetection("ort_streaming", "nemotron-speech-streaming-en-0.6b-560ms")).toBe(false);
-    expect(supportsSTTAutoDetection("ort_streaming", "zipformer-en-20M")).toBe(false);
-    expect(supportsSTTAutoDetection("ort_streaming", null)).toBe(false);
-    expect(autoDetectProblem(nemotron, {}, "Them")).toBeNull();
-  });
-
-  it("takes the model from the side or from the active ORT Streaming model", () => {
-    expect(autoDetectModelFor({ provider: "ort_streaming" }, { ortStreaming: "nemotron-3.5-asr-streaming-0.6b-560ms" }))
-      .toBe("nemotron-3.5-asr-streaming-0.6b-560ms");
-    expect(autoDetectModelFor({ provider: "ort_streaming", localModel: "zipformer-en-20M" }, { ortStreaming: "nemotron-3.5-asr-streaming-0.6b-560ms" }))
-      .toBe("zipformer-en-20M");
-    expect(autoDetectProblem({ provider: "ort_streaming" }, { ortStreaming: "nemotron-3.5-asr-streaming-0.6b-560ms" }, "You")).toBeNull();
-    expect(autoDetectProblem({ provider: "ort_streaming" }, { ortStreaming: "zipformer-en-20M" }, "You")).not.toBeNull();
-  });
-
-  it("lists 28 languages and only warns about the others", () => {
-    expect(NEMOTRON_35_LANGUAGES).toHaveLength(28);
-    for (const language of ["es-ES", "pt-BR", "ja-JP", "zh-CN", "uk-UA", "vi-VN", "en-GB"]) {
-      expect(sideLanguageHint(nemotron, language, {}), language).toBeNull();
-    }
-    expect(sideLanguageHint(nemotron, "he-IL", {})?.text).toMatch(/doesn't cover this language/);
-    expect(sideLanguageHint(nemotron, "th-TH", {})?.tone).toBe("warning");
-    expect(sideLanguageHint(nemotron, "auto", {})).toBeNull();
   });
 });
 
@@ -253,43 +166,31 @@ describe("autoDetectProblem in the UI language", () => {
   });
 
   it("is in English by default, with the advice", () => {
-    expect(autoDetectProblem({ provider: "azure_speech" }, {}, "You")).toBe(
-      "Auto-detect doesn't work with Azure Speech, used for You. Choose Deepgram Nova-3, Parakeet TDT 0.6B v3, Groq Whisper or Whisper API for that side, or pick a language.",
+    expect(autoDetectProblem(CTC, {}, "You")).toBe(
+      "Auto-detect doesn't work with Parakeet CTC 110M, used for You. Choose Parakeet TDT 0.6B v3, Deepgram Flux Multilingual or Cartesia for that side, or pick a language.",
     );
   });
 
   it("is in German, with the side label and advice from the catalog", async () => {
     await setLanguage("de");
-    expect(autoDetectProblem({ provider: "azure_speech" }, {}, "Ich")).toBe(
-      "Die automatische Erkennung funktioniert nicht mit Azure Speech (verwendet für „Ich“). Wählen Sie für diese Seite Deepgram Nova-3, Parakeet TDT 0.6B v3, Groq Whisper oder die Whisper-API aus, oder wählen Sie eine Sprache.",
-    );
-    expect(autoDetectProblem({ provider: "whisper_cpp", localModel: "ggml-base.en.bin" }, {}, "Andere")).toContain(
-      "Wählen Sie ein mehrsprachiges Whisper-Modell",
+    expect(autoDetectProblem(CTC, {}, "Ich")).toBe(
+      "Die automatische Erkennung funktioniert nicht mit Parakeet CTC 110M (verwendet für „Ich“). Wählen Sie für diese Seite Parakeet TDT 0.6B v3, Deepgram Flux Multilingual oder Cartesia aus, oder wählen Sie eine Sprache.",
     );
     expect(autoDetectProblem({ provider: "deepgram" }, { deepgram: "nova-2" }, "Andere")).toContain("Deepgram Nova 2");
   });
 
   it("is in Japanese, with the side label and advice from the catalog", async () => {
     await setLanguage("ja");
-    expect(autoDetectProblem({ provider: "azure_speech" }, {}, "自分")).toBe(
-      "Azure Speechでは自動検出を使用できません（自分用）。その側には、Deepgram Nova-3、Parakeet TDT 0.6B v3、Groq Whisper、Whisper APIのいずれかを選択するか、言語を選択してください。",
+    expect(autoDetectProblem(CTC, {}, "自分")).toBe(
+      "Parakeet CTC 110Mでは自動検出を使用できません（自分用）。その側には、Parakeet TDT 0.6B v3、Deepgram Flux Multilingual、Cartesiaのいずれかを選択するか、言語を選択してください。",
     );
-    expect(autoDetectProblem({ provider: "azure_speech" }, {}, "自分", { advice: false })).toBe(
-      "Azure Speechでは自動検出を使用できません（自分用）。",
+    expect(autoDetectProblem(CTC, {}, "自分", { advice: false })).toBe(
+      "Parakeet CTC 110Mでは自動検出を使用できません（自分用）。",
     );
-    expect(autoDetectProblem({ provider: "whisper_cpp", localModel: "ggml-base.en.bin" }, {}, "相手")).toContain("多言語のWhisperモデル");
   });
 
   it("is null for a provider that can detect the language", async () => {
     await setLanguage("de");
     expect(autoDetectProblem({ provider: "deepgram" }, { deepgram: "nova-3" }, "Ich")).toBeNull();
   });
-});
-
-it("GigaAM supports Russian and English, and warns about other languages", () => {
-  const side = { provider: "gigaam" as const };
-  for (const language of ["ru-RU", "en-US", "en-GB"]) {
-    expect(sideLanguageHint(side, language, {})).toBeNull();
-  }
-  expect(sideLanguageHint(side, "de-DE", {})?.text).toMatch(/Russian and English/);
 });

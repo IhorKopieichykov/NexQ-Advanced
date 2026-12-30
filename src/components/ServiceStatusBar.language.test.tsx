@@ -38,16 +38,18 @@ describe("language picker in the status bar", () => {
     expect(screen.queryByRole("button", { name: /^You language/ })).toBeNull();
   });
 
-  it("shows the registered MAI provider and exact model in the status chip", () => {
+  it("names the engine in the status chip, with the model of one that runs here", () => {
     useMeetingStore.setState({ audioMode: "online" });
     useConfigStore.setState({
       meetingAudioConfig: {
         ...config,
-        you: { ...config.you, stt_provider: "azure_mai_streaming" },
+        you: { ...config.you, stt_provider: "cartesia" },
+        them: { ...config.them, stt_provider: "parakeet_tdt", local_model_id: "parakeet-tdt-0.6b-v3-int8" },
       },
     });
     render(<ServiceStatusBar />);
-    expect(screen.getByRole("button", { name: "Your STT: Azure MAI Streaming / MAI-Transcribe-2-Streaming" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Your STT: Cartesia" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Parakeet TDT \/ Tdt 0\.6b V3/ })).toBeInTheDocument();
   });
 
   it("is absent outside a meeting and in the launcher footer", () => {

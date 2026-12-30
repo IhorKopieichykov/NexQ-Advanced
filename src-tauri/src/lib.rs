@@ -869,7 +869,6 @@ pub fn run() {
             speaker_memory_commands::rename_speaker_as,
             speaker_memory_commands::confirm_speaker_suggestion,
             speaker_memory_commands::reject_speaker_suggestion,
-            audio_commands::ensure_ipolicy_override,
             // == COMMANDS: stt ==
             stt_commands::set_stt_provider,
             stt::cloud::azure_mai_streaming::azure_mai_register,
@@ -930,7 +929,6 @@ pub fn run() {
             intelligence_commands::cancel_generation,
             intelligence_commands::set_auto_trigger,
             intelligence_commands::set_context_window_seconds,
-            intelligence_commands::push_transcript,
             live_transcript_commands::get_live_transcript,
             live_transcript_commands::edit_live_transcript,
             intelligence_commands::update_action_configs,

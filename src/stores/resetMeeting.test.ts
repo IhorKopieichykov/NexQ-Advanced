@@ -73,19 +73,14 @@ describe("people in a room with local speaker detection", () => {
   };
 
   it("tells speakers apart on the PC when the setting is on and the model is there", () => {
-    room(true, true, "whisper_cpp");
+    room(true, true, "parakeet_tdt");
     expect(roomVoicesToldApart()).toBe(true);
   });
 
   it("stays a single Room when the setting is off or the model is missing", () => {
-    room(false, true, "whisper_cpp");
+    room(false, true, "parakeet_tdt");
     expect(roomVoicesToldApart()).toBe(false);
-    room(true, false, "whisper_cpp");
-    expect(roomVoicesToldApart()).toBe(false);
-  });
-
-  it("cannot reach Web Speech, which runs in the browser engine", () => {
-    room(true, true, "web_speech");
+    room(true, false, "parakeet_tdt");
     expect(roomVoicesToldApart()).toBe(false);
   });
 });
@@ -113,17 +108,17 @@ describe("people in a room follows the Room engine, not the You engine", () => {
   });
 
   it("a Parakeet room is told apart on this PC when the voice model is there, whatever You uses", () => {
-    set({ meetingAudioConfig: audio("web_speech", "parakeet_tdt"), speakerModelReady: true });
+    set({ meetingAudioConfig: audio("cartesia", "parakeet_tdt"), speakerModelReady: true });
     expect(roomVoicesToldApart()).toBe(true);
   });
 
-  it("a Deepgram Nova room is told apart by Deepgram, a Web Speech You engine changes nothing", () => {
-    set({ meetingAudioConfig: audio("web_speech", "deepgram") });
+  it("a Deepgram Nova room is told apart by Deepgram, whatever You uses", () => {
+    set({ meetingAudioConfig: audio("cartesia", "deepgram") });
     expect(roomVoicesToldApart()).toBe(true);
   });
 
   it("Only on this PC keeps the Deepgram room local, so it needs the voice model", () => {
-    set({ meetingAudioConfig: audio("web_speech", "deepgram"), speakers: { enabled: true, localOnly: true, recognizePeople: false } });
+    set({ meetingAudioConfig: audio("cartesia", "deepgram"), speakers: { enabled: true, localOnly: true, recognizePeople: false } });
     expect(roomVoicesToldApart()).toBe(false);
   });
 });

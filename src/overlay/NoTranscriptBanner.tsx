@@ -1,5 +1,5 @@
 import { AlertTriangle, X } from "lucide-react";
-import { STT_LABELS } from "../components/ServiceStatusBar";
+import { sttEngine } from "../lib/sttEngines";
 import { useNoTranscriptWarning } from "../hooks/useNoTranscriptWarning";
 import { NO_TRANSCRIPT_AFTER_MS } from "../lib/sttWatchdog";
 import { useConfigStore } from "../stores/configStore";
@@ -17,7 +17,7 @@ export function NoTranscriptBanner({ onOpenDevLog }: { onOpenDevLog?: () => void
     <div className="mx-1 mb-1.5 space-y-1">
       {parties.map((party) => {
         const id = meetingAudioConfig?.[party].stt_provider ?? "";
-        const provider = STT_LABELS[id] ?? (id || t("noTranscript.theProvider"));
+        const provider = sttEngine(id)?.label ?? (id || t("noTranscript.theProvider"));
         const who = party === "you" ? t("noTranscript.you") : t("noTranscript.them");
         return (
           <div

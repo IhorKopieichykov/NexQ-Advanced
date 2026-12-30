@@ -7,10 +7,10 @@ use crate::state::AppState;
 use crate::user_error::UserError;
 
 use super::provider::{STTProvider, STTProviderType};
-use super::{catalog, cloud, emit_stt_debug, local, system};
+use super::{catalog, cloud, emit_stt_debug, local};
 
 /// Create an STT provider for a party based on their config.
-/// Returns None if the party uses web_speech (frontend-only).
+/// Returns None when the side has no model to run.
 ///
 /// API keys are read directly from the credential store (not the STTRouter)
 /// because per-party mode never calls set_stt_provider(), so the router's
@@ -44,12 +44,11 @@ pub async fn create(
 
     // Custom vocabulary of the running meeting's workspace, then the global one (read when
     // a provider starts, so a change applies to the next meeting). Only the providers that
-    // take it ask for it: Azure Speech, Azure MAI, Cartesia, the local ONNX models, Web
-    // Speech and Windows Speech have no way to use a list.
+    // take it ask for it: Azure Speech, Azure MAI, Cartesia and the local ONNX
+    // models have no way to use a list.
     let vocabulary = || crate::vocabulary::for_live_meeting(state);
 
     match &stt_type {
-        STTProviderType::WebSpeech => Ok(None), // Frontend handles this
         STTProviderType::WhisperCpp => {
             let model_id = config.local_model_id.as_deref().unwrap_or_else(|| catalog::default_model(&stt_type));
             let model_result = get_local_model_path(state, "whisper_cpp", model_id)
@@ -81,22 +80,6 @@ pub async fn create(
                     Ok(None)
                 }
             }
-        }
-        STTProviderType::WindowsNative => {
-            use system::windows_native::WindowsNativeSTT;
-            let lang = stt_language.clone();
-            let mut provider = if config.is_input_device {
-                // IPolicyConfig already overrides system default to the selected device,
-                // so DirectMic mode correctly captures from non-default devices too
-                WindowsNativeSTT::for_mic()
-            } else {
-                // System audio: feed PCM from pipeline
-                WindowsNativeSTT::for_custom_stream()
-            };
-            provider.set_language(&lang);
-            provider.set_app_handle(app.clone());
-            provider.set_party(party_role);
-            Ok(Some(Box::new(provider)))
         }
         STTProviderType::Deepgram => {
             let lang = stt_language.clone();
@@ -442,8 +425,6 @@ fn validate_auto_language_provider(
             auto_refusal(&format!("Deepgram {}", catalog::deepgram_model_label(model)), party_role)
         }
         STTProviderType::GigaAm => auto_refusal("GigaAM Streaming", party_role),
-        STTProviderType::WebSpeech => auto_refusal("Web Speech", party_role),
-        STTProviderType::WindowsNative => auto_refusal("Windows Speech", party_role),
         STTProviderType::AzureSpeech => auto_refusal("Azure Speech", party_role),
         STTProviderType::SherpaOnnx => auto_refusal("Sherpa-ONNX", party_role),
         STTProviderType::OrtStreaming => auto_refusal("ORT Streaming", party_role),
@@ -504,11 +485,8 @@ mod tests {
         for (model, label) in table["deepgramLabels"].as_object().unwrap() {
             assert_eq!(catalog::deepgram_model_label(model), label.as_str().unwrap(), "{model}");
         }
-        for (model, label) in table["whisperLabels"].as_object().unwrap() {
-            assert_eq!(catalog::whisper_model_label(model), label.as_str().unwrap(), "{model}");
-        }
         let cases = table["cases"].as_array().unwrap();
-        assert!(cases.len() > 20);
+        assert!(!cases.is_empty());
         for case in cases {
             let provider = case["provider"].as_str().unwrap();
             let model = case["model"].as_str().unwrap();
@@ -537,8 +515,8 @@ mod tests {
         let whisper = validate_auto_language_provider(&STTProviderType::WhisperCpp, "distil-large-v3", "Them")
             .unwrap_err();
         assert!(whisper.message.ends_with("Choose a multilingual Whisper model (Tiny, Base, Small, Medium or Large v3 Turbo), or pick a language."), "{whisper}");
-        let web = validate_auto_language_provider(&STTProviderType::WebSpeech, "", "You").unwrap_err();
-        assert!(web.message.ends_with("Choose Deepgram Nova-3, Parakeet TDT 0.6B v3, Groq Whisper or Whisper API for that side, or pick a language."), "{web}");
+        let flux = validate_auto_language_provider(&STTProviderType::Deepgram, "flux-general-en", "You").unwrap_err();
+        assert!(flux.message.ends_with("Choose Parakeet TDT 0.6B v3, Deepgram Flux Multilingual or Cartesia for that side, or pick a language."), "{flux}");
     }
 
     #[test]
@@ -563,7 +541,7 @@ mod tests {
     fn the_auto_detect_check_looks_at_the_sides_model() {
         use STTProviderType as P;
         // Not Auto-detect: never a refusal, whatever the provider.
-        assert!(check_auto_language("es-ES", &P::WebSpeech, None, None, "You").is_ok());
+        assert!(check_auto_language("es-ES", &P::Deepgram, None, Some("flux-general-en"), "You").is_ok());
         // Deepgram depends on the shared model, Whisper and Parakeet on the side's own.
         assert!(check_auto_language("auto", &P::Deepgram, None, Some("nova-3"), "Them").is_ok());
         assert!(check_auto_language("AUTO", &P::Deepgram, None, Some("flux-general-en"), "Them").is_err());

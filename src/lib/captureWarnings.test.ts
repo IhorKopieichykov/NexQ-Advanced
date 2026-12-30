@@ -5,7 +5,7 @@ import type { MeetingAudioConfig } from "./types";
 import { isAutoDetectRefusal, localizedRefusalSentences } from "./captureWarnings";
 
 const config: MeetingAudioConfig = {
-  you: { role: "You", device_id: "default", is_input_device: true, stt_provider: "azure_speech" },
+  you: { role: "You", device_id: "default", is_input_device: true, stt_provider: "parakeet_tdt", local_model_id: "parakeet-tdt-ctc-110m-int8" },
   them: { role: "Them", device_id: "default", is_input_device: false, stt_provider: "deepgram" },
   recording_enabled: true,
 };
@@ -14,8 +14,8 @@ const models = { deepgram: "nova-2" };
 // What Rust sends when a swap is refused: a code and the side, or both sides.
 const refusedYou = new BackendError({
   code: "stt.autoDetect.refused",
-  params: { name: "Azure Speech", side: "You" },
-  message: "Auto-detect doesn't work with Azure Speech, used for You. Choose Deepgram Nova-3, Parakeet TDT 0.6B v3, Groq Whisper or Whisper API for that side, or pick a language.",
+  params: { name: "Parakeet CTC 110M", side: "You" },
+  message: "Auto-detect doesn't work with Parakeet CTC 110M, used for You. Choose Parakeet TDT 0.6B v3, Deepgram Flux Multilingual or Cartesia for that side, or pick a language.",
 });
 const refusedBoth = new BackendError({
   code: "stt.autoDetect.refusedBoth",
@@ -28,8 +28,8 @@ describe("a capture warning of the backend", () => {
     // Start of a meeting with a side that can't detect the language.
     const started = {
       code: "stt.autoDetect.notTranscribed",
-      params: { name: "Azure Speech", side: "You" },
-      message: "You won't be transcribed: Azure Speech can't detect the language. Change it in Audio & Devices or pick a language.",
+      params: { name: "Parakeet CTC 110M", side: "You" },
+      message: "You won't be transcribed: Parakeet CTC 110M can't detect the language. Change it in Audio & Devices or pick a language.",
     };
     expect(backendTextNow(started)).toContain("won't be transcribed");
     expect(backendTextNow("The recording stopped: the disk is full.")).toBe("The recording stopped: the disk is full.");
@@ -42,8 +42,8 @@ describe("telling a refusal of Auto-detect", () => {
     expect(isAutoDetectRefusal(refusedBoth)).toBe(true);
     expect(isAutoDetectRefusal(new BackendError({ code: "audio.alreadyCapturing", params: {}, message: "NexQ is already capturing audio." }))).toBe(false);
     // The words alone are not enough.
-    expect(isAutoDetectRefusal(new Error("Auto-detect doesn't work with Azure Speech, used for You."))).toBe(false);
-    expect(isAutoDetectRefusal("Auto-detect doesn't work with Azure Speech, used for You.")).toBe(false);
+    expect(isAutoDetectRefusal(new Error("Auto-detect doesn't work with Parakeet CTC 110M, used for You."))).toBe(false);
+    expect(isAutoDetectRefusal("Auto-detect doesn't work with Parakeet CTC 110M, used for You.")).toBe(false);
   });
 });
 
@@ -54,13 +54,13 @@ describe("refusal sentences of a refused swap", () => {
 
   it("are built from the config for the side the error names, without the advice", () => {
     expect(localizedRefusalSentences(refusedYou, config, models)).toEqual([
-      "Auto-detect doesn't work with Azure Speech, used for You.",
+      "Auto-detect doesn't work with Parakeet CTC 110M, used for You.",
     ]);
   });
 
   it("name both sides when both are refused", () => {
     expect(localizedRefusalSentences(refusedBoth, config, models)).toEqual([
-      "Auto-detect doesn't work with Azure Speech, used for You.",
+      "Auto-detect doesn't work with Parakeet CTC 110M, used for You.",
       "Auto-detect doesn't work with Deepgram Nova 2, used for Room.",
     ]);
   });
@@ -68,13 +68,13 @@ describe("refusal sentences of a refused swap", () => {
   it("are rebuilt in Japanese with the Room label", async () => {
     await setLanguage("ja");
     expect(localizedRefusalSentences(refusedBoth, config, models)).toEqual([
-      "Azure Speechでは自動検出を使用できません（自分用）。",
+      "Parakeet CTC 110Mでは自動検出を使用できません（自分用）。",
       "Deepgram Nova 2では自動検出を使用できません（会場用）。",
     ]);
   });
 
   it("are none when the config now allows Auto-detect, or the error names no side", () => {
-    const fixed = { ...config, you: { ...config.you, stt_provider: "groq_whisper" as const } };
+    const fixed = { ...config, you: { ...config.you, stt_provider: "cartesia" as const } };
     expect(localizedRefusalSentences(refusedYou, fixed, models)).toEqual([]);
     expect(localizedRefusalSentences(new Error("boom"), config, models)).toEqual([]);
   });

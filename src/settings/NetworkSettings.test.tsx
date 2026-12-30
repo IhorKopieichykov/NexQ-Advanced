@@ -36,8 +36,6 @@ describe("NetworkSettings", () => {
 
   it("says what runs in the web view and follows only the system proxy, in every mode", () => {
     render(<NetworkSettings />);
-    expect(WEB_VIEW_NOTE).toMatch(/Web Speech/);
-    expect(WEB_VIEW_NOTE).toMatch(/Azure MAI/);
     expect(WEB_VIEW_NOTE).toMatch(/update notes/);
     expect(WEB_VIEW_NOTE).toMatch(/web view/);
     expect(WEB_VIEW_NOTE).toMatch(/system proxy settings only/);

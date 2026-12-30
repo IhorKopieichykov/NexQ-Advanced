@@ -83,11 +83,10 @@ export function SpeakersCard() {
     }
   };
 
-  // Remembering voices needs the voice model on this PC (also beside Deepgram, which names the lines itself)
-  // and an engine NexQ listens to. Without them the switch cannot be turned on, and says why.
-  const engineOutOfReach = method.kind === "unavailable";
-  const needsModel = !engineOutOfReach && !modelReady;
-  const memoryBlocked = !LOCAL_SPEAKERS_AVAILABLE || engineOutOfReach || needsModel;
+  // Remembering voices needs the voice model on this PC (also beside Deepgram, which names the lines itself).
+  // Without it the switch cannot be turned on, and says why.
+  const needsModel = !modelReady;
+  const memoryBlocked = !LOCAL_SPEAKERS_AVAILABLE || needsModel;
 
   const toggleMemory = (on: boolean) => {
     setSpeakers({ recognizePeople: on });
@@ -130,7 +129,7 @@ export function SpeakersCard() {
           : t("speakers.statusNeedsModel", { size });
       break;
     case "unavailable":
-      line = method.reason === "engine_out_of_reach" ? t("speakers.statusOutOfReach", { side }) : t("speakers.statusLocalOff", { side });
+      line = t("speakers.statusLocalOff", { side });
       break;
     case "off":
       break;
@@ -174,11 +173,9 @@ export function SpeakersCard() {
             disabledReason={
               speakers.recognizePeople || !memoryBlocked
                 ? undefined
-                : engineOutOfReach
-                  ? t("people.reasonEngine")
-                  : needsModel && model
-                    ? t("people.reasonModel", { size })
-                    : undefined
+                : needsModel && model
+                  ? t("people.reasonModel", { size })
+                  : undefined
             }
           >
             <div className="flex items-center gap-2">

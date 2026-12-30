@@ -5,14 +5,6 @@
       "description": "One setting for every engine, on the Speakers & People page.",
       "help": "Labels each person on the other side as Speaker 1, 2 and so on. It is set once for all engines, on the Speakers & People page.",
       "open": "Open Speakers & People"
-    },
-    "groqPrompt": {
-      "label": "Extra prompt (optional)",
-      "description": "Spelling or style hints, up to about {{tokens}} tokens. Your Vocabulary is added after it.",
-      "help": "Hints sent to Groq with every request, such as spellings or the topic, in the language of the audio. Your Vocabulary is added after this text, inside the same {{tokens}}-token limit.",
-      "default": "Empty",
-      "placeholder": "e.g., NexQ, Tauri, WASAPI, transcription…",
-      "count": "~{{n}} tokens (max {{max}})"
     }
   },
   "accuracy": {
@@ -23,8 +15,6 @@
   "details": {
     "live": "Live",
     "filesOnly": "Files only",
-    "filesOnlyMostPcs": "Files only on most PCs",
-    "filesOnlyMostPcsHelp": "{{reason}}. It reads a finished recording well; a faster model follows a meeting better.",
     "memoryPerSide": "{{size}} memory per side",
     "languagesUnknown": "Languages: Unknown",
     "languageCount": "{{count}} languages",
@@ -35,10 +25,8 @@
   },
   "manager": {
     "loading": "Loading local models…",
-    "addFile": "Add model file…",
-    "addFileHelp": "Adds a whisper.cpp model file (.bin). NexQ tests it on a sample clip, then keeps a copy.",
     "addFolder": "Add model folder…",
-    "addFolderHelp": "Adds an ONNX model folder: a streaming zipformer, NeMo CTC or TDT, or Nemotron export. NexQ tests it on a sample clip first.",
+    "addFolderHelp": "Adds an ONNX model folder: a NeMo CTC or TDT export, such as another Parakeet. NexQ tests it on a sample clip first.",
     "notInMeeting": "Not during a meeting: the model is tested on a sample clip first.",
     "testing": "Testing the model on a sample clip, this can take a minute…",
     "dismiss": "Dismiss",
@@ -72,9 +60,7 @@
       "deleteFailed": "Failed to delete: {{error}}",
       "activated": "Activated \"{{name}}\" for {{engine}}"
     },
-    "pickFolderTitle": "Choose the folder with the ONNX model",
-    "pickFileTitle": "Choose a whisper.cpp model file",
-    "whisperFileFilter": "whisper.cpp model (ggml .bin)"
+    "pickFolderTitle": "Choose the folder with the ONNX model"
   },
   "toolbar": {
     "group": "Sort and filter models",

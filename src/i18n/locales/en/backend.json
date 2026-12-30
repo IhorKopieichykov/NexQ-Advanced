@@ -725,13 +725,12 @@
     "autoDetect": {
       "notTranscribed": "{{side}} won't be transcribed: {{name}} can't detect the language. Change it in Audio & Devices or pick a language.",
       "notTranscribedWhisper": "{{side}} won't be transcribed: the {{model}} Whisper model can't detect the language. Change it in Audio & Devices or pick a language.",
-      "refused": "Auto-detect doesn't work with {{name}}, used for {{side}}. Choose Deepgram Nova-3, Parakeet TDT 0.6B v3, Groq Whisper or Whisper API for that side, or pick a language.",
-      "refusedBoth": "Auto-detect doesn't work with the speech-to-text providers chosen for {{side}} and {{otherSide}}. Pick a language, or choose Deepgram Nova-3, Parakeet TDT 0.6B v3, Groq Whisper, Whisper API or a multilingual Whisper model for them.",
+      "refused": "Auto-detect doesn't work with {{name}}, used for {{side}}. Choose Parakeet TDT 0.6B v3, Deepgram Flux Multilingual or Cartesia for that side, or pick a language.",
+      "refusedBoth": "Auto-detect doesn't work with the speech-to-text providers chosen for {{side}} and {{otherSide}}. Pick a language, or choose Parakeet TDT 0.6B v3, Deepgram Flux Multilingual or Cartesia for them.",
       "refusedWhisper": "Auto-detect doesn't work with the {{model}} Whisper model, used for {{side}}. Choose a multilingual Whisper model (Tiny, Base, Small, Medium or Large v3 Turbo), or pick a language."
     },
     "cartesiaKeyInvalid": "The Cartesia API key contains invalid characters. Check it in Settings, STT Providers.",
     "cartesiaKeyRefused": "Cartesia refused the API key or account. Check it in Settings, STT Providers.",
-    "comFailed": "Windows Speech could not start.",
     "connectFailed": "Couldn't connect to {{provider}}: {{reason}}",
     "connectionTestFailed": "The connection test failed: {{reason}}",
     "endpointHost": "The Whisper endpoint is missing a host name.",
@@ -757,7 +756,6 @@
     "maiRegionUnsupported": "Choose a supported Azure MAI Streaming region in Settings, STT Providers.",
     "maiSdk": "Azure MAI Streaming could not start or finish a Speech SDK session.",
     "maiSessionClosed": "The Azure MAI Streaming session is closed.",
-    "micUnavailable": "Microphone unavailable. Check Settings, Audio & Devices.",
     "notReady": "Speech-to-text isn't ready. Restart NexQ and try again.",
     "openaiRefusedKey": "OpenAI refused the key (HTTP {{status}}).",
     "rateLimited": "{{provider}} is limiting requests right now. Wait a moment and try again.",
@@ -771,14 +769,6 @@
     "serverUnreachable": "Couldn't reach {{url}}. Is the server running?",
     "startFailed": "Couldn't start speech-to-text: {{reason}}",
     "unknownProvider": "NexQ doesn't know the speech-to-text provider \"{{provider}}\".",
-    "winKeepsTimingOut": "Windows Speech keeps timing out. Try a different speech-to-text provider for this device.",
-    "winLanguageUnavailable": "Windows Speech language '{{language}}' is unavailable. Install that speech language pack in Settings > Time & Language > Speech, or use Deepgram for this language.",
-    "winLanguageUnsupported": "Language '{{language}}' is not supported for dictation. Install the speech language pack in Settings > Time & Language > Speech.",
-    "winNetworkFailure": "Network error while preparing speech recognition. Online speech recognition may be disabled. Go to Settings > Privacy & Security > Speech.",
-    "winPrivacyPolicy": "The speech privacy policy is not accepted. Go to Settings > Privacy & Security > Speech and turn on Online speech recognition.",
-    "winSessionEnded": "Windows Speech stopped listening: {{reason}}",
-    "winSetupFailed": "Windows Speech setup failed ({{status}}). Speech recognition may not produce results.",
-    "winSpeechUnavailable": "Windows Speech Recognition is not available. You may need to install the language pack in Settings > Time & Language > Speech.",
     "writeError": "Couldn't send audio to the speech service: {{reason}}"
   },
   "transcript": {

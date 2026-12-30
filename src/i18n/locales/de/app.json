@@ -344,15 +344,7 @@
       "them": "Der Ton der anderen Seite ist wieder da."
     },
     "keepsSetup": "Ihr Meeting behält die aktuelle Einrichtung.",
-    "switchFailed": "Die Spracherkennung konnte nicht gewechselt werden: {{error}}",
-    "side": {
-      "you": "Ich",
-      "them": "Andere",
-      "room": "Raum"
-    },
-    "webSpeechAdvice": "Wählen Sie eine Sprache (sie gilt sofort) oder einen anderen Anbieter für „{{side}}“.",
-    "webSpeechStopped": "Transkription für „{{side}}“ beendet: Web Speech kann die Sprache nicht erkennen. {{advice}}",
-    "webSpeechNotStarted": "„{{side}}“ wird nicht transkribiert: Web Speech kann die Sprache nicht erkennen. {{advice}}"
+    "switchFailed": "Die Spracherkennung konnte nicht gewechselt werden: {{error}}"
   },
   "scope": {
     "chip": {

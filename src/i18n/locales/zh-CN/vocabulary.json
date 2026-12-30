@@ -17,7 +17,6 @@
   "used": {
     "deepgram_other": "{{engine}}：{{count}} 个关键词（前 {{max}} 个）。",
     "deepgramNoList": "{{engine}} 没有关键词。请在“STT 提供商”中选择 Nova-3 或 Flux。",
-    "whisper": "{{engine}}：作为提示词发送，{{total}} 个词条中的 {{n}} 个（约 {{tokens}} 个 Token）。",
     "noList": "{{engine}} 无法使用词表。",
     "notTranscribed": "线下会议中不会转录。"
   },
@@ -28,26 +27,12 @@
     "deepgramDetail": "使用前 {{max}} 个。",
     "deepgramDetailCount": "使用前 {{max}} 个：你的 {{total}} 个中的 {{n}} 个。",
     "deepgramNoList": "你的 Deepgram 模型没有关键词。请在“STT 提供商”中选择 Nova-3 或 Flux。",
-    "groqName": "Groq Whisper 和兼容 OpenAI 的 Whisper",
-    "groqDetail": "作为提示词发送，约 {{tokens}} 个 Token。你的额外提示词文本在前，然后是列表。",
-    "groqDetailCount": "作为提示词发送，约 {{tokens}} 个 Token：{{total}} 个中的 {{n}} 个。你的额外提示词文本在前，然后是列表。",
-    "whisperName": "本地 Whisper（whisper.cpp）",
-    "whisperDetail": "作为起始提示词发送，约 {{tokens}} 个 Token。",
-    "whisperDetailCount": "作为起始提示词发送，约 {{tokens}} 个 Token：{{total}} 个中的 {{n}} 个。",
     "aiName": "AI 回答、摘要和聊天",
     "unsupported": "不支持",
-    "azure": "Azure Speech",
-    "azureWhy": "其语音转文字网页 API 不支持短语列表",
-    "mai": "Azure MAI Transcribe",
-    "maiWhy": "它不接受短语列表",
     "cartesia": "Cartesia",
     "cartesiaWhy": "它不接受词表",
-    "local": "本地流式模型（Zipformer、Nemotron、Parakeet、Sherpa）",
-    "localWhy": "无法为它们指定要优先识别的词",
-    "webSpeech": "Web Speech",
-    "webSpeechWhy": "浏览器的语音引擎在这里不接受列表",
-    "windows": "Windows Speech",
-    "windowsWhy": "Windows 引擎在这里不接受列表"
+    "local": "本地模型（Parakeet）",
+    "localWhy": "无法为它们指定要优先识别的词"
   },
   "scope": {
     "label": "列表",
@@ -133,10 +118,5 @@
     "noModel": "此 Deepgram 模型不接受关键词。Nova-3 和 Flux 可以。它们来自你的词汇表。",
     "edit": "编辑词汇表",
     "editHelp": "打开“设置”中的“词汇表”，列表就存放在那里。"
-  },
-  "engine": {
-    "whisperLocal": "此电脑上的 Whisper",
-    "zipformerLocal": "此电脑上的 Zipformer",
-    "nemotronLocal": "此电脑上的 Nemotron"
   }
 }

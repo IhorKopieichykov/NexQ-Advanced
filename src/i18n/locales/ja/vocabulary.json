@@ -17,7 +17,6 @@
   "used": {
     "deepgram_other": "{{engine}}: キーワード{{count}}個（最初の{{max}}個）。",
     "deepgramNoList": "{{engine}}にはキーワードがありません。「STTプロバイダー」で、Nova-3またはFluxを選択してください。",
-    "whisper": "{{engine}}: プロンプトとして送信、{{total}}語のうち{{n}}語（約{{tokens}}トークン）。",
     "noList": "{{engine}}は、単語の一覧を使えません。",
     "notTranscribed": "対面の会議では、文字起こしされません。"
   },
@@ -28,26 +27,12 @@
     "deepgramDetail": "最初の{{max}}個を使用します。",
     "deepgramDetailCount": "最初の{{max}}個を使用します。全{{total}}個のうち{{n}}個です。",
     "deepgramNoList": "使用中のDeepgramのモデルには、キーワードがありません。「STTプロバイダー」で、Nova-3またはFluxを選択してください。",
-    "groqName": "Groq WhisperとOpenAI互換のWhisper",
-    "groqDetail": "プロンプトとして、約{{tokens}}トークンを送信します。追加のプロンプトのテキストが先で、その後に一覧が続きます。",
-    "groqDetailCount": "プロンプトとして、約{{tokens}}トークン（{{total}}語のうち{{n}}語）を送信します。追加のプロンプトのテキストが先で、その後に一覧が続きます。",
-    "whisperName": "ローカルのWhisper（whisper.cpp）",
-    "whisperDetail": "開始時のプロンプトとして、約{{tokens}}トークンを送信します。",
-    "whisperDetailCount": "開始時のプロンプトとして、約{{tokens}}トークン（{{total}}語のうち{{n}}語）を送信します。",
     "aiName": "AIの回答、要約、チャット",
     "unsupported": "非対応",
-    "azure": "Azure Speech",
-    "azureWhy": "音声認識のWeb APIに、フレーズ一覧がありません",
-    "mai": "Azure MAI Transcribe",
-    "maiWhy": "フレーズ一覧を受け付けません",
     "cartesia": "Cartesia",
     "cartesiaWhy": "単語の一覧を受け付けません",
-    "local": "ローカルのストリーミングモデル（Zipformer、Nemotron、Parakeet、Sherpa）",
-    "localWhy": "優先する語を指定できません",
-    "webSpeech": "Web Speech",
-    "webSpeechWhy": "ブラウザーの音声エンジンは、ここでは一覧を受け付けません",
-    "windows": "Windows Speech",
-    "windowsWhy": "Windowsのエンジンは、ここでは一覧を受け付けません"
+    "local": "ローカルモデル（Parakeet）",
+    "localWhy": "優先する語を指定できません"
   },
   "scope": {
     "label": "一覧",
@@ -133,10 +118,5 @@
     "noModel": "このDeepgramのモデルは、キーワードを受け付けません。Nova-3とFluxは受け付けます。キーワードは語彙から取り込まれます。",
     "edit": "語彙を編集",
     "editHelp": "設定の「語彙」を開きます。一覧はそこにあります。"
-  },
-  "engine": {
-    "whisperLocal": "このPC上のWhisper",
-    "zipformerLocal": "このPC上のZipformer",
-    "nemotronLocal": "このPC上のNemotron"
   }
 }

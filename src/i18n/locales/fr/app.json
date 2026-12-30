@@ -350,15 +350,7 @@
       "them": "L'audio de l'autre partie est de retour."
     },
     "keepsSetup": "Votre réunion garde sa configuration actuelle.",
-    "switchFailed": "Impossible de changer de reconnaissance vocale : {{error}}",
-    "side": {
-      "you": "Vous",
-      "them": "Autres",
-      "room": "Salle"
-    },
-    "webSpeechAdvice": "Choisissez une langue (elle s'applique tout de suite) ou un autre fournisseur pour « {{side}} ».",
-    "webSpeechStopped": "Transcription arrêtée pour « {{side}} » : Web Speech ne peut pas détecter la langue. {{advice}}",
-    "webSpeechNotStarted": "Pas de transcription pour « {{side}} » : Web Speech ne peut pas détecter la langue. {{advice}}"
+    "switchFailed": "Impossible de changer de reconnaissance vocale : {{error}}"
   },
   "scope": {
     "chip": {

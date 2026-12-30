@@ -338,15 +338,7 @@
       "them": "相手側の音声が復旧しました。"
     },
     "keepsSetup": "会議は現在の設定のまま続行します。",
-    "switchFailed": "音声認識を切り替えられませんでした：{{error}}",
-    "side": {
-      "you": "自分",
-      "them": "相手",
-      "room": "会場"
-    },
-    "webSpeechAdvice": "言語を選択する（すぐに適用されます）か、「{{side}}」に別のプロバイダーを選択してください。",
-    "webSpeechStopped": "「{{side}}」の文字起こしを停止しました。Web Speechは言語を検出できません。{{advice}}",
-    "webSpeechNotStarted": "「{{side}}」は文字起こしされません。Web Speechは言語を検出できません。{{advice}}"
+    "switchFailed": "音声認識を切り替えられませんでした：{{error}}"
   },
   "scope": {
     "chip": {

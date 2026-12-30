@@ -19,7 +19,6 @@
     "deepgram_one": "{{engine}}: {{count}} keyterm (first {{max}}).",
     "deepgram_other": "{{engine}}: {{count}} keyterms (first {{max}}).",
     "deepgramNoList": "{{engine}} has no keyterms. Choose Nova-3 or Flux in STT Providers.",
-    "whisper": "{{engine}}: sent as the prompt, {{n}} of {{total}} terms (about {{tokens}} tokens).",
     "noList": "{{engine}} can't use a word list.",
     "notTranscribed": "Not transcribed in a meeting in person."
   },
@@ -30,26 +29,12 @@
     "deepgramDetail": "Uses the first {{max}}.",
     "deepgramDetailCount": "Uses the first {{max}}: {{n}} of your {{total}}.",
     "deepgramNoList": "Your Deepgram model has no keyterms. Choose Nova-3 or Flux in STT Providers.",
-    "groqName": "Groq Whisper and OpenAI-compatible Whisper",
-    "groqDetail": "Sent as the prompt, about {{tokens}} tokens. Your extra prompt text comes first, then the list.",
-    "groqDetailCount": "Sent as the prompt, about {{tokens}} tokens: {{n}} of {{total}}. Your extra prompt text comes first, then the list.",
-    "whisperName": "Local Whisper (whisper.cpp)",
-    "whisperDetail": "Sent as the starting prompt, about {{tokens}} tokens.",
-    "whisperDetailCount": "Sent as the starting prompt, about {{tokens}} tokens: {{n}} of {{total}}.",
     "aiName": "AI answers, summaries and chat",
     "unsupported": "Not supported",
-    "azure": "Azure Speech",
-    "azureWhy": "its speech-to-text web API has no phrase list",
-    "mai": "Azure MAI Transcribe",
-    "maiWhy": "it takes no phrase list",
     "cartesia": "Cartesia",
     "cartesiaWhy": "it takes no word list",
-    "local": "Local streaming models (Zipformer, Nemotron, Parakeet, Sherpa)",
-    "localWhy": "they cannot be given words to favour",
-    "webSpeech": "Web Speech",
-    "webSpeechWhy": "the browser's speech engine takes no list here",
-    "windows": "Windows Speech",
-    "windowsWhy": "the Windows engine takes no list here"
+    "local": "Local models (Parakeet)",
+    "localWhy": "they cannot be given words to favour"
   },
   "scope": {
     "label": "List",
@@ -144,10 +129,5 @@
     "noModel": "This Deepgram model takes no keyterms. Nova-3 and Flux do. They come from your Vocabulary.",
     "edit": "Edit vocabulary",
     "editHelp": "Opens Settings, Vocabulary, where the list lives."
-  },
-  "engine": {
-    "whisperLocal": "Whisper on this PC",
-    "zipformerLocal": "Zipformer on this PC",
-    "nemotronLocal": "Nemotron on this PC"
   }
 }

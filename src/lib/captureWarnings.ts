@@ -1,5 +1,5 @@
 // The backend refuses Auto-detect for a side with a code (`stt.autoDetect.refused`,
-// `stt.autoDetect.refusedWhisper`, `stt.autoDetect.refusedBoth`) and names the side or sides in its
+// `stt.autoDetect.refusedBoth`) and names the side or sides in its
 // params (`side`, and `otherSide` when both are refused). The window decides by the code, and builds the
 // sentences of a refused swap from the config, in the UI language, because the toast leaves out the
 // advice (the settings screens say it).
@@ -29,9 +29,7 @@ export function currentAutoDetectModels(): AutoDetectModels {
   const s = useConfigStore.getState();
   return {
     deepgram: s.deepgramConfig.model,
-    whisperCpp: s.activeWhisperModel,
     parakeet: s.activeModelPerEngine.parakeet_tdt,
-    ortStreaming: s.activeModelPerEngine.ort_streaming,
   };
 }
 

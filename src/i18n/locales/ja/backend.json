@@ -724,13 +724,12 @@
     "autoDetect": {
       "notTranscribed": "{{side}}の音声は文字起こしされません。{{name}}では言語を自動検出できません。「音声とデバイス」で変更するか、言語を選択してください。",
       "notTranscribedWhisper": "{{side}}の音声は文字起こしされません。Whisperモデル「{{model}}」では言語を自動検出できません。「音声とデバイス」で変更するか、言語を選択してください。",
-      "refused": "{{side}}に使用している「{{name}}」では、言語の自動検出は使えません。その側には、Deepgram Nova-3、Parakeet TDT 0.6B v3、Groq Whisper、Whisper APIのいずれかを選ぶか、言語を選択してください。",
-      "refusedBoth": "{{side}}と{{otherSide}}に選択した音声認識プロバイダーでは、言語の自動検出は使えません。言語を選択するか、Deepgram Nova-3、Parakeet TDT 0.6B v3、Groq Whisper、Whisper API、または多言語対応のWhisperモデルを選択してください。",
+      "refused": "{{side}}に使用している「{{name}}」では、言語の自動検出は使えません。その側には、Parakeet TDT 0.6B v3、Deepgram Flux Multilingual、Cartesiaのいずれかを選ぶか、言語を選択してください。",
+      "refusedBoth": "{{side}}と{{otherSide}}に選択した音声認識プロバイダーでは、言語の自動検出は使えません。言語を選択するか、Parakeet TDT 0.6B v3、Deepgram Flux Multilingual、Cartesiaのいずれかを選択してください。",
       "refusedWhisper": "{{side}}に使用しているWhisperモデル「{{model}}」では、言語の自動検出は使えません。多言語対応のWhisperモデル（Tiny、Base、Small、Medium、Large v3 Turbo）を選択するか、言語を選択してください。"
     },
     "cartesiaKeyInvalid": "CartesiaのAPIキーに無効な文字が含まれています。設定の「STTプロバイダー」で確認してください。",
     "cartesiaKeyRefused": "CartesiaがAPIキーまたはアカウントを拒否しました。設定の「STTプロバイダー」で確認してください。",
-    "comFailed": "Windows Speechを開始できませんでした。",
     "connectFailed": "{{provider}}に接続できませんでした。{{reason}}",
     "connectionTestFailed": "接続テストに失敗しました。{{reason}}",
     "endpointHost": "Whisperのエンドポイントにホスト名がありません。",
@@ -756,7 +755,6 @@
     "maiRegionUnsupported": "設定の「STTプロバイダー」で、対応しているAzure MAI Streamingのリージョンを選択してください。",
     "maiSdk": "Azure MAI Streamingが、Speech SDKのセッションを開始できないか、完了できませんでした。",
     "maiSessionClosed": "Azure MAI Streamingのセッションは終了しました。",
-    "micUnavailable": "マイクを使用できません。設定の「音声とデバイス」を確認してください。",
     "notReady": "音声認識の準備ができていません。NexQを再起動して、もう一度お試しください。",
     "openaiRefusedKey": "OpenAIがキーを拒否しました（HTTP {{status}}）。",
     "rateLimited": "{{provider}}が現在リクエストを制限しています。しばらく待ってから、もう一度お試しください。",
@@ -770,14 +768,6 @@
     "serverUnreachable": "「{{url}}」に接続できませんでした。サーバーは起動していますか。",
     "startFailed": "音声認識を開始できませんでした。{{reason}}",
     "unknownProvider": "NexQは音声認識プロバイダー「{{provider}}」を認識できません。",
-    "winKeepsTimingOut": "Windows Speechのタイムアウトが繰り返し発生しています。このデバイスには、別の音声認識プロバイダーをお試しください。",
-    "winLanguageUnavailable": "Windows Speechの言語「{{language}}」を利用できません。設定 > 時刻と言語 > 音声で、その音声言語パックをインストールするか、この言語にはDeepgramを使用してください。",
-    "winLanguageUnsupported": "言語「{{language}}」は音声入力に対応していません。設定 > 時刻と言語 > 音声で、音声言語パックをインストールしてください。",
-    "winNetworkFailure": "音声認識の準備中にネットワークエラーが発生しました。オンライン音声認識が無効になっている可能性があります。設定 > プライバシーとセキュリティ > 音声認識を開いてください。",
-    "winPrivacyPolicy": "音声に関するプライバシーポリシーに同意していません。設定 > プライバシーとセキュリティ > 音声認識を開き、オンライン音声認識をオンにしてください。",
-    "winSessionEnded": "Windows Speechが聞き取りを停止しました。{{reason}}",
-    "winSetupFailed": "Windows Speechのセットアップに失敗しました（{{status}}）。音声認識の結果が得られない可能性があります。",
-    "winSpeechUnavailable": "Windows Speech Recognitionを利用できません。設定 > 時刻と言語 > 音声で、言語パックをインストールする必要がある場合があります。",
     "writeError": "音声認識サービスに音声を送信できませんでした。{{reason}}"
   },
   "transcript": {

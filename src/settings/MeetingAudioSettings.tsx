@@ -5,7 +5,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { useConfigStore } from "../stores/configStore";
 import { useMeetingStore } from "../stores/meetingStore";
 import { useLiveAudioConfig } from "../stores/liveAudioConfig";
-import { freshInstallAudioConfig } from "../lib/freshInstall";
+import { FRESH_INSTALL_MODEL, freshInstallAudioConfig } from "../lib/freshInstall";
 import { skipYouStt } from "../lib/audioMode";
 import {
   AUTO_STT_LANGUAGE,
@@ -17,7 +17,6 @@ import {
 } from "../lib/sttLanguages";
 import { sideLanguageProblems, updatePartyConfig } from "../lib/sideLanguage";
 import { listAudioDevices, setRecordingEnabled, hasApiKey, listLocalSTTEngines } from "../lib/ipc";
-import { hasSttCredential } from "../lib/whisperApi";
 import { showToast } from "../stores/toastStore";
 import type {
   AudioDeviceList,
@@ -26,20 +25,15 @@ import type {
   PartyAudioConfig,
   STTProviderType,
 } from "../lib/types";
-import { STT_GROUPS, sttEngineOffered, sttGroup, sttGroupMenuLabel, type SttGroupId } from "../lib/sttGroups";
+import { enginesIn, needsModel, STT_GROUPS, sttEngine, sttGroupMenuLabel, type SttEngine, type SttGroupId } from "../lib/sttEngines";
 import { useSttSetupIssues } from "../hooks/useSttSetupIssues";
-import { sttSetupBlockMessage, sttSetupShort, type SttSetupIssue } from "../lib/sttSetup";
-import { whisperLiveNote } from "../lib/whisperLive";
+import { modelReady, sttSetupBlockMessage, sttSetupShort, type SttSetupIssue } from "../lib/sttSetup";
 import i18n, { useT } from "../i18n";
-import { HelpTip, Select, SettingRow, Switch, Tooltip, type SelectOption } from "../ui";
+import { HelpTip, Select, SettingRow, Switch, type SelectOption } from "../ui";
 import {
   Mic,
   Volume2,
-  Monitor,
-  Globe,
-  HardDrive,
   Cloud,
-  Zap,
   ChevronDown,
   CheckCircle,
   AlertTriangle,
@@ -55,133 +49,17 @@ import { isSideDevice, isSound, meterFill, themLevel, youLevel } from "../lib/au
 import { Cell } from "./PartyCell";
 import { TruncatedText } from "../ui/TruncatedText";
 
-// STT provider options (whisper_cpp is a live engine: voice-activity detection plus fast passes)
-const STT_OPTIONS: {
-  value: STTProviderType;
-  label: string;
-  shortLabel: string;
-  icon: React.ReactNode;
-  requiresKey: boolean;
-  inputOnly?: boolean;
-  requiresDownload?: string;
-}[] = [
-  {
-    value: "web_speech",
-    label: "Web Speech",
-    shortLabel: "Web Speech",
-    icon: <Globe className="h-3.5 w-3.5" />,
-    requiresKey: false,
-    inputOnly: true,
-  },
-  {
-    value: "windows_native",
-    label: "Windows Speech",
-    shortLabel: "Windows Speech",
-    icon: <Monitor className="h-3.5 w-3.5" />,
-    requiresKey: false,
-    inputOnly: true,
-  },
-  { value: "gigaam", label: "GigaAM Streaming", shortLabel: "GigaAM", icon: <Cpu className="h-3.5 w-3.5" />, requiresKey: false, requiresDownload: "gigaam" },
-  {
-    value: "sherpa_onnx",
-    label: "Sherpa-ONNX",
-    shortLabel: "Sherpa-ONNX",
-    icon: <HardDrive className="h-3.5 w-3.5" />,
-    requiresKey: false,
-    requiresDownload: "sherpa_onnx",
-  },
-  {
-    value: "ort_streaming",
-    label: "ORT Streaming",
-    shortLabel: "ORT",
-    icon: <Zap className="h-3.5 w-3.5" />,
-    requiresKey: false,
-    requiresDownload: "ort_streaming",
-  },
-  {
-    value: "parakeet_tdt",
-    get label() {
-      return i18n.t("audio:provider.parakeetBest");
-    },
-    shortLabel: "Parakeet",
-    icon: <Cpu className="h-3.5 w-3.5" />,
-    requiresKey: false,
-    requiresDownload: "parakeet_tdt",
-  },
-  {
-    value: "whisper_cpp",
-    label: "Whisper.cpp",
-    shortLabel: "Whisper.cpp",
-    icon: <HardDrive className="h-3.5 w-3.5" />,
-    requiresKey: false,
-    requiresDownload: "whisper_cpp",
-  },
-  {
-    value: "deepgram",
-    label: "Deepgram",
-    shortLabel: "Deepgram",
-    icon: <Cloud className="h-3.5 w-3.5" />,
-    requiresKey: true,
-  },
-  {
-    value: "whisper_api",
-    label: "Whisper API",
-    shortLabel: "Whisper API",
-    icon: <Cloud className="h-3.5 w-3.5" />,
-    requiresKey: true,
-  },
-  {
-    value: "azure_speech",
-    label: "Azure Speech",
-    shortLabel: "Azure",
-    icon: <Cloud className="h-3.5 w-3.5" />,
-    requiresKey: true,
-  },
-  {
-    value: "azure_mai_streaming",
-    label: "Azure MAI Streaming",
-    shortLabel: "Azure MAI Streaming",
-    icon: <Cloud className="h-3.5 w-3.5" />,
-    requiresKey: true,
-  },
-  {
-    value: "groq_whisper",
-    label: "Groq Whisper",
-    shortLabel: "Groq",
-    icon: <Zap className="h-3.5 w-3.5" />,
-    requiresKey: true,
-  },
-  {
-    value: "cartesia",
-    label: "Cartesia",
-    shortLabel: "Cartesia",
-    icon: <Cloud className="h-3.5 w-3.5" />,
-    requiresKey: true,
-  },
-];
-
 /** Green stays on this computer, blue goes online. */
 const groupColor = (id: SttGroupId) => (id === "device" ? "text-emerald-500" : "text-blue-500");
 
-function GroupIcon({ id }: { id: SttGroupId }) {
-  const Icon = id === "device" ? HardDrive : id === "builtin" ? Globe : Cloud;
-  return <Icon className={`h-2.5 w-2.5 ${groupColor(id)}`} />;
+function GroupIcon({ id, className }: { id: SttGroupId; className: string }) {
+  const Icon = id === "device" ? Cpu : Cloud;
+  return <Icon className={className} aria-hidden="true" />;
 }
 
-// ── Web Speech / Windows Speech mutual exclusion ──
-// These providers capture from the OS default mic via a single SpeechRecognition instance.
-// Only one can be active across both parties at any time.
-const EXCLUSIVE_PROVIDERS: STTProviderType[] = ["web_speech", "windows_native"];
-
-const EXCLUSIVE_FALLBACK_ORDER: STTProviderType[] = [
-  "deepgram", "groq_whisper", "whisper_api", "azure_speech", "azure_mai_streaming", "cartesia",
-  "sherpa_onnx", "ort_streaming", "parakeet_tdt",
-];
-
-
-function isExclusiveProvider(provider: string): boolean {
-  return EXCLUSIVE_PROVIDERS.includes(provider as STTProviderType);
-}
+/** The engine's name in this screen: Parakeet is marked as the best one that runs on this computer. */
+const engineLabel = (engine: SttEngine): string =>
+  engine.id === "parakeet_tdt" ? i18n.t("audio:provider.parakeetBest") : engine.label;
 
 // ── Party color config — must use full Tailwind class strings (no interpolation) ──
 const PARTY_CONFIG = {
@@ -226,10 +104,8 @@ export function MeetingAudioSettings() {
   const [loadingDevices, setLoadingDevices] = useState(true);
   const [apiKeyStatus, setApiKeyStatus] = useState<Record<string, boolean>>({});
   const [localEngines, setLocalEngines] = useState<LocalSTTEngineInfo[]>([]);
-  const activeWhisperModel = useConfigStore((s) => s.activeWhisperModel);
   const setupIssues = useSttSetupIssues();
   const activeParakeetModel = useConfigStore((s) => s.activeModelPerEngine.parakeet_tdt);
-  const activeOrtStreamingModel = useConfigStore((s) => s.activeModelPerEngine.ort_streaming);
   const deepgramModel = useConfigStore((s) => s.deepgramConfig.model);
   const inPerson = useMeetingStore((s) => skipYouStt(s.audioMode));
 
@@ -246,7 +122,7 @@ export function MeetingAudioSettings() {
   const live = useLiveAudioConfig();
   const shown: MeetingAudioConfig = inPerson && live ? live : config;
 
-  const autoModels = { deepgram: deepgramModel, whisperCpp: activeWhisperModel, parakeet: activeParakeetModel, ortStreaming: activeOrtStreamingModel };
+  const autoModels = { deepgram: deepgramModel, parakeet: activeParakeetModel };
   // Each side is judged by its own language: its pick, else the shared one.
   const youLanguage = sideLanguage(config.you, sttLanguage);
   const themLanguage = sideLanguage(config.them, sttLanguage);
@@ -299,18 +175,8 @@ export function MeetingAudioSettings() {
   }
 
   async function checkApiKeys() {
-    const providers = ["deepgram", "whisper_api", "azure_speech", "azure_mai_streaming", "groq_whisper", "cartesia"];
     const status: Record<string, boolean> = {};
-    for (const p of providers) {
-      try {
-        status[p] = await hasSttCredential(p);
-        if (p === "azure_mai_streaming" && status[p]) {
-          status[p] = await hasApiKey("azure_mai_streaming_region");
-        }
-      } catch {
-        status[p] = false;
-      }
-    }
+    for (const { id } of enginesIn("cloud")) status[id] = await hasApiKey(id).catch(() => false);
     setApiKeyStatus(status);
   }
 
@@ -406,12 +272,7 @@ export function MeetingAudioSettings() {
             ? t(unsupportedAutoChannels.length > 1 ? "language.autoWontWorkMany" : "language.autoWontWorkOne", {
                 sides: unsupportedAutoChannels.join(` ${t("language.and")} `),
               })
-            : (
-                (!inPerson && youLanguage === AUTO_STT_LANGUAGE && config.you.stt_provider === "azure_mai_streaming") ||
-                (themLanguage === AUTO_STT_LANGUAGE && config.them.stt_provider === "azure_mai_streaming")
-              )
-              ? t("language.autoMai")
-              : t("language.autoSwitching")}
+            : t("language.autoSwitching")}
         </p>
       )}
 
@@ -428,10 +289,7 @@ export function MeetingAudioSettings() {
           peak={youLevel(config.you, devices, peaks)}
           deviceRow={<Cell row={2} className="pt-2">{youDeviceRow}</Cell>}
           apiKeyStatus={apiKeyStatus}
-          activeWhisperModel={activeWhisperModel}
           localEngines={localEngines}
-          otherPartyProvider={config.them.stt_provider}
-          otherPartyLabel={themName}
           setupIssue={setupIssues.you}
           autoProblem={youAutoProblem}
           languageHint={youProblems.hint}
@@ -454,10 +312,7 @@ export function MeetingAudioSettings() {
           peak={themLevel({ them: config.them, source: themSource, status: themStatus, devices, apps, levels: peaks })}
           deviceRow={<ThemListenTo them={shown.them} devices={devices} loadingDevices={loadingDevices} inPerson={inPerson} disabled={controlsDisabled} />}
           apiKeyStatus={apiKeyStatus}
-          activeWhisperModel={activeWhisperModel}
           localEngines={localEngines}
-          otherPartyProvider={config.you.stt_provider}
-          otherPartyLabel={youName}
           setupIssue={setupIssues.them}
           autoProblem={themAutoProblem}
           languageHint={themProblems.hint}
@@ -551,10 +406,7 @@ function PartyPanel({
   peak,
   deviceRow,
   apiKeyStatus,
-  activeWhisperModel,
   localEngines,
-  otherPartyProvider,
-  otherPartyLabel,
   setupIssue,
   autoProblem,
   languageHint,
@@ -577,10 +429,7 @@ function PartyPanel({
   /** The control for this side's source: a device list for You, "Listen to" for Them. */
   deviceRow: React.ReactNode;
   apiKeyStatus: Record<string, boolean>;
-  activeWhisperModel: string | null;
   localEngines: LocalSTTEngineInfo[];
-  otherPartyProvider: STTProviderType | null;
-  otherPartyLabel: string;
   /** This side's saved engine cannot run: it is kept, and the meeting will not start on it. */
   setupIssue?: SttSetupIssue;
   /** Why Auto-detect won't work for this side, when it is selected. */
@@ -608,22 +457,12 @@ function PartyPanel({
   const barWidth = isActive ? Math.min(100, Math.round(scaledLv * 100)) : 0;
 
   function handleProviderChange(newProvider: STTProviderType) {
-    const updates: Partial<PartyAudioConfig> = { stt_provider: newProvider };
-    if (newProvider === "sherpa_onnx" || newProvider === "ort_streaming" || newProvider === "parakeet_tdt") {
-      // Use per-engine active model, falling back to legacy activeWhisperModel
-      const activeModelPerEngine = useConfigStore.getState().activeModelPerEngine;
-      const DEFAULT_MODEL_PER_ENGINE: Record<string, string> = {
-        sherpa_onnx: "streaming-zipformer-en-20M",
-        ort_streaming: "zipformer-en-20M",
-        parakeet_tdt: "parakeet-tdt-0.6b-v3-int8",
-      };
-      const engineModel = activeModelPerEngine[newProvider]
-        ?? DEFAULT_MODEL_PER_ENGINE[newProvider]
-        ?? activeWhisperModel;
-      if (engineModel) updates.local_model_id = engineModel;
-    } else {
-      updates.local_model_id = newProvider === "whisper_cpp" ? activeWhisperModel ?? undefined : undefined;
-    }
+    const updates: Partial<PartyAudioConfig> = {
+      stt_provider: newProvider,
+      local_model_id: needsModel(newProvider)
+        ? useConfigStore.getState().activeModelPerEngine[newProvider] ?? FRESH_INSTALL_MODEL
+        : undefined,
+    };
     // Dev log: provider change
     import("../stores/devLogStore").then(({ useDevLogStore }) => {
       useDevLogStore.getState().addEntry(
@@ -699,11 +538,8 @@ function PartyPanel({
           <ProviderSelect
             ariaLabel={t("party.sttLabel", { side: sideName })}
             value={party.stt_provider}
-            isInput={party.is_input_device}
             apiKeyStatus={apiKeyStatus}
             localEngines={localEngines}
-            otherPartyProvider={otherPartyProvider}
-            otherPartyLabel={otherPartyLabel}
             disabled={disabled}
             onChange={handleProviderChange}
           />
@@ -732,40 +568,12 @@ function PartyPanel({
 
       {/* Notes and warnings about this side (row 7) */}
       <Cell row={7} className="flex flex-col gap-2 pt-1">
-        {party.stt_provider === "gigaam" && (
-          <SettingRow
-            label={t("party.gigaamInterval")}
-            layout="stacked"
-            help={{ body: t("party.gigaamIntervalHelp"), defaultValue: t("party.gigaamIntervalDefault") }}
-          >
-            <Select
-              label={t("party.gigaamIntervalLabel", { side: sideName })}
-              value={String(party.gigaam_context_ms ?? 160)}
-              onChange={(value) => onChange({ gigaam_context_ms: Number(value) as 160 | 320 | 640 })}
-              disabled={disabled}
-              options={[
-                { value: "160", label: t("party.gigaamInterval160") },
-                { value: "320", label: t("party.gigaamInterval320") },
-                { value: "640", label: t("party.gigaamInterval640") },
-              ]}
-              className="w-full"
-            />
-          </SettingRow>
-        )}
-
-        {party.stt_provider === "whisper_cpp" && (
-          <p data-testid={`whisper-live-note-${role}`} className="text-meta leading-relaxed text-muted-foreground/70">
-            {whisperLiveNote()}
-          </p>
-        )}
-
         {setupIssue && (
           <div role="alert" className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" aria-hidden="true" />
             <p className="text-meta leading-relaxed text-amber-200/80">
               <span className="font-semibold text-amber-400">{sttSetupShort()}.</span>{" "}
-              {setupIssue.short}. {sttSetupBlockMessage()}
-              {setupIssue.reason === "model" ? ` ${t("party.sttProvidersTab")}` : "."}
+              {setupIssue.short}. {sttSetupBlockMessage()} {t("party.sttProvidersTab")}
             </p>
           </div>
         )}
@@ -789,19 +597,6 @@ function PartyPanel({
             <p className="text-meta leading-relaxed text-amber-200/80">{autoProblem}</p>
           </div>
         )}
-
-        {/* Device + Provider mismatch warning */}
-        {(party.stt_provider === "web_speech" || party.stt_provider === "windows_native") &&
-          party.is_input_device &&
-          party.device_id !== "default" && (
-          <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2">
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" aria-hidden="true" />
-            <p className="text-meta leading-relaxed text-amber-200/80">
-              <span className="font-semibold text-amber-400">{t("party.overrideTitle")}</span>{" "}
-              {t("party.overrideBody", { engine: party.stt_provider === "web_speech" ? "Web Speech" : "Windows Speech" })}
-            </p>
-          </div>
-        )}
       </Cell>
     </div>
   );
@@ -812,134 +607,36 @@ function PartyPanel({
 function ProviderSelect({
   ariaLabel,
   value,
-  isInput,
   apiKeyStatus,
   localEngines,
-  otherPartyProvider,
-  otherPartyLabel,
   disabled = false,
   onChange,
 }: {
   ariaLabel: string;
   value: STTProviderType;
-  isInput: boolean;
   apiKeyStatus: Record<string, boolean>;
   localEngines: LocalSTTEngineInfo[];
-  otherPartyProvider: STTProviderType | null;
-  otherPartyLabel: string;
   disabled?: boolean;
   onChange: (val: STTProviderType) => void;
 }) {
   const t = useT("audio");
   const [open, setOpen] = useState(false);
-  const [stealTarget, setStealTarget] = useState<STTProviderType | null>(null);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     function handler(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false);
-        setStealTarget(null);
-      }
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     }
     if (open) document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, [open]);
 
-  function isLocalEngineReady(engineId: string): boolean {
-    if (localEngines.length === 0) return true; // Still loading — don't trigger fallback
-    const eng = localEngines.find((e) => e.engine === engineId);
-    if (!eng) return false;
-    return eng.models.some((m) => !m.id.startsWith("binary-") && m.is_downloaded);
-  }
-
-  function isAvailable(opt: typeof STT_OPTIONS[0]): boolean {
-    if (!sttEngineOffered(opt.value)) return false;
-    // Don't show providers that require downloads/keys even if currently selected
-    if (opt.inputOnly && !isInput) return false;
-    if (opt.requiresDownload) return isLocalEngineReady(opt.requiresDownload);
-    // If API key status hasn't loaded yet, assume available to prevent false fallbacks
-    if (opt.requiresKey) return apiKeyStatus[opt.value] ?? true;
-    return true;
-  }
-
-  function isExclusiveLocked(opt: typeof STT_OPTIONS[0]): boolean {
-    if (!isExclusiveProvider(opt.value)) return false;
-    if (!otherPartyProvider) return false;
-    return isExclusiveProvider(otherPartyProvider);
-  }
-
-  function findExclusiveFallback(): STTProviderType | null {
-    for (const provider of EXCLUSIVE_FALLBACK_ORDER) {
-      const opt = STT_OPTIONS.find(o => o.value === provider);
-      if (opt && isAvailable(opt)) return provider;
-    }
-    return null;
-  }
-
-  function handleStealConfirm() {
-    if (!stealTarget) return;
-    const freshConfig = useConfigStore.getState().meetingAudioConfig;
-    if (!freshConfig) return;
-
-    const thisRole = freshConfig.you.stt_provider === otherPartyProvider ? "them" : "you";
-    const otherRole = thisRole === "you" ? "them" : "you";
-    const otherStillExclusive = isExclusiveProvider(freshConfig[otherRole].stt_provider);
-
-    if (!otherStillExclusive) {
-      onChange(stealTarget);
-      setStealTarget(null);
-      setOpen(false);
-      return;
-    }
-
-    const fallback = findExclusiveFallback();
-    if (!fallback) {
-      showToast(t("provider.noFallback"), "error");
-      setStealTarget(null);
-      return;
-    }
-
-    const updatedConfig = { ...freshConfig };
-    updatedConfig[thisRole] = {
-      ...updatedConfig[thisRole],
-      stt_provider: stealTarget,
-      local_model_id: undefined,
-    };
-    updatedConfig[otherRole] = {
-      ...updatedConfig[otherRole],
-      stt_provider: fallback,
-      local_model_id: undefined,
-    };
-    useConfigStore.getState().setMeetingAudioConfig(updatedConfig);
-
-    const stealLabel = STT_OPTIONS.find(o => o.value === stealTarget)?.label ?? stealTarget;
-    const fallbackLabel = STT_OPTIONS.find(o => o.value === fallback)?.label ?? fallback;
-    showToast(
-      t("provider.moved", {
-        engine: stealLabel,
-        side: thisRole === "you" ? t("party.you") : t("party.them"),
-        other: otherRole === "you" ? t("party.you") : t("party.them"),
-        fallback: fallbackLabel,
-      }),
-      "info"
-    );
-
-    setStealTarget(null);
-    setOpen(false);
-  }
-
-  // A saved provider that cannot run now (its model was deleted, its key removed) is kept: the side
-  // shows "needs setup" and the meeting does not start on it. Nothing here switches it to another
-  // engine on its own, least of all an online one.
-
-  const groups = STT_GROUPS.map((group) => ({
-    ...group,
-    options: STT_OPTIONS.filter((o) => sttGroup(o.value) === group.id && isAvailable(o)),
-  })).filter((group) => group.options.length > 0);
-  const hasAny = groups.length > 0;
-
-  const current = STT_OPTIONS.find((o) => o.value === value);
+  // Only engines that can run now are offered. A saved one that can't (its model was deleted, its key removed)
+  // is kept: the side shows "needs setup" and the meeting does not start on it. Nothing here switches it to
+  // another engine on its own, least of all an online one.
+  const isAvailable = ({ id }: SttEngine) => (needsModel(id) ? modelReady(localEngines, id) : apiKeyStatus[id] ?? true);
+  const groups = STT_GROUPS.map((id) => ({ id, engines: enginesIn(id).filter(isAvailable) })).filter((g) => g.engines.length > 0);
+  const current = sttEngine(value);
 
   return (
     <div className="relative" ref={ref}>
@@ -956,8 +653,8 @@ function ProviderSelect({
             : "border-border/50 bg-background hover:border-border"
         }`}
       >
-        <span className="shrink-0 text-muted-foreground" aria-hidden="true">{current?.icon}</span>
-        <TruncatedText text={current?.label ?? value} className="flex-1 text-left font-medium" />
+        {current && <GroupIcon id={current.group} className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+        <TruncatedText text={current ? engineLabel(current) : value} className="flex-1 text-left font-medium" />
         <ChevronDown className={`h-3 w-3 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
       </button>
 
@@ -966,83 +663,36 @@ function ProviderSelect({
           {groups.map((group, i) => (
             <div key={group.id} className={i > 0 ? "border-t border-border/20" : ""}>
               <div className="flex items-center gap-1.5 border-b border-border/20 bg-muted/30 px-3 py-1.5">
-                <GroupIcon id={group.id} />
+                <GroupIcon id={group.id} className={`h-2.5 w-2.5 ${groupColor(group.id)}`} />
                 <span className="text-meta font-semibold uppercase tracking-wider text-muted-foreground">
                   {sttGroupMenuLabel(group.id)}
                 </span>
               </div>
-              {group.options.map((opt) => {
-                const locked = isExclusiveLocked(opt);
+              {group.engines.map((engine) => {
+                const selected = value === engine.id;
                 return (
                   <button
-                    key={opt.value}
+                    key={engine.id}
                     type="button"
                     onClick={() => {
-                      if (locked) {
-                        setStealTarget(opt.value);
-                      } else {
-                        onChange(opt.value);
-                        setOpen(false);
-                      }
+                      onChange(engine.id);
+                      setOpen(false);
                     }}
                     className={`flex w-full cursor-pointer items-center gap-2.5 px-3 py-2.5 text-xs transition-colors hover:bg-accent ${
-                      locked ? "opacity-50 hover:opacity-70" : ""
-                    } ${
-                      value === opt.value ? "bg-primary/5 text-primary" : "text-foreground"
+                      selected ? "bg-primary/5 text-primary" : "text-foreground"
                     }`}
                   >
-                    <span className={`shrink-0 ${value === opt.value ? "text-primary" : groupColor(group.id)}`} aria-hidden="true">
-                      {opt.icon}
-                    </span>
-                    <span className="flex-1 text-left">
-                      {opt.label}
-                      {locked && (
-                        <span className="block text-meta text-muted-foreground/50">{t("provider.inUse", { side: otherPartyLabel })}</span>
-                      )}
-                    </span>
-                    {value === opt.value && !locked && (
-                      <CheckCircle className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
-                    )}
+                    <GroupIcon id={group.id} className={`h-3.5 w-3.5 shrink-0 ${selected ? "text-primary" : groupColor(group.id)}`} />
+                    <span className="flex-1 text-left">{engineLabel(engine)}</span>
+                    {selected && <CheckCircle className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />}
                   </button>
                 );
               })}
             </div>
           ))}
 
-          {!hasAny && (
+          {groups.length === 0 && (
             <p className="px-3 py-3 text-meta text-muted-foreground">{t("provider.none")}</p>
-          )}
-
-          {stealTarget && (
-            <div className="border-t border-border/20 bg-amber-500/5 px-3 py-2.5">
-              <p className="text-meta leading-relaxed text-amber-200/80 mb-2">
-                <span className="font-semibold text-amber-400">
-                  {STT_OPTIONS.find(o => o.value === stealTarget)?.label}
-                </span>{" "}
-                {t("provider.stealPrompt", {
-                  fallback: (() => {
-                    const fb = findExclusiveFallback();
-                    return fb ? (STT_OPTIONS.find(o => o.value === fb)?.label ?? fb) : t("provider.noEngine");
-                  })(),
-                })}
-              </p>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={handleStealConfirm}
-                  className="rounded-lg bg-amber-500/20 border border-amber-500/30 px-3 py-1 text-meta font-semibold text-amber-400 hover:bg-amber-500/30 cursor-pointer"
-                >
-                  {t("provider.switch")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStealTarget(null)}
-                  className="rounded-lg bg-muted/30 px-3 py-1 text-meta font-medium text-muted-foreground hover:bg-muted/50 cursor-pointer"
-                >
-                  {t("provider.cancel")}
-                </button>
-              </div>
-            </div>
           )}
         </div>
       )}

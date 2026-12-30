@@ -5,14 +5,6 @@
       "description": "所有引擎共用一个设置，位于“说话人和人员”页面。",
       "help": "把对方的每个人标为说话人 1、2 等。它对所有引擎统一设置，位于“说话人和人员”页面。",
       "open": "打开“说话人和人员”"
-    },
-    "groqPrompt": {
-      "label": "额外提示词（可选）",
-      "description": "拼写或风格提示，最多约 {{tokens}} 个 Token。你的词汇表会添加在它后面。",
-      "help": "随每次请求发送给 Groq 的提示，例如拼写或主题，使用音频的语言书写。你的词汇表会添加在这段文字之后，两者共用同一个 {{tokens}} Token 的上限。",
-      "default": "空",
-      "placeholder": "例如：NexQ、Tauri、WASAPI、转录…",
-      "count": "约 {{n}} 个 Token（最多 {{max}}）"
     }
   },
   "accuracy": {
@@ -23,8 +15,6 @@
   "details": {
     "live": "实时",
     "filesOnly": "仅限文件",
-    "filesOnlyMostPcs": "在大多数电脑上仅限文件",
-    "filesOnlyMostPcsHelp": "{{reason}}。它能很好地读取已录好的录音，而更快的模型更适合跟随会议。",
     "memoryPerSide": "每方占用 {{size}} 内存",
     "languagesUnknown": "语言：未知",
     "languageCount": "{{count}} 种语言",
@@ -35,10 +25,8 @@
   },
   "manager": {
     "loading": "正在加载本地模型…",
-    "addFile": "添加模型文件…",
-    "addFileHelp": "添加 whisper.cpp 模型文件（.bin）。NexQ 会先用一段示例音频测试它，然后保留一份副本。",
     "addFolder": "添加模型文件夹…",
-    "addFolderHelp": "添加 ONNX 模型文件夹：流式 zipformer、NeMo CTC 或 TDT，或 Nemotron 导出文件。NexQ 会先用一段示例音频测试它。",
+    "addFolderHelp": "添加 ONNX 模型文件夹：NeMo CTC 或 TDT 导出文件，例如另一个 Parakeet。NexQ 会先用一段示例音频测试它。",
     "notInMeeting": "会议期间不可用：模型要先用一段示例音频测试。",
     "testing": "正在用一段示例音频测试模型，这可能需要一分钟…",
     "dismiss": "忽略",
@@ -72,9 +60,7 @@
       "deleteFailed": "删除失败：{{error}}",
       "activated": "已为 {{engine}} 启用“{{name}}”"
     },
-    "pickFolderTitle": "选择包含 ONNX 模型的文件夹",
-    "pickFileTitle": "选择 whisper.cpp 模型文件",
-    "whisperFileFilter": "whisper.cpp 模型（ggml .bin）"
+    "pickFolderTitle": "选择包含 ONNX 模型的文件夹"
   },
   "toolbar": {
     "group": "排序和筛选模型",

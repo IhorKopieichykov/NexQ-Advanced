@@ -1,12 +1,8 @@
 {
   "words": [
-    "Azure MAI Streaming",
-    "Azure MAI Transcribe",
-    "Distil Large v3",
     "Parakeet CTC 110M",
+    "Parakeet TDT",
     "Claude Code",
-    "Web Speech",
-    "Windows Speech",
     "NexQ",
     "Deepgram",
     "Groq",
@@ -195,12 +191,6 @@
       "reason": "Prompt text sent to the LLM and parser errors the code matches on ('No JSON array found'); not shown."
     },
     {
-      "file": "lib/azureMaiSdk.ts",
-      "kind": "prose",
-      "match": "Invalid PCM frame",
-      "reason": "An internal error for a corrupt audio frame, caught and logged; it is never shown."
-    },
-    {
       "file": "lib/changelog.ts",
       "kind": "prose",
       "match": "Changelog request failed",
@@ -234,42 +224,6 @@
       "kind": "prose",
       "match": "Ctrl ",
       "reason": "Key chords shown as typed on the keyboard (Ctrl Shift 8), not sentences."
-    },
-    {
-      "file": "components/ServiceStatusBar.tsx",
-      "kind": "label",
-      "match": [
-        "GigaAM Streaming",
-        "Sherpa-ONNX",
-        "ORT Streaming",
-        "Parakeet TDT",
-        "Azure Speech"
-      ],
-      "reason": "Names of engines, models and apps as their makers write them; not translated."
-    },
-    {
-      "file": "settings/MeetingAudioSettings.tsx",
-      "kind": "label",
-      "match": [
-        "GigaAM Streaming",
-        "GigaAM",
-        "Sherpa-ONNX",
-        "ORT",
-        "Azure Speech"
-      ],
-      "reason": "Names of engines, models and apps as their makers write them; not translated."
-    },
-    {
-      "file": "settings/STTSettings.tsx",
-      "kind": "label",
-      "match": [
-        "GigaAM Streaming",
-        "Sherpa-ONNX",
-        "ORT Streaming",
-        "Parakeet TDT",
-        "Azure Speech"
-      ],
-      "reason": "Names of engines, models and apps as their makers write them; not translated."
     },
     {
       "file": "settings/SttDeepgramCard.tsx",

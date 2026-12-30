@@ -5,14 +5,6 @@
       "description": "Uma única configuração para todos os mecanismos, na página Falantes e pessoas.",
       "help": "Identifica cada pessoa do outro lado como Falante 1, 2 e assim por diante. É definido uma só vez para todos os mecanismos, na página Falantes e pessoas.",
       "open": "Abrir Falantes e pessoas"
-    },
-    "groqPrompt": {
-      "label": "Prompt extra (opcional)",
-      "description": "Dicas de grafia ou estilo, até cerca de {{tokens}} tokens. Seu Vocabulário é adicionado depois dele.",
-      "help": "Dicas enviadas ao Groq a cada solicitação, como grafias ou o assunto, no idioma do áudio. Seu Vocabulário é adicionado depois deste texto, dentro do mesmo limite de {{tokens}} tokens.",
-      "default": "Vazio",
-      "placeholder": "ex.: NexQ, Tauri, WASAPI, transcrição…",
-      "count": "~{{n}} tokens (máx. {{max}})"
     }
   },
   "accuracy": {
@@ -23,8 +15,6 @@
   "details": {
     "live": "Ao vivo",
     "filesOnly": "Somente arquivos",
-    "filesOnlyMostPcs": "Somente arquivos na maioria dos PCs",
-    "filesOnlyMostPcsHelp": "{{reason}}. Ele lê bem uma gravação já pronta; um modelo mais rápido acompanha melhor uma reunião.",
     "memoryPerSide": "{{size}} de memória por lado",
     "languagesUnknown": "Idiomas: desconhecidos",
     "languageCount": "{{count}} idiomas",
@@ -35,10 +25,8 @@
   },
   "manager": {
     "loading": "Carregando modelos locais…",
-    "addFile": "Adicionar arquivo de modelo…",
-    "addFileHelp": "Adiciona um arquivo de modelo do whisper.cpp (.bin). O NexQ o testa em um trecho de exemplo e depois guarda uma cópia.",
     "addFolder": "Adicionar pasta de modelo…",
-    "addFolderHelp": "Adiciona uma pasta de modelo ONNX: uma exportação streaming zipformer, NeMo CTC ou TDT, ou Nemotron. O NexQ a testa antes em um trecho de exemplo.",
+    "addFolderHelp": "Adiciona uma pasta de modelo ONNX: uma exportação NeMo CTC ou TDT, como outro Parakeet. O NexQ a testa antes em um trecho de exemplo.",
     "notInMeeting": "Não durante uma reunião: o modelo é testado antes em um trecho de exemplo.",
     "testing": "Testando o modelo em um trecho de exemplo, isso pode levar um minuto…",
     "dismiss": "Dispensar",
@@ -72,9 +60,7 @@
       "deleteFailed": "Falha ao excluir: {{error}}",
       "activated": "\"{{name}}\" ativado para {{engine}}"
     },
-    "pickFolderTitle": "Escolha a pasta com o modelo ONNX",
-    "pickFileTitle": "Escolha um arquivo de modelo do whisper.cpp",
-    "whisperFileFilter": "Modelo do whisper.cpp (ggml .bin)"
+    "pickFolderTitle": "Escolha a pasta com o modelo ONNX"
   },
   "toolbar": {
     "group": "Ordenar e filtrar modelos",

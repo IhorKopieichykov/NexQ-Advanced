@@ -5,14 +5,6 @@
       "description": "Eine Einstellung für alle Engines, auf der Seite „Sprecher und Personen“.",
       "help": "Beschriftet jede Person auf der anderen Seite als Sprecher 1, 2 und so weiter. Die Einstellung gilt für alle Engines und wird auf der Seite „Sprecher und Personen“ festgelegt.",
       "open": "Sprecher und Personen öffnen"
-    },
-    "groqPrompt": {
-      "label": "Zusätzlicher Prompt (optional)",
-      "description": "Hinweise zu Schreibweise oder Stil, bis zu etwa {{tokens}} Tokens. Ihr Vokabular wird danach angehängt.",
-      "help": "Hinweise, die mit jeder Anfrage an Groq gesendet werden, etwa Schreibweisen oder das Thema, in der Sprache des Audios. Ihr Vokabular wird nach diesem Text angehängt, innerhalb desselben Limits von {{tokens}} Tokens.",
-      "default": "Leer",
-      "placeholder": "z. B. NexQ, Tauri, WASAPI, Transkription…",
-      "count": "~{{n}} Tokens (max. {{max}})"
     }
   },
   "accuracy": {
@@ -23,8 +15,6 @@
   "details": {
     "live": "Live",
     "filesOnly": "Nur Dateien",
-    "filesOnlyMostPcs": "Auf den meisten PCs nur Dateien",
-    "filesOnlyMostPcsHelp": "{{reason}}. Es liest eine fertige Aufnahme gut, ein schnelleres Modell folgt einem Meeting besser.",
     "memoryPerSide": "{{size}} Arbeitsspeicher pro Seite",
     "languagesUnknown": "Sprachen: unbekannt",
     "languageCount": "{{count}} Sprachen",
@@ -35,10 +25,8 @@
   },
   "manager": {
     "loading": "Lokale Modelle werden geladen…",
-    "addFile": "Modelldatei hinzufügen…",
-    "addFileHelp": "Fügt eine whisper.cpp-Modelldatei (.bin) hinzu. NexQ testet sie an einem Beispielclip und behält dann eine Kopie.",
     "addFolder": "Modellordner hinzufügen…",
-    "addFolderHelp": "Fügt einen ONNX-Modellordner hinzu: ein Streaming-Zipformer, NeMo CTC oder TDT oder ein Nemotron-Export. NexQ testet ihn zuerst an einem Beispielclip.",
+    "addFolderHelp": "Fügt einen ONNX-Modellordner hinzu: einen NeMo-CTC- oder TDT-Export, zum Beispiel ein anderes Parakeet. NexQ testet ihn zuerst an einem Beispielclip.",
     "notInMeeting": "Nicht während eines Meetings: Das Modell wird zuerst an einem Beispielclip getestet.",
     "testing": "Das Modell wird an einem Beispielclip getestet, das kann eine Minute dauern…",
     "dismiss": "Ausblenden",
@@ -72,9 +60,7 @@
       "deleteFailed": "Löschen fehlgeschlagen: {{error}}",
       "activated": "„{{name}}“ für {{engine}} aktiviert"
     },
-    "pickFolderTitle": "Ordner mit dem ONNX-Modell auswählen",
-    "pickFileTitle": "whisper.cpp-Modelldatei auswählen",
-    "whisperFileFilter": "whisper.cpp-Modell (ggml .bin)"
+    "pickFolderTitle": "Ordner mit dem ONNX-Modell auswählen"
   },
   "toolbar": {
     "group": "Modelle sortieren und filtern",

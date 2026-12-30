@@ -11,7 +11,6 @@ import {
   X,
   Star,
   CircleDot,
-  FilePlus2,
   FolderPlus,
 } from "lucide-react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -22,7 +21,6 @@ import type { LocalSTTEngineInfo, LocalSTTModelInfo } from "../lib/types";
 import { arrangeModels, idleLabel, liveDisabledReason, MODEL_IDLE_MINUTES } from "../lib/modelPicker";
 import { showToast } from "../stores/toastStore";
 import { useSttSetupStore } from "../stores/sttSetupStore";
-import { whisperLiveLabel, whisperTooSlowForLive } from "../lib/whisperLive";
 import { useMeetingStore } from "../stores/meetingStore";
 import { useT } from "../i18n";
 import { HelpTip, SettingRow, Select, Tooltip } from "../ui";
@@ -55,8 +53,6 @@ export function LocalModelManager({ compact, engineFilter, context = "live" }: L
   const idleMinutes = useConfigStore((s) => s.modelIdleMinutes);
   const setIdleMinutes = useConfigStore((s) => s.setModelIdleMinutes);
   const { downloads, startDownload, cancelDownload } = useModelDownload();
-  const activeWhisperModel = useConfigStore((s) => s.activeWhisperModel);
-  const setActiveWhisperModel = useConfigStore((s) => s.setActiveWhisperModel);
   const activeModelPerEngine = useConfigStore((s) => s.activeModelPerEngine);
   const setActiveModelForEngine = useConfigStore((s) => s.setActiveModelForEngine);
 
@@ -92,16 +88,11 @@ export function LocalModelManager({ compact, engineFilter, context = "live" }: L
           if (!engineActiveModel) {
             const firstDownloaded = engine.models.find(
               (m) =>
-                !m.id.startsWith("binary-") &&
                 m.is_downloaded &&
                 (context !== "live" || liveDisabledReason(m) === null)
             );
             if (firstDownloaded) {
               setActiveModelForEngine(engine.engine, firstDownloaded.id);
-              // Keep legacy field in sync for whisper_cpp
-              if (engine.engine === "whisper_cpp") {
-                setActiveWhisperModel(firstDownloaded.id);
-              }
               showToast(t("manager.toast.activatedModel", { name: firstDownloaded.name, engine: engine.name }), "success");
             }
           }
@@ -128,14 +119,13 @@ export function LocalModelManager({ compact, engineFilter, context = "live" }: L
     0
   );
 
-  async function addModel(directory: boolean) {
+  async function addModel() {
     let picked: string | string[] | null;
     try {
       picked = await openDialog({
         multiple: false,
-        directory,
-        title: directory ? t("manager.pickFolderTitle") : t("manager.pickFileTitle"),
-        filters: directory ? undefined : [{ name: t("manager.whisperFileFilter"), extensions: ["bin"] }],
+        directory: true,
+        title: t("manager.pickFolderTitle"),
       });
     } catch (err) {
       setImportError(String(err));
@@ -161,28 +151,15 @@ export function LocalModelManager({ compact, engineFilter, context = "live" }: L
       {!compact && (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <Tooltip content={inMeeting ? t("manager.notInMeeting") : t("manager.addFileHelp")}>
-              <span className="inline-flex">
-              <button
-                type="button"
-                onClick={() => addModel(false)}
-                disabled={importing || inMeeting || checkRunning}
-                className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-1 text-meta font-medium text-primary hover:bg-primary/20 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {importing ? <Loader2 className="h-3 w-3 animate-spin" /> : <FilePlus2 className="h-3 w-3" />}
-                {t("manager.addFile")}
-              </button>
-              </span>
-            </Tooltip>
             <Tooltip content={inMeeting ? t("manager.notInMeeting") : t("manager.addFolderHelp")}>
               <span className="inline-flex">
               <button
                 type="button"
-                onClick={() => addModel(true)}
+                onClick={() => void addModel()}
                 disabled={importing || inMeeting || checkRunning}
                 className="inline-flex items-center gap-1 rounded-md bg-accent px-2 py-1 text-meta font-medium text-foreground hover:bg-primary/10 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <FolderPlus className="h-3 w-3" />
+                {importing ? <Loader2 className="h-3 w-3 animate-spin" /> : <FolderPlus className="h-3 w-3" />}
                 {t("manager.addFolder")}
               </button>
               </span>
@@ -234,7 +211,7 @@ export function LocalModelManager({ compact, engineFilter, context = "live" }: L
                 progress?.status === "verifying" ||
                 progress?.status === "extracting";
               // Per-engine active model: check if THIS model is active for THIS engine
-              const isActive = (activeModelPerEngine[model.engine] ?? activeWhisperModel) === model.id;
+              const isActive = activeModelPerEngine[model.engine] === model.id;
 
               return (
                 <ModelRow
@@ -254,7 +231,6 @@ export function LocalModelManager({ compact, engineFilter, context = "live" }: L
                       await deleteLocalSTTModel(model.engine, model.id);
                       if (isActive) {
                         setActiveModelForEngine(model.engine, null);
-                        if (model.engine === "whisper_cpp") setActiveWhisperModel(null);
                       }
                       showToast(t("manager.toast.deleted", { name: model.name }), "success");
                       loadEngines();
@@ -264,8 +240,6 @@ export function LocalModelManager({ compact, engineFilter, context = "live" }: L
                   }}
                   onSetActive={() => {
                     setActiveModelForEngine(model.engine, model.id);
-                    // Keep legacy field in sync for whisper_cpp
-                    if (model.engine === "whisper_cpp") setActiveWhisperModel(model.id);
                     showToast(t("manager.toast.activated", { name: model.name, engine: engine.name }), "success");
                   }}
                 />
@@ -291,67 +265,6 @@ export function LocalModelManager({ compact, engineFilter, context = "live" }: L
       )}
     </div>
   );
-}
-
-/** Check if any whisper model is downloaded. Used by other components.
- *  Re-fetches whenever activeWhisperModel changes (e.g., after download + auto-activate). */
-export function useWhisperModelReady(): {
-  anyDownloaded: boolean;
-  activeModel: string | null;
-  activeModelName: string | null;
-  loading: boolean;
-} {
-  const [engines, setEngines] = useState<LocalSTTEngineInfo[]>([]);
-  const [loading, setLoading] = useState(true);
-  const activeWhisperModel = useConfigStore((s) => s.activeWhisperModel);
-
-  useEffect(() => {
-    setLoading(true);
-    listLocalSTTEngines()
-      .then(setEngines)
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, [activeWhisperModel]); // re-fetch when active model changes
-
-  const whisperEngine = engines.find((e) => e.engine === "whisper_cpp");
-  const anyDownloaded =
-    whisperEngine?.models.some((m) => m.is_downloaded) ?? false;
-  const activeModelInfo = whisperEngine?.models.find(
-    (m) => m.id === activeWhisperModel && m.is_downloaded
-  );
-
-  return {
-    anyDownloaded,
-    activeModel: activeModelInfo ? activeWhisperModel : null,
-    activeModelName: activeModelInfo?.name ?? null,
-    loading,
-  };
-}
-
-/** Check if a specific local engine has at least one model downloaded.
- *  Used to gate availability of sherpa_onnx, ort_streaming in dropdowns. */
-export function useLocalEngineReady(engineId: string): {
-  ready: boolean;
-  hasModels: boolean;
-  hasBinary: boolean;
-} {
-  const [engines, setEngines] = useState<LocalSTTEngineInfo[]>([]);
-  useEffect(() => {
-    listLocalSTTEngines().then(setEngines).catch(() => {});
-  }, []);
-
-  const engine = engines.find((e) => e.engine === engineId);
-  if (!engine) return { ready: false, hasModels: false, hasBinary: false };
-
-  const hasBinary = true; // No separate binary needed for any engine
-  // A Files-only model (one the user added) cannot run a live side, so it does not make the provider ready.
-  const hasModels = engine.models.some(
-    (m) => !m.id.startsWith("binary-") && m.is_downloaded && liveDisabledReason(m) === null
-  );
-
-  const ready = hasModels;
-
-  return { ready, hasModels, hasBinary };
 }
 
 // ── Model Row ──
@@ -392,7 +305,6 @@ function ModelRow({
 }) {
   const t = useT("models");
   const sizeLabel = formatSize(model.size_bytes);
-  const liveLabel = model.engine === "whisper_cpp" ? whisperLiveLabel(model.id) : null;
 
   return (
     <div
@@ -426,12 +338,9 @@ function ModelRow({
               </span>
               {!model.custom && <RatingBadge label={t("manager.ratingAccuracy")} help={t("manager.ratingAccuracyHelp")} value={model.accuracy_rating} max={5} />}
               {!model.custom && <RatingBadge label={t("manager.ratingSpeed")} help={t("manager.ratingSpeedHelp")} value={model.speed_rating} max={5} />}
-              {liveLabel && (
-                <span className="text-meta text-muted-foreground">{liveLabel}</span>
-              )}
             </div>
           )}
-          {!compact && model.info && <ModelDetails info={model.info} tooSlowForLive={model.engine === "whisper_cpp" && whisperTooSlowForLive(model.id)} />}
+          {!compact && model.info && <ModelDetails info={model.info} />}
           {!compact && disabledReason && (
             <p className="mt-0.5 text-meta text-muted-foreground" data-testid="model-disabled-reason">
               {disabledReason}

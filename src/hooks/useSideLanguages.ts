@@ -51,9 +51,7 @@ export function useSideLanguages(): SideLanguages {
   const config = useLiveAudioConfig();
   const sharedLanguage = useConfigStore((s) => s.sttLanguage);
   const deepgramModel = useConfigStore((s) => s.deepgramConfig.model);
-  const whisperModel = useConfigStore((s) => s.activeWhisperModel);
   const parakeetModel = useConfigStore((s) => s.activeModelPerEngine.parakeet_tdt);
-  const ortStreamingModel = useConfigStore((s) => s.activeModelPerEngine.ort_streaming);
   const inPerson = useMeetingStore((s) => skipYouStt(s.audioMode));
   const isRecording = useMeetingStore((s) => s.isRecording);
 
@@ -117,7 +115,7 @@ export function useSideLanguages(): SideLanguages {
 
   if (!config) return { you: null, them: null, setLanguage };
 
-  const models = { deepgram: deepgramModel, whisperCpp: whisperModel, parakeet: parakeetModel, ortStreaming: ortStreamingModel };
+  const models = { deepgram: deepgramModel, parakeet: parakeetModel };
   const sharedLabel = languageLabel(sharedLanguage);
   const info = (side: LanguageSide, label: string): SideLanguageInfo => {
     const party = config[side];

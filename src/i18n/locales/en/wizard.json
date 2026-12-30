@@ -74,33 +74,13 @@
       "headingHelp": "Online services can be a little faster or better with some accents, and you pay them or use their free allowance. The trade-off is that your audio leaves this PC.",
       "you": "You (your microphone)",
       "them": "Them (the other side)",
-      "themNoWebSpeech": "Web Speech is not offered for Them: it only listens to a microphone.",
       "keyOk": "API key saved",
       "keyMissing": "API key missing",
       "needsKey": "{{name}} needs an API key. Add it in Settings > STT Providers. Or use the on this PC option above, which needs none.",
-      "needsKeyMai": "{{name}} needs a tested API key and Speech Resource region. Set both in Settings > STT Providers. Or use the on this PC option above, which needs none.",
-      "free": "Free",
-      "preview": "Public Preview",
       "provider": {
-        "web_speech": {
-          "audio": "Your microphone audio goes to an online speech service built into the browser engine.",
-          "help": "Free and needs no key, but only for your microphone. Your voice leaves this PC."
-        },
         "deepgram": {
           "audio": "Audio goes to Deepgram, online.",
           "help": "Streaming speech to text with high accuracy. Needs your Deepgram key, billed by the hour of audio."
-        },
-        "whisper_api": {
-          "audio": "Audio goes to OpenAI, or to the server address you enter.",
-          "help": "Works with OpenAI or any compatible server, including one you run yourself. Needs a key for OpenAI."
-        },
-        "azure_mai_streaming": {
-          "audio": "Audio goes to Microsoft Azure, online.",
-          "help": "Microsoft's MAI-Transcribe-2-Streaming model, in public preview. Needs a key and a Speech Resource region."
-        },
-        "groq_whisper": {
-          "audio": "Audio goes to Groq, online.",
-          "help": "Very fast Whisper. Needs your Groq key; it works in short chunks, so lines arrive a little later than with streaming services."
         },
         "cartesia": {
           "audio": "Audio goes to Cartesia, online.",
@@ -130,7 +110,6 @@
     "resumeHelp": "Finish setup and open Settings so you can add your resume or other documents.",
     "blocked": {
       "model": "Start is off until the speech model for {{sides}} is downloaded.",
-      "other": "Start is off until the speech engine for {{sides}} can run.",
       "downloading": "The model is downloading ({{percent}}%). Start unlocks when it finishes.",
       "fix": "Go back to the speech step",
       "fixHelp": "Open the speech step to download the model or pick an online service.",

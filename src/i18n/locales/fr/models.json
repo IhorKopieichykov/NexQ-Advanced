@@ -5,14 +5,6 @@
       "description": "Un seul réglage pour tous les moteurs, sur la page Intervenants et personnes.",
       "help": "Étiquette chaque personne de l'autre partie comme Intervenant 1, 2 et ainsi de suite. Il se règle une fois pour tous les moteurs, sur la page Intervenants et personnes.",
       "open": "Ouvrir Intervenants et personnes"
-    },
-    "groqPrompt": {
-      "label": "Prompt supplémentaire (facultatif)",
-      "description": "Indications d'orthographe ou de style, jusqu'à environ {{tokens}} jetons. Votre vocabulaire est ajouté après.",
-      "help": "Indications envoyées à Groq avec chaque requête, comme des orthographes ou le sujet, dans la langue de l'audio. Votre vocabulaire est ajouté après ce texte, dans la même limite de {{tokens}} jetons.",
-      "default": "Vide",
-      "placeholder": "p. ex. NexQ, Tauri, WASAPI, transcription…",
-      "count": "~{{n}} jetons (max. {{max}})"
     }
   },
   "accuracy": {
@@ -23,8 +15,6 @@
   "details": {
     "live": "En direct",
     "filesOnly": "Fichiers uniquement",
-    "filesOnlyMostPcs": "Fichiers uniquement sur la plupart des PC",
-    "filesOnlyMostPcsHelp": "{{reason}}. Il lit bien un enregistrement terminé ; un modèle plus rapide suit mieux une réunion.",
     "memoryPerSide": "{{size}} de mémoire par côté",
     "languagesUnknown": "Langues : inconnues",
     "languageCount": "{{count}} langues",
@@ -35,10 +25,8 @@
   },
   "manager": {
     "loading": "Chargement des modèles locaux…",
-    "addFile": "Ajouter un fichier de modèle…",
-    "addFileHelp": "Ajoute un fichier de modèle whisper.cpp (.bin). NexQ le teste sur un court extrait, puis en garde une copie.",
     "addFolder": "Ajouter un dossier de modèle…",
-    "addFolderHelp": "Ajoute un dossier de modèle ONNX : un zipformer en streaming, NeMo CTC ou TDT, ou un export Nemotron. NexQ le teste d'abord sur un court extrait.",
+    "addFolderHelp": "Ajoute un dossier de modèle ONNX : un export NeMo CTC ou TDT, par exemple un autre Parakeet. NexQ le teste d'abord sur un court extrait.",
     "notInMeeting": "Impossible pendant une réunion : le modèle est d'abord testé sur un court extrait.",
     "testing": "Test du modèle sur un court extrait, cela peut prendre une minute…",
     "dismiss": "Ignorer",
@@ -72,9 +60,7 @@
       "deleteFailed": "Échec de la suppression : {{error}}",
       "activated": "« {{name}} » activé pour {{engine}}"
     },
-    "pickFolderTitle": "Choisissez le dossier contenant le modèle ONNX",
-    "pickFileTitle": "Choisissez un fichier de modèle whisper.cpp",
-    "whisperFileFilter": "Modèle whisper.cpp (ggml .bin)"
+    "pickFolderTitle": "Choisissez le dossier contenant le modèle ONNX"
   },
   "toolbar": {
     "group": "Trier et filtrer les modèles",

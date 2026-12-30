@@ -60,8 +60,6 @@ import type {
   ContextResource,
   DeepgramConfig,
   GenerateAssistOptions,
-  GroqConfig,
-  IpolicyStatus,
   LocalSTTEngineInfo,
   ImportedModel,
   SpeedCheckResult,
@@ -133,11 +131,6 @@ export async function startAudioTest(
 
 export async function stopAudioTest(): Promise<boolean> {
   return invoke("stop_audio_test");
-}
-
-export async function ensureIpolicyOverride(): Promise<IpolicyStatus> {
-  const result = await invoke<string>("ensure_ipolicy_override");
-  return JSON.parse(result);
 }
 
 /** Peak level (0–1) for one audio endpoint, from IAudioMeterInformation. */
@@ -354,11 +347,6 @@ export async function testSTTConnection(provider: string): Promise<boolean> {
   return invoke("test_stt_connection", { provider });
 }
 
-/** Test Azure MAI Streaming credentials before saving them to the credential store. */
-export async function testAzureMaiConnection(key: string, region: string): Promise<boolean> {
-  return invoke("test_azure_mai_connection", { key, region });
-}
-
 export async function getAvailableSTTProviders(): Promise<string[]> {
   const result = await invoke<string>("get_available_stt_providers");
   return JSON.parse(result);
@@ -471,13 +459,6 @@ export async function setAutoTrigger(enabled: boolean): Promise<void> {
 
 export async function setContextWindowSeconds(seconds: number): Promise<void> {
   return invoke("set_context_window_seconds", { seconds });
-}
-
-/** A line Web Speech recognized in this window, interim or final. */
-export async function pushTranscript(line: {
-  meetingId: string; id: string; text: string; speaker: string; timestampMs: number; isFinal: boolean; confidence: number;
-}): Promise<void> {
-  return invoke("push_transcript", line);
 }
 
 // == IPC: Action Configs ==
@@ -702,20 +683,6 @@ export async function updateSpeakerContext(speakerContext: string): Promise<void
   return invoke("update_speaker_context", { speakerContext });
 }
 
-// == IPC: Whisper Dual-Pass Config ==
-
-export async function updateWhisperDualPassConfig(
-  shortChunkSecs: number,
-  longChunkSecs: number,
-  pauseSecs: number
-): Promise<void> {
-  return invoke("update_whisper_dual_pass_config", {
-    shortChunkSecs,
-    longChunkSecs,
-    pauseSecs,
-  });
-}
-
 // == IPC: Local STT Models ==
 
 export async function listLocalSTTEngines(): Promise<LocalSTTEngineInfo[]> {
@@ -763,7 +730,7 @@ export async function deleteLocalSTTModel(
   return invoke("delete_local_stt_model", { engine, modelId });
 }
 
-/** Adds a model from the user's own file (a whisper.cpp .bin, or an ONNX model folder). */
+/** Adds a model from the user's own file (a folder with an ONNX model). */
 export async function importCustomSTTModel(path: string): Promise<ImportedModel> {
   return invoke<ImportedModel>("import_custom_stt_model", { path });
 }
@@ -797,12 +764,6 @@ export function launchedHidden(): Promise<boolean> {
 
 export async function updateDeepgramConfig(config: DeepgramConfig): Promise<void> {
   return invoke("update_deepgram_config", { configJson: JSON.stringify(config) });
-}
-
-// == IPC: Groq Config ==
-
-export async function updateGroqConfig(config: GroqConfig): Promise<void> {
-  return invoke("update_groq_config", { configJson: JSON.stringify(config) });
 }
 
 // == IPC: Vocabulary (names and terms speech recognition and the AI should get right) ==

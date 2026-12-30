@@ -141,7 +141,6 @@ mod tests {
     use super::*;
 
     use crate::pipeline::side::events::SideOutput;
-    use crate::pipeline::side::web_speech::WebSpeechSide;
     use crate::transcript::live::MeetingTranscript;
     use crate::transcript::Place;
 
@@ -156,7 +155,7 @@ mod tests {
     }
 
     #[test]
-    fn both_sides_and_web_speech_write_into_one_transcript_under_their_own_ids() {
+    fn both_sides_write_into_one_transcript_under_their_own_ids() {
         let transcript = Arc::new(MeetingTranscript::new("m", Place::Online, Box::new(|_| {})));
         let reader = || vec![Box::new(Transcribe(Arc::downgrade(&transcript))) as Box<dyn SideSubscriber>];
         let mut them = SideOutput::new(Party::Them, reader());
@@ -164,10 +163,10 @@ mod tests {
         them.line(line("them_a_2", "guess", None, false));
         them.line(line("them_a_1", "Hello", Some("S2"), true));
         them.line(line("them_a_2", "", None, false));
-        let mut you = WebSpeechSide::new(Party::You, reader());
-        you.push(line("web_x_1", "Hi", None, false));
-        you.push(line("web_x_1", "Hi there", None, true));
-        let expected = [("them_a_1", "Hello", "them", true), ("web_x_1", "Hi there", "you", true)];
+        let mut you = SideOutput::new(Party::You, reader());
+        you.line(line("you_x_1", "Hi", None, false));
+        you.line(line("you_x_1", "Hi there", None, true));
+        let expected = [("them_a_1", "Hello", "them", true), ("you_x_1", "Hi there", "you", true)];
         assert_eq!(written(&transcript), expected.map(|(id, text, who, last)| (id.into(), text.into(), who.into(), last)));
     }
 }

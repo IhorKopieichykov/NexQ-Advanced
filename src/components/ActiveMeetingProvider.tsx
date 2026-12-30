@@ -10,7 +10,6 @@ import { useDemoStore } from "../demo/demoStore";
 import { useMeetingStore } from "../stores/meetingStore";
 import { useMeetingTimer } from "../hooks/useMeetingTimer";
 import { useTranscript } from "../hooks/useTranscript";
-import { useSpeechRecognition } from "../hooks/useSpeechRecognition";
 import { useAudioConfigSync } from "../hooks/useAudioConfigSync";
 import { useStreamBuffer } from "../hooks/useStreamBuffer";
 import { useCallLogCapture } from "../hooks/useCallLogCapture";
@@ -45,7 +44,6 @@ function OverlayMeetingHooks({ meetingId }: { meetingId: string | null }) {
 function LauncherMeetingHooks() {
   useMeetingTimer();
   useTranscript();         // also subscribe here so persistence hook sees segments
-  useSpeechRecognition();  // web speech API (its lines go to the backend)
   useAudioConfigSync();    // hot-swap STT/audio config
   useStreamBuffer();
   useCallLogCapture();

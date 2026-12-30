@@ -14,8 +14,7 @@ import { useDevLogStore } from "../stores/devLogStore";
 import { setPartyLanguage, startCapturePerParty } from "../lib/ipc";
 import { skipYouStt } from "../lib/audioMode";
 import { isAutoDetectRefusal, joinSentences, localizedRefusalSentences } from "../lib/captureWarnings";
-import { captureKey, languageOnlyChange, overrideKey, type AppliedAudioConfig } from "../lib/audioConfigKeys";
-import { useCaptureSyncStore } from "../stores/captureSyncStore";
+import { captureKey, languageOnlyChange, type AppliedAudioConfig } from "../lib/audioConfigKeys";
 import { getLiveAudioConfig, useLiveAudioConfig } from "../stores/liveAudioConfig";
 
 export function useAudioConfigSync() {
@@ -44,17 +43,12 @@ export function useAudioConfigSync() {
     if (!isRecording || !meetingAudioConfig) return;
 
     const configKey = captureKey(meetingAudioConfig, sttLanguage);
-    const settle = (cfg: typeof meetingAudioConfig, shared: string) =>
-      useCaptureSyncStore.getState().setSettledOverrideKey(
-        overrideKey(cfg, shared, skipYouStt(useMeetingStore.getState().audioMode)),
-      );
 
     // On first run (meeting just started), record the applied config
     if (appliedConfigRef.current === null) {
       appliedConfigRef.current = configKey;
       appliedSnapshotRef.current = { cfg: meetingAudioConfig, shared: sttLanguage };
       pendingConfigRef.current = configKey;
-      settle(meetingAudioConfig, sttLanguage);
       return;
     }
 
@@ -109,7 +103,6 @@ export function useAudioConfigSync() {
       if (appliedConfigRef.current === latestKey) {
         pendingConfigRef.current = latestKey;
         restartingRef.current = false;
-        settle(latestConfig, latestShared);
         return;
       }
 
@@ -166,8 +159,6 @@ export function useAudioConfigSync() {
           .then(({ emit }) => emit("capture_warning", warning))
           .catch(() => {});
       } finally {
-        // Web Speech may start again now, whether or not the swap went through.
-        settle(latestConfig, latestShared);
         restartingRef.current = false;
         if (retryQueuedRef.current) {
           retryQueuedRef.current = false;
@@ -183,7 +174,6 @@ export function useAudioConfigSync() {
       appliedConfigRef.current = null;
       appliedSnapshotRef.current = null;
       pendingConfigRef.current = null;
-      useCaptureSyncStore.getState().setSettledOverrideKey(null);
       restartingRef.current = false;
       retryQueuedRef.current = false;
       if (debounceRef.current) {

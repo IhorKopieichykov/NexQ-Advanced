@@ -95,25 +95,6 @@ pub fn list_available_providers() -> Vec<STTProviderInfo> {
     vec![
         STTProviderInfo { provider_type: "gigaam".into(), name: "GigaAM Streaming".into(), requires_api_key: false, is_local: true, supported_languages: vec!["ru-RU".into(), "en-US".into(), "en-GB".into()] },
         STTProviderInfo {
-            provider_type: "web_speech".to_string(),
-            name: "Web Speech API".to_string(),
-            requires_api_key: false,
-            is_local: false,
-            supported_languages: vec![
-                "en-US".to_string(),
-                "en-GB".to_string(),
-                "es-ES".to_string(),
-                "fr-FR".to_string(),
-                "de-DE".to_string(),
-                "it-IT".to_string(),
-                "pt-BR".to_string(),
-                "ja-JP".to_string(),
-                "zh-CN".to_string(),
-                "cs-CZ".to_string(),
-                "ko-KR".to_string(),
-            ],
-        },
-        STTProviderInfo {
             provider_type: "whisper_cpp".to_string(),
             name: "Whisper.cpp (Local)".to_string(),
             requires_api_key: false,

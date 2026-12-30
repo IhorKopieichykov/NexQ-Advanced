@@ -2,7 +2,7 @@
 // it loads onto the engine a fresh install starts on, once, and says so quietly.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { withoutUnrunnableEngines } from "../lib/freshInstall";
+import { withoutRemovedEngines } from "../lib/freshInstall";
 import type { MeetingAudioConfig, STTProviderType } from "../lib/types";
 
 const saved = vi.hoisted(() => new Map<string, unknown>());
@@ -18,36 +18,27 @@ vi.mock("@tauri-apps/plugin-store", () => ({
   }),
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (cmd: string, args?: unknown) => invoke(cmd, args) }));
-// Tests offer every engine (so every engine's code is covered); this file runs as Linux.
-vi.mock("../lib/sttGroups", async (importOriginal) => {
-  const real = await importOriginal<typeof import("../lib/sttGroups")>();
-  return { ...real, sttEngineOffered: (provider: STTProviderType) => real.sttEngineOffered(provider, false, true, false) };
-});
-
-const party = (role: "You" | "Them", provider: STTProviderType, input: boolean, model?: string) => ({
+const party = (role: "You" | "Them", provider: string, input: boolean, model?: string) => ({
   role,
   device_id: "default",
   is_input_device: input,
-  stt_provider: provider,
+  stt_provider: provider as STTProviderType,
   language: "de",
   ...(model ? { local_model_id: model } : {}),
 });
-const config = (you: STTProviderType, them: STTProviderType): MeetingAudioConfig => ({
+const config = (you: string, them: string): MeetingAudioConfig => ({
   you: party("You", you, true),
   them: party("Them", them, false),
   recording_enabled: true,
 });
 
-const linux = (provider: STTProviderType) => provider !== "web_speech" && provider !== "windows_native";
-
-describe("withoutUnrunnableEngines", () => {
-  it("moves an engine the platform can't run to Parakeet, in both sides and the top-level provider", () => {
-    const out = withoutUnrunnableEngines(
+describe("withoutRemovedEngines", () => {
+  it("moves an engine of an older version to Parakeet, in both sides and the top-level provider", () => {
+    const out = withoutRemovedEngines(
       {
         meetingAudioConfig: config("web_speech", "windows_native"),
-        sttProvider: "windows_native",
+        sttProvider: "windows_native" as STTProviderType,
       },
-      linux,
     );
     expect(out.changed).toBe(true);
     expect(out.sttProvider).toBe("parakeet_tdt");
@@ -60,19 +51,19 @@ describe("withoutUnrunnableEngines", () => {
 
   it("changes nothing when every engine runs here", () => {
     const input = { meetingAudioConfig: config("deepgram", "parakeet_tdt"), sttProvider: "deepgram" as const };
-    const out = withoutUnrunnableEngines(input, linux);
+    const out = withoutRemovedEngines(input);
     expect(out.changed).toBe(false);
     expect(out.meetingAudioConfig).toBe(input.meetingAudioConfig);
     expect(out.sttProvider).toBe("deepgram");
   });
 
   it("copes with a config that has no audio config", () => {
-    const out = withoutUnrunnableEngines({ meetingAudioConfig: null, sttProvider: undefined }, linux);
+    const out = withoutRemovedEngines({ meetingAudioConfig: null, sttProvider: undefined });
     expect(out).toEqual({ meetingAudioConfig: null, sttProvider: undefined, changed: false });
   });
 });
 
-describe("configStore: an old saved config on Linux", () => {
+describe("configStore: a config saved by an older version", () => {
   beforeEach(() => {
     saved.clear();
     invoke.mockClear();

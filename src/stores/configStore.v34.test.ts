@@ -71,7 +71,7 @@ const V310 = () =>
     ["llmProvider", "openai"],
     ["llmModel", "gpt-4o"],
     ["firstRunCompleted", true],
-    ["meetingAudioConfig", audio(side("You", "web_speech", true), side("Them", "deepgram", false))],
+    ["meetingAudioConfig", audio(side("You", "cartesia", true), side("Them", "deepgram", false))],
     ["deepgramConfig", deepgram({ keyterms: ["NexQ", "Acme Corp", "Parakeet"] })],
     ["diarizationEnabled", true],
     ["echoCancellation", true],
@@ -172,7 +172,7 @@ describe("speakers: migrated from the saved Deepgram diarize, and the source of 
     ],
     [
       "both sides local, a leftover diarize on",
-      () => V330().set("meetingAudioConfig", audio(side("You", "parakeet_tdt", true, "parakeet-tdt-0.6b-v3-int8"), side("Them", "whisper_cpp", false, "base"))),
+      () => V330().set("meetingAudioConfig", audio(side("You", "parakeet_tdt", true, "parakeet-tdt-0.6b-v3-int8"), side("Them", "parakeet_tdt", false, "v3"))),
       false,
     ],
     [
@@ -383,12 +383,12 @@ describe("a fresh install starts on this PC", () => {
     expect(store.getState().sttProvider).toBe("parakeet_tdt");
     expect(saved.get("sttProvider")).toBe("parakeet_tdt");
     // nothing online was chosen, and nothing was sent anywhere
-    expect(JSON.stringify(config)).not.toMatch(/deepgram|web_speech|groq|azure|whisper_api|cartesia/);
+    expect(JSON.stringify(config)).not.toMatch(/deepgram|cartesia/);
     expect(invoke.mock.calls.some(([c]) => /download/i.test(c))).toBe(false);
 
     const missing = sttSetupIssues(config, engines(false));
-    expect(missing.you).toMatchObject({ reason: "model" });
-    expect(missing.them).toMatchObject({ reason: "model" });
+    expect(missing.you).toMatchObject({ short: "Model not downloaded" });
+    expect(missing.them).toMatchObject({ short: "Model not downloaded" });
     expect(sttSetupIssues(config, engines(true))).toEqual({});
   });
 
@@ -405,7 +405,7 @@ describe("a fresh install starts on this PC", () => {
     expect(s.statsPeriod).toBe("month");
   });
 
-  it("a saved config never changes: v3.1.0 and v3.3.0 keep Web Speech + Deepgram, and so do older ones that lack an audio config", async () => {
+  it("a saved config never changes: v3.1.0 and v3.3.0 keep Cartesia + Deepgram, and so do older ones that lack an audio config", async () => {
     for (const make of [V310, V330]) {
       const config = make();
       load(config);
@@ -419,7 +419,7 @@ describe("a fresh install starts on this PC", () => {
     const old = await freshStore();
     await old.getState().loadConfig();
     expect(old.getState().meetingAudioConfig).toMatchObject({ you: { stt_provider: "parakeet_tdt" }, them: { stt_provider: "parakeet_tdt" } });
-    expect(JSON.stringify(old.getState().meetingAudioConfig)).not.toMatch(/web_speech|deepgram|windows_native/);
+    expect(JSON.stringify(old.getState().meetingAudioConfig)).not.toMatch(/deepgram|cartesia/);
     // the top-level default is the engine of the audio config it got, written once
     expect(old.getState().sttProvider).toBe("parakeet_tdt");
     expect(saved.get("sttProvider")).toBe("parakeet_tdt");
@@ -601,14 +601,12 @@ describe("speakers: the Room and a device-only legacy config", () => {
     expect(saved.get("speakers")).toEqual({ enabled: false, localOnly: false, recognizePeople: false });
   });
 
-  it("a device-only legacy config keeps the saved top-level engine where it can run, and never puts Them on a microphone-only engine", async () => {
+  it("a device-only legacy config keeps the saved top-level engine when this version has it, else starts on this PC", async () => {
     vocabularyBackend([]);
-    for (const [provider, you, them] of [
-      ["web_speech", "web_speech", "parakeet_tdt"],
-      ["windows_native", "windows_native", "parakeet_tdt"],
-      ["deepgram", "deepgram", "deepgram"],
-      ["parakeet_tdt", "parakeet_tdt", "parakeet_tdt"],
-      ["something_unknown", "parakeet_tdt", "parakeet_tdt"],
+    for (const [provider, engine] of [
+      ["deepgram", "deepgram"],
+      ["parakeet_tdt", "parakeet_tdt"],
+      ["web_speech", "parakeet_tdt"],
     ] as const) {
       saved.clear();
       saved.set("micDeviceId", "Microphone (USB)");
@@ -617,8 +615,8 @@ describe("speakers: the Room and a device-only legacy config", () => {
       const store = await freshStore();
       await store.getState().loadConfig();
       const cfg = store.getState().meetingAudioConfig;
-      expect([provider, cfg?.you.stt_provider, cfg?.them.stt_provider]).toEqual([provider, you, them]);
-      expect(store.getState().sttProvider).toBe(provider);
+      expect([provider, cfg?.you.stt_provider, cfg?.them.stt_provider]).toEqual([provider, engine, engine]);
+      expect(store.getState().sttProvider).toBe(engine);
     }
   });
 });

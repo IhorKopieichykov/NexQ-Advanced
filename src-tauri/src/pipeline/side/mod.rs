@@ -11,7 +11,6 @@ pub mod swap;
 pub mod turn_rule;
 pub mod turns;
 pub mod voice_numbers;
-pub mod web_speech;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;

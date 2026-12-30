@@ -18,8 +18,6 @@ use crate::transcript::lines::Touched;
 use crate::pipeline::side::swap::{self, SideSwapMsg};
 use crate::pipeline::side::{Party, Side};
 use crate::pipeline::side::drain::{self, TranscriptDrain};
-use crate::pipeline::side::subscribers::{Pipeline, Transcribe};
-use crate::pipeline::side::web_speech::WebSpeechSide;
 use crate::state::AppState;
 
 /// List all available audio input and output devices.
@@ -34,9 +32,6 @@ pub async fn list_audio_devices() -> Result<String, UserError> {
 #[command]
 pub async fn stop_capture(app: AppHandle, keep_recording: Option<bool>) -> Result<(), UserError> {
     let state = app.state::<AppState>();
-
-    // Restore original default capture device if IPolicyConfig override was active
-    restore_default_device_if_overridden(&state, &app);
 
     let recording_info = {
         let mut guard = state
@@ -530,18 +525,6 @@ pub async fn get_audio_sessions() -> Result<String, UserError> {
     serde_json::to_string(&sessions).map_err(UserError::internal)
 }
 
-/// Whether a party's STT needs the OS default mic switched to its device (IPolicyConfig).
-/// Web Speech and Windows Speech only hear the default recording device; every
-/// other provider reads NexQ's own capture of the chosen device. A party whose
-/// STT is skipped needs no switch.
-fn needs_default_mic_override(config: &crate::audio::PartyAudioConfig, stt_skipped: bool) -> bool {
-    let provider = config.stt_provider.as_str();
-    !stt_skipped
-        && (provider == "web_speech" || provider == "windows_native")
-        && config.is_input_device
-        && config.device_id != "default"
-}
-
 /// How often the audio loop re-checks the mute flags when no audio arrives (200 ms).
 const MUTE_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_millis(200);
 
@@ -575,9 +558,8 @@ fn capture_counts(counters: &CaptureCounters) -> String {
 ///
 /// Each party (You / Them) independently selects:
 ///   - An audio device (mic or output/loopback)
-///   - An STT provider (web_speech, windows_native, deepgram, etc.)
+///   - An STT provider (parakeet_tdt, deepgram, etc.)
 ///
-/// If STT = "web_speech", Rust skips STT for that party (frontend handles it).
 /// `skip_you_stt` (in-person meetings, where the room mic is "Them") starts no
 /// "You" provider at all, so a cloud provider isn't billed for a muted mic.
 /// Audio is still captured for levels, recording, and (optionally) the other party's STT.
@@ -598,8 +580,8 @@ pub async fn start_capture_per_party(
 
     let state = app.state::<AppState>();
 
-    // Validate provider/model combinations before stopping an existing meeting,
-    // switching the default microphone, or starting new audio capture.
+    // Validate provider/model combinations before stopping an existing meeting
+    // or starting new audio capture.
     //
     // A side that can't detect the language goes without STT instead of
     // blocking a meeting that is just starting, and the user is told once
@@ -629,15 +611,8 @@ pub async fn start_capture_per_party(
         .lock()
         .map(|guard| guard.clone())
         .unwrap_or_default();
-    // Web Speech runs in the frontend, which stops it by itself when its language becomes Auto-detect.
-    let frontend_stt = [
-        !skip_you_stt && uses_frontend_stt(&you),
-        uses_frontend_stt(&them),
-    ];
     let (you_side, them_side) =
-        resolve_sides(you_result, them_result, was_capturing, &running_refusals, frontend_stt)?;
-    let you_refused = you_side.refusal.is_some();
-    let them_refused = them_side.refusal.is_some();
+        resolve_sides(you_result, them_result, was_capturing, &running_refusals)?;
     let sides_refusals = [
         you_side.refusal.as_ref().map(|e| e.message.clone()),
         them_side.refusal.as_ref().map(|e| e.message.clone()),
@@ -656,9 +631,6 @@ pub async fn start_capture_per_party(
     // If already capturing, stop first (allows mid-meeting hot-swap).
     let mut stopped_existing_capture = false;
     {
-        // Restore any previous IPolicyConfig override before hot-swap
-        restore_default_device_if_overridden(&state, &app);
-
         let mut guard = state
             .audio
             .lock()
@@ -719,93 +691,6 @@ pub async fn start_capture_per_party(
     let system_device = them.device_id.clone();
     let system_is_input = them.is_input_device;
 
-    // ── IPolicyConfig: override system default mic BEFORE starting capture ──
-    // Web Speech and Windows Speech always use the OS default recording device.
-    // The override must happen before capture starts so that Web Speech API
-    // picks up the correct device when recognition.start() is called.
-    {
-        let you_needs_override = needs_default_mic_override(&you, skip_you_stt || you_refused);
-        let them_needs_override = needs_default_mic_override(&them, them_refused);
-        log::info!(
-            "IPolicyConfig check: You needs_override={} (provider='{}', stt_skipped={}), Them needs_override={} (provider='{}')",
-            you_needs_override, you.stt_provider, skip_you_stt, them_needs_override, them.stt_provider
-        );
-
-        if you_needs_override || them_needs_override {
-            // Pick the device that needs the override (prefer "You" if both need it)
-            let target_device = if you_needs_override {
-                &you.device_id
-            } else {
-                &them.device_id
-            };
-
-            crate::stt::emit_stt_debug(&app, "info", "audio",
-                &format!("IPolicyConfig: overriding default capture → '{}'", target_device));
-
-            match crate::audio::device_default::override_default_capture_device(target_device) {
-                Ok(Some(original)) => {
-                    // Store original so we can restore it on stop
-                    if let Ok(mut guard) = state.original_default_device.lock() {
-                        *guard = Some(original.clone());
-                    }
-                    // Also store the resolved target endpoint for ensure_ipolicy_override
-                    match crate::audio::device_default::find_capture_endpoint_id_by_name(target_device) {
-                        Ok(target_ep) => {
-                            if let Ok(mut guard) = state.ipolicy_target_endpoint.lock() {
-                                *guard = Some(target_ep.clone());
-                            }
-                            crate::stt::emit_stt_debug(&app, "info", "ipolicy",
-                                &format!("IPolicyConfig: stored target endpoint '{}'", target_ep));
-                        }
-                        Err(e) => {
-                            crate::stt::emit_stt_debug(&app, "warn", "ipolicy",
-                                &format!("IPolicyConfig: could not resolve target endpoint: {}", e));
-                        }
-                    }
-                    crate::stt::emit_stt_debug(&app, "info", "audio",
-                        &format!("IPolicyConfig: saved original default '{}', override active", original));
-
-                    // Verify the override took effect by reading back the current default
-                    match crate::audio::device_default::get_default_capture_endpoint_id() {
-                        Ok(current) => {
-                            crate::stt::emit_stt_debug(&app, "info", "ipolicy",
-                                &format!("Current default after override: '{}'", current));
-                        }
-                        Err(e) => {
-                            crate::stt::emit_stt_debug(&app, "warn", "ipolicy",
-                                &format!("Could not verify override: {}", e));
-                        }
-                    }
-                }
-                Ok(None) => {
-                    // Target was already the default — no override applied
-                    crate::stt::emit_stt_debug(&app, "info", "audio",
-                        "IPolicyConfig: selected device is already the default — no override needed");
-                    // Still store the target endpoint — it IS the current default
-                    if let Ok(ep) = crate::audio::device_default::get_default_capture_endpoint_id() {
-                        if let Ok(mut guard) = state.ipolicy_target_endpoint.lock() {
-                            *guard = Some(ep);
-                        }
-                    }
-                }
-                Err(e) => {
-                    crate::stt::emit_stt_debug(&app, "warn", "audio",
-                        &format!("IPolicyConfig: override failed ({}). STT will use OS default mic.", e));
-                }
-            }
-        } else {
-            crate::stt::emit_stt_debug(&app, "info", "ipolicy",
-                "IPolicyConfig: no override needed (neither party uses web_speech/windows_native with non-default input)");
-        }
-
-        // Emit IPolicyConfig status event for frontend synchronization
-        let override_applied = you_needs_override || them_needs_override;
-        let _ = app.emit("ipolicy_status", serde_json::json!({
-            "applied": override_applied,
-            "target_device": if you_needs_override { &you.device_id } else { &them.device_id },
-        }));
-    }
-
     {
         let mut guard = state
             .audio
@@ -850,7 +735,7 @@ pub async fn start_capture_per_party(
             provider_id: you.stt_provider.clone(),
             session: session_prefix.clone(),
             // whisper.cpp's dual-pass engine breaks its own lines.
-            merge: you.stt_provider != "web_speech" && you.stt_provider != "whisper_cpp",
+            merge: you.stt_provider != "whisper_cpp",
             labeler: None,
             tag_learner: None,
         });
@@ -924,17 +809,6 @@ pub async fn start_capture_per_party(
         mpsc::unbounded_channel::<SideSwapMsg<Box<dyn STTProvider>>>();
     if let Ok(mut slot) = state.side_swap.lock() {
         *slot = Some(swap_tx);
-    }
-    // Web Speech has one recognizer; with both sides set to it, it is Them's.
-    if let Ok(mut slot) = state.web_speech_side.lock() {
-        let [you_web, them_web] = frontend_stt;
-        let party = them_web.then_some(Party::Them).or(you_web.then_some(Party::You));
-        *slot = party.map(|party| {
-            WebSpeechSide::new(party, vec![
-                Box::new(Transcribe(state.live_transcript.current())),
-                Box::new(Pipeline(state.live_pipeline.current())),
-            ])
-        });
     }
     // Audio processing task: levels + recording + STT feed per party
     let app_handle = app.clone();
@@ -1202,17 +1076,6 @@ pub async fn start_capture_per_party(
             log::error!("Transcript tasks did not drain before timeout");
         }
 
-        // Restore IPolicyConfig override if active (crash recovery for async task exit)
-        {
-            let original = app_handle
-                .try_state::<AppState>()
-                .and_then(|s| s.original_default_device.lock().ok()?.take());
-            if let Some(ref original_id) = original {
-                let _ = crate::audio::device_default::restore_default_capture_device(original_id);
-                log::info!("IPolicyConfig: restored default device on audio task exit");
-            }
-        }
-
         log::info!("Per-party audio processing task exiting");
     });
 
@@ -1250,33 +1113,25 @@ struct SideOutcome<T> {
     announce: bool,
 }
 
-/// Whether the frontend, not Rust, transcribes this side (Web Speech on a microphone).
-fn uses_frontend_stt(config: &crate::audio::PartyAudioConfig) -> bool {
-    config.stt_provider == "web_speech" && config.is_input_device
-}
-
 /// A side that can't detect the language goes without speech-to-text instead
 /// of blocking the meeting:
 /// - at a start, the refusal is announced;
 /// - during a swap, the refusal the side already runs under (`running_refusal`)
-///   is tolerated silently, and so is one for a `frontend_stt` side: the
-///   frontend has already stopped it and told the user, and refusing here
-///   would block every later swap. Any other new refusal is an error that
-///   keeps the running capture untouched.
+///   is tolerated silently. A new one is an error that keeps the running
+///   capture untouched.
 ///
 /// Any other error is an error.
 fn resolve_side<T>(
     result: Result<Option<T>, UserError>,
     was_capturing: bool,
     running_refusal: Option<&str>,
-    frontend_stt: bool,
 ) -> Result<SideOutcome<T>, UserError> {
     match result {
         Ok(provider) => Ok(SideOutcome { provider, refusal: None, announce: false }),
         Err(error) if is_auto_refusal(&error) => {
             if !was_capturing {
                 Ok(SideOutcome { provider: None, refusal: Some(error), announce: true })
-            } else if frontend_stt || running_refusal == Some(error.message.as_str()) {
+            } else if running_refusal == Some(error.message.as_str()) {
                 Ok(SideOutcome { provider: None, refusal: Some(error), announce: false })
             } else {
                 Err(error)
@@ -1293,11 +1148,10 @@ fn resolve_sides<T, U>(
     them: Result<Option<U>, UserError>,
     was_capturing: bool,
     running_refusals: &[Option<String>; 2],
-    frontend_stt: [bool; 2],
 ) -> Result<(SideOutcome<T>, SideOutcome<U>), UserError> {
     match (
-        resolve_side(you, was_capturing, running_refusals[0].as_deref(), frontend_stt[0]),
-        resolve_side(them, was_capturing, running_refusals[1].as_deref(), frontend_stt[1]),
+        resolve_side(you, was_capturing, running_refusals[0].as_deref()),
+        resolve_side(them, was_capturing, running_refusals[1].as_deref()),
     ) {
         (Ok(you), Ok(them)) => Ok((you, them)),
         (Err(a), Err(b)) => {
@@ -1318,15 +1172,14 @@ fn resolve_sides<T, U>(
 /// What a language change for one running side comes to, by the same rules as a
 /// full swap (`resolve_side`, while capturing):
 /// - `Ok(Some(provider))`: restart that side's speech-to-text with it;
-/// - `Ok(None)`: the side has no provider of its own (Web Speech, a refusal it already
+/// - `Ok(None)`: the side has no provider of its own (a refusal it already
 ///   runs under, no model): nothing for Rust to restart, so the caller falls back to a full swap;
 /// - `Err`: a new Auto-detect refusal or another error, before anything was stopped.
 fn resolve_language_swap<T>(
     result: Result<Option<T>, UserError>,
     running_refusal: Option<&str>,
-    frontend_stt: bool,
 ) -> Result<Option<T>, UserError> {
-    resolve_side(result, true, running_refusal, frontend_stt).map(|side| side.provider)
+    resolve_side(result, true, running_refusal).map(|side| side.provider)
 }
 
 /// The toasts for sides that start without speech-to-text, one per side. `sides` is
@@ -1348,135 +1201,6 @@ fn start_warnings(sides: &[(&str, Option<UserError>)]) -> Vec<UserError> {
             }
         })
         .collect()
-}
-
-// ── IPolicyConfig verification for Web Speech restart ───────────────
-
-/// Verify the OS default capture device still matches the IPolicy target.
-/// If Windows has reset the default (drift), re-apply the override.
-/// Called by the frontend before each Web Speech restart.
-/// Non-destructive: only reads original_default_device and ipolicy_target_endpoint.
-#[command]
-pub async fn ensure_ipolicy_override(app: AppHandle) -> Result<String, UserError> {
-    let state = app.state::<AppState>();
-
-    // 1. Check if an override is active (peek, not take)
-    let original = match state.original_default_device.lock() {
-        Ok(guard) => guard.clone(),
-        Err(_) => return Err(UserError::busy()),
-    };
-    if original.is_none() {
-        return serde_json::to_string(&serde_json::json!({
-            "active": false,
-            "was_drifted": false
-        })).map_err(UserError::internal);
-    }
-
-    // 2. Get the target endpoint (peek, not take)
-    let target = match state.ipolicy_target_endpoint.lock() {
-        Ok(guard) => guard.clone(),
-        Err(_) => return Err(UserError::busy()),
-    };
-    let target = match target {
-        Some(t) => t,
-        None => {
-            log::warn!("IPolicyConfig: override active but no target endpoint stored");
-            return serde_json::to_string(&serde_json::json!({
-                "active": true,
-                "was_drifted": false,
-                "current_device": ""
-            })).map_err(UserError::internal);
-        }
-    };
-
-    // 3. Read current OS default (handles COM init internally)
-    log::info!("IPolicyConfig: verifying default capture device...");
-
-    #[cfg(target_os = "windows")]
-    {
-        use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
-
-        let result = unsafe {
-            let hr = CoInitializeEx(None, COINIT_MULTITHREADED);
-            let we_initialized = hr.0 == 0;
-            if hr.is_err() && hr.0 as u32 != 0x80010106 {
-                return Err(UserError::internal(format!("CoInitializeEx failed: 0x{:08X}", hr.0)));
-            }
-
-            let res = (|| -> Result<String, UserError> {
-                let current = crate::audio::device_default::get_default_capture_endpoint_id()?;
-                log::debug!("IPolicyConfig verify: current='{}', target='{}'", current, target);
-
-                let was_drifted = current != target;
-                if was_drifted {
-                    log::warn!(
-                        "IPolicyConfig: drift detected! current='{}' != target='{}', re-applying...",
-                        current, target
-                    );
-                    crate::audio::device_default::set_default_capture_endpoint(&target)?;
-                    crate::stt::emit_stt_debug(&app, "warn", "ipolicy",
-                        &format!("IPolicyConfig drift corrected: '{}' → '{}'", current, target));
-                } else {
-                    log::info!("IPolicyConfig: no drift — default is still correct");
-                }
-
-                serde_json::to_string(&serde_json::json!({
-                    "active": true,
-                    "was_drifted": was_drifted,
-                    "current_device": target
-                })).map_err(UserError::internal)
-            })();
-
-            if we_initialized {
-                CoUninitialize();
-            }
-            res
-        };
-        result
-    }
-
-    #[cfg(not(target_os = "windows"))]
-    {
-        serde_json::to_string(&serde_json::json!({
-            "active": false,
-            "was_drifted": false
-        })).map_err(UserError::internal)
-    }
-}
-
-// ── IPolicyConfig restore helper ────────────────────────────────────
-
-/// Restore the original default capture device if an IPolicyConfig override is active.
-/// Safe to call even if no override was applied (no-op in that case).
-/// Uses `take()` to atomically remove the stored value, preventing TOCTOU races
-/// where a concurrent hot-swap could lose a newly-stored override.
-fn restore_default_device_if_overridden(state: &AppState, app: &tauri::AppHandle) {
-    // Atomically take the value — if another thread races, only one gets Some
-    let original = match state.original_default_device.lock() {
-        Ok(mut guard) => guard.take(),
-        Err(_) => return,
-    };
-
-    // Also clear the target endpoint
-    if let Ok(mut target_guard) = state.ipolicy_target_endpoint.lock() {
-        target_guard.take();
-    }
-
-    if let Some(ref original_id) = original {
-        crate::stt::emit_stt_debug(app, "info", "audio",
-            &format!("IPolicyConfig: restoring default capture → '{}'", original_id));
-
-        match crate::audio::device_default::restore_default_capture_device(original_id) {
-            Ok(()) => {
-                crate::stt::emit_stt_debug(app, "info", "audio",
-                    "IPolicyConfig: default capture device restored");
-            }
-            Err(e) => {
-                crate::stt::emit_stt_debug(app, "error", "audio",
-                    &format!("IPolicyConfig: restore failed: {}", e));
-            }
-        }
-    }
 }
 
 // ── Echo cancellation ───────────────────────────────────────────────
@@ -1543,21 +1267,17 @@ pub async fn set_party_language(
     let skip_you_stt = skip_you_stt.unwrap_or(false);
     let state = app.state::<AppState>();
 
-    // Question detection follows the side's language: right away when the browser runs its
-    // speech recognition (no Rust provider restarts), else once the new provider is running.
+    // Question detection follows the side's language once the new provider is running.
     let speaker = if side == Party::You { "You" } else { "Them" };
     let side_language = config.effective_language(&get_stt_language(&state));
-    if uses_frontend_stt(&config) {
-        set_question_language(&state, speaker, &side_language);
-    }
 
     let capturing = state
         .audio
         .lock()
         .map(|guard| guard.as_ref().is_some_and(|mgr| mgr.is_capturing()))
         .unwrap_or(false);
-    // An in-person meeting runs no "You" provider; Web Speech runs in the frontend.
-    if !capturing || (side == Party::You && skip_you_stt) || uses_frontend_stt(&config) {
+    // An in-person meeting runs no "You" provider.
+    if !capturing || (side == Party::You && skip_you_stt) {
         return Ok(false);
     }
     let (role, label) = match side {
@@ -1571,7 +1291,7 @@ pub async fn set_party_language(
         .lock()
         .ok()
         .and_then(|refusals| refusals[side.index()].clone());
-    let Some(provider) = resolve_language_swap(created, running_refusal.as_deref(), false)? else {
+    let Some(provider) = resolve_language_swap(created, running_refusal.as_deref())? else {
         return Ok(false);
     };
     let Some(sender) = state.side_swap.lock().ok().and_then(|slot| slot.clone()) else {
@@ -1681,8 +1401,8 @@ mod tests {
 
     #[test]
     fn auto_detect_is_checked_with_each_sides_own_language() {
-        let mut you = party("web_speech", "default", true);
-        let mut them = party("web_speech", "default", false);
+        let mut you = english_only(true);
+        let mut them = english_only(false);
         // Shared language is Auto-detect, no side has its own: both are refused.
         assert_eq!(auto_check(&you, "auto", "You").unwrap_err().code, "stt.autoDetect.refused");
         assert!(auto_check(&them, "auto", "Them").is_err());
@@ -1695,11 +1415,11 @@ mod tests {
         assert!(auto_check(&you, "es-ES", "You").is_ok());
         assert_eq!(auto_check(&them, "es-ES", "Room").unwrap_err().params["side"], "Room");
         // A provider that can detect the language passes with Auto-detect on its side.
-        them.stt_provider = "groq_whisper".into();
+        them.stt_provider = "deepgram".into();
         assert!(auto_check(&them, "es-ES", "Them").is_ok());
         // The refusal for one side is the kind a swap tolerates or reports, per side.
-        let refusal = auto_check(&party("web_speech", "d", true), "auto", "You").unwrap_err();
-        let side = resolve_side::<u8>(Err(refusal), false, None, false).unwrap();
+        let refusal = auto_check(&english_only(true), "auto", "You").unwrap_err();
+        let side = resolve_side::<u8>(Err(refusal), false, None).unwrap();
         assert!(side.provider.is_none() && side.announce);
     }
 
@@ -1718,21 +1438,21 @@ mod tests {
 
     #[test]
     fn a_provider_that_works_passes_through() {
-        let side = resolve_side(Ok(Some(1)), false, None, false).unwrap();
+        let side = resolve_side(Ok(Some(1)), false, None).unwrap();
         assert_eq!((side.provider, side.refusal, side.announce), (Some(1), None, false));
     }
 
     #[test]
     fn a_refusal_at_a_start_goes_without_stt_and_is_announced() {
         let refusal = parakeet_ctc_auto_refusal("You");
-        let side = resolve_side::<u8>(Err(refusal.clone()), false, None, false).unwrap();
+        let side = resolve_side::<u8>(Err(refusal.clone()), false, None).unwrap();
         assert_eq!((side.provider, side.refusal, side.announce), (None, Some(refusal), true));
     }
 
     #[test]
     fn a_swap_tolerates_the_refusal_a_side_already_runs_under_without_a_word() {
         let refusal = parakeet_ctc_auto_refusal("You");
-        let side = resolve_side::<u8>(Err(refusal.clone()), true, Some(&refusal.message), false).unwrap();
+        let side = resolve_side::<u8>(Err(refusal.clone()), true, Some(&refusal.message)).unwrap();
         assert_eq!((side.provider, side.refusal, side.announce), (None, Some(refusal), false));
     }
 
@@ -1740,8 +1460,8 @@ mod tests {
     fn a_swap_with_a_new_refusal_is_an_error() {
         let old = parakeet_ctc_auto_refusal("You");
         let new = whisper_auto_refusal("distil-large-v3", "You");
-        assert_eq!(resolve_side::<u8>(Err(new.clone()), true, Some(&old.message), false).err(), Some(new.clone()));
-        assert_eq!(resolve_side::<u8>(Err(new.clone()), true, None, false).err(), Some(new));
+        assert_eq!(resolve_side::<u8>(Err(new.clone()), true, Some(&old.message)).err(), Some(new.clone()));
+        assert_eq!(resolve_side::<u8>(Err(new.clone()), true, None).err(), Some(new));
     }
 
     #[test]
@@ -1755,14 +1475,14 @@ mod tests {
 
     #[test]
     fn a_language_change_restarts_a_side_that_still_has_a_provider() {
-        assert_eq!(resolve_language_swap(Ok(Some(7u8)), None, false), Ok(Some(7)));
+        assert_eq!(resolve_language_swap(Ok(Some(7u8)), None), Ok(Some(7)));
         // Provider and model are the same, only the language changed: Auto-detect on a
         // provider that can't do it is refused with that side's own words.
-        let mut them = party("azure_speech", "default", false);
+        let mut them = english_only(false);
         them.language = Some("auto".into());
         let refusal = auto_check(&them, "en-US", "Them").unwrap_err();
         assert!(is_auto_refusal(&refusal));
-        assert_eq!(resolve_language_swap::<u8>(Err(refusal.clone()), None, false), Err(refusal.clone()));
+        assert_eq!(resolve_language_swap::<u8>(Err(refusal.clone()), None), Err(refusal.clone()));
         // The side's own language wins over a shared Auto-detect it was not on.
         them.language = Some("es-ES".into());
         assert!(auto_check(&them, "auto", "Them").is_ok());
@@ -1770,90 +1490,58 @@ mod tests {
 
     #[test]
     fn a_language_change_goes_on_to_a_full_swap_when_the_side_has_no_provider() {
-        // No model, Web Speech: nothing for Rust to restart.
-        assert_eq!(resolve_language_swap::<u8>(Ok(None), None, false), Ok(None));
+        // No model: nothing for Rust to restart.
+        assert_eq!(resolve_language_swap::<u8>(Ok(None), None), Ok(None));
         // The refusal the side already runs under is tolerated silently, like in a full swap.
         let refusal = parakeet_ctc_auto_refusal("Them");
-        assert_eq!(resolve_language_swap::<u8>(Err(refusal.clone()), Some(&refusal.message), false), Ok(None));
+        assert_eq!(resolve_language_swap::<u8>(Err(refusal.clone()), Some(&refusal.message)), Ok(None));
         // Any other error stays an error.
-        assert!(resolve_language_swap::<u8>(Err("Deepgram key missing".into()), None, false).is_err());
+        assert!(resolve_language_swap::<u8>(Err("Deepgram key missing".into()), None).is_err());
     }
 
     #[test]
     fn a_language_change_into_a_new_refusal_is_an_error_before_anything_stops() {
         let old = parakeet_ctc_auto_refusal("You");
         let new = whisper_auto_refusal("distil-large-v3", "You");
-        assert_eq!(resolve_language_swap::<u8>(Err(new.clone()), Some(&old.message), false), Err(new.clone()));
-        assert_eq!(resolve_language_swap::<u8>(Err(new.clone()), None, false), Err(new));
-    }
-
-    #[test]
-    fn a_swap_tolerates_a_refusal_for_a_web_speech_side_the_frontend_already_stopped() {
-        let refusal = auto_refusal("Web Speech", "You");
-        // Not the side's running refusal, but its frontend told the user: not an error.
-        let side = resolve_side::<u8>(Err(refusal.clone()), true, None, true).unwrap();
-        assert_eq!((side.provider, side.refusal, side.announce), (None, Some(refusal.clone()), false));
-        // At a start it is still announced.
-        let started = resolve_side::<u8>(Err(refusal.clone()), false, None, true).unwrap();
-        assert!(started.announce);
-        // Other errors stay errors.
-        assert!(resolve_side::<u8>(Err("Deepgram key missing".into()), true, None, true).is_err());
-
-        // A later swap changing the other side still goes through, with the same refusal remembered.
-        let you = Err(refusal.clone());
-        let them: Result<Option<u8>, UserError> = Ok(None);
-        let (you_side, them_side) =
-            resolve_sides::<u8, u8>(you, them, true, &[Some(refusal.message.clone()), None], [true, false]).unwrap();
-        assert_eq!(you_side.refusal, Some(refusal.clone()));
-        assert!(!you_side.announce && them_side.refusal.is_none());
-
-        // Another provider's refusal on a swap is still an error.
-        let azure = auto_refusal("Azure Speech", "You");
-        assert!(resolve_side::<u8>(Err(azure), true, None, false).is_err());
-    }
-
-    #[test]
-    fn only_web_speech_on_a_microphone_is_frontend_stt() {
-        assert!(uses_frontend_stt(&party("web_speech", "default", true)));
-        assert!(!uses_frontend_stt(&party("web_speech", "Speakers", false)));
-        assert!(!uses_frontend_stt(&party("windows_native", "default", true)));
+        assert_eq!(resolve_language_swap::<u8>(Err(new.clone()), Some(&old.message)), Err(new.clone()));
+        assert_eq!(resolve_language_swap::<u8>(Err(new.clone()), None), Err(new));
     }
 
     #[test]
     fn other_errors_stay_errors_at_a_start_and_in_a_swap() {
         for was_capturing in [false, true] {
-            assert!(resolve_side::<u8>(Err("Deepgram key missing".into()), was_capturing, None, false).is_err());
+            assert!(resolve_side::<u8>(Err("Deepgram key missing".into()), was_capturing, None).is_err());
         }
     }
 
     #[test]
     fn a_swap_refused_for_both_sides_names_both_and_a_real_error_wins() {
         let you = parakeet_ctc_auto_refusal("You");
-        let them = auto_refusal("Azure Speech", "Them");
+        let them = auto_refusal("Deepgram Flux", "Them");
         let none = [None, None];
-        let both = resolve_sides::<u8, u8>(Err(you.clone()), Err(them.clone()), true, &none, [false; 2]).err().unwrap();
+        let both = resolve_sides::<u8, u8>(Err(you.clone()), Err(them.clone()), true, &none).err().unwrap();
         assert_eq!((both.code.as_str(), both.params["side"].as_str(), both.params["otherSide"].as_str()), ("stt.autoDetect.refusedBoth", Some("You"), Some("Them")));
         assert!(both.message.contains("chosen for You and Them"), "{both}");
         // The side already running without STT isn't part of it: only the new refusal is reported.
         let known = [Some(you.message.clone()), None];
-        assert_eq!(resolve_sides::<u8, u8>(Err(you.clone()), Err(them.clone()), true, &known, [false; 2]).err(), Some(them.clone()));
+        assert_eq!(resolve_sides::<u8, u8>(Err(you.clone()), Err(them.clone()), true, &known).err(), Some(them.clone()));
         // A real error is reported rather than a refusal.
         assert_eq!(
-            resolve_sides::<u8, u8>(Err(you), Err("Deepgram key missing".into()), true, &none, [false; 2]).err(),
+            resolve_sides::<u8, u8>(Err(you), Err("Deepgram key missing".into()), true, &none).err(),
             Some(UserError::raw("Deepgram key missing"))
         );
     }
 
     #[test]
     fn the_start_toast_is_one_short_sentence_per_announced_side() {
-        let you = auto_refusal("Web Speech", "You");
+        let you = auto_refusal("Deepgram Flux", "You");
         let room = whisper_auto_refusal("ggml-base.en.bin", "Room");
         let one = start_warnings(&[("You", Some(you.clone())), ("Room", None)]);
         assert_eq!(one.len(), 1);
         assert_eq!(one[0].code, "stt.autoDetect.notTranscribed");
         assert_eq!(
             one[0].message,
-            "You won't be transcribed: Web Speech can't detect the language. Change it in Audio & Devices or pick a language."
+            "You won't be transcribed: Deepgram Flux can't detect the language. Change it in Audio & Devices or pick a language."
         );
         let both = start_warnings(&[("You", Some(you)), ("Room", Some(room))]);
         assert_eq!(both.len(), 2);
@@ -1865,6 +1553,12 @@ mod tests {
                 assert!(sentence.split_whitespace().count() <= 22, "{sentence}");
             }
         }
+    }
+
+    /// A side whose model can't detect the language.
+    fn english_only(is_input_device: bool) -> PartyAudioConfig {
+        let model = Some("parakeet-tdt-ctc-110m-int8".to_string());
+        PartyAudioConfig { local_model_id: model, ..party("parakeet_tdt", "default", is_input_device) }
     }
 
     fn party(stt_provider: &str, device_id: &str, is_input_device: bool) -> PartyAudioConfig {
@@ -1879,27 +1573,4 @@ mod tests {
         }
     }
 
-    /// Web Speech and Windows Speech hear only the OS default mic, so a
-    /// non-default input device needs the default switched to it.
-    #[test]
-    fn default_mic_override_only_for_speech_engines_on_a_chosen_mic() {
-        let headset = "Microphone (Logi USB Headset H340)";
-        assert!(needs_default_mic_override(&party("web_speech", headset, true), false));
-        assert!(needs_default_mic_override(&party("windows_native", headset, true), false));
-        // Every other provider reads NexQ's own capture of the chosen device.
-        assert!(!needs_default_mic_override(&party("cartesia", headset, true), false));
-        assert!(!needs_default_mic_override(&party("parakeet_tdt", headset, true), false));
-        // Already the default, or an output device: nothing to switch.
-        assert!(!needs_default_mic_override(&party("web_speech", "default", true), false));
-        assert!(!needs_default_mic_override(&party("web_speech", "Speakers (Realtek)", false), false));
-    }
-
-    /// In an in-person meeting "You" isn't transcribed, so its engine choice
-    /// must not move the Windows default mic.
-    #[test]
-    fn a_skipped_party_never_switches_the_default_mic() {
-        let headset = "Microphone (Logi USB Headset H340)";
-        assert!(!needs_default_mic_override(&party("web_speech", headset, true), true));
-        assert!(!needs_default_mic_override(&party("windows_native", headset, true), true));
-    }
 }

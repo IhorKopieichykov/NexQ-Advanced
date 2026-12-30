@@ -130,11 +130,11 @@ describe("SideLanguagePicker", () => {
 
   it("warns when Auto-detect can't work with the side's provider", () => {
     useConfigStore.setState({
-      meetingAudioConfig: { ...baseConfig, you: { ...baseConfig.you, stt_provider: "web_speech", language: "auto" } },
+      meetingAudioConfig: { ...baseConfig, you: { ...baseConfig.you, stt_provider: "parakeet_tdt", local_model_id: "parakeet-tdt-ctc-110m-int8", language: "auto" } },
     });
     render(<SideLanguagePicker side="you" />);
     fireEvent.click(chip(/You language/));
-    expect(screen.getByRole("alert")).toHaveTextContent("Auto-detect doesn't work with Web Speech, used for You.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Auto-detect doesn't work with Parakeet CTC 110M, used for You.");
   });
 
   it("shows no warning when the provider handles the language", () => {
@@ -210,7 +210,7 @@ describe("SideLanguagePicker", () => {
 
     it("words a Room warning with Room", () => {
       useConfigStore.setState({
-        meetingAudioConfig: { ...baseConfig, them: { ...baseConfig.them, stt_provider: "web_speech", language: "auto" } },
+        meetingAudioConfig: { ...baseConfig, them: { ...baseConfig.them, stt_provider: "parakeet_tdt", local_model_id: "parakeet-tdt-ctc-110m-int8", language: "auto" } },
       });
       render(<SideLanguagePicker side="them" />);
       fireEvent.click(chip(/Room language/));

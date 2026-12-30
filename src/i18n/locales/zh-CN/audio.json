@@ -7,7 +7,6 @@
     "defaultOption": "默认：{{language}}",
     "autoWontWorkOne": "自动检测不适用于：{{sides}}。请查看下方对应的卡片，或选择一种语言。",
     "autoWontWorkMany": "自动检测不适用于：{{sides}}。请查看下方对应的卡片，或选择一种语言。",
-    "autoMai": "Azure MAI Streaming 默认使用多语言模式，并自动检测语言。",
     "autoSwitching": "如果说话时会在句中切换语言，请使用 Deepgram Nova-3。"
   },
   "party": {
@@ -81,14 +80,7 @@
     "body": "在线会议中，“你”是你的麦克风，“对方”是此电脑的声音（或某个应用）。线下会议中，一个麦克风收录现场，“说话人和人员”页面可以为各个声音命名。"
   },
   "provider": {
-    "noFallback": "没有可用的备用 STT 引擎。请先配置 API 密钥或下载本地模型。",
-    "moved": "{{engine}} 已移到“{{side}}”。“{{other}}”已改用 {{fallback}}。",
-    "inUse": "使用方：{{side}}",
     "none": "没有就绪的提供商：请在“STT 提供商”选项卡中配置",
-    "stealPrompt": "一次只能用于一个来源。要切换到这一方吗？另一方将改用 {{fallback}}。",
-    "noEngine": "没有可用的引擎",
-    "switch": "切换",
-    "cancel": "取消",
     "parakeetBest": "Parakeet TDT（最佳本地）"
   },
   "listen": {
@@ -170,7 +162,6 @@
     "statusFailed": "语音模型未能下载完成",
     "statusReadFailed": "无法检查此电脑上是否有语音模型。",
     "retryHelp": "再次检查此电脑上是否有语音模型。此操作不会下载任何内容。",
-    "statusOutOfReach": "{{side}}：此引擎在 NexQ 之外收听，所以无法区分声音。请为“{{side}}”选择其他引擎。",
     "statusLocalOff": "{{side}}：此引擎无法区分说话人",
     "inPersonNone": "说话人功能已开启，但此引擎暂时还不能区分声音，所以一律标为“现场”。",
     "download": "下载",
@@ -184,57 +175,36 @@
     "short": "需要设置",
     "block": "请下载模型或选择提供商",
     "blockFor": "{{who}}：{{message}}",
-    "model": "模型未下载",
-    "microphoneOnly": "只能收听麦克风",
-    "sharedMicrophone": "两方不能共用同一个麦克风引擎"
+    "model": "模型未下载"
   },
   "group": {
     "device": {
       "menu": "在此电脑上"
     },
-    "builtin": {
-      "menu": "内置 · 在线"
-    },
     "cloud": {
       "menu": "云"
     }
   },
-  "whisper": {
-    "liveNote": "在大多数电脑上可能会滞后。实时转录用 Parakeet 更快。",
-    "tooSlow": "在大多数电脑上不够快，无法用于实时转录",
-    "tinyLabel": "在较快的电脑上也许能跟上"
-  },
   "sttHint": {
-    "parakeetVietnamese": "内置的 Parakeet 模型不支持越南语。请选择多语言 Whisper 模型、Deepgram Nova-3 或 Azure Speech。",
+    "parakeetVietnamese": "内置的 Parakeet 模型不支持越南语。请选择Deepgram Flux Multilingual 或 Cartesia。",
     "parakeetCtcEnglish": "Parakeet CTC 110M 仅支持英语。如需多语言转录，请选择 Parakeet TDT 0.6B v3。",
-    "parakeetV3": "{{model}} 仅能转录 25 种欧洲语言。对于此语言，请选择多语言 Whisper 模型、Deepgram Nova-3 或 Azure Speech。",
+    "parakeetV3": "{{model}} 仅能转录 25 种欧洲语言。对于此语言，请选择Deepgram Flux Multilingual 或 Cartesia。",
     "fluxEnglishOnlyMulti": "Flux 仅能转录英语。对于此语言，请改用 Flux Multilingual 或 Nova-3。",
     "fluxEnglishOnly": "Flux 仅能转录英语。对于此语言，请改用 Nova-3。",
     "fluxMultiNoCover": "Flux Multilingual 不涵盖此语言。请改用 Nova-3。",
     "deepgramVietnamese": "请选择支持越南语的 Deepgram 模型，例如 Nova-3。",
-    "nemotronNoCover": "Nemotron 3.5 ASR Streaming 不涵盖此语言。请选择多语言 Whisper 模型、Deepgram Nova-3 或 Azure Speech。",
-    "ortEnglishOnly": "此 ORT Streaming 模型仅支持英语。对于此语言，请选择 Nemotron 3.5 ASR Streaming 或其他提供商。",
-    "sherpaSenseVoice": "此 Sherpa-ONNX 模型不涵盖此语言。请选择 SenseVoice Small，或为此语言选择其他提供商。",
-    "sherpaOther": "此 Sherpa-ONNX 模型不涵盖此语言。请为此语言选择其他提供商。",
-    "whisperEnglishOnly": "Whisper 模型 {{model}} 仅支持英语。对于此语言，请选择多语言 Whisper 模型（Tiny、Base、Small、Medium 或 Large v3 Turbo）。",
-    "cartesia": "Cartesia 不支持这种语言。请为它选择其他提供商。",
-    "gigaam": "GigaAM Streaming 仅能转录俄语和英语。请为此来源选择俄语或英语，或选择其他提供商。"
+    "cartesia": "Cartesia 不支持这种语言。请为它选择其他提供商。"
   },
   "autoDetect": {
     "refusal": "自动检测不适用于 {{name}}（用于“{{side}}”）。{{advice}}",
-    "adviceDefault": "请为该方选择 Deepgram Nova-3、Parakeet TDT 0.6B v3、Groq Whisper 或 Whisper API，或选择一种语言。",
-    "adviceWhisper": "请选择多语言 Whisper 模型（Tiny、Base、Small、Medium 或 Large v3 Turbo），或选择一种语言。",
-    "thisProvider": "此语音转文字提供商",
-    "thisModel": "（此模型）",
-    "whisperModel": "Whisper 模型 {{model}}",
-    "whisperSelected": "所选 Whisper 模型"
+    "adviceDefault": "请为该方选择 Parakeet TDT 0.6B v3、Deepgram Flux Multilingual 或 Cartesia，或选择一种语言。",
+    "thisModel": "（此模型）"
   },
   "people": {
     "switchLabel": "识别我命名过的人",
     "switchDescription": "记住你命名过的每个人的声音，以及你在线上会议中的声音，让会议进行时就自动为他们命名。",
     "switchHelp": "为你命名的每个人以及你自己（通过线上会议中的麦克风学习）保存一段简短的声纹：一串数字，而不是音频。它只保存在此电脑上，绝不会发送给 AI 或在线服务。你可以随时关闭，然后选择保留或删除已保存的内容。",
     "reasonModel": "此电脑上需要 {{size}} 的语音模型。",
-    "reasonEngine": "此引擎在 NexQ 之外收音，因此无法记住声音。",
     "offTitle": "同时忘掉已记住的声音？",
     "offBody": "人物识别已关闭。此电脑上仍记住的人数：{{count}}。",
     "offKeep": "保留已记住的声音",

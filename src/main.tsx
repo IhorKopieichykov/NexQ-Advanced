@@ -4,7 +4,6 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./index.css";
 import { installFrontendLogging } from "./lib/logger";
-import { registerAzureMaiSdk } from "./lib/azureMaiBridge";
 import { loadScreen } from "./i18n/screens";
 import { installContextMenu } from "./ui/installContextMenu";
 
@@ -71,8 +70,6 @@ if (import.meta.env.DEV && view === "ui-gallery") {
     });
   });
 } else {
-  // Allow Rust to reach the launcher SDK before the user can start a meeting.
-  void registerAzureMaiSdk().catch(() => console.warn("Azure MAI Streaming SDK registration failed"));
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <React.StrictMode>
       <App />

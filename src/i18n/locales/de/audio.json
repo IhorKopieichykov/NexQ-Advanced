@@ -7,7 +7,6 @@
     "defaultOption": "Standard: {{language}}",
     "autoWontWorkOne": "Die automatische Erkennung funktioniert nicht für diese Seite: {{sides}}. Sehen Sie sich die Karte unten an oder wählen Sie eine Sprache.",
     "autoWontWorkMany": "Die automatische Erkennung funktioniert nicht für diese Seiten: {{sides}}. Sehen Sie sich die Karten unten an oder wählen Sie eine Sprache.",
-    "autoMai": "Azure MAI Streaming verwendet standardmäßig den mehrsprachigen Modus mit automatischer Spracherkennung.",
     "autoSwitching": "Für Sprache, die mitten im Satz die Sprache wechselt, verwenden Sie Deepgram Nova-3."
   },
   "party": {
@@ -81,14 +80,7 @@
     "body": "In Online-Meetings ist „Ich“ Ihr Mikrofon und „Andere“ der Ton von diesem PC (oder einer App). In Meetings vor Ort hört ein Mikrofon den Raum, und „Sprecher und Personen“ kann die Stimmen benennen."
   },
   "provider": {
-    "noFallback": "Keine Ersatz-STT-Engine verfügbar. Richten Sie zuerst einen API-Schlüssel ein oder laden Sie ein lokales Modell herunter.",
-    "moved": "{{engine}} wurde zu „{{side}}“ verschoben. „{{other}}“ wechselte zu {{fallback}}.",
-    "inUse": "Verwendet von „{{side}}“",
     "none": "Kein Anbieter bereit: Richten Sie ihn auf der Registerkarte STT-Anbieter ein",
-    "stealPrompt": "kann nur auf einer Quelle gleichzeitig laufen. Zu dieser Seite wechseln? Die andere Seite wechselt dann zu {{fallback}}.",
-    "noEngine": "keine verfügbare Engine",
-    "switch": "Wechseln",
-    "cancel": "Abbrechen",
     "parakeetBest": "Parakeet TDT (beste lokale Option)"
   },
   "listen": {
@@ -170,7 +162,6 @@
     "statusFailed": "Das Stimmmodell wurde nicht vollständig heruntergeladen",
     "statusReadFailed": "Es konnte nicht geprüft werden, ob das Stimmmodell auf diesem PC liegt.",
     "retryHelp": "Prüft erneut, ob das Stimmmodell auf diesem PC liegt. Dabei wird nichts heruntergeladen.",
-    "statusOutOfReach": "{{side}}: Diese Engine hört außerhalb von NexQ zu, daher lassen sich Stimmen nicht unterscheiden. Wählen Sie für „{{side}}“ eine andere Engine.",
     "statusLocalOff": "{{side}}: Diese Engine kann Sprecher nicht unterscheiden",
     "inPersonNone": "„Sprecher unterscheiden“ ist an, aber diese Engine kann Stimmen noch nicht unterscheiden, daher wird alles mit „Raum“ beschriftet.",
     "download": "Herunterladen",
@@ -184,57 +175,36 @@
     "short": "Einrichtung erforderlich",
     "block": "Laden Sie das Modell herunter oder wählen Sie einen Anbieter",
     "blockFor": "{{who}}: {{message}}",
-    "model": "Modell nicht heruntergeladen",
-    "microphoneOnly": "Hört nur auf ein Mikrofon",
-    "sharedMicrophone": "Beide Seiten können sich keine Mikrofon-Engine teilen"
+    "model": "Modell nicht heruntergeladen"
   },
   "group": {
     "device": {
       "menu": "Auf diesem Computer"
     },
-    "builtin": {
-      "menu": "Integriert · online"
-    },
     "cloud": {
       "menu": "Cloud"
     }
   },
-  "whisper": {
-    "liveNote": "Kann auf den meisten PCs hinterherhinken. Parakeet ist für Live schneller.",
-    "tooSlow": "Für Live auf den meisten PCs zu langsam",
-    "tinyLabel": "Hält auf schnellen PCs eventuell mit"
-  },
   "sttHint": {
-    "parakeetVietnamese": "Die enthaltenen Parakeet-Modelle unterstützen kein Vietnamesisch. Wählen Sie ein mehrsprachiges Whisper-Modell, Deepgram Nova-3 oder Azure Speech.",
+    "parakeetVietnamese": "Die enthaltenen Parakeet-Modelle unterstützen kein Vietnamesisch. Wählen Sie Deepgram Flux Multilingual oder Cartesia.",
     "parakeetCtcEnglish": "Parakeet CTC 110M unterstützt nur Englisch. Wählen Sie für mehrsprachige Transkription Parakeet TDT 0.6B v3.",
-    "parakeetV3": "{{model}} transkribiert nur 25 europäische Sprachen. Wählen Sie für diese Sprache ein mehrsprachiges Whisper-Modell, Deepgram Nova-3 oder Azure Speech.",
+    "parakeetV3": "{{model}} transkribiert nur 25 europäische Sprachen. Wählen Sie für diese Sprache Deepgram Flux Multilingual oder Cartesia.",
     "fluxEnglishOnlyMulti": "Flux transkribiert nur Englisch. Wechseln Sie für diese Sprache zu Flux Multilingual oder Nova-3.",
     "fluxEnglishOnly": "Flux transkribiert nur Englisch. Wechseln Sie für diese Sprache zu Nova-3.",
     "fluxMultiNoCover": "Flux Multilingual deckt diese Sprache nicht ab. Wechseln Sie zu Nova-3.",
     "deepgramVietnamese": "Wählen Sie ein Deepgram-Modell, das Vietnamesisch unterstützt, zum Beispiel Nova-3.",
-    "nemotronNoCover": "Nemotron 3.5 ASR Streaming deckt diese Sprache nicht ab. Wählen Sie ein mehrsprachiges Whisper-Modell, Deepgram Nova-3 oder Azure Speech.",
-    "ortEnglishOnly": "Dieses ORT-Streaming-Modell unterstützt nur Englisch. Wählen Sie für diese Sprache Nemotron 3.5 ASR Streaming oder einen anderen Anbieter.",
-    "sherpaSenseVoice": "Dieses Sherpa-ONNX-Modell deckt diese Sprache nicht ab. Wählen Sie SenseVoice Small oder für diese Sprache einen anderen Anbieter.",
-    "sherpaOther": "Dieses Sherpa-ONNX-Modell deckt diese Sprache nicht ab. Wählen Sie für diese Sprache einen anderen Anbieter.",
-    "whisperEnglishOnly": "Das Whisper-Modell {{model}} unterstützt nur Englisch. Wählen Sie für diese Sprache ein mehrsprachiges Whisper-Modell (Tiny, Base, Small, Medium oder Large v3 Turbo).",
-    "cartesia": "Cartesia deckt diese Sprache nicht ab. Wählen Sie dafür einen anderen Anbieter.",
-    "gigaam": "GigaAM Streaming transkribiert nur Russisch und Englisch. Wählen Sie für diese Quelle Russisch oder Englisch oder einen anderen Anbieter."
+    "cartesia": "Cartesia deckt diese Sprache nicht ab. Wählen Sie dafür einen anderen Anbieter."
   },
   "autoDetect": {
     "refusal": "Die automatische Erkennung funktioniert nicht mit {{name}} (verwendet für „{{side}}“). {{advice}}",
-    "adviceDefault": "Wählen Sie für diese Seite Deepgram Nova-3, Parakeet TDT 0.6B v3, Groq Whisper oder die Whisper-API aus, oder wählen Sie eine Sprache.",
-    "adviceWhisper": "Wählen Sie ein mehrsprachiges Whisper-Modell (Tiny, Base, Small, Medium oder Large v3 Turbo) oder eine Sprache.",
-    "thisProvider": "diesem Anbieter für die Spracherkennung",
-    "thisModel": "(dieses Modell)",
-    "whisperModel": "dem Whisper-Modell {{model}}",
-    "whisperSelected": "dem ausgewählten Whisper-Modell"
+    "adviceDefault": "Wählen Sie für diese Seite Parakeet TDT 0.6B v3, Deepgram Flux Multilingual oder Cartesia aus, oder wählen Sie eine Sprache.",
+    "thisModel": "(dieses Modell)"
   },
   "people": {
     "switchLabel": "Von mir benannte Personen erkennen",
     "switchDescription": "Merkt sich die Stimme jeder Person, die Sie benennen, und Ihre eigene Stimme aus Online-Meetings, damit Meetings sie schon während des Gesprächs benennen.",
     "switchHelp": "Speichert für jede benannte Person und für Sie (gelernt über Ihr Mikrofon in Online-Meetings) eine kurze Stimmsignatur: eine Zahlenreihe, keine Aufnahme. Sie bleibt auf diesem PC und wird nie an eine KI oder einen Onlinedienst gesendet. Sie können die Funktion jederzeit ausschalten und dann entscheiden, ob Gespeichertes behalten oder gelöscht wird.",
     "reasonModel": "Benötigt das Stimmmodell ({{size}}) auf diesem PC.",
-    "reasonEngine": "Diese Engine hört außerhalb von NexQ, daher können Stimmen nicht gemerkt werden.",
     "offTitle": "Gemerkte Stimmen auch vergessen?",
     "offBody": "Die Personenerkennung ist aus. Noch gemerkte Personen auf diesem PC: {{count}}.",
     "offKeep": "Gemerkte Stimmen behalten",

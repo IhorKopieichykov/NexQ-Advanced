@@ -7,7 +7,7 @@ use crate::stt::provider::STTProviderType;
 
 /// Switch the active STT provider.
 ///
-/// `provider` is one of: "windows_native", "deepgram", "whisper_api", "azure_speech", "groq_whisper", "cartesia"
+/// `provider` is one of: "deepgram", "whisper_api", "azure_speech", "groq_whisper", "cartesia"
 #[command]
 pub async fn set_stt_provider(app: AppHandle, provider: String) -> Result<(), UserError> {
     let provider_type = STTProviderType::from_str(&provider)
@@ -64,13 +64,7 @@ pub async fn set_stt_provider(app: AppHandle, provider: String) -> Result<(), Us
                         router.set_cartesia_api_key(&key);
                     }
                 }
-                STTProviderType::WindowsNative | STTProviderType::WhisperCpp => {
-                    // No API key needed for local providers
-                }
-                STTProviderType::WebSpeech => {
-                    // Frontend-only — no API key needed
-                }
-                STTProviderType::GigaAm | STTProviderType::SherpaOnnx | STTProviderType::OrtStreaming | STTProviderType::ParakeetTdt => {
+                STTProviderType::GigaAm | STTProviderType::WhisperCpp | STTProviderType::SherpaOnnx | STTProviderType::OrtStreaming | STTProviderType::ParakeetTdt => {
                     // Local providers — no API key needed
                 }
             }
@@ -151,9 +145,7 @@ pub async fn test_stt_connection(app: AppHandle, provider: String) -> Result<boo
                         router.set_cartesia_api_key(&key);
                     }
                 }
-                STTProviderType::WindowsNative | STTProviderType::WhisperCpp => {}
-                STTProviderType::WebSpeech => {}
-                STTProviderType::GigaAm | STTProviderType::SherpaOnnx | STTProviderType::OrtStreaming | STTProviderType::ParakeetTdt => {
+                STTProviderType::GigaAm | STTProviderType::WhisperCpp | STTProviderType::SherpaOnnx | STTProviderType::OrtStreaming | STTProviderType::ParakeetTdt => {
                     // Local providers — no API key needed
                 }
             }

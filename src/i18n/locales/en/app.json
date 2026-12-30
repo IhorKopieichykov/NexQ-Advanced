@@ -344,15 +344,7 @@
       "them": "The other side's audio is back."
     },
     "keepsSetup": "Your meeting keeps its current setup.",
-    "switchFailed": "Couldn't switch speech-to-text: {{error}}",
-    "side": {
-      "you": "You",
-      "them": "Them",
-      "room": "Room"
-    },
-    "webSpeechAdvice": "Pick a language (it applies right away) or choose another provider for {{side}}.",
-    "webSpeechStopped": "Stopped transcribing {{side}}: Web Speech can't detect the language. {{advice}}",
-    "webSpeechNotStarted": "{{side}} won't be transcribed: Web Speech can't detect the language. {{advice}}"
+    "switchFailed": "Couldn't switch speech-to-text: {{error}}"
   },
   "scope": {
     "chip": {
