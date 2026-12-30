@@ -247,7 +247,7 @@ These numbers were measured by NexQ on 4 December 2026 with NexQ's own live pipe
 | Orukeet | 19.3 % | 22.6 % | 0.09 to 0.12 | 1.2 GB |
 | GigaAM Streaming (160, 320 or 640 ms) | 15.7 %, 15.0 %, 16.0 % | not measured | 0.03 to 0.11 | 0.4 GB |
 
-On the far-field microphone array of ES2008a, Parakeet v3 and Orukeet are equal (34.4 %). With two threads (two sides at once) ES2008a runs at 0.18 (Parakeet v3) and 0.14 (Orukeet), still far faster than real time. GigaAM was measured on ES2008a only.
+On the far-field microphone array of ES2008a, Parakeet v3 and Orukeet are equal (34.4 %). With two threads ES2008a runs at 0.18 (Parakeet v3) and 0.14 (Orukeet), still far faster than real time. GigaAM was measured on ES2008a only.
 
 **Russian** from [FLEURS](https://huggingface.co/datasets/google/fleurs) Russian, test split (CC BY 4.0): 194 sentences, about 3,900 words, read speech.
 
