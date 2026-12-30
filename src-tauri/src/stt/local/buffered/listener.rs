@@ -56,6 +56,10 @@ impl Listener {
         Self { vad, detector, recent: Vec::new(), in_turn: false, speech: 0, silence: 0, end: None }
     }
 
+    pub fn in_turn(&self) -> bool {
+        self.in_turn
+    }
+
     /// Takes one [`WINDOW`] of audio whose last sample was heard at `end_ms` (epoch).
     pub fn window(&mut self, window: &[f32], end_ms: u64, cue: &mut impl FnMut(Cue)) {
         let speech = self.vad.push_window(window);
@@ -132,11 +136,11 @@ impl Listener {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
 
     /// Speech is whatever isn't zero.
-    struct Loud;
+    pub struct Loud;
     impl Vad for Loud {
         fn push_window(&mut self, window: &[f32]) -> bool {
             window[0] != 0.0
@@ -147,7 +151,7 @@ mod tests {
         }
     }
 
-    struct Says(Vec<Result<f32, String>>);
+    pub struct Says(pub Vec<Result<f32, String>>);
     impl TurnEnd for Says {
         fn finished(&mut self, _: &[f32]) -> Result<f32, String> {
             self.0.remove(0)

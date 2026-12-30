@@ -51,12 +51,16 @@ pub trait BufferedModel {
 /// Loads the model, for the given number of threads.
 pub type LoadModel = Arc<dyn Fn(usize) -> Result<Box<dyn BufferedModel>, String> + Send + Sync>;
 
-/// With no audio arriving for this long (a mute), the open turn ends.
+/// With no audio arriving for this long, silence stands in for it while a turn is open:
+/// Windows sends none while nothing plays.
 const IDLE: Duration = Duration::from_millis(800);
 const POLL: Duration = Duration::from_millis(100);
 
-/// Audio and when it arrived (epoch ms).
-type Pcm = (Vec<i16>, u64);
+enum Input {
+    /// Audio and when it arrived (epoch ms).
+    Audio(Vec<i16>, u64),
+    Muted,
+}
 
 pub struct BufferedStt {
     provider_type: STTProviderType,
@@ -65,7 +69,7 @@ pub struct BufferedStt {
     side: String,
     language: String,
     app_handle: Option<AppHandle>,
-    audio: Option<std_mpsc::Sender<Pcm>>,
+    audio: Option<std_mpsc::Sender<Input>>,
     threads: Vec<std::thread::JoinHandle<()>>,
     stopping: Arc<AtomicBool>,
     probe: Arc<ModelProbe>,
@@ -167,7 +171,7 @@ impl STTProvider for BufferedStt {
 
     async fn feed_audio(&mut self, chunk: AudioChunk) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         if let Some(audio) = self.audio.as_ref().filter(|_| !chunk.pcm_data.is_empty()) {
-            audio.send((chunk.pcm_data, epoch_ms())).map_err(|_| "the speech listener has stopped")?;
+            audio.send(Input::Audio(chunk.pcm_data, epoch_ms())).map_err(|_| "the speech listener has stopped")?;
         }
         Ok(())
     }
@@ -191,6 +195,12 @@ impl STTProvider for BufferedStt {
     fn set_language(&mut self, language: &str) {
         self.language = language.to_string();
     }
+
+    fn set_muted(&mut self, muted: bool) {
+        if let Some(audio) = self.audio.as_ref().filter(|_| muted) {
+            let _ = audio.send(Input::Muted);
+        }
+    }
 }
 
 /// An interim line is replaced by the next one, so a full channel only drops it.
@@ -204,7 +214,7 @@ fn send(results: &mpsc::Sender<SttEvent>, event: SttEvent) {
 }
 
 /// The listener's thread: until the audio channel closes.
-fn listen(audio: &std_mpsc::Receiver<Pcm>, cue: &mut impl FnMut(listener::Cue)) {
+fn listen(input: &std_mpsc::Receiver<Input>, cue: &mut impl FnMut(listener::Cue)) {
     let detector = match SmartTurn::load() {
         Ok(detector) => Some(Box::new(detector) as Box<dyn TurnEnd>),
         Err(error) => {
@@ -214,25 +224,28 @@ fn listen(audio: &std_mpsc::Receiver<Pcm>, cue: &mut impl FnMut(listener::Cue)) 
     };
     let vad = crate::stt::vad::create();
     log::info!("Listening with the {} voice activity detector, turn detector: {}", vad.name(), detector.is_some());
-    let mut listener = Listener::new(vad, detector);
+    follow(input, Listener::new(vad, detector), cue);
+}
+
+fn follow(input: &std_mpsc::Receiver<Input>, mut listener: Listener, cue: &mut impl FnMut(listener::Cue)) {
     let mut carry: Vec<f32> = Vec::with_capacity(WINDOW);
-    let mut heard = Instant::now();
+    // Up to when the listener has heard the side, and whether silence stands in for the audio.
+    let (mut heard, mut standing_in) = (Instant::now(), false);
     loop {
-        match audio.recv_timeout(POLL) {
-            Ok((pcm, arrived_ms)) => {
-                heard = Instant::now();
-                let first_ms = arrived_ms.saturating_sub((pcm.len() / ms(1)) as u64);
-                for (i, sample) in pcm.iter().enumerate() {
-                    carry.push(*sample as f32 / 32768.0);
-                    if carry.len() == WINDOW {
-                        listener.window(&carry, first_ms + ((i + 1) / ms(1)) as u64, cue);
-                        carry.clear();
-                    }
-                }
+        match input.recv_timeout(POLL) {
+            Ok(Input::Audio(pcm, arrived_ms)) => {
+                (heard, standing_in) = (Instant::now(), false);
+                hear(&mut listener, &mut carry, &pcm, arrived_ms, cue);
+            }
+            Ok(Input::Muted) => {
+                carry.clear();
+                listener.finish("the side was muted", cue);
             }
             Err(std_mpsc::RecvTimeoutError::Timeout) => {
-                if heard.elapsed() >= IDLE {
-                    listener.finish("no more audio came", cue);
+                let quiet = heard.elapsed();
+                if listener.in_turn() && (standing_in || quiet >= IDLE) {
+                    (heard, standing_in) = (Instant::now(), true);
+                    hear(&mut listener, &mut carry, &vec![0; ms(quiet.as_millis() as usize)], epoch_ms(), cue);
                 }
             }
             Err(std_mpsc::RecvTimeoutError::Disconnected) => {
@@ -240,5 +253,75 @@ fn listen(audio: &std_mpsc::Receiver<Pcm>, cue: &mut impl FnMut(listener::Cue)) 
                 return;
             }
         }
+    }
+}
+
+/// Hands the listener audio that ended at `end_ms` (epoch), window by window.
+fn hear(listener: &mut Listener, carry: &mut Vec<f32>, pcm: &[i16], end_ms: u64, cue: &mut impl FnMut(listener::Cue)) {
+    let first_ms = end_ms.saturating_sub((pcm.len() / ms(1)) as u64);
+    for (i, sample) in pcm.iter().enumerate() {
+        carry.push(*sample as f32 / 32768.0);
+        if carry.len() == WINDOW {
+            listener.window(carry, first_ms + ((i + 1) / ms(1)) as u64, cue);
+            carry.clear();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::listener::tests::{Loud, Says};
+    use super::listener::Cue;
+    use super::*;
+
+    /// What the listener made of `play`, which sends it audio in real time.
+    fn cues(verdicts: &[f32], play: impl FnOnce(&std_mpsc::Sender<Input>)) -> Vec<String> {
+        let (tx, rx) = std_mpsc::channel();
+        let says = Says(verdicts.iter().map(|probability| Ok(*probability)).collect());
+        let listener = Listener::new(Box::new(Loud), Some(Box::new(says)));
+        let thread = std::thread::spawn(move || {
+            let mut out = Vec::new();
+            follow(&rx, listener, &mut |cue| match cue {
+                Cue::Audio { .. } => {}
+                Cue::Start { .. } => out.push("start".into()),
+                Cue::Pause => out.push("pause".into()),
+                Cue::Verdict { probability, .. } => out.push(format!("verdict {probability}")),
+                Cue::Resume { .. } => out.push("resume".into()),
+                Cue::End(why) => out.push(format!("end: {why}")),
+                Cue::Discard => out.push("discard".into()),
+            });
+            out
+        });
+        play(&tx);
+        drop(tx);
+        thread.join().unwrap()
+    }
+
+    fn speak(tx: &std_mpsc::Sender<Input>) {
+        tx.send(Input::Audio(vec![1_000; WINDOW * 20], epoch_ms())).unwrap();
+    }
+
+    /// Windows sends no audio while nothing plays.
+    #[test]
+    fn audio_that_stops_coming_is_a_pause_like_any_other() {
+        let heard = cues(&[0.1, 0.9], |tx| {
+            speak(tx);
+            std::thread::sleep(IDLE * 2);
+            speak(tx);
+            std::thread::sleep(IDLE * 2);
+        });
+        assert_eq!(
+            heard,
+            ["start", "pause", "verdict 0.1", "resume", "pause", "verdict 0.9", "end: the turn detector says finished"]
+        );
+    }
+
+    #[test]
+    fn a_mute_ends_the_turn_at_once() {
+        let heard = cues(&[], |tx| {
+            speak(tx);
+            tx.send(Input::Muted).unwrap();
+        });
+        assert_eq!(heard, ["start", "end: the side was muted"]);
     }
 }
