@@ -5,7 +5,7 @@
 //! they run side by side and never add up.
 
 use super::smart_turn::{self, TurnEnd};
-use super::{ms, SAMPLE_RATE};
+use crate::stt::time::{ms, SAMPLE_RATE};
 use crate::stt::vad::{Vad, WINDOW};
 
 /// Silence after which the detector is asked whether the turn is finished.

@@ -7,9 +7,10 @@ use std::ops::Range;
 
 use super::listener::Cue;
 use super::words::{self, Seam};
-use super::{ms, BufferedModel, Word, SAMPLE_RATE};
-use crate::stt::local::ort_streaming::segment_log::{change, clock_time};
+use super::change::change;
+use super::{BufferedModel, Word};
 use crate::stt::provider::{ProviderTurn, SttEvent, TranscriptResult};
+use crate::stt::time::{clock_time, epoch_ms, ms, SAMPLE_RATE};
 use crate::stt::vad::WINDOW;
 
 /// Speech a turn needs before it is recognized for the first time.
@@ -185,7 +186,7 @@ impl<'a> Transcriber<'a> {
         let thorough = std::mem::take(&mut turn.rest_due);
         turn.last_run_at = Some(turn.at());
         turn.spoke_since_run = false;
-        let behind = super::epoch_ms().saturating_sub(turn.epoch_ms(turn.at()));
+        let behind = epoch_ms().saturating_sub(turn.epoch_ms(turn.at()));
         let started = std::time::Instant::now();
         let result = self.model.recognize(&turn.audio, thorough);
         let took = started.elapsed().as_millis();
@@ -208,7 +209,7 @@ impl<'a> Transcriber<'a> {
         let Some(turn) = &mut self.turn else { return };
         let (old_text, new_text) = (words::text(&turn.open), words::text(&new));
         // The model sometimes writes next to nothing for a long piece of clear speech.
-        if new.len() < turn.open.len() && super::looks_collapsed(&new_text, turn.audio.len()) {
+        if new.len() < turn.open.len() && words::looks_collapsed(new.len(), turn.audio.len()) {
             self.log(&format!("{what} | COLLAPSED, the earlier text stays | \"{new_text}\""));
             return;
         }
@@ -330,7 +331,7 @@ impl<'a> Transcriber<'a> {
     /// only. "after speech" is how long ago the speaker was last heard.
     fn log(&self, what: &str) {
         let Some(turn) = &self.turn else { return };
-        let since = super::epoch_ms().saturating_sub(turn.epoch_ms(turn.speech_end));
+        let since = epoch_ms().saturating_sub(turn.epoch_ms(turn.speech_end));
         log::debug!("{} speech {}: {what} | {since} ms after speech", self.side, turn.number);
     }
 }

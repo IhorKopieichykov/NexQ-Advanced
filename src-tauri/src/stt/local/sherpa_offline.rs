@@ -2,7 +2,7 @@
 //
 // Handles models NexQ can't decode in-process (today SenseVoice) through
 // sherpa-onnx's offline program. Parakeet CTC is decoded natively in
-// ort_streaming/ctc.rs. Audio chunks are accumulated, written to a temp WAV
+// parakeet/ctc.rs. Audio chunks are accumulated, written to a temp WAV
 // file, and run through the `sherpa-onnx-offline` program on each batch.
 //
 // This is inherently higher-latency than streaming (3–5s chunk delay) but
@@ -32,7 +32,7 @@ pub enum OfflineModelType {
     /// SenseVoice: `--sense-voice-model=...`
     SenseVoice,
     /// NeMo CTC through the offline program: `--nemo-ctc-model=...`; Parakeet no
-    /// longer uses this (ort_streaming/ctc.rs).
+    /// longer uses this (parakeet/ctc.rs).
     NemoCtc,
 }
 

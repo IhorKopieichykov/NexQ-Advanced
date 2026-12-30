@@ -155,3 +155,60 @@ pub fn discover_offline_model_files(model_dir: &Path) -> Result<OfflineModelFile
 pub fn has_model_files(model_dir: &Path) -> bool {
     discover_model_files(model_dir).is_ok() || discover_offline_model_files(model_dir).is_ok()
 }
+
+/// Which model layout a model directory holds: a transducer (encoder +
+/// decoder + joiner) or a single-file CTC encoder (no decoder/joiner).
+pub enum DiscoveredModel {
+    Transducer(ModelFiles),
+    Ctc(OfflineModelFiles),
+}
+
+pub fn discover(model_dir: &Path) -> Result<DiscoveredModel, String> {
+    match discover_model_files(model_dir) {
+        Ok(files) => Ok(DiscoveredModel::Transducer(files)),
+        Err(transducer_err) => {
+            discover_offline_model_files(model_dir)
+                .map(DiscoveredModel::Ctc)
+                .map_err(|ctc_err| format!("{transducer_err}; {ctc_err}"))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A fresh directory holding empty files with the given names.
+    fn model_dir(name: &str, files: &[&str]) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("nexq-ort-discover-{}-{}", name, std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for file in files {
+            std::fs::write(dir.join(file), b"").unwrap();
+        }
+        dir
+    }
+
+    #[test]
+    fn a_transducer_directory_is_discovered_as_a_transducer() {
+        let dir = model_dir("transducer", &["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"]);
+        assert!(matches!(discover(&dir), Ok(DiscoveredModel::Transducer(_))));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_single_file_directory_is_discovered_as_ctc() {
+        let dir = model_dir("ctc", &["model.int8.onnx", "tokens.txt"]);
+        assert!(matches!(discover(&dir), Ok(DiscoveredModel::Ctc(_))));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_empty_directory_reports_both_layouts() {
+        let dir = model_dir("empty", &[]);
+        let error = discover(&dir).err().expect("an empty directory has no model");
+        assert!(error.contains("encoder"), "{error}");
+        assert!(error.contains("model.onnx"), "{error}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

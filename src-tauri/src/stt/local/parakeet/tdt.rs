@@ -1,20 +1,22 @@
-use crate::stt::provider::SttEvent;
-use super::segmenter::{argmax, decode_tokens, looks_collapsed, segment_loop_with_pass, SegmenterConfig};
-use super::AudioMessage;
-use crate::stt::local::buffered::{BufferedModel, Word};
+//! Parakeet TDT: an offline encoder and a transducer decoder that also says how
+//! many frames to skip after each token.
+
+use crate::stt::local::buffered::{looks_collapsed, BufferedModel, Word};
 use crate::stt::local::downloads::model_discovery::ModelFiles;
+use crate::stt::local::runtime::lat_probe;
+use crate::stt::local::runtime::onnx::{argmax, load_session, load_tokens};
+use crate::stt::time::SAMPLE_RATE;
+use super::features::Features;
+use super::words;
 use ort::session::Session;
 use ort::value::{DynValue, Tensor, TensorRef, ValueType};
-use rustfft::{num_complex::Complex, FftPlanner};
 use std::collections::HashMap;
-use std::sync::{atomic::AtomicBool, Arc};
-use tokio::sync::mpsc;
 
 fn joiner_shape(dim: usize) -> [usize; 3] {
     [1, dim, 1]
 }
 
-pub(super) fn gather_encoder_frame(data: &[f32], time: usize, t: usize, frame: &mut [f32]) {
+pub fn gather_encoder_frame(data: &[f32], time: usize, t: usize, frame: &mut [f32]) {
     for (channel, value) in frame.iter_mut().enumerate() {
         *value = data[channel * time + t];
     }
@@ -32,90 +34,12 @@ fn tdt_step(logits: &[f32], vocab_size: usize, blank: usize, tokens_this_frame: 
     Ok((token, skip))
 }
 
-fn normalize_features(features: &mut [f32], frames: usize) {
-    for channel in features.chunks_exact_mut(frames) {
-        let mean = channel.iter().map(|&x| x as f64).sum::<f64>() / frames as f64;
-        let variance = channel.iter().map(|&x| (x as f64 - mean).powi(2)).sum::<f64>() / (frames - 1) as f64;
-        let scale = variance.sqrt() + 1e-5;
-        for value in channel {
-            *value = ((*value as f64 - mean) / scale) as f32;
-        }
-    }
+pub struct Prediction {
+    pub embedding: DynValue,
+    pub states: [DynValue; 2],
 }
 
-/// NeMo-family (Slaney mel scale) log-mel feature extractor, parametrized by
-/// mel-channel count: 128 for the TDT encoder, 80 for the CTC encoder.
-pub(super) struct Features {
-    num_mels: usize,
-    filters: Vec<Vec<f32>>,
-    window: Vec<f32>,
-    fft: Arc<dyn rustfft::Fft<f32>>,
-}
-
-impl Features {
-    /// The mel filter bank, one row per bin over the 257 FFT bins.
-    pub(super) fn filters(&self) -> &[Vec<f32>] {
-        &self.filters
-    }
-
-    pub(super) fn new(num_mels: usize) -> Self {
-        let mel_max = 15.0 + (8000.0f64 / 1000.0).ln() / (6.4f64.ln() / 27.0);
-        let points: Vec<f64> = (0..num_mels + 2).map(|i| {
-            let mel = mel_max * i as f64 / (num_mels + 1) as f64;
-            if mel < 15.0 { mel * 200.0 / 3.0 } else { 1000.0 * ((mel - 15.0) * (6.4f64.ln() / 27.0)).exp() }
-        }).collect();
-        let filters = (0..num_mels).map(|m| {
-            let (left, center, right) = (points[m], points[m + 1], points[m + 2]);
-            (0..257).map(|k| {
-                let hz = k as f64 * 16000.0 / 512.0;
-                (((hz - left) / (center - left)).min((right - hz) / (right - center)).max(0.0) * 2.0 / (right - left)) as f32
-            }).collect()
-        }).collect();
-        let window = (0..400).map(|i| (0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / 399.0).cos()) as f32).collect();
-        Self { num_mels, filters, window, fft: FftPlanner::new().plan_fft_forward(512) }
-    }
-
-    /// Extract log-mel features. `normalize` applies the per-feature
-    /// mean/variance normalization most NeMo exports expect; a model whose
-    /// metadata declares no normalization (e.g. `normalize_type: "NA"`)
-    /// wants the raw log-mel energies instead.
-    pub(super) fn extract(&self, samples: &[f32], normalize: bool) -> (usize, Vec<f32>) {
-        let frames = samples.len() / 160;
-        if frames < 2 { return (0, Vec::new()); }
-        let mut features = vec![0.0; self.num_mels * frames];
-        let mut spectrum = vec![Complex::new(0.0, 0.0); 512];
-        let mut scratch = vec![Complex::new(0.0, 0.0); self.fft.get_inplace_scratch_len()];
-        let mut power = [0.0f32; 257];
-        for t in 0..frames {
-            spectrum.fill(Complex::new(0.0, 0.0));
-            for i in 0..400 {
-                let index = (t * 160 + i) as isize - 200;
-                if index >= 0 && (index as usize) < samples.len() {
-                    let index = index as usize;
-                    let value = samples[index] - if index > 0 { 0.97 * samples[index - 1] } else { 0.0 };
-                    spectrum[i + 56].re = value * self.window[i];
-                }
-            }
-            self.fft.process_with_scratch(&mut spectrum, &mut scratch);
-            for (value, bin) in power.iter_mut().zip(&spectrum) { *value = bin.norm_sqr(); }
-            for (m, filter) in self.filters.iter().enumerate() {
-                let energy: f32 = filter.iter().zip(&power).map(|(a, b)| a * b).sum();
-                features[m * frames + t] = (energy + 2.0f32.powi(-24)).ln();
-            }
-        }
-        if normalize {
-            normalize_features(&mut features, frames);
-        }
-        (frames, features)
-    }
-}
-
-pub(super) struct Prediction {
-    pub(super) embedding: DynValue,
-    pub(super) states: [DynValue; 2],
-}
-
-pub(super) fn predict(decoder: &mut Session, token: i32, states: &[DynValue]) -> Result<Prediction, String> {
+pub fn predict(decoder: &mut Session, token: i32, states: &[DynValue]) -> Result<Prediction, String> {
     let targets = [token];
     let length = [1i32];
     let target_tensor = TensorRef::from_array_view(([1, 1], &targets[..])).map_err(|e| e.to_string())?;
@@ -187,10 +111,6 @@ fn recognize(
     Ok(tokens)
 }
 
-pub(super) fn token_text(tokens: &[(i64, usize)], vocab: &HashMap<i64, String>) -> String {
-    decode_tokens(&tokens.iter().map(|(id, _)| *id).collect::<Vec<_>>(), vocab)
-}
-
 /// The blank token of a NeMo TDT export, once its metadata says it is one this decoder can run.
 fn check_contract(encoder: &Session, vocab: &HashMap<i64, String>) -> Result<usize, String> {
     let metadata = encoder.metadata().map_err(|e| e.to_string())?;
@@ -204,101 +124,70 @@ fn check_contract(encoder: &Session, vocab: &HashMap<i64, String>) -> Result<usi
     Ok(blank)
 }
 
-// Every argument is a separate input; a parameter struct would only restate them.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn run(
-    encoder: &mut Session, decoder: &mut Session, joiner: &mut Session,
-    vocab: &HashMap<i64, String>, language: &str, stop: &AtomicBool,
-    audio_rx: &std::sync::mpsc::Receiver<AudioMessage>,
-    result_tx: &mpsc::Sender<SttEvent>, segment: u64,
-    cfg: SegmenterConfig,
-    debug: &impl Fn(&str, &str),
-) -> Result<(), String> {
-    let blank = check_contract(encoder, vocab)?;
-    debug("info", "NeMo TDT: offline channel-major encoder, per-feature normalized 128-bin Slaney mel, recurrent decoder, five durations");
-    let features = Features::new(128);
-    let retry = retry_mode();
-    let cfg = SegmenterConfig { redecode_collapsed_partial: retry == Retry::FinalsOnly, ..cfg };
-    segment_loop_with_pass(stop, audio_rx, result_tx, segment, language, cfg, |samples, final_pass| {
-        crate::stt::local::runtime::lat_probe::timed(|| {
-            recognize_robust(samples, final_pass, retry, |piece, _| {
-                #[cfg(test)]
-                super::segmenter::trace::count_call();
-                Ok(token_text(&recognize(encoder, decoder, joiner, &features, piece, blank)?, vocab))
-            })
-        })
-    })
+/// Whether a transducer's encoder is one of these: NeMo's input, without the caches of a
+/// streaming export.
+pub fn is_tdt(encoder: &Session) -> bool {
+    encoder.inputs().first().is_some_and(|input| input.name() == "audio_signal")
+        && !encoder.inputs().iter().any(|input| input.name() == "cache_last_channel")
 }
 
-/// A NeMo TDT model (Parakeet TDT 0.6B v3, Orukeet) for the buffered engine.
-pub(super) struct Tdt {
+/// Runs of the model so far, retries included, for the evaluation harness.
+#[cfg(test)]
+static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+#[cfg(test)]
+pub fn runs() -> u64 {
+    RUNS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Parakeet TDT 0.6B v3 or Orukeet.
+pub struct Tdt {
     encoder: Session,
     decoder: Session,
     joiner: Session,
     vocab: HashMap<i64, String>,
     blank: usize,
     features: Features,
+    retry: Retry,
 }
 
 impl Tdt {
-    pub(super) fn load(files: &ModelFiles, threads: usize) -> Result<Self, String> {
-        let session = |path| super::load_ort_session_with_threads(path, threads);
-        let vocab = super::load_tokens(&files.tokens)?;
-        let encoder = session(&files.encoder)?;
-        let blank = check_contract(&encoder, &vocab)?;
-        Ok(Self { encoder, decoder: session(&files.decoder)?, joiner: session(&files.joiner)?, vocab, blank, features: Features::new(128) })
+    pub fn load(files: &ModelFiles, threads: usize) -> Result<Self, String> {
+        Self::with_encoder(load_session(&files.encoder, threads)?, files, threads)
     }
-}
 
-/// A decode as text and as words with their times.
-struct Written {
-    text: String,
-    words: Vec<Word>,
-}
-
-impl AsRef<str> for Written {
-    fn as_ref(&self) -> &str {
-        &self.text
+    /// For an encoder that had to be loaded to see what it is.
+    pub fn with_encoder(encoder: Session, files: &ModelFiles, threads: usize) -> Result<Self, String> {
+        let vocab = load_tokens(&files.tokens)?;
+        let blank = check_contract(&encoder, &vocab)?;
+        Ok(Self {
+            encoder,
+            decoder: load_session(&files.decoder, threads)?,
+            joiner: load_session(&files.joiner, threads)?,
+            vocab,
+            blank,
+            features: Features::new(128),
+            retry: retry_mode(),
+        })
     }
 }
 
 impl BufferedModel for Tdt {
     fn recognize(&mut self, audio: &[f32], thorough: bool) -> Result<Vec<Word>, String> {
-        let Self { encoder, decoder, joiner, vocab, blank, features } = self;
-        let written = recognize_robust(audio, thorough, RETRY, |piece, quiet_secs| {
-            let tokens = recognize(encoder, decoder, joiner, features, piece, *blank)?;
-            let shift = (quiet_secs * super::SAMPLE_RATE as f64) as usize;
-            Ok(Written { text: token_text(&tokens, vocab), words: words(&tokens, vocab, SUBSAMPLING, shift, audio.len()) })
-        })?;
-        Ok(written.words)
+        let Self { encoder, decoder, joiner, vocab, blank, features, retry } = self;
+        lat_probe::timed(|| {
+            recognize_robust(audio, thorough, *retry, |piece, quiet_secs| {
+                #[cfg(test)]
+                RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let tokens = recognize(encoder, decoder, joiner, features, piece, *blank)?;
+                let shift = (quiet_secs * SAMPLE_RATE as f64) as usize;
+                Ok(words(&tokens, vocab, SUBSAMPLING, shift, audio.len()))
+            })
+        })
     }
 }
 
 /// How many 10 ms feature frames make one encoder frame of a TDT model.
 const SUBSAMPLING: usize = 8;
-
-/// Puts tokens together into words. An encoder frame is `subsampling` feature frames;
-/// `shift` samples of quiet were in front of the audio, which is `length` long.
-pub(super) fn words(tokens: &[(i64, usize)], vocab: &HashMap<i64, String>, subsampling: usize, shift: usize, length: usize) -> Vec<Word> {
-    let mut words: Vec<Word> = Vec::new();
-    for (id, frame) in tokens {
-        let Some(piece) = vocab.get(id).filter(|piece| !piece.starts_with('<')) else { continue };
-        let at = |frame: usize| (frame * subsampling * 160).saturating_sub(shift).min(length);
-        for (i, part) in piece.split('▁').enumerate() {
-            if i > 0 || words.is_empty() {
-                words.push(Word { text: String::new(), start: at(*frame), end: at(*frame + 1) });
-            }
-            let Some(word) = words.last_mut() else { continue };
-            word.text.push_str(part);
-            // A mark may be written much later than the word it belongs to.
-            if part.contains(char::is_alphanumeric) {
-                word.end = at(*frame + 1);
-            }
-        }
-    }
-    words.retain(|word| !word.text.is_empty());
-    words
-}
 
 /// When a collapsed decode is tried again (see `recognize_robust`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -358,11 +247,11 @@ fn framed(samples: &[f32], front_secs: f64, back_secs: f64, noise_steps: f32) ->
 /// second attempt rarely repeats the failure. Measured by NexQ on the bundled clip; see
 /// docs/user-guide/ai-providers.md. Whatever attempt wrote the most words wins.
 /// `decode` gets the audio and how much quiet (seconds) was put in front of it.
-fn recognize_robust<T: AsRef<str>>(
-    samples: &[f32], final_pass: bool, retry: Retry, mut decode: impl FnMut(&[f32], f64) -> Result<T, String>,
-) -> Result<T, String> {
+fn recognize_robust(
+    samples: &[f32], final_pass: bool, retry: Retry, mut decode: impl FnMut(&[f32], f64) -> Result<Vec<Word>, String>,
+) -> Result<Vec<Word>, String> {
     let mut best = decode(samples, 0.0)?;
-    let collapsed = |text: &T| looks_collapsed(text.as_ref(), samples.len());
+    let collapsed = |words: &[Word]| looks_collapsed(words.len(), samples.len());
     let may_retry = match retry {
         Retry::Off => false,
         Retry::Everything => true,
@@ -372,11 +261,10 @@ fn recognize_robust<T: AsRef<str>>(
         return Ok(best);
     }
     for (front, back, noise) in RETRY_FRAMINGS {
-        let Ok(text) = decode(&framed(samples, front, back, noise), front) else { continue };
+        let Ok(words) = decode(&framed(samples, front, back, noise), front) else { continue };
         // A real recovery writes a sentence; one or two words could be the model making something up.
-        let words = text.as_ref().split_whitespace().count();
-        if words >= 3 && words > best.as_ref().split_whitespace().count() {
-            best = text;
+        if words.len() >= 3 && words.len() > best.len() {
+            best = words;
         }
         if !collapsed(&best) {
             break;
@@ -409,10 +297,10 @@ mod tests {
             .collect();
         let files = crate::stt::local::downloads::model_discovery::discover_model_files(&dir).unwrap();
         crate::ort_runtime::ensure_loaded().unwrap();
-        let mut encoder = super::super::load_ort_session_with_threads(&files.encoder, 4).unwrap();
-        let mut decoder = super::super::load_ort_session_with_threads(&files.decoder, 4).unwrap();
-        let mut joiner = super::super::load_ort_session_with_threads(&files.joiner, 4).unwrap();
-        let vocab = super::super::load_tokens(&files.tokens).unwrap();
+        let mut encoder = load_session(&files.encoder, 4).unwrap();
+        let mut decoder = load_session(&files.decoder, 4).unwrap();
+        let mut joiner = load_session(&files.joiner, 4).unwrap();
+        let vocab = load_tokens(&files.tokens).unwrap();
         let blank: usize = encoder.metadata().unwrap().custom("vocab_size").unwrap().parse().unwrap();
         let mut reader = hound::WavReader::open(wav).unwrap();
         let samples: Vec<f32> = reader.samples::<i16>().map(|s| s.unwrap() as f32 / 32768.0).collect();
@@ -445,7 +333,8 @@ mod tests {
             padded.extend_from_slice(&piece);
             padded.extend(pad(secs_env("NEXQ_EVAL_PAD_BACK_S"), 2));
             let piece = padded;
-            let text = token_text(&recognize(&mut encoder, &mut decoder, &mut joiner, &features, &piece, blank).unwrap(), &vocab);
+            let tokens = recognize(&mut encoder, &mut decoder, &mut joiner, &features, &piece, blank).unwrap();
+            let text = crate::stt::local::buffered::text(&words(&tokens, &vocab, SUBSAMPLING, 0, piece.len()));
             let (frames, raw) = features.extract(&piece, false);
             let stds: Vec<f64> = raw
                 .chunks_exact(frames)
@@ -460,17 +349,13 @@ mod tests {
         }
     }
 
-    #[test]
-    fn tokens_become_words_with_their_times() {
-        let vocab: HashMap<i64, String> =
-            ["<blk>", "▁At", "▁Soft", "Blues", ".", "▁", "5"].iter().enumerate().map(|(i, piece)| (i as i64, piece.to_string())).collect();
-        let tokens = [(1, 2), (2, 4), (3, 6), (4, 20), (5, 22), (6, 23)];
-        const FRAME: usize = SUBSAMPLING * 160;
-        let words = words(&tokens, &vocab, SUBSAMPLING, FRAME, 100 * FRAME);
-        let seen: Vec<_> = words.iter().map(|word| (word.text.as_str(), word.start / FRAME, word.end / FRAME)).collect();
-        assert_eq!(seen, [("At", 1, 2), ("SoftBlues.", 3, 6), ("5", 21, 23)]);
-        let text = words.iter().map(|word| word.text.as_str()).collect::<Vec<_>>().join(" ");
-        assert_eq!(text, token_text(&tokens, &vocab));
+    /// The tests below tell the words of a decode by their text only.
+    fn recognize_robust(
+        samples: &[f32], final_pass: bool, retry: Retry, mut decode: impl FnMut(&[f32], f64) -> Result<String, String>,
+    ) -> Result<String, String> {
+        let said = |text: String| text.split_whitespace().map(|word| Word { text: word.into(), start: 0, end: 0 }).collect();
+        super::recognize_robust(samples, final_pass, retry, |piece, quiet| decode(piece, quiet).map(said))
+            .map(|words| crate::stt::local::buffered::text(&words))
     }
 
     fn seconds(secs: f64) -> Vec<f32> {
@@ -516,7 +401,7 @@ mod tests {
     #[test]
     fn short_audio_and_one_or_two_made_up_words_are_never_retried_or_taken() {
         let mut calls = 0;
-        assert_eq!(recognize_robust::<String>(&seconds(3.0), true, Retry::Everything, |_, _| { calls += 1; Ok(String::new()) }).unwrap(), "");
+        assert_eq!(recognize_robust(&seconds(3.0), true, Retry::Everything, |_, _| { calls += 1; Ok(String::new()) }).unwrap(), "");
         assert_eq!(calls, 1);
         let mut calls = 0;
         let text: String = recognize_robust(&seconds(8.0), true, Retry::Everything, |_, _| { calls += 1; Ok(if calls == 1 { String::new() } else { "thank you".into() }) }).unwrap();
@@ -576,34 +461,4 @@ mod tests {
         assert_eq!(tdt_step(&[0.0, 3.0, 1.0, 2.0, 0.0, 100.0, 0.0, 0.0], 3, 2, 0).unwrap(), (1, 2));
     }
 
-    #[test]
-    fn per_feature_normalization_uses_unbiased_variance() {
-        let mut features = [1.0, 2.0, 3.0, 4.0, 4.0, 4.0];
-        normalize_features(&mut features, 3);
-        assert!((features[0] + 0.99999).abs() < 0.0001);
-        assert!(features[1].abs() < 0.0001);
-        assert!((features[2] - 0.99999).abs() < 0.0001);
-        assert_eq!(&features[3..], &[0.0, 0.0, 0.0]);
-    }
-
-    #[test]
-    fn silent_features_have_valid_frame_count_and_no_nan() {
-        let (frames, features) = Features::new(128).extract(&vec![0.0; 16000], true);
-        assert_eq!(frames, 100);
-        assert_eq!(features.len(), 12800);
-        assert!(features.iter().all(|&x| x == 0.0));
-    }
-
-    #[test]
-    fn eighty_mel_features_keep_the_log_floor_without_normalization() {
-        let floor = 2.0f32.powi(-24).ln();
-        let (frames, raw) = Features::new(80).extract(&vec![0.0; 16000], false);
-        assert_eq!(frames, 100);
-        assert_eq!(raw.len(), 8000);
-        assert!(raw.iter().all(|&x| x == floor));
-        // The same silence, normalized per feature, is all zeros.
-        let (_, normalized) = Features::new(80).extract(&vec![0.0; 16000], true);
-        assert_eq!(normalized.len(), 8000);
-        assert!(normalized.iter().all(|&x| x == 0.0));
-    }
 }

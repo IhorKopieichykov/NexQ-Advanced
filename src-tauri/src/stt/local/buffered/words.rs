@@ -1,11 +1,20 @@
 //! Comparing what a model wrote about the same audio twice, and finding where
 //! to cut that audio.
 
-use super::{ms, Word};
+use super::Word;
 use crate::sentence_split::split;
+use crate::stt::time::{ms, SAMPLE_RATE};
 
 pub fn text(words: &[Word]) -> String {
     words.iter().map(|word| word.text.as_str()).collect::<Vec<_>>().join(" ")
+}
+
+/// Whether `words` is too few for `samples` of audio: the models sometimes write next to nothing
+/// for a long piece of clear speech. Read speech runs at 2 to 3 words a second, and a meeting
+/// with pauses at well over one.
+pub fn looks_collapsed(words: usize, samples: usize) -> bool {
+    let secs = samples as f64 / SAMPLE_RATE as f64;
+    secs >= 4.0 && (words as f64) < secs * 0.7
 }
 
 /// What a word is compared by: case and punctuation don't count.

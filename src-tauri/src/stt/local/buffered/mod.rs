@@ -6,6 +6,7 @@
 //! open turn again and again and keeps its text. Only [`BufferedModel`] knows
 //! which model it is.
 
+mod change;
 mod listener;
 mod smart_turn;
 mod transcriber;
@@ -21,22 +22,16 @@ use tokio::sync::mpsc;
 
 use crate::audio::AudioChunk;
 use crate::stt::local::runtime::threads::{session_threads, LocalSession};
-use crate::stt::local::ort_streaming::ModelProbe;
+use crate::stt::local::runtime::probe::ModelProbe;
 use crate::stt::provider::{reported_language, STTProvider, STTProviderType, SttEvent};
+use crate::stt::time::{epoch_ms, ms};
 use crate::stt::vad::WINDOW;
 
 use listener::Listener;
 use smart_turn::{SmartTurn, TurnEnd};
 use transcriber::Transcriber;
 
-pub(crate) use crate::stt::local::ort_streaming::segmenter::looks_collapsed;
-
-const SAMPLE_RATE: usize = 16_000;
-
-/// Samples in `ms` milliseconds.
-const fn ms(ms: usize) -> usize {
-    SAMPLE_RATE / 1000 * ms
-}
+pub use words::{looks_collapsed, text};
 
 /// A word as the model wrote it, marks included. Its times are samples.
 #[derive(Debug, Clone, PartialEq)]
@@ -246,8 +241,4 @@ fn listen(audio: &std_mpsc::Receiver<Pcm>, cue: &mut impl FnMut(listener::Cue)) 
             }
         }
     }
-}
-
-fn epoch_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64
 }

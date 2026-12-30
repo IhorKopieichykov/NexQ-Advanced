@@ -1,7 +1,4 @@
-//! Pieces of the detailed speech log: how a run of a model differs from the one
-//! before, and times as the log writes them.
-
-use chrono::TimeZone;
+//! How a run of a model differs from the one before, for the detailed log.
 
 /// How a run's text compares to that of the run before.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,7 +55,7 @@ impl Change {
 }
 
 /// What is different in `new`, in words for the log.
-pub(crate) fn change(old: &str, new: &str) -> String {
+pub fn change(old: &str, new: &str) -> String {
     Change::between(old, new).describe()
 }
 
@@ -72,14 +69,6 @@ fn words(text: &str) -> Vec<(String, &str)> {
 
 fn join(words: &[(String, &str)]) -> String {
     words.iter().map(|(_, word)| *word).collect::<Vec<_>>().join(" ")
-}
-
-/// Epoch ms as the log's own local time.
-pub(crate) fn clock_time(epoch_ms: u64) -> String {
-    match chrono::Local.timestamp_millis_opt(epoch_ms as i64) {
-        chrono::LocalResult::Single(time) => time.format("%H:%M:%S%.3f").to_string(),
-        _ => format!("{epoch_ms} ms"),
-    }
 }
 
 #[cfg(test)]

@@ -1,27 +1,22 @@
-// Speech segmentation shared by the offline NeMo decoders (TDT in nemo.rs,
-// CTC in ctc.rs). Audio arrives in arbitrary chunks; this buffers it, decides
-// with a voice activity detector (stt/vad.rs) where a segment starts and ends,
-// hands the audio to a recognizer, and sends the text on. The decoders keep
-// only their model contract and `recognize`. The token helpers they both need
-// (`argmax`, `decode_tokens`) live here too.
+// Plain speech segmentation, for clips (`clips.rs`): audio arrives in arbitrary
+// chunks; this buffers it, decides with a voice activity detector (stt/vad.rs)
+// where a segment starts and ends, hands the audio to a recognizer, and sends
+// the text on. A live meeting uses `buffered` instead. Nemotron takes its pauses
+// from the same `SegmenterConfig`.
 //
 // These models decode a whole utterance at once, so there is nothing to show
 // until a segment is decoded. To keep text close to the speech the segment is
 // also decoded while it is still growing (a pseudo-partial, `is_final: false`)
 // and the final decode, or a reuse of the last partial, replaces it.
 
-use crate::stt::provider::SttEvent;
-use super::{AudioMessage, TranscriptResult, SAMPLE_RATE};
+use super::buffered::looks_collapsed;
+use super::runtime::worker::{synced, AudioMessage};
+use crate::stt::provider::{SttEvent, TranscriptResult};
+use crate::stt::time::{epoch_ms, ms, SAMPLE_RATE};
 use crate::stt::vad::{self, Vad, WINDOW};
-use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
-
-/// Samples in `ms` milliseconds of 16 kHz audio.
-const fn ms(ms: usize) -> usize {
-    SAMPLE_RATE as usize / 1000 * ms
-}
 
 /// The tunable timings of the segmenter, in milliseconds.
 #[derive(Debug, Clone)]
@@ -56,7 +51,7 @@ pub(super) struct SegmenterConfig {
     /// No partial once the speaker has been quiet this long: the final is near.
     pub partial_max_silence_ms: usize,
     /// A final does not reuse a partial whose text `looks_collapsed`: it decodes again, as a final
-    /// (the recognizer may then try harder, see `nemo::recognize_robust`).
+    /// (the recognizer may then try harder, see `parakeet::tdt`).
     pub redecode_collapsed_partial: bool,
     /// Decode a growing segment to show it as an interim line. Off for audio nobody is reading
     /// while it is heard (a voice note): each segment is then decoded once, when it ends.
@@ -89,27 +84,6 @@ const IDLE_FLUSH: Duration = Duration::from_millis(800);
 /// How long one wait for audio lasts before the stop flag and idle time are checked.
 const POLL: Duration = Duration::from_millis(100);
 
-pub(super) fn argmax(values: &[f32]) -> usize {
-    values.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map(|x| x.0).unwrap_or(0)
-}
-
-/// SentencePiece pieces to text: `▁` is a space, `<...>` pieces are dropped.
-pub(super) fn decode_tokens(ids: &[i64], vocab: &HashMap<i64, String>) -> String {
-    let mut text = String::new();
-    for id in ids {
-        if let Some(piece) = vocab.get(id) {
-            if !piece.starts_with('<') {
-                text.extend(piece.chars().map(|c| if c == '▁' { ' ' } else { c }));
-            }
-        }
-    }
-    text.trim().to_owned()
-}
-
-pub(super) fn epoch_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64
-}
-
 /// A detector that calls every window speech: with it the evaluation harness shows what the
 /// decoder does with audio that a weak detector let through (`NEXQ_EVAL_VAD=always`).
 #[cfg(test)]
@@ -134,19 +108,6 @@ fn eval_detector() -> Option<Box<dyn Vad>> {
 #[cfg(not(test))]
 fn eval_detector() -> Option<Box<dyn Vad>> {
     None
-}
-
-/// A decode of at least this much audio that writes fewer words per second than
-/// `COLLAPSE_WORDS_PER_SEC` is taken to be a collapse of the int8 TDT graphs (see
-/// `nemo::recognize_robust`): read speech runs at 2 to 3 words a second, and a meeting segment with
-/// pauses at well over one.
-pub(super) const COLLAPSE_MIN_SECS: f64 = 4.0;
-pub(super) const COLLAPSE_WORDS_PER_SEC: f64 = 0.7;
-
-/// Whether `text` is too little for `samples` of audio (see `COLLAPSE_MIN_SECS`).
-pub(crate) fn looks_collapsed(text: &str, samples: usize) -> bool {
-    let secs = samples as f64 / SAMPLE_RATE as f64;
-    secs >= COLLAPSE_MIN_SECS && (text.split_whitespace().count() as f64) < secs * COLLAPSE_WORDS_PER_SEC
 }
 
 /// What the segmenter did with each segment, recorded for the real-audio evaluation harness
@@ -181,17 +142,6 @@ pub(super) mod trace {
     }
 
     static ENTRIES: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
-    static CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-    /// Counted by the recognizer for every run of the model.
-    pub fn count_call() {
-        CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    }
-
-    pub fn calls() -> u64 {
-        CALLS.load(std::sync::atomic::Ordering::Relaxed)
-    }
-
     pub fn push(entry: Entry) {
         ENTRIES.lock().unwrap().push(entry);
     }
@@ -384,7 +334,7 @@ impl<'a, R: FnMut(&[f32], bool) -> Result<String, String>> Segmenter<'a, R> {
     fn decode(&mut self, end: usize, final_pass: bool) -> Result<String, String> {
         let started = (self.clock)();
         #[cfg(test)]
-        let calls_before = trace::calls();
+        let calls_before = crate::stt::local::parakeet::tdt::runs();
         let text = (self.recognize)(&self.buf[..end], final_pass);
         self.last_decode_ms = (self.clock)().saturating_sub(started);
         self.speech_since_decode = false;
@@ -394,7 +344,7 @@ impl<'a, R: FnMut(&[f32], bool) -> Result<String, String>> Segmenter<'a, R> {
             start: self.fed_samples.saturating_sub(self.buf.len() as u64),
             end: self.fed_samples.saturating_sub(self.buf.len() as u64) + end as u64,
             decode_ms: self.last_decode_ms,
-            decode_calls: trace::calls() - calls_before,
+            decode_calls: crate::stt::local::parakeet::tdt::runs() - calls_before,
             text_chars: text.as_ref().map_or(0, |t| t.chars().count()),
             words: text.as_ref().map_or(0, |t| t.split_whitespace().count()),
             ..Default::default()
@@ -437,7 +387,7 @@ impl<'a, R: FnMut(&[f32], bool) -> Result<String, String>> Segmenter<'a, R> {
         // Nothing new was said since the last decode: its text is the final text, unless that text is
         // a collapse (a partial gets one decode and no retry, so a collapsed one is not worth keeping).
         let reuse = match (&self.last_decode_text, self.speech_since_decode) {
-            (Some(text), false) if !(self.cfg.redecode_collapsed_partial && looks_collapsed(text, end)) => Some(text.clone()),
+            (Some(text), false) if !(self.cfg.redecode_collapsed_partial && looks_collapsed(text.split_whitespace().count(), end)) => Some(text.clone()),
             _ => None,
         };
         #[cfg(test)]
@@ -526,7 +476,7 @@ impl<'a, R: FnMut(&[f32], bool) -> Result<String, String>> Segmenter<'a, R> {
 /// line (unless `cfg.partials` is off). `recognize` gets the audio as 16 kHz mono floats in
 /// [-1, 1], and `true` when the text becomes the final line, so it may treat a final differently
 /// from a partial. Segment ids (`ort_<n>`, from `segment`) advance only when a final has text.
-pub(super) fn segment_loop_with_pass(
+pub(super) fn segment_loop(
     stop: &AtomicBool,
     audio_rx: &std::sync::mpsc::Receiver<AudioMessage>,
     result_tx: &mpsc::Sender<SttEvent>,
@@ -536,7 +486,7 @@ pub(super) fn segment_loop_with_pass(
     recognize: impl FnMut(&[f32], bool) -> Result<String, String>,
 ) -> Result<(), String> {
     let detector = eval_detector().unwrap_or_else(vad::create);
-    log::info!("[ort_streaming] segmenting with the {} voice activity detector", detector.name());
+    log::info!("segmenting with the {} voice activity detector", detector.name());
     let started = Instant::now();
     run_segments(
         stop, audio_rx, result_tx, segment, language, recognize, detector, cfg,
@@ -572,7 +522,7 @@ fn run_segments<'a>(
             }
             Ok(AudioMessage::Sync) => {
                 segmenter.flush(epoch_ms())?;
-                let _ = result_tx.blocking_send(super::synced().into());
+                let _ = result_tx.blocking_send(synced().into());
             }
             Ok(AudioMessage::Stop) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
                 return segmenter.finish(epoch_ms());
@@ -945,9 +895,9 @@ mod tests {
 
     #[test]
     fn a_short_or_wordy_partial_is_always_reused() {
-        assert!(!looks_collapsed("", 16_000 * 3), "under 4 s is never a collapse");
-        assert!(looks_collapsed("um", 16_000 * 5));
-        assert!(!looks_collapsed("one two three four", 16_000 * 5), "0.8 words a second is speech");
+        assert!(!looks_collapsed(0, 16_000 * 3), "under 4 s is never a collapse");
+        assert!(looks_collapsed(1, 16_000 * 5));
+        assert!(!looks_collapsed(4, 16_000 * 5), "0.8 words a second is speech");
     }
 
     #[test]
@@ -1182,15 +1132,4 @@ mod tests {
         println!("first finals (ms): {:?}", &finals[..finals.len().min(20)]);
     }
 
-    #[test]
-    fn sentencepiece_preserves_case_spaces_and_unicode() {
-        let vocab = HashMap::from([(0, "<unk>".into()), (1, "▁Hello".into()), (2, ",".into()), (3, "▁café".into()), (4, "!".into()), (5, "<blk>".into())]);
-        assert_eq!(decode_tokens(&[1, 2, 3, 4], &vocab), "Hello, café!");
-    }
-
-    #[test]
-    fn argmax_picks_the_largest_value_index() {
-        assert_eq!(argmax(&[0.5, 2.0, 1.0]), 1);
-        assert_eq!(argmax(&[]), 0);
-    }
 }

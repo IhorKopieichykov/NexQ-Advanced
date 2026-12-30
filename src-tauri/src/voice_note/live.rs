@@ -27,7 +27,7 @@ use crate::import::chunking::{self, Span};
 use crate::import::local::{self, WhisperModel};
 use crate::import::transcribe::FileProvider;
 use crate::jobs::engine::JobError;
-use crate::stt::local::ort_streaming::LiveClip;
+use crate::stt::local::clips::LiveClip;
 use crate::stt::local::sherpa_offline::OfflineModelType;
 use crate::stt::vad::{self, Vad, WINDOW};
 

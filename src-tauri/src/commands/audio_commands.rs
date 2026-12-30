@@ -1485,7 +1485,7 @@ async fn create_stt_provider_for_party(
                         crate::stt::emit_stt_debug(app, "info", "stt",
                             &format!("[{}] SherpaOnnx loading model '{}' from {} (lang={})",
                                 party_role, model_id, model_dir.display(), lang));
-                        let mut p = crate::stt::local::ort_streaming::OrtStreamingSTT::new(model_dir);
+                        let mut p = crate::stt::local::streaming::OrtStreamingSTT::new(model_dir);
                         p.set_language(&lang);
                         p.set_app_handle(app.clone());
                         Ok(Some(Box::new(p)))
@@ -1508,7 +1508,7 @@ async fn create_stt_provider_for_party(
                     crate::stt::emit_stt_debug(app, "info", "stt",
                         &format!("[{}] ORT loading model '{}' from {} (lang={})",
                             party_role, model_id, model_dir.display(), lang));
-                    let mut p = crate::stt::local::ort_streaming::OrtStreamingSTT::new(model_dir);
+                    let mut p = crate::stt::local::streaming::OrtStreamingSTT::new(model_dir);
                     p.set_language(&lang);
                     p.set_app_handle(app.clone());
                     Ok(Some(Box::new(p)))
@@ -1559,7 +1559,7 @@ async fn create_stt_provider_for_party(
                     crate::stt::emit_stt_debug(app, "info", "stt",
                         &format!("[{}] Parakeet model from {} (lang={})",
                             party_role, model_dir.display(), lang));
-                    let load = move |threads| crate::stt::local::ort_streaming::load_nemo(&model_dir, threads);
+                    let load = move |threads| crate::stt::local::parakeet::load(&model_dir, threads);
                     let mut p = crate::stt::local::buffered::BufferedStt::new(STTProviderType::ParakeetTdt, party_role, std::sync::Arc::new(load));
                     p.set_language(&lang);
                     p.set_app_handle(app.clone());

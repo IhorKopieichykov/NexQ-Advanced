@@ -172,10 +172,10 @@ struct Loaded {
 fn load(dir: &Path, threads: usize) -> Loaded {
     crate::ort_runtime::ensure_loaded().expect("ONNX Runtime");
     let files = crate::stt::local::downloads::model_discovery::discover_model_files(dir).expect("model files");
-    let vocab = super::super::load_tokens(&files.tokens).expect("tokens");
-    let encoder = super::super::load_ort_session_with_threads(&files.encoder, threads).expect("encoder");
-    let decoder = super::super::load_ort_session_with_threads(&files.decoder, threads).expect("decoder");
-    let joiner = super::super::load_ort_session_with_threads(&files.joiner, threads).expect("joiner");
+    let vocab = crate::stt::local::runtime::onnx::load_tokens(&files.tokens).expect("tokens");
+    let encoder = crate::stt::local::runtime::onnx::load_session(&files.encoder, threads).expect("encoder");
+    let decoder = crate::stt::local::runtime::onnx::load_session(&files.decoder, threads).expect("decoder");
+    let joiner = crate::stt::local::runtime::onnx::load_session(&files.joiner, threads).expect("joiner");
     let meta = read_meta(&encoder).expect("metadata");
     check_vocab(&vocab, &meta).expect("vocab");
     Loaded { encoder, decoder, joiner, vocab, meta }
@@ -257,7 +257,7 @@ const LEAD_SECONDS: usize = 3;
 #[test]
 #[ignore]
 fn live_provider_streams_partials_and_matches_sherpa() {
-    use crate::stt::local::ort_streaming::OrtStreamingSTT;
+    use crate::stt::local::streaming::OrtStreamingSTT;
     let dir = model_dir();
     crate::ort_runtime::ensure_loaded().expect("ONNX Runtime");
     let rows: Vec<Expected> = expected_rows().into_iter().filter(|r| r.language.is_empty() || r.language == "auto").collect();

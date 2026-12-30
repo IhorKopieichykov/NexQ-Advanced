@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use super::chunking::{wav_bytes, Span};
 use super::{Check, FileSegment};
 use crate::jobs::engine::JobError;
-use crate::stt::local::ort_streaming::LiveClip;
+use crate::stt::local::clips::LiveClip;
 use crate::user_error::UserError;
 
 /// A pause fed after each stretch of speech so the engine closes the line

@@ -1,23 +1,18 @@
-// Native NeMo CTC decoding (Parakeet CTC 110M and similar).
-//
-// Unlike the TDT transducer in nemo.rs, a NeMo CTC export is a single ONNX
-// graph: log-mel features in, per-frame log-probs over the vocabulary out.
-// No decoder/joiner, no autoregressive loop — just one encoder run per
-// segment followed by greedy CTC decoding (argmax, collapse repeats, drop
-// blank), the same contract sherpa-onnx's own offline-ctc-greedy-search
-// decoder implements against the same model family.
+//! Parakeet CTC. Unlike TDT, a NeMo CTC export is a single ONNX graph: log-mel
+//! features in, per-frame log-probs over the vocabulary out. No decoder/joiner, no
+//! autoregressive loop: one encoder run followed by greedy CTC decoding (argmax,
+//! collapse repeats, drop blank), the same contract sherpa-onnx's own
+//! offline-ctc-greedy-search decoder implements against the same model family.
 
-use crate::stt::provider::SttEvent;
-use super::nemo::{token_text, words, Features};
-use super::segmenter::{argmax, segment_loop_with_pass, SegmenterConfig};
-use super::AudioMessage;
 use crate::stt::local::buffered::{BufferedModel, Word};
 use crate::stt::local::downloads::model_discovery::OfflineModelFiles;
+use crate::stt::local::runtime::lat_probe;
+use crate::stt::local::runtime::onnx::{argmax, load_session, load_tokens};
+use super::features::Features;
+use super::words;
 use ort::session::Session;
 use ort::value::{TensorRef, ValueType};
 use std::collections::HashMap;
-use std::sync::atomic::AtomicBool;
-use tokio::sync::mpsc;
 
 /// Greedy CTC decode over one segment's log-probs: argmax per frame, drop
 /// the blank, collapse a token repeated on consecutive frames into one.
@@ -80,8 +75,8 @@ fn recognize(
     Ok(greedy_decode(data, valid, head.num_classes, head.blank))
 }
 
-/// A NeMo CTC model (Parakeet CTC 110M) for the buffered engine.
-pub(super) struct Ctc {
+/// Parakeet CTC 110M.
+pub struct Ctc {
     encoder: Session,
     vocab: HashMap<i64, String>,
     head: CtcHead,
@@ -89,9 +84,9 @@ pub(super) struct Ctc {
 }
 
 impl Ctc {
-    pub(super) fn load(files: &OfflineModelFiles, threads: usize) -> Result<Self, String> {
-        let vocab = super::load_tokens(&files.tokens)?;
-        let encoder = super::load_ort_session_with_threads(&files.model, threads)?;
+    pub fn load(files: &OfflineModelFiles, threads: usize) -> Result<Self, String> {
+        let vocab = load_tokens(&files.tokens)?;
+        let encoder = load_session(&files.model, threads)?;
         let head = read_head(&encoder, &vocab)?;
         Ok(Self { encoder, vocab, head, features: Features::new(80) })
     }
@@ -99,7 +94,7 @@ impl Ctc {
 
 impl BufferedModel for Ctc {
     fn recognize(&mut self, audio: &[f32], _thorough: bool) -> Result<Vec<Word>, String> {
-        let tokens = recognize(&mut self.encoder, &self.features, audio, &self.head)?;
+        let tokens = lat_probe::timed(|| recognize(&mut self.encoder, &self.features, audio, &self.head))?;
         Ok(words(&tokens, &self.vocab, self.head.subsampling_factor, 0, audio.len()))
     }
 }
@@ -171,27 +166,6 @@ fn read_head(encoder: &Session, vocab: &HashMap<i64, String>) -> Result<CtcHead,
         metadata.custom("normalize_type").as_deref(),
         vocab,
     )
-}
-
-// Every argument is a separate input; a parameter struct would only restate them.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn run(
-    encoder: &mut Session, vocab: &HashMap<i64, String>, language: &str, stop: &AtomicBool,
-    audio_rx: &std::sync::mpsc::Receiver<AudioMessage>,
-    result_tx: &mpsc::Sender<SttEvent>, segment: u64,
-    cfg: SegmenterConfig,
-    debug: &impl Fn(&str, &str),
-) -> Result<(), String> {
-    let head = read_head(encoder, vocab)?;
-    debug("info", &format!(
-        "NeMo CTC: offline 80-bin Slaney mel encoder, subsampling {}, normalize={}",
-        head.subsampling_factor, head.normalize
-    ));
-    debug("info", &format!("NeMo CTC: {} classes, blank {}", head.num_classes, head.blank));
-    let features = Features::new(80);
-    segment_loop_with_pass(stop, audio_rx, result_tx, segment, language, cfg, |samples, _| {
-        Ok(token_text(&recognize(encoder, &features, samples, &head)?, vocab))
-    })
 }
 
 #[cfg(test)]

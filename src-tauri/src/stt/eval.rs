@@ -4,7 +4,7 @@ use crate::stt::provider::ReceiveTranscripts;
 // These tests only run when someone points them at audio and a downloaded model through
 // environment variables; nothing is downloaded or committed. They drive the engines the way a
 // meeting does: the Parakeet family through the same segmenter, voice detector and 15 s cut as
-// the app (`ort_streaming::transcribe_clip_results`), and GigaAM through its own provider
+// the app (`clips::transcribe_clip_results`), and GigaAM through its own provider
 // (`GigaAmSTT`: start_stream, feed_audio, results), so the numbers are those of the real path.
 //
 // Results are written as JSON lines for a script to score (word error rate is computed outside,
@@ -14,7 +14,7 @@ use crate::stt::provider::ReceiveTranscripts;
 //     NEXQ_EVAL_MODEL_DIR=<model folder> NEXQ_EVAL_WAV=<16 kHz mono wav> NEXQ_EVAL_OUT=<jsonl>
 //     [NEXQ_EVAL_LANG=en] [NEXQ_EVAL_RETRY=off|all|final] [NEXQ_EVAL_PARTIALS=1] NEXQ_REQUIRE_ORT=1
 //     cargo test --release --lib eval_ort_wav -- --ignored --nocapture
-//   NEXQ_EVAL_RETRY picks when a nearly empty decode is tried again (see `nemo::recognize_robust`):
+//   NEXQ_EVAL_RETRY picks when a nearly empty decode is tried again (see `parakeet::tdt`):
 //   `off` never, `all` every decode including partials, `final` finals only (the app's setting).
 //   NEXQ_EVAL_VAD=always|adaptive swaps the app's Silero detector for one that calls every window speech
 //   (a stress test: what the decoder does with audio a weak detector let through) or the adaptive energy one.
@@ -63,8 +63,8 @@ fn eval_ort_wav() {
     };
     let lang = env("NEXQ_EVAL_LANG").unwrap_or_else(|| "en".into());
     let samples = read_wav(std::path::Path::new(&wav));
-    let _ = crate::stt::local::ort_streaming::take_segment_trace();
-    let run = crate::stt::local::ort_streaming::transcribe_clip_results(std::path::Path::new(&dir), &lang, &samples).expect("the model decodes the recording");
+    let _ = crate::stt::local::clips::take_segment_trace();
+    let run = crate::stt::local::clips::transcribe_clip_results(std::path::Path::new(&dir), &lang, &samples).expect("the model decodes the recording");
     let mut out = out_file();
     let mut finals = 0;
     let mut partials = 0;
@@ -83,7 +83,7 @@ fn eval_ort_wav() {
         }
     }
     // What the segmenter did with every segment, including the ones that decoded to nothing.
-    for entry in crate::stt::local::ort_streaming::take_segment_trace() {
+    for entry in crate::stt::local::clips::take_segment_trace() {
         // One decode call of the segmenter (a partial, or the decode of a final): how long it took and
         // how many model runs it made (a retry of a collapsed decode makes more than one).
         if entry.kind.starts_with("decode_") {
@@ -250,7 +250,7 @@ async fn eval_side_wav() {
         log::set_max_level(log::LevelFilter::Debug);
     }
     let samples = read_wav(std::path::Path::new(&wav));
-    let load = move |threads| crate::stt::local::ort_streaming::load_nemo(std::path::Path::new(&dir), threads);
+    let load = move |threads| crate::stt::local::parakeet::load(std::path::Path::new(&dir), threads);
     let mut provider = crate::stt::local::buffered::BufferedStt::new(STTProviderType::ParakeetTdt, "Them", std::sync::Arc::new(load));
     provider.set_language(&env("NEXQ_EVAL_LANG").unwrap_or_else(|| "auto".into()));
     let probe = provider.probe();

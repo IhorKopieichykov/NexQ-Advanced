@@ -2,7 +2,7 @@
 //!
 //! The live speech models are not managed here: each side loads its model when a meeting
 //! starts and drops it when the meeting ends (the sessions live inside the inference thread,
-//! see `stt::ort_streaming::ModelProbe`). What stays loaded between meetings is whatever a
+//! see `stt::local::runtime::probe::ModelProbe`). What stays loaded between meetings is whatever a
 //! feature loaded lazily and kept: the OPUS-MT translation model today, and the models of
 //! background jobs (import, re-transcription) that register themselves through
 //! [`IdleUnloadManager::register`] and hold a [`JobLease`] while they run.

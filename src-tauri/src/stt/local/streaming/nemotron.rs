@@ -18,9 +18,13 @@
 // arrives, so a partial (`is_final: false`) goes out whenever it has new tokens.
 
 use crate::stt::provider::SttEvent;
-use super::nemo::{gather_encoder_frame, predict, Features, Prediction};
-use super::segmenter::{argmax, SegmenterConfig};
-use super::{AudioMessage, StateTensor, TranscriptResult, SAMPLE_RATE};
+use crate::stt::local::parakeet::features::Features;
+use crate::stt::local::parakeet::tdt::{gather_encoder_frame, predict, Prediction};
+use crate::stt::local::runtime::onnx::{argmax, StateTensor};
+use crate::stt::local::runtime::worker::{synced, AudioMessage, Worker};
+use crate::stt::local::segmenter::SegmenterConfig;
+use crate::stt::provider::TranscriptResult;
+use crate::stt::time::{epoch_ms, ms, SAMPLE_RATE};
 use crate::stt::vad::{self, Vad, WINDOW};
 use ort::session::{Session, SessionInputValue};
 use ort::value::{DynValue, Tensor, TensorRef, ValueType};
@@ -31,11 +35,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
-
-/// Samples in `ms` milliseconds of 16 kHz audio.
-const fn ms(ms: usize) -> usize {
-    SAMPLE_RATE as usize / 1000 * ms
-}
 
 /// Samples per feature frame (10 ms).
 const HOP: usize = 160;
@@ -650,10 +649,6 @@ impl ChunkDecoder for OrtDecoder<'_> {
 // The streamer
 // ---------------------------------------------------------------------------
 
-fn epoch_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64
-}
-
 /// Turns audio into partial and final transcript lines. Everything runs on
 /// the caller's thread; audio waits in the channel while a window is decoded.
 pub(super) struct Streamer<'a, D: ChunkDecoder> {
@@ -888,7 +883,7 @@ impl<'a, D: ChunkDecoder> Streamer<'a, D> {
     /// Ends the open line, then answers a [`AudioMessage::Sync`].
     fn sync(&mut self, end_ms: u64) -> Result<(), String> {
         self.flush(end_ms)?;
-        let _ = self.result_tx.blocking_send(super::synced().into());
+        let _ = self.result_tx.blocking_send(synced().into());
         Ok(())
     }
 
@@ -953,27 +948,20 @@ fn check_vocab(vocab: &HashMap<i64, String>, meta: &NemotronMeta) -> Result<(), 
     Ok(())
 }
 
-/// Runs the streaming recognizer for one side until stopped. `language` is the
-/// language to report on lines, `prompt_language` the full setting ("pt-BR")
-/// the multilingual model is prompted with.
-#[allow(clippy::too_many_arguments)]
+/// Runs the streaming recognizer for one side until stopped.
 pub(super) fn run(
-    encoder: &mut Session, decoder: &mut Session, joiner: &mut Session,
-    vocab: &HashMap<i64, String>, language: &str, prompt_language: &str, stop: &AtomicBool,
-    audio_rx: &std::sync::mpsc::Receiver<AudioMessage>,
-    result_tx: &mpsc::Sender<SttEvent>, segment: u64,
-    debug: &impl Fn(&str, &str),
+    encoder: &mut Session, decoder: &mut Session, joiner: &mut Session, vocab: &HashMap<i64, String>, worker: &Worker,
 ) -> Result<(), String> {
     let meta = read_meta(encoder)?;
     check_vocab(vocab, &meta)?;
-    debug("info", &format!(
+    worker.log("info", &format!(
         "Nemotron streaming: {} mel bins, window {} / shift {} frames, {} tokens{}",
         meta.feat_dim, meta.window, meta.shift, meta.vocab_size,
         if meta.prompts.is_some() { ", multilingual" } else { "" },
     ));
-    let (dec, note) = OrtDecoder::new(encoder, decoder, joiner, meta.clone(), prompt_language)?;
+    let (dec, note) = OrtDecoder::new(encoder, decoder, joiner, meta.clone(), &worker.prompt_language)?;
     if let Some(note) = note {
-        debug("warn", &note);
+        worker.log("warn", &note);
     }
     // The first run of a session pays for lazy setup; take that now, not at the first word.
     let mut dec = dec;
@@ -981,9 +969,9 @@ pub(super) fn run(
     dec.decode_window(&quiet, meta.window)?;
     dec.reset()?;
     let detector = vad::create();
-    debug("info", &format!("Nemotron endpointing with the {} voice activity detector", detector.name()));
-    let mut streamer = Streamer::new(dec, &meta, detector, SegmenterConfig::default(), vocab, result_tx, language, segment);
-    stream_loop(&mut streamer, stop, audio_rx)
+    worker.log("info", &format!("Nemotron endpointing with the {} voice activity detector", detector.name()));
+    let mut streamer = Streamer::new(dec, &meta, detector, SegmenterConfig::default(), vocab, &worker.results, &worker.language, worker.segment);
+    stream_loop(&mut streamer, &worker.stop, &worker.audio)
 }
 
 /// Decodes whole audio the way sherpa-onnx's command-line tool does (no VAD,
@@ -997,7 +985,7 @@ pub(super) fn transcribe_stream<D: ChunkDecoder>(
     let mut fbank = StreamFbank::new(meta.feat_dim);
     let mut pending = Vec::new();
     let mut tokens = Vec::new();
-    for chunk in audio.chunks(SAMPLE_RATE as usize / 10) {
+    for chunk in audio.chunks(SAMPLE_RATE / 10) {
         fbank.push(chunk, &mut pending);
         while pending.len() / meta.feat_dim > meta.window {
             let features = channel_major(&pending[..meta.window * meta.feat_dim], meta.window, meta.feat_dim);

@@ -76,7 +76,7 @@ pub fn transcribe(
         }
         FileProvider::Onnx { model_dir } => {
             let spans = spans_of(samples, check)?;
-            let engine = crate::stt::local::ort_streaming::LiveClip::start(model_dir, language, Arc::new(AtomicBool::new(false)))
+            let engine = crate::stt::local::clips::LiveClip::start(model_dir, language, Arc::new(AtomicBool::new(false)))
                 .map_err(|e| JobError::Failed(UserError::because("import.modelStartFailed", e)))?;
             let lines = local::drive_streaming(Box::new(engine), samples, &spans, local::STALL, check, progress)?;
             Ok(Transcribed { lines, diarized: false })

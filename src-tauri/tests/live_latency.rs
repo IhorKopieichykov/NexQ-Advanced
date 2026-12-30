@@ -19,7 +19,7 @@
 #![cfg(windows)]
 
 use nexq_lib::audio::{AudioChunk, AudioSource};
-use nexq_lib::stt::provider::{DualPassConfig, STTProvider, TranscriptResult};
+use nexq_lib::stt::provider::{DualPassConfig, STTProvider, STTProviderType, TranscriptResult};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
@@ -132,13 +132,15 @@ fn make_provider(engine: &str) -> Box<dyn STTProvider> {
     match engine {
         "parakeet" => {
             let dir = std::env::var("NEXQ_LAT_PARAKEET").expect("NEXQ_LAT_PARAKEET");
-            let mut p = nexq_lib::stt::local::ort_streaming::OrtStreamingSTT::new(dir.into());
+            let load = move |threads| nexq_lib::stt::local::parakeet::load(std::path::Path::new(&dir), threads);
+            let side = nexq_lib::stt::local::runtime::lat_probe::tag();
+            let mut p = nexq_lib::stt::local::buffered::BufferedStt::new(STTProviderType::ParakeetTdt, &side, Arc::new(load));
             p.set_language("en");
             Box::new(p)
         }
         "nemotron" => {
             let dir = std::env::var("NEXQ_LAT_NEMOTRON").expect("NEXQ_LAT_NEMOTRON");
-            let mut p = nexq_lib::stt::local::ort_streaming::OrtStreamingSTT::new(dir.into());
+            let mut p = nexq_lib::stt::local::streaming::OrtStreamingSTT::new(dir.into());
             p.set_language("en");
             Box::new(p)
         }

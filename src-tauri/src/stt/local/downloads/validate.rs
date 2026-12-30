@@ -76,7 +76,7 @@ pub fn run_clip(path: &Path, samples: &[i16]) -> Result<ClipRun, String> {
     if path.is_file() {
         crate::stt::local::whisper_cpp::transcribe_clip(path, "en", samples)
     } else {
-        crate::stt::local::ort_streaming::transcribe_clip(path, "en", samples)
+        crate::stt::local::clips::transcribe_clip(path, "en", samples)
     }
 }
 
