@@ -74,9 +74,15 @@ fn recognize(
         return Err(format!("Unexpected NeMo CTC output shape {shape:?}, expected [1, frames, {}]", head.num_classes));
     }
     let num_frames = shape[1] as usize;
-    let valid = (frames / head.subsampling_factor.max(1)).min(num_frames);
+    let valid = encoded_frames(frames, head.subsampling_factor).min(num_frames);
     let tokens = greedy_decode(data, valid, head.num_classes, head.blank);
     Ok(decode_tokens(&tokens, vocab))
+}
+
+/// How many frames the encoder makes of `frames` feature frames. The last one, which may
+/// be made of fewer than `subsampling`, counts: it is where the model writes the final mark.
+fn encoded_frames(frames: usize, subsampling: usize) -> usize {
+    frames.div_ceil(subsampling.max(1))
 }
 
 /// Static size of dimension `index` of a tensor type, when the graph fixes it.
@@ -175,6 +181,11 @@ mod tests {
             log_probs.extend(frame);
         }
         assert_eq!(greedy_decode(&log_probs, 7, vocab_size + 1, blank), vec![1, 2, 1]);
+    }
+
+    #[test]
+    fn the_last_encoder_frame_counts_even_when_it_is_not_full() {
+        assert_eq!((encoded_frames(600, 8), encoded_frames(620, 8)), (75, 78));
     }
 
     #[test]
