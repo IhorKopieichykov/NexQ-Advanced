@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDown, Sparkles } from "lucide-react";
+import { useShallow } from "zustand/react/shallow";
 import { Trans } from "react-i18next";
 import { buildFeed, type FeedCard } from "../lib/answerFeed";
 import { useDemoStore } from "../demo/demoStore";
@@ -10,7 +11,7 @@ import { useQuestionStore } from "../stores/questionStore";
 import { useStreamStore } from "../stores/streamStore";
 import { useT } from "../i18n";
 import { AnswerCard } from "./AnswerCard";
-import { useFeedScroll } from "./useFeedScroll";
+import { useFeedScroll, type RunningAnswer } from "./useFeedScroll";
 
 function useFeed(): FeedCard[] {
   const questions = useQuestionStore((s) => s.questions);
@@ -22,6 +23,16 @@ function useFeed(): FeedCard[] {
   return useMemo(
     () => buildFeed({ questions, requests, answers, queue, responses, running }),
     [questions, requests, answers, queue, responses, running],
+  );
+}
+
+/** The answers on their way, in the order of their cards. */
+function useRunningAnswers(cards: FeedCard[]): RunningAnswer[] {
+  const written = useStreamStore(useShallow((s) => s.running.filter((id) => s.live[id].firstTokenAt !== null)));
+  return useMemo(
+    () => cards.flatMap(({ key, attempts }) => attempts.flatMap(({ running, requestId, automatic }) =>
+      running && requestId ? [{ key, requestId, asked: !automatic, words: written.includes(requestId) }] : [])),
+    [cards, written],
   );
 }
 
@@ -51,16 +62,10 @@ export function AnswerFeed({ proseStyle }: { proseStyle: React.CSSProperties }) 
   const { questionDetection, autoTrigger } = useAIActionsStore((s) => s.configs.globalDefaults);
   const assistKey = useConfigStore((s) => s.hotkeys.mode_assist);
   const { isExpanded, setExpanded } = useExpanded(cards);
-  const running = cards.find((c) => c.status === "Generating");
-  const attempt = running?.attempts.find((a) => a.running);
-  const words = useStreamStore((s) => !!attempt?.requestId && s.live[attempt.requestId]?.firstTokenAt != null);
   // A launched card only has to be open: the feed goes to it when its answer starts.
   const launch = useCallback((key: string) => setExpanded(key, true), [setExpanded]);
   const scroll = useFeedScroll({
-    running: running?.key,
-    requestId: attempt?.requestId,
-    asked: !attempt?.automatic,
-    words,
+    running: useRunningAnswers(cards),
     latest: [...cards].reverse().find((c) => c.attempts.length > 0)?.key,
   });
 
@@ -78,7 +83,8 @@ export function AnswerFeed({ proseStyle }: { proseStyle: React.CSSProperties }) 
         onWheel={scroll.onWheel}
         onKeyDown={scroll.onKeyDown}
         onPointerDown={scroll.onPointerDown}
-        className="absolute inset-0 overflow-y-auto"
+        // The list keeps its own place, alike in every webview.
+        className="absolute inset-0 overflow-y-auto [overflow-anchor:none]"
         role="feed"
         aria-label={t("aiResponse.contentLabel")}
       >
