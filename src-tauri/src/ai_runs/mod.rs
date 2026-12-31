@@ -25,6 +25,7 @@ pub mod models;
 pub mod windows;
 
 use crate::credentials::CredentialManager;
+use crate::pipeline::trace::{self, Asker};
 use crate::user_error::UserError;
 use crate::llm::cli_agent::command::SourcesLaunch;
 use crate::llm::cli_agent::manager::{
@@ -572,6 +573,11 @@ pub enum ToolRoundError {
     Run(AiRunError),
 }
 
+/// For the meeting's log: a run on a local server may slow the classifier down.
+fn log_request(purpose: AiPurpose, local: Option<&str>) -> Option<trace::Running> {
+    local.map(|server| trace::request(Asker::Background, format!("{} on {server}", purpose.label())))
+}
+
 fn tool_msg_tokens(m: &ToolMsg) -> u64 {
     match m {
         ToolMsg::Text { content, .. } => estimate_tokens(content),
@@ -913,6 +919,7 @@ impl AiRuns {
             ..Default::default()
         };
 
+        let _running = log_request(req.purpose, local.as_deref());
         let collector = Collector::new(sink);
         let started = Instant::now();
         let work = self.api.stream(
@@ -1039,6 +1046,7 @@ impl AiRuns {
             cancel: Some(inner.clone()),
         };
         let watch_live = local.as_deref().is_some_and(|s| self.gate.shares_server(s));
+        let _running = log_request(AiPurpose::Chat, local.as_deref());
         let work = self.api.tool_round(config, request);
         tokio::pin!(work);
         let (mut stopped, mut preempted) = (false, false);

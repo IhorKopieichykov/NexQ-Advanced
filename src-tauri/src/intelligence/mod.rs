@@ -22,6 +22,8 @@ use context_builder::ContextBuilder;
 use question_detector::{DetectedQuestion, QuestionDetector, QuestionLanguage};
 use transcript_buffer::TranscriptBuffer;
 
+use crate::ai_runs::LiveTarget;
+use crate::pipeline::trace::{self, Asker};
 use crate::llm::provider::{CancelToken, GenerationParams, StreamUsage, TokenSink};
 
 /// Event payload for question detection events emitted to the frontend.
@@ -52,6 +54,16 @@ pub struct BackgroundGuard {
     id: String,
     background: Background,
     cancel_token: Arc<CancelToken>,
+    _running: Option<trace::Running>,
+}
+
+/// For the meeting's log: an answer on a local server may slow the classifier down.
+fn log_request(asker: Asker, what: &str) -> Option<trace::Running> {
+    match crate::ai_runs::LiveGate::global().target() {
+        LiveTarget::NoLocalServer => None,
+        LiveTarget::Unknown => Some(trace::request(asker, what.into())),
+        LiveTarget::Server(server) => Some(trace::request(asker, format!("{what} on {server}"))),
+    }
 }
 
 impl BackgroundGuard {
@@ -98,6 +110,7 @@ pub struct GenerationGuard {
     /// Tells `ai_runs` a live answer runs, so notes, chats and the brief on
     /// the same local server wait or stop. An atomic add: no added latency.
     _live: crate::ai_runs::LiveBusy,
+    _running: Option<trace::Running>,
 }
 
 impl GenerationGuard {
@@ -424,9 +437,9 @@ impl IntelligenceEngine {
             let written = written.clone();
             Arc::new(move |token: &str| written.lock().unwrap_or_else(PoisonError::into_inner).push_str(token))
         };
-        crate::pipeline::trace::stage("waiting for the provider");
+        trace::stage("waiting for the provider");
         let provider_guard = llm_provider.lock().await;
-        crate::pipeline::trace::stage("model: until the first word");
+        trace::stage("model: until the first word");
         let sent = std::time::Instant::now();
         let result = provider_guard
             .stream_completion(messages, &model, params, app_handle.clone(), Some(sink))
@@ -443,7 +456,7 @@ impl IntelligenceEngine {
                 });
                 log::info!("Model finished after {} ms: {told}, cut at the limit: {}", stats.latency_ms, stats.truncated);
                 if let Some(usage) = usage {
-                    crate::pipeline::trace::tokens(usage);
+                    trace::tokens(usage);
                 }
             }
             Err(e) if cancel_token.is_cancelled() => log::info!("Model stopped after {} ms ({e})", sent.elapsed().as_millis()),
@@ -481,6 +494,7 @@ impl IntelligenceEngine {
             in_flight: self.in_flight.clone(),
             cancel_token,
             _live: crate::ai_runs::LiveGate::global().enter(),
+            _running: log_request(Asker::Answer, "an answer"),
         })
     }
 
@@ -491,7 +505,7 @@ impl IntelligenceEngine {
         if let Ok(mut map) = self.background.lock() {
             map.insert(request_id.to_string(), cancel_token.clone());
         }
-        BackgroundGuard { id: request_id.to_string(), background: self.background.clone(), cancel_token }
+        BackgroundGuard { id: request_id.to_string(), background: self.background.clone(), cancel_token, _running: log_request(Asker::Background, "a summary") }
     }
 
     /// Ask the in-flight generation to stop. Returns its request id when one is running

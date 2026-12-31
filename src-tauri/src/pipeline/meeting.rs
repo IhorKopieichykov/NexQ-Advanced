@@ -169,6 +169,9 @@ impl MeetingPipeline {
             if let Some(end_ms) = turn.end_ms {
                 let after = now_ms.saturating_sub(end_ms);
                 log::info!("{} turn {} closed {after} ms after its last speech, the silence that closes a turn included", turn.party.label(), turn.turn_id);
+                if !trace::clock_moved(turn.party.label(), turn.start_ms) {
+                    trace::sample(format!("turn ({}): last voice to closed", turn.party.label()), after);
+                }
             }
         }
         let versions = state.versions.entry(turn.turn_id).or_default();

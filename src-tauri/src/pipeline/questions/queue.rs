@@ -26,7 +26,7 @@ use tokio::time::Instant;
 use crate::intelligence::interview::Category;
 use crate::pipeline::side::Party;
 
-use crate::pipeline::trace;
+use crate::pipeline::trace::{self, Asker};
 
 use super::sentences::{went_on, Sentence, SentenceEvent};
 
@@ -360,6 +360,7 @@ async fn work(
     outbox: Arc<dyn Outbox>,
 ) {
     warm_up(classifier.as_ref()).await;
+    let mut first = true;
     loop {
         let next = shared.state().start();
         let Some(job) = next else {
@@ -380,6 +381,7 @@ async fn work(
             job.previous.as_ref().map_or("none".into(), |(id, _)| id.to_string()),
         );
         let started = Instant::now();
+        let called = std::time::Instant::now();
         let attempt = || async {
             tokio::time::timeout(timeout, classifier.classify(&job.text, &job.context, previous))
                 .await
@@ -392,18 +394,25 @@ async fn work(
             result = attempt().await;
         }
         let took = started.elapsed().as_millis() as u64;
-        trace::sample("classifier: calls", took);
+        let beside = trace::requests_since(called);
+        trace::sample(sampled_as(&result, &beside), took);
+        if std::mem::take(&mut first) {
+            trace::sample("classifier: first call, waiting", waited);
+            trace::sample("classifier: first call", took);
+        }
+        let beside: Vec<String> = beside.into_iter().map(|(_, what)| what).collect();
+        let beside = if beside.is_empty() { "alone".into() } else { format!("beside {}", beside.join(", ")) };
         trace::note(id, |times| (times.judge_waited, times.judge_took) = (Some(waited), Some(took)));
         match &result {
             Ok(judgement) => log::info!(
-                "Sentence {id}: the classifier took {took} ms: {:?}, continues the previous: {}",
+                "Sentence {id}: the classifier took {took} ms, {beside}: {:?}, continues the previous: {}",
                 judgement.category,
                 judgement.continues
             ),
             Err(error) => {
-                trace::count("classifier failures");
+                trace::count(format!("classifier failures, {}", error.kind()));
                 log::warn!(
-                    "Classification of sentence {id} failed after {took} ms: {}",
+                    "Classification of sentence {id} failed after {took} ms, {beside}: {}",
                     error.kind()
                 );
                 log::debug!("Sentence {id} error: {error:?}");
@@ -414,6 +423,18 @@ async fn work(
             log_verdict(&classified);
             outbox.deliver(classified);
         }
+    }
+}
+
+/// The summary's name for a call: what ran beside it on this machine may have
+/// slowed it down.
+fn sampled_as(result: &Result<Judgement, ClassifyError>, beside: &[(Asker, String)]) -> &'static str {
+    let any = |asker| beside.iter().any(|(who, _)| *who == asker);
+    match result {
+        Err(_) => "classifier: failed calls",
+        Ok(_) if any(Asker::Background) => "classifier: calls beside a background request",
+        Ok(_) if any(Asker::Answer) => "classifier: calls beside an answer",
+        Ok(_) => "classifier: calls alone",
     }
 }
 
@@ -441,10 +462,14 @@ async fn warm_up(classifier: &dyn Classifier) {
     let result = tokio::time::timeout(WARM_UP_LIMIT, classifier.warm_up())
         .await
         .unwrap_or(Err(ClassifyError::Timeout));
-    let took = started.elapsed().as_millis();
+    let took = started.elapsed().as_millis() as u64;
     match result {
-        Ok(()) => log::info!("Classifier warm-up took {took} ms"),
+        Ok(()) => {
+            trace::sample("classifier: warm-up", took);
+            log::info!("Classifier warm-up took {took} ms");
+        }
         Err(error) => {
+            trace::sample("classifier: failed warm-up", took);
             log::warn!(
                 "Classifier warm-up failed after {took} ms: {}",
                 error.kind()
@@ -564,6 +589,15 @@ mod tests {
         assert_eq!(waited, Duration::from_secs(30));
         assert_eq!(rig.result().await.2, Verdict::Failed(ClassifyError::Timeout));
         assert_eq!(started.elapsed(), Duration::from_secs(35));
+    }
+
+    #[test]
+    fn a_call_is_named_by_what_ran_beside_it() {
+        let beside = |askers: &[Asker]| askers.iter().map(|asker| (*asker, String::new())).collect::<Vec<_>>();
+        assert_eq!(sampled_as(&YES, &[]), "classifier: calls alone");
+        assert_eq!(sampled_as(&YES, &beside(&[Asker::Answer])), "classifier: calls beside an answer");
+        assert_eq!(sampled_as(&NO, &beside(&[Asker::Answer, Asker::Background])), "classifier: calls beside a background request");
+        assert_eq!(sampled_as(&Err(ClassifyError::Timeout), &beside(&[Asker::Answer])), "classifier: failed calls");
     }
 
     #[tokio::test(start_paused = true)]

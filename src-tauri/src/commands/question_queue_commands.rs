@@ -303,6 +303,7 @@ impl Outbox for AnswerQueue {
                     Growth::Late => "its answer had started",
                 };
                 log::info!("Sentence {}: it grew after the verdict, {went}", sentence.id);
+                trace::count(format!("sentences that grew after the verdict, {went}"));
             }
             if revision.shown {
                 queue.publish(&self.app);

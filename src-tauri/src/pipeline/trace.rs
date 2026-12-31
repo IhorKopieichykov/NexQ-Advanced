@@ -57,7 +57,7 @@ struct State {
     speeds: Vec<u64>,
     /// The last value and the highest one.
     gauges: BTreeMap<&'static str, (usize, usize)>,
-    counts: BTreeMap<&'static str, u64>,
+    counts: BTreeMap<String, u64>,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -141,8 +141,8 @@ pub fn gauge(name: &'static str, value: usize) {
     *gauge = (value, gauge.1.max(value));
 }
 
-pub fn count(name: &'static str) {
-    *state().get().counts.entry(name).or_default() += 1;
+pub fn count(name: impl Into<String>) {
+    *state().get().counts.entry(name.into()).or_default() += 1;
 }
 
 /// The turn that `side` started at `start_ms` goes by `id` from now on.
@@ -490,6 +490,63 @@ fn has_more_than_marker(text: &str) -> bool {
     !rest.trim().is_empty()
 }
 
+// ── What the models are busy with ───────────────────────────────────────
+
+/// Who else asks a model something while the classifier works.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Asker {
+    /// An answer in the meeting.
+    Answer,
+    /// Notes, the brief, a chat and the like.
+    Background,
+}
+
+struct Request {
+    id: u64,
+    asker: Asker,
+    what: String,
+    ended: Option<Instant>,
+}
+
+/// The requests that run, and those that ended lately. Apart from the meeting's
+/// state: a request may outlive a meeting.
+static REQUESTS: Mutex<Vec<Request>> = Mutex::new(Vec::new());
+/// Longer than any call to the classifier.
+const REQUESTS_KEPT: Duration = Duration::from_secs(300);
+
+fn requests() -> MutexGuard<'static, Vec<Request>> {
+    REQUESTS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The request runs while this is held.
+#[must_use = "the request counts as over when this is dropped"]
+pub struct Running(u64);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        if let Some(request) = requests().iter_mut().find(|request| request.id == self.0) {
+            request.ended = Some(Instant::now());
+        }
+    }
+}
+
+/// A request to a model on this machine starts; `what` names it in the log.
+pub fn request(asker: Asker, what: String) -> Running {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    let mut requests = requests();
+    requests.retain(|request| request.ended.is_none_or(|at| at.elapsed() < REQUESTS_KEPT));
+    requests.push(Request { id, asker, what, ended: None });
+    Running(id)
+}
+
+/// The requests that ran at any moment since `since`.
+pub fn requests_since(since: Instant) -> Vec<(Asker, String)> {
+    let requests = requests();
+    let ran = requests.iter().filter(|request| request.ended.is_none_or(|at| at >= since));
+    ran.map(|request| (request.asker, request.what.clone())).collect()
+}
+
 // ── Load of the machine ─────────────────────────────────────────────────
 
 fn watch_load(run: u64) {
@@ -606,7 +663,7 @@ mod tests {
         let mut state = State::default();
         state.samples.insert("call".into(), vec![300, 100, 200]);
         state.gauges.insert("queue", (0, 2));
-        state.counts.insert("failures", 4);
+        state.counts.insert("failures".into(), 4);
         state.speeds = vec![70, 90, 80];
         assert_eq!(
             state.summary(1_000),
@@ -726,6 +783,25 @@ mod tests {
         assert_eq!(written(81, 0, false), ("81 tokens, 80 tokens/s".into(), Some(80)));
         assert_eq!(written(281, 200, true), ("281 tokens, 200 of them thinking, 80 tokens/s".into(), Some(80)));
         assert_eq!(written(281, 0, true), ("281 tokens, thinking included".into(), None));
+    }
+
+    #[test]
+    fn a_request_counts_when_any_of_it_ran_meanwhile() {
+        let ran = |since| -> Vec<String> {
+            // Other tests ask, too.
+            let ours = requests_since(since).into_iter().map(|(_, what)| what).filter(|what| what.starts_with("overlap"));
+            ours.collect()
+        };
+        let before = request(Asker::Background, "overlap: before".into());
+        drop(before);
+        std::thread::sleep(Duration::from_millis(2));
+        let ending = request(Asker::Background, "overlap: ending".into());
+        let since = Instant::now();
+        drop(ending);
+        let starting = request(Asker::Answer, "overlap: starting".into());
+        assert_eq!(ran(since), ["overlap: ending", "overlap: starting"]);
+        drop(starting);
+        assert_eq!(ran(since), ["overlap: ending", "overlap: starting"], "it ran for a part of the time");
     }
 
     #[tokio::test]
