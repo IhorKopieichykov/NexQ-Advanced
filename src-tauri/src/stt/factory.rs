@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 use crate::audio::PartyAudioConfig;
 use crate::state::AppState;
@@ -11,15 +11,17 @@ use crate::user_error::UserError;
 
 use super::local::parakeet::one_copy::OnMoved;
 use super::provider::{STTProvider, STTProviderType};
+use super::status::{Listener, StatusTeller};
 use super::{catalog, cloud, emit_stt_debug, local};
 
 /// Create an STT provider for a party based on their config.
-/// Returns None when the side has no model to run.
+/// Returns None when the side has no model to run. `listener` hears how the provider is doing.
 pub async fn create(
     config: &PartyAudioConfig,
     state: &AppState,
     app: &AppHandle,
     party_role: &str,
+    listener: Listener,
 ) -> Result<Option<Box<dyn STTProvider>>, UserError> {
     let stt_type = STTProviderType::from_str(&config.stt_provider)
         .ok_or_else(|| UserError::new("stt.unknownProvider").with("provider", config.stt_provider.as_str()))?;
@@ -35,6 +37,7 @@ pub async fn create(
     emit_stt_debug(app, "info", "stt",
         &format!("[{party_role}] Creating provider: {} (lang: {language}, model: {model})", config.stt_provider));
 
+    let status = StatusTeller::new(stt_type.as_str(), party_role, listener);
     match &stt_type {
         STTProviderType::Deepgram => {
             let mut dg_config = get_deepgram_config(state);
@@ -48,7 +51,7 @@ pub async fn create(
             };
             p.set_language(&language);
             p.set_config(dg_config);
-            p.set_app_handle(app.clone());
+            p.set_status(status);
             p.set_party(party_role);
             Ok(Some(Box::new(p)))
         }
@@ -58,7 +61,7 @@ pub async fn create(
                 None => cloud::cartesia::CartesiaSTT::new(),
             };
             p.set_language(&language);
-            p.set_app_handle(app.clone());
+            p.set_status(status);
             p.set_party(party_role);
             Ok(Some(Box::new(p)))
         }
@@ -72,11 +75,11 @@ pub async fn create(
             check_auto_language(&language, &stt_type, &model_id, party_role)?;
             emit_stt_debug(app, "info", "stt",
                 &format!("[{party_role}] Parakeet model from {} (lang={language})", model_dir.display()));
-            let moved = moved_to_the_processor(app.clone(), stt_type.as_str(), party_role);
+            let moved = moved_to_the_processor(app.clone(), status.clone(), party_role);
             let load = move |threads| local::parakeet::load(&model_dir, threads, moved.clone());
             let mut p = local::buffered::BufferedStt::new(stt_type, party_role, Arc::new(load));
             p.set_language(&language);
-            p.set_app_handle(app.clone());
+            p.set_status(status);
             Ok(Some(Box::new(p)))
         }
     }
@@ -84,11 +87,11 @@ pub async fn create(
 
 /// Tells the person that the video card can't run the model and the processor does. It is said
 /// once per meeting, by the side that noticed: both sides share the model.
-fn moved_to_the_processor(app: AppHandle, provider: &'static str, party_role: &str) -> OnMoved {
+fn moved_to_the_processor(app: AppHandle, status: StatusTeller, party_role: &str) -> OnMoved {
     let party = party_role.to_string();
     Arc::new(move |why| {
         emit_stt_debug(&app, "warn", "stt", &format!("[{party}] The video card can't run the speech model, the processor does: {why}"));
-        let _ = app.emit("stt_connection_status", super::status_json(provider, &party, "on_processor", &UserError::new("stt.onProcessor")));
+        status.coded("on_processor", &UserError::new("stt.onProcessor"));
     })
 }
 

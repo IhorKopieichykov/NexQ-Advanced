@@ -27,8 +27,8 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 use crate::audio::AudioChunk;
 use flux::{FluxMessage, FluxTurns};
-use crate::stt::cloud::ConnectionStatusEvent;
 use crate::stt::provider::{STTProviderType, STTProvider};
+use crate::stt::status::StatusTeller;
 
 /// The Deepgram settings.
 /// Serialized to/from JSON for the IPC boundary. A saved config can lack fields (an older or
@@ -86,16 +86,6 @@ fn strip_keyterms(url: &str) -> String {
     };
     let kept: Vec<&str> = query.split('&').filter(|p| !p.starts_with("keyterm=")).collect();
     if kept.is_empty() { base.to_string() } else { format!("{base}?{}", kept.join("&")) }
-}
-
-/// Event name: a stream started without the person's vocabulary because Deepgram refused it.
-pub const VOCABULARY_DROPPED_EVENT: &str = "stt_vocabulary_dropped";
-
-/// Payload of [`VOCABULARY_DROPPED_EVENT`].
-#[derive(Debug, Clone, Serialize)]
-pub struct VocabularyDroppedEvent {
-    pub provider: String,
-    pub party: String,
 }
 
 /// Sample rate of the audio sent to Deepgram (`sample_rate=16000`, mono).
@@ -180,10 +170,9 @@ pub struct DeepgramSTT {
     stop_flag: Arc<AtomicBool>,
     /// Deepgram's clock vs wall-clock time, for the current connection.
     timeline: Arc<Mutex<AudioTimeline>>,
-    /// Party label for status events ("You" or "Them")
+    /// Whose speech it is ("You", "Them")
     party: String,
-    /// App handle for emitting status events
-    app_handle: Option<tauri::AppHandle>,
+    status: StatusTeller,
     /// Connection state: 0=disconnected, 1=connecting, 2=connected, 3=error
     connection_state: Arc<AtomicU8>,
     /// Reader of the current connection; stop_stream waits for its last results.
@@ -226,7 +215,7 @@ impl DeepgramSTT {
             stop_flag: Arc::new(AtomicBool::new(false)),
             timeline: Arc::new(Mutex::new(AudioTimeline::new())),
             party: "Them".to_string(),
-            app_handle: None,
+            status: StatusTeller::default(),
             connection_state: Arc::new(AtomicU8::new(0)),
             reader_task: None,
             reconnect_task: None,
@@ -261,14 +250,13 @@ impl DeepgramSTT {
         self.config = config;
     }
 
-    /// Set the party label for status events.
+    /// Set whose speech it is.
     pub fn set_party(&mut self, party: &str) {
         self.party = party.to_string();
     }
 
-    /// Set the Tauri app handle for emitting status events.
-    pub fn set_app_handle(&mut self, handle: tauri::AppHandle) {
-        self.app_handle = Some(handle);
+    pub fn set_status(&mut self, status: StatusTeller) {
+        self.status = status;
     }
 
     /// The WebSocket URL from the current config.
@@ -283,31 +271,6 @@ impl DeepgramSTT {
             bytes.extend_from_slice(&sample.to_le_bytes());
         }
         bytes
-    }
-
-    /// Emit a connection status event to the frontend.
-    fn emit_status(
-        app_handle: &Option<tauri::AppHandle>,
-        party: &str,
-        status: &str,
-        message: Option<String>,
-    ) {
-        if let Some(ref handle) = app_handle {
-            let event = ConnectionStatusEvent::new("deepgram", party, status, message);
-            if let Err(e) = tauri::Emitter::emit(handle, "stt_connection_status", &event) {
-                log::warn!("DeepgramSTT: Failed to emit status event: {}", e);
-            }
-        }
-    }
-
-    /// Emit an error status whose message is a coded `UserError`.
-    fn emit_error(app_handle: &Option<tauri::AppHandle>, party: &str, error: &crate::user_error::UserError) {
-        if let Some(ref handle) = app_handle {
-            let event = ConnectionStatusEvent::with_error("deepgram", party, "error", error);
-            if let Err(e) = tauri::Emitter::emit(handle, "stt_connection_status", &event) {
-                log::warn!("DeepgramSTT: Failed to emit status event: {}", e);
-            }
-        }
     }
 
     /// Why connecting to Deepgram failed for good: the key is refused, the account is rate limited, or the connection failed.
@@ -348,16 +311,10 @@ impl DeepgramSTT {
         Ok(ws_stream)
     }
 
-    /// Tell the frontend this stream runs without the vocabulary (once per stream).
-    fn emit_vocabulary_dropped(app_handle: &Option<tauri::AppHandle>, party: &str, told: &AtomicBool) {
-        if told.swap(true, Ordering::SeqCst) {
-            return;
-        }
-        if let Some(handle) = app_handle {
-            let event = VocabularyDroppedEvent { provider: "deepgram".to_string(), party: party.to_string() };
-            if let Err(e) = tauri::Emitter::emit(handle, VOCABULARY_DROPPED_EVENT, &event) {
-                log::warn!("DeepgramSTT: Failed to emit vocabulary event: {}", e);
-            }
+    /// Tell that this stream runs without the vocabulary (once per stream).
+    fn tell_vocabulary_dropped(status: &StatusTeller, told: &AtomicBool) {
+        if !told.swap(true, Ordering::SeqCst) {
+            status.vocabulary_dropped();
         }
     }
 
@@ -486,7 +443,7 @@ impl DeepgramSTT {
         mut write_half: SplitSink<DeepgramSocket, Message>,
         mut audio_rx: mpsc::Receiver<Vec<u8>>,
         stop_flag: Arc<AtomicBool>,
-        app_handle: Option<tauri::AppHandle>,
+        status: StatusTeller,
         party: String,
         connection_state: Arc<AtomicU8>,
         timeline: Arc<Mutex<AudioTimeline>>,
@@ -531,7 +488,7 @@ impl DeepgramSTT {
                     log::error!("DeepgramSTT: WebSocket write error: {}", e);
                     if !stop_flag.load(Ordering::SeqCst) {
                         connection_state.store(3, Ordering::SeqCst);
-                        Self::emit_status(&app_handle, &party, "error", Some(format!("Write error: {}", e)));
+                        status.status("error", Some(format!("Write error: {}", e)));
                     }
                     break;
                 }
@@ -578,7 +535,7 @@ impl STTProvider for DeepgramSTT {
             // Muted from the start: connect on the first unmute, not now.
             self.result_tx = Some(result_tx);
             log::info!("DeepgramSTT: muted at start ({}); it connects on unmute", self.party);
-            Self::emit_status(&self.app_handle, &self.party, "paused", Some("Muted: not streaming to Deepgram".to_string()));
+            self.status.status("paused", Some("Muted: not streaming to Deepgram".to_string()));
             return Ok(());
         }
 
@@ -591,14 +548,14 @@ impl STTProvider for DeepgramSTT {
 
         // Emit connecting status
         self.connection_state.store(1, Ordering::SeqCst);
-        Self::emit_status(&self.app_handle, &self.party, "connecting", None);
+        self.status.status("connecting", None);
 
         // Connect with retry logic
         let mut retry_count = 0u32;
         let max_retries = 5;
         let ws_stream = loop {
             let told = Arc::clone(&self.vocabulary_notified);
-            let on_dropped = || Self::emit_vocabulary_dropped(&self.app_handle, &self.party, &told);
+            let on_dropped = || Self::tell_vocabulary_dropped(&self.status, &told);
             match Self::connect_with_keyterm_fallback(&self.api_key, &url, on_dropped).await {
                 Ok(stream) => break stream,
                 Err(e) => {
@@ -607,7 +564,7 @@ impl STTProvider for DeepgramSTT {
                         self.connection_state.store(3, Ordering::SeqCst);
                         // The key refused, the rate limit or the connection that failed, as one coded message
                         let failure = Self::connect_failure(e.as_ref());
-                        Self::emit_error(&self.app_handle, &self.party, &failure);
+                        self.status.error(&failure);
                         return Err(failure.into());
                     }
 
@@ -618,10 +575,7 @@ impl STTProvider for DeepgramSTT {
                         "DeepgramSTT: Connection attempt {} failed: {}. Retrying in {:?}",
                         retry_count, e, backoff
                     );
-                    Self::emit_status(
-                        &self.app_handle,
-                        &self.party,
-                        "reconnecting",
+                    self.status.status("reconnecting",
                         Some(format!("Retry {} of {}", retry_count, max_retries)),
                     );
                     tokio::time::sleep(backoff).await;
@@ -696,7 +650,7 @@ impl STTProvider for DeepgramSTT {
             self.pending_samples = 0;
             self.result_tx = None;
             self.connection_state.store(0, Ordering::SeqCst);
-            Self::emit_status(&self.app_handle, &self.party, "disconnected", None);
+            self.status.status("disconnected", None);
             return Ok(());
         }
 
@@ -719,7 +673,7 @@ impl STTProvider for DeepgramSTT {
         self.is_streaming = false;
         self.connection_state.store(0, Ordering::SeqCst);
 
-        Self::emit_status(&self.app_handle, &self.party, "disconnected", None);
+        self.status.status("disconnected", None);
 
         log::info!("DeepgramSTT: Stream stopped");
         Ok(())
@@ -779,7 +733,7 @@ impl DeepgramSTT {
     /// Start reader/writer tasks for a connected socket.
     fn install_session(&mut self, ws_stream: DeepgramSocket, result_tx: mpsc::Sender<SttEvent>) {
         log::info!("DeepgramSTT: WebSocket connected");
-        Self::emit_status(&self.app_handle, &self.party, "connected", None);
+        self.status.status("connected", None);
 
         let (write_half, read_half) = ws_stream.split();
 
@@ -811,7 +765,7 @@ impl DeepgramSTT {
             write_half,
             audio_rx,
             Arc::clone(&self.stop_flag),
-            self.app_handle.clone(),
+            self.status.clone(),
             self.party.clone(),
             Arc::clone(&self.connection_state),
             Arc::clone(&self.timeline),
@@ -835,7 +789,7 @@ impl DeepgramSTT {
         self.connection_state.store(0, Ordering::SeqCst);
         self.reconnect_attempt = 0;
         self.next_reconnect_at = None;
-        Self::emit_status(&self.app_handle, &self.party, "reconnecting", Some("Connection lost — reconnecting".to_string()));
+        self.status.status("reconnecting", Some("Connection lost — reconnecting".to_string()));
     }
 
     /// Muted: close the stream so nothing is sent or billed. The closed
@@ -873,7 +827,7 @@ impl DeepgramSTT {
         }
         self.pending_audio.clear();
         self.pending_samples = 0;
-        Self::emit_status(&self.app_handle, &self.party, "paused", Some("Muted: not streaming to Deepgram".to_string()));
+        self.status.status("paused", Some("Muted: not streaming to Deepgram".to_string()));
     }
 
     /// Unmuted: reconnect right away. Audio fed until the stream is
@@ -933,7 +887,7 @@ impl DeepgramSTT {
                 let wait = reconnect_backoff(self.reconnect_attempt);
                 self.next_reconnect_at = Some(Instant::now() + wait);
                 self.connection_state.store(3, Ordering::SeqCst);
-                Self::emit_status(&self.app_handle, &self.party, "reconnecting",
+                self.status.status("reconnecting",
                     Some(format!("Reconnect attempt {} failed, retrying in {} s", self.reconnect_attempt, wait.as_secs())));
                 return;
             }
@@ -942,10 +896,10 @@ impl DeepgramSTT {
             return;
         }
         let (key, url) = (self.api_key.clone(), self.ws_url());
-        let (handle, party, told) = (self.app_handle.clone(), self.party.clone(), Arc::clone(&self.vocabulary_notified));
+        let (status, told) = (self.status.clone(), Arc::clone(&self.vocabulary_notified));
         self.connection_state.store(1, Ordering::SeqCst);
         self.reconnect_task = Some(tokio::spawn(async move {
-            let on_dropped = || Self::emit_vocabulary_dropped(&handle, &party, &told);
+            let on_dropped = || Self::tell_vocabulary_dropped(&status, &told);
             match tokio::time::timeout(Duration::from_secs(10), Self::connect_with_keyterm_fallback(&key, &url, on_dropped)).await {
                 Ok(Ok(ws)) => Ok((ws, Instant::now())),
                 Ok(Err(e)) => Err(e.to_string()),
@@ -1133,10 +1087,10 @@ mod tests {
     #[test]
     fn the_vocabulary_notice_is_sent_once_per_stream() {
         let told = AtomicBool::new(false);
-        // No app handle in a test: it must still mark itself told, and a second call is a no-op.
-        DeepgramSTT::emit_vocabulary_dropped(&None, "You", &told);
-        assert!(told.load(Ordering::SeqCst));
-        DeepgramSTT::emit_vocabulary_dropped(&None, "You", &told);
+        let (status, notices) = crate::stt::status::recorded("deepgram");
+        DeepgramSTT::tell_vocabulary_dropped(&status, &told);
+        DeepgramSTT::tell_vocabulary_dropped(&status, &told);
+        assert_eq!(notices.lock().unwrap().len(), 1);
     }
 
     /// 0.1 s of 16 kHz audio.

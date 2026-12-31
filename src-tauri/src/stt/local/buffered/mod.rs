@@ -17,13 +17,13 @@ use std::sync::{mpsc as std_mpsc, Arc};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc;
 
 use crate::audio::AudioChunk;
 use crate::stt::local::runtime::threads::{speaking_threads, LocalSession};
 use crate::stt::local::runtime::probe::ModelProbe;
 use crate::stt::provider::{reported_language, STTProvider, STTProviderType, SttEvent};
+use crate::stt::status::StatusTeller;
 use crate::stt::time::{epoch_ms, ms};
 use crate::stt::vad::WINDOW;
 use crate::user_error::UserError;
@@ -69,7 +69,7 @@ pub struct BufferedStt {
     /// Whose speech it is ("You", "Them").
     side: String,
     language: String,
-    app_handle: Option<AppHandle>,
+    status: StatusTeller,
     audio: Option<std_mpsc::Sender<Input>>,
     threads: Vec<std::thread::JoinHandle<()>>,
     stopping: Arc<AtomicBool>,
@@ -85,7 +85,7 @@ impl BufferedStt {
             load,
             side: side.into(),
             language: "auto".into(),
-            app_handle: None,
+            status: StatusTeller::default(),
             audio: None,
             threads: Vec::new(),
             stopping: Arc::default(),
@@ -99,8 +99,8 @@ impl BufferedStt {
         Arc::clone(&self.probe)
     }
 
-    pub fn set_app_handle(&mut self, handle: AppHandle) {
-        self.app_handle = Some(handle);
+    pub fn set_status(&mut self, status: StatusTeller) {
+        self.status = status;
     }
 }
 
@@ -129,20 +129,15 @@ impl STTProvider for BufferedStt {
         })?;
         self.threads.push(listen);
 
-        let (load, side, probe, app) = (Arc::clone(&self.load), self.side.clone(), Arc::clone(&self.probe), self.app_handle.clone());
+        let (load, side, probe, status) = (Arc::clone(&self.load), self.side.clone(), Arc::clone(&self.probe), self.status.clone());
         let (language, stopping, threads) = (reported_language(&self.language), Arc::clone(&self.stopping), speaking_threads());
-        let provider = self.provider_type.as_str();
         let transcribe = std::thread::Builder::new().name(format!("stt-transcribe-{}", self.side)).spawn(move || {
             let mut model = match load(threads) {
                 Ok(model) => model,
                 Err(error) => {
                     probe.fail(&error);
                     log::error!("[{side}] The speech model could not be loaded: {error}");
-                    if let Some(app) = &app {
-                        crate::stt::emit_stt_debug(app, "error", "stt", &format!("[{side}] The speech model could not be loaded: {error}"));
-                        let status = crate::stt::status_json(provider, &side, "error", &UserError::because("stt.startFailed", &error));
-                        let _ = app.emit("stt_connection_status", status);
-                    }
+                    status.error(&UserError::because("stt.startFailed", &error));
                     return;
                 }
             };

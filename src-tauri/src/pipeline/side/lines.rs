@@ -51,10 +51,22 @@ pub(super) enum Pumped<'a> {
     Line(AccumulatorOutput),
 }
 
-/// Turn a side's results into lines until its result channel closes.
-pub fn spawn(app: AppHandle, party: Party, mut rx: mpsc::Receiver<Tagged>, signal: Arc<SwapSignal>, options: LinesOptions) -> JoinHandle<()> {
+/// The transcript task of a side of a meeting.
+pub fn spawn(app: AppHandle, party: Party, rx: mpsc::Receiver<Tagged>, signal: Arc<SwapSignal>, options: LinesOptions) -> JoinHandle<()> {
     let pause_threshold = app.state::<AppState>().pause_threshold_ms.clone();
-    let mut output = SideOutput::new(party, subscribers(&app, party, &options));
+    let output = SideOutput::new(party, subscribers(&app, party, &options));
+    spawn_into(output, party, rx, signal, pause_threshold, options)
+}
+
+/// Turn a side's results into lines for `output` until its result channel closes.
+pub fn spawn_into(
+    mut output: SideOutput,
+    party: Party,
+    mut rx: mpsc::Receiver<Tagged>,
+    signal: Arc<SwapSignal>,
+    pause_threshold: Arc<AtomicU64>,
+    options: LinesOptions,
+) -> JoinHandle<()> {
     // Namespaced by side so the two sides' ids never collide.
     let prefix = format!("{}_{}", party.id_prefix(), options.session);
 

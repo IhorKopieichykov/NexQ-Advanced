@@ -20,6 +20,7 @@ use tokio::task::JoinHandle;
 
 use crate::audio::{AudioChunk, AudioSource};
 use crate::stt::provider::{ProviderTurn, STTProvider};
+use crate::stt::status::ConnectionStatusEvent;
 
 use swap::{SideSwapMsg, SideTx, SwapSignal, Tagged};
 
@@ -217,8 +218,8 @@ fn cut_turn_later(tx: SideTx, signal: Arc<SwapSignal>) -> JoinHandle<()> {
 /// The `stt_connection_status` event of a side whose speech-to-text did not start. A reason NexQ
 /// words itself (the provider's coded error) keeps its own code; any other goes inside
 /// "Couldn't start speech-to-text: ...".
-fn start_failed_event(provider: &str, party: &str, error: &(dyn std::error::Error + 'static)) -> serde_json::Value {
-    crate::stt::status_json(provider, party, "error", &crate::stt::user_error_or(error, "stt.startFailed"))
+fn start_failed_event(provider: &str, party: &str, error: &(dyn std::error::Error + 'static)) -> ConnectionStatusEvent {
+    ConnectionStatusEvent::with_error(provider, party, "error", &crate::stt::user_error_or(error, "stt.startFailed"))
 }
 
 #[cfg(test)]

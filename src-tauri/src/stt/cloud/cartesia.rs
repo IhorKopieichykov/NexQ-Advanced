@@ -20,7 +20,7 @@
 //   audio no faster than real time and a backlog could never catch up
 // - Stop sends {"type":"close"}; Cartesia finishes the last turn and closes
 // - A connection that ends mid-turn keeps the turn's latest text as a final
-// - Status events on `stt_connection_status`, like Deepgram
+// - It tells how the connection is doing, like Deepgram (`stt::status`)
 
 use crate::stt::time::epoch_ms;
 use crate::stt::provider::{ProviderTurn, SttEvent};
@@ -40,8 +40,8 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 use crate::audio::AudioChunk;
-use crate::stt::cloud::ConnectionStatusEvent;
 use crate::stt::provider::{STTProvider, STTProviderType, TranscriptResult};
+use crate::stt::status::StatusTeller;
 use crate::user_error::UserError;
 
 type CartesiaSocket = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -329,7 +329,7 @@ pub struct CartesiaSTT {
     language: String,
     /// Speaker label for results ("You" or "Them").
     party: String,
-    app_handle: Option<tauri::AppHandle>,
+    status: StatusTeller,
     /// Endpoint without query parameters (tests point it at a local server).
     base_url: String,
     audio_tx: Option<mpsc::Sender<Vec<u8>>>,
@@ -371,7 +371,7 @@ impl CartesiaSTT {
             api_key: String::new(),
             language: "en".to_string(),
             party: "Them".to_string(),
-            app_handle: None,
+            status: StatusTeller::default(),
             base_url: DEFAULT_WS_URL.to_string(),
             audio_tx: None,
             result_tx: None,
@@ -406,8 +406,8 @@ impl CartesiaSTT {
         self.party = party.to_string();
     }
 
-    pub fn set_app_handle(&mut self, handle: tauri::AppHandle) {
-        self.app_handle = Some(handle);
+    pub fn set_status(&mut self, status: StatusTeller) {
+        self.status = status;
     }
 
     #[cfg(test)]
@@ -415,25 +415,6 @@ impl CartesiaSTT {
         let mut stt = Self::with_api_key(api_key);
         stt.base_url = base_url.to_string();
         stt
-    }
-
-    /// An error status whose message is a coded `UserError`.
-    fn emit_error(&self, error: &UserError) {
-        if let Some(ref handle) = self.app_handle {
-            let event = ConnectionStatusEvent::with_error("cartesia", &self.party, "error", error);
-            if let Err(e) = tauri::Emitter::emit(handle, "stt_connection_status", &event) {
-                log::warn!("CartesiaSTT: Failed to emit status event: {}", e);
-            }
-        }
-    }
-
-    fn emit_status(&self, status: &str, message: Option<String>) {
-        if let Some(ref handle) = self.app_handle {
-            let event = ConnectionStatusEvent::new("cartesia", &self.party, status, message);
-            if let Err(e) = tauri::Emitter::emit(handle, "stt_connection_status", &event) {
-                log::warn!("CartesiaSTT: Failed to emit status event: {}", e);
-            }
-        }
     }
 
     /// Open the WebSocket with the key in the `X-API-Key` header.
@@ -474,7 +455,7 @@ impl CartesiaSTT {
             Arc::clone(&self.turns),
             Arc::clone(&self.fatal_error),
             self.party.clone(),
-            self.app_handle.clone(),
+            self.status.clone(),
         ));
         spawn_writer_task(write_half, audio_rx, self.party.clone());
         self.is_streaming = true;
@@ -482,7 +463,7 @@ impl CartesiaSTT {
         self.next_reconnect_at = None;
         self.dropped_chunks = 0;
         self.dropped_samples_streak = 0;
-        self.emit_status("connected", None);
+        self.status.status("connected", None);
     }
 
     /// The open turn's latest text as a final, for when the reader can't send it.
@@ -512,7 +493,7 @@ impl CartesiaSTT {
         } else {
             log::info!("CartesiaSTT: paused ({}) while not connected", self.party);
         }
-        self.emit_status("paused", Some("Muted: not streaming to Cartesia".to_string()));
+        self.status.status("paused", Some("Muted: not streaming to Cartesia".to_string()));
     }
 
     /// Unmuted: reconnect right away. Audio fed until the stream is ready is
@@ -570,13 +551,13 @@ impl CartesiaSTT {
         if self.fatal_error.load(Ordering::SeqCst) {
             log::warn!("CartesiaSTT: Cartesia refused the session ({}); not reconnecting", self.party);
             self.reconnect_blocked = true;
-            self.emit_status("error", Some("Cartesia refused the API key or account — check it in Settings → STT".to_string()));
+            self.status.status("error", Some("Cartesia refused the API key or account — check it in Settings → STT".to_string()));
             return;
         }
         log::warn!("CartesiaSTT: connection lost ({}), reconnecting in the background", self.party);
         self.reconnect_attempt = 0;
         self.next_reconnect_at = None;
-        self.emit_status("reconnecting", Some("Connection lost — reconnecting".to_string()));
+        self.status.status("reconnecting", Some("Connection lost — reconnecting".to_string()));
     }
 
     /// Advance the background reconnect without waiting: pick up a finished
@@ -601,7 +582,7 @@ impl CartesiaSTT {
                 Some(Ok(Err(ConnectError::Auth(error)))) => {
                     log::warn!("CartesiaSTT: {} ({}); not reconnecting", error.message, self.party);
                     self.reconnect_blocked = true;
-                    self.emit_error(&error);
+                    self.status.error(&error);
                     return;
                 }
                 Some(Ok(Err(e))) => log::warn!("CartesiaSTT: reconnect failed ({}): {}", self.party, e),
@@ -611,7 +592,7 @@ impl CartesiaSTT {
             self.reconnect_attempt += 1;
             let wait = reconnect_backoff(self.reconnect_attempt);
             self.next_reconnect_at = Some(Instant::now() + wait);
-            self.emit_status("reconnecting",
+            self.status.status("reconnecting",
                 Some(format!("Reconnect attempt {} failed, retrying in {} s", self.reconnect_attempt, wait.as_secs())));
             return;
         }
@@ -631,7 +612,7 @@ fn spawn_reader_task(
     turns: Arc<Mutex<CartesiaTurns>>,
     fatal_error: Arc<AtomicBool>,
     party: String,
-    app_handle: Option<tauri::AppHandle>,
+    status: StatusTeller,
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         while let Some(message) = read_half.next().await {
@@ -650,10 +631,7 @@ fn spawn_reader_task(
                             if status_code.is_some_and(|c| FATAL_STATUS_CODES.contains(&c)) {
                                 fatal_error.store(true, Ordering::SeqCst);
                             }
-                            if let Some(ref handle) = app_handle {
-                                let event = ConnectionStatusEvent::new("cartesia", &party, "error", Some(format!("{}: {}", title, message)));
-                                let _ = tauri::Emitter::emit(handle, "stt_connection_status", &event);
-                            }
+                            status.status("error", Some(format!("{}: {}", title, message)));
                         }
                         _ => {}
                     }
@@ -776,7 +754,7 @@ impl STTProvider for CartesiaSTT {
             // Muted from the start: connect on the first unmute, not now.
             self.result_tx = Some(result_tx);
             log::info!("CartesiaSTT: muted at start ({}); connecting on unmute", self.party);
-            self.emit_status("paused", Some("Muted: not streaming to Cartesia".to_string()));
+            self.status.status("paused", Some("Muted: not streaming to Cartesia".to_string()));
             return Ok(());
         }
 
@@ -784,7 +762,7 @@ impl STTProvider for CartesiaSTT {
             "CartesiaSTT: connecting ({}, model {}, app language {})",
             self.party, MODEL, self.language
         );
-        self.emit_status("connecting", None);
+        self.status.status("connecting", None);
         match Self::connect(&self.api_key, &build_ws_url(&self.base_url, &self.language)).await {
             Ok(socket) => {
                 self.install_session(socket, result_tx);
@@ -792,7 +770,7 @@ impl STTProvider for CartesiaSTT {
                 Ok(())
             }
             Err(ConnectError::Auth(error)) => {
-                self.emit_error(&error);
+                self.status.error(&error);
                 Err(error.into())
             }
             Err(e) => {
@@ -802,7 +780,7 @@ impl STTProvider for CartesiaSTT {
                 self.result_tx = Some(result_tx);
                 self.reconnect_attempt = 1;
                 self.next_reconnect_at = Some(Instant::now() + reconnect_backoff(1));
-                self.emit_status("reconnecting", Some(e.to_string()));
+                self.status.status("reconnecting", Some(e.to_string()));
                 Ok(())
             }
         }
@@ -886,7 +864,7 @@ impl STTProvider for CartesiaSTT {
         }
         self.result_tx = None;
         self.is_streaming = false;
-        self.emit_status("disconnected", None);
+        self.status.status("disconnected", None);
         log::info!("CartesiaSTT: stream stopped ({})", self.party);
         Ok(())
     }

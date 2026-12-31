@@ -12,6 +12,7 @@ use crate::audio::session_monitor;
 use crate::audio::vad::{calculate_peak, calculate_rms, VoiceActivityDetector};
 use crate::audio::{AudioCaptureManager, AudioLevel, AudioSource};
 use crate::stt::factory::{self, get_stt_language, is_auto_refusal};
+use crate::stt::status::to_windows;
 use crate::stt::provider::STTProvider;
 use crate::pipeline::side::lines::{self, LinesOptions};
 use crate::transcript::lines::Touched;
@@ -602,10 +603,10 @@ pub async fn start_capture_per_party(
         crate::stt::emit_stt_debug(&app, "info", "stt", "'You' STT skipped (in-person meeting)");
         Ok(None)
     } else {
-        factory::create(&you, &state, &app, "You").await
+        factory::create(&you, &state, &app, "You", to_windows(&app)).await
     };
     let them_role = if skip_you_stt { "Room" } else { "Them" };
-    let them_result = factory::create(&them, &state, &app, them_role).await;
+    let them_result = factory::create(&them, &state, &app, them_role, to_windows(&app)).await;
     let running_refusals = state
         .auto_refusals
         .lock()
@@ -1250,7 +1251,7 @@ pub async fn set_party_language(
         Party::Them => (if skip_you_stt { "Room" } else { "Them" }, "Them"),
     };
 
-    let created = factory::create(&config, &state, &app, role).await;
+    let created = factory::create(&config, &state, &app, role, to_windows(&app)).await;
     let running_refusal = state
         .auto_refusals
         .lock()

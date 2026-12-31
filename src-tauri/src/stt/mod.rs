@@ -11,6 +11,7 @@ mod eval;
 pub mod factory;
 pub mod local;
 pub mod provider;
+pub mod status;
 pub mod time;
 // Voice activity detection (Silero, adaptive energy fallback)
 pub mod vad;
@@ -36,24 +37,6 @@ pub fn user_error_or(error: &(dyn std::error::Error + 'static), code: &str) -> U
     } else {
         found
     }
-}
-
-/// A `stt_connection_status` payload (what the status indicators and the start toast read): the
-/// provider, the side, the status and the message with its code and values.
-pub fn status_json(provider: &str, party: &str, status: &str, error: &UserError) -> serde_json::Value {
-    let mut payload = serde_json::json!({
-        "provider": provider,
-        "party": party,
-        "status": status,
-        "message": error.message,
-    });
-    if !error.code.is_empty() {
-        payload["code"] = serde_json::json!(error.code);
-        if !error.params.is_empty() {
-            payload["params"] = serde_json::Value::Object(error.params.clone());
-        }
-    }
-    payload
 }
 
 /// Emit an STT debug event to the frontend and log it.
