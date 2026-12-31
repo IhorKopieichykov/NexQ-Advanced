@@ -8,7 +8,7 @@ import {
   ChevronUp, CheckCircle, Globe, Monitor, HardDrive, Cloud, ArrowUpCircle,
 } from "lucide-react";
 import { storedProviderConfig, useConfigStore } from "../stores/configStore";
-import { useStreamStore } from "../stores/streamStore";
+import { currentAnswer, isAnswering, useStreamStore } from "../stores/streamStore";
 import { useMeetingStore } from "../stores/meetingStore";
 import { useSpeakerStore } from "../stores/speakerStore";
 import { useAudioLevel } from "../hooks/useAudioLevel";
@@ -117,9 +117,9 @@ export function ServiceStatusBar({ compact = false }: { compact?: boolean }) {
   const audioMode = useMeetingStore((s) => s.audioMode);
   // People shown: one joined into another is not counted.
   const speakerCount = useSpeakerStore((s) => s.speakerOrder.filter((id) => !s.speakers[id]?.joined_into).length);
-  const isStreaming = useStreamStore((s) => s.isStreaming);
-  const streamProvider = useStreamStore((s) => s.currentProvider);
-  const streamModel = useStreamStore((s) => s.currentModel);
+  const isStreaming = useStreamStore(isAnswering);
+  const streamProvider = useStreamStore((s) => currentAnswer(s)?.meta?.provider);
+  const streamModel = useStreamStore((s) => currentAnswer(s)?.meta?.model);
   const { micLevel, systemLevel } = useAudioLevel();
   const setupIssues = useSttSetupIssues();
 
@@ -137,8 +137,8 @@ export function ServiceStatusBar({ compact = false }: { compact?: boolean }) {
   // While an answer streams, name what serves it (it can be a fallback);
   // otherwise the active provider. The stream store keeps the last stream's
   // provider until the meeting ends, so it must not outlive the stream.
-  const shownProvider = (isStreaming && streamProvider) || llmProvider;
-  const shownModel = (isStreaming && streamModel) || llmModel;
+  const shownProvider = streamProvider || llmProvider;
+  const shownModel = streamModel || llmModel;
   const llmProviderLabel = LLM_LABELS[shownProvider] || shownProvider;
   const llmModelLabel = formatModel(shownModel);
 

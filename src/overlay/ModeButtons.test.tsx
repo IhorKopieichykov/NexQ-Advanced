@@ -40,12 +40,12 @@ beforeEach(showEveryAction);
 const button = (name: RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
 
 function automaticAnswerRunning() {
-  useStreamStore.getState().startStream("Assist", "m", "p", { requestId: "auto-1" });
+  useStreamStore.getState().startStream("auto-1", { mode: "Assist", model: "m", provider: "p" });
   useQuestionStore.getState().setQueue({
     meeting_id: "meeting", classifier_down: false, questions: [], waiting: [],
     active: { request_id: "auto-1", question_id: "line", automatic: true },
   });
-  vi.mocked(cancelGeneration).mockImplementation(async () => useStreamStore.getState().endStream(0));
+  vi.mocked(cancelGeneration).mockImplementation(async () => useStreamStore.getState().endStream("auto-1", 0));
 }
 
 beforeEach(() => {
@@ -142,7 +142,7 @@ describe("ModeButtons Ask box with a pasted image", () => {
 
   it("says the Ask box opens later while the user's own answer is running, then shows the screenshot with the cursor in it", async () => {
     const { deliverScreenshot } = await import("../lib/screenCapture");
-    useStreamStore.getState().startStream("AskQuestion", "m", "p", { requestId: "mine-1" });
+    useStreamStore.getState().startStream("mine-1", { mode: "AskQuestion", model: "m", provider: "p" });
     render(<ModeButtons />);
     act(() => deliverScreenshot(new File(["shot"], "screen.png", { type: "image/png" })));
     expect(useToastStore.getState().toasts).toEqual([
@@ -150,7 +150,7 @@ describe("ModeButtons Ask box with a pasted image", () => {
     ]);
     expect(screen.queryByLabelText("Ask a question")).toBeNull();
 
-    act(() => useStreamStore.getState().endStream(0));
+    act(() => useStreamStore.getState().endStream("mine-1", 0));
     expect(await screen.findByRole("group", { name: "Attached images" })).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(input()));
   });
@@ -474,7 +474,7 @@ describe("ModeButtons while an answer runs", () => {
   });
 
   it("an answer you asked for keeps the other actions locked", () => {
-    useStreamStore.getState().startStream("Assist", "m", "p", { requestId: "yours" });
+    useStreamStore.getState().startStream("yours", { mode: "Assist", model: "m", provider: "p" });
     render(<ModeButtons />);
     expect(button(/^Recap/).disabled).toBe(true);
     fireEvent.click(button(/^Recap/));

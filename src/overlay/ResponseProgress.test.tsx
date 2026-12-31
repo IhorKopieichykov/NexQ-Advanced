@@ -39,21 +39,21 @@ describe("ResponseProgress and your sources", () => {
   it("says Loading your sources while a pill-on answer waits for a starting session", () => {
     setSession(sourcesSession("starting"));
     useStreamStore.getState().setPending("Assist", "r1", { library: true, tools: false });
-    render(<ResponseProgress />);
+    render(<ResponseProgress answer={useStreamStore.getState().live.r1} />);
     expect(screen.getByText("Loading your sources")).toBeInTheDocument();
   });
 
   it("says it for a Deep answer (Recap) waiting on its sources session too", () => {
     setSession({ ...sourcesSession("starting"), tier: "deep" });
     useStreamStore.getState().setPending("Recap", "r2", { library: false, tools: true });
-    render(<ResponseProgress />);
+    render(<ResponseProgress answer={useStreamStore.getState().live.r2} />);
     expect(screen.getByText("Loading your sources")).toBeInTheDocument();
   });
 
   it("says Sending when the answer asked for no sources", () => {
     setSession(sourcesSession("starting"));
     useStreamStore.getState().setPending("Assist", "r1", { library: false, tools: false });
-    render(<ResponseProgress />);
+    render(<ResponseProgress answer={useStreamStore.getState().live.r1} />);
     expect(screen.queryByText("Loading your sources")).toBeNull();
     expect(screen.getByText("Sending…")).toBeInTheDocument();
   });
@@ -61,7 +61,7 @@ describe("ResponseProgress and your sources", () => {
   it("goes back to the normal wording once the session is ready", () => {
     setSession(sourcesSession("ready"));
     useStreamStore.getState().setPending("Assist", "r1", { library: true, tools: true });
-    render(<ResponseProgress />);
+    render(<ResponseProgress answer={useStreamStore.getState().live.r1} />);
     expect(screen.queryByText("Loading your sources")).toBeNull();
   });
 });

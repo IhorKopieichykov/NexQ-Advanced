@@ -179,10 +179,10 @@ describe("Settings ↔ footer sync of the active LLM", () => {
   });
 
   it("after an answer has streamed, the footer shows the newly activated provider, not the last stream's", async () => {
-    // An answer streamed with Groq earlier in the meeting; the stream store
-    // keeps its provider/model until the meeting ends.
+    // An answer streamed with Groq earlier in the meeting.
     useConfigStore.setState({ llmProvider: "groq", llmModel: "llama-3.3-70b", lastModelByProvider: { groq: "llama-3.3-70b", openai: "gpt-4o" } });
-    useStreamStore.setState({ isStreaming: false, currentProvider: "groq", currentModel: "llama-3.3-70b" });
+    useStreamStore.getState().startStream("r1", { mode: "Assist", provider: "groq", model: "llama-3.3-70b" });
+    useStreamStore.getState().endStream("r1", 5);
     render(<ServiceStatusBar />);
 
     await act(async () => {
@@ -193,9 +193,9 @@ describe("Settings ↔ footer sync of the active LLM", () => {
     expect(chip).not.toHaveAttribute("aria-label", expect.stringContaining("Groq"));
 
     // While an answer streams, the chip names what actually serves it.
-    act(() => useStreamStore.setState({ isStreaming: true, currentProvider: "ollama", currentModel: "llama3.2" }));
+    act(() => useStreamStore.getState().startStream("r2", { mode: "Assist", provider: "ollama", model: "llama3.2" }));
     expect(screen.getByRole("button", { name: /^LLM:/ })).toHaveAttribute("aria-label", expect.stringContaining("Ollama"));
-    act(() => useStreamStore.setState({ isStreaming: false, currentProvider: "", currentModel: "" }));
+    act(() => useStreamStore.getState().resetForMeeting());
   });
 
   it("a provider switched in the footer is reflected in open Settings", async () => {

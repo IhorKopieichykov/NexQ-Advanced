@@ -1,3 +1,6 @@
+/** The one answer a playing demo writes. */
+export const DEMO_REQUEST_ID = 'demo-request';
+
 export interface DemoScenario {
   id: string;
   name: string;

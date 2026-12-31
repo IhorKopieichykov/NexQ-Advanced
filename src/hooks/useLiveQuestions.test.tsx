@@ -95,6 +95,13 @@ describe("the meeting's questions", () => {
     expect(useQuestionStore.getState()).toMatchObject({ questions: [], answers: [] });
   });
 
+  it("end their answer even when its stream never told so", async () => {
+    await show(snapshot());
+    act(() => useStreamStore.getState().startStream("r1", { mode: "Assist", model: "m", provider: "p" }));
+    act(() => backend.finished?.({ meeting_id: "m", question_id: "s1", request_id: "r1", automatic: true, status: "Cancelled", error: null }));
+    expect(useStreamStore.getState().running).toEqual([]);
+  });
+
   it("can be moved in and out of the queue", async () => {
     await show(snapshot());
     fireEvent.click(screen.getByRole("button", { name: "Add to queue" }));

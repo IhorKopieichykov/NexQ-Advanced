@@ -1041,14 +1041,6 @@ export interface HotkeyConfig {
 
 export type AppView = "launcher" | "overlay" | "wizard" | "settings";
 
-export interface StreamState {
-  isStreaming: boolean;
-  currentContent: string;
-  currentMode: IntelligenceMode | null;
-  error: string | null;
-  latency_ms: number | null;
-}
-
 // == IPC EVENT PAYLOAD TYPES ==
 
 export interface TranscriptUpdateEvent {

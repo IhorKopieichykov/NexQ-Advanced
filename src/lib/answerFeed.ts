@@ -11,6 +11,8 @@ export interface FeedAttempt {
   error?: LiveAnswerEvent["error"] | string;
   /** Being asked or streamed now. */
   running: boolean;
+  /** Running, and started by the queue rather than the user. */
+  automatic?: boolean;
 }
 
 export interface FeedCard {
@@ -32,18 +34,12 @@ export interface FeedInput {
   answers: LiveAnswerEvent[];
   queue: LiveQuestionQueue | null;
   responses: AIResponse[];
-  /** The stream store's current request, sent or streaming. */
-  isStreaming: boolean;
-  streamRequestId: string | null;
-  pendingRequestId: string | null;
-  currentMode: IntelligenceMode | null;
+  /** The stream store's requests on their way, sent or streaming. */
+  running: string[];
 }
 
-/** The key of a stream that carries no request id (the demo). */
-export const UNNAMED_STREAM_KEY = "stream";
-
 export function buildFeed(input: FeedInput): FeedCard[] {
-  const { questions, requests, answers, queue, responses, isStreaming, streamRequestId, pendingRequestId } = input;
+  const { questions, requests, answers, queue, responses } = input;
   const records = new Map(requests.map((r) => [r.requestId, r]));
   const finished = new Map(answers.map((a) => [a.request_id, a]));
   const answered = new Map(responses.flatMap((r) => (r.request_id ? [[r.request_id, r] as const] : [])));
@@ -63,16 +59,12 @@ export function buildFeed(input: FeedInput): FeedCard[] {
     const record = records.get(requestId);
     const answer = finished.get(requestId);
     const response = answered.get(requestId);
-    const running = !response && !answer && (
-      active?.request_id === requestId
-      || pendingRequestId === requestId
-      || (isStreaming && streamRequestId === requestId)
-    );
+    const started = active?.request_id === requestId ? active : null;
+    const running = !response && !answer && (!!started || input.running.includes(requestId));
     const error = answer?.error ?? record?.error;
     if (!running && !response && !answer && !error) continue;
 
-    const questionId = record?.questionId ?? answer?.question_id
-      ?? (active?.request_id === requestId ? active.question_id : null);
+    const questionId = record?.questionId ?? answer?.question_id ?? started?.question_id;
     let card = questionId ? questionCards.get(questionId) : undefined;
     if (!card) {
       const key = `r:${requestId}`;
@@ -83,7 +75,7 @@ export function buildFeed(input: FeedInput): FeedCard[] {
       cards.set(key, card);
     }
     const status = running ? "Generating" : answer?.status ?? (error ? "Failed" : "Answered");
-    card.attempts.push({ requestId, response, status, error, running });
+    card.attempts.push({ requestId, response, status, error, running, automatic: running && !!started?.automatic });
   }
 
   for (const response of responses) {
@@ -91,12 +83,6 @@ export function buildFeed(input: FeedInput): FeedCard[] {
     cards.set(`a:${response.id}`, {
       key: `a:${response.id}`, at: response.timestamp, mode: response.mode,
       attempts: [{ response, status: "Answered", running: false }],
-    });
-  }
-  if (isStreaming && !streamRequestId && input.currentMode) {
-    cards.set(UNNAMED_STREAM_KEY, {
-      key: UNNAMED_STREAM_KEY, at: Number.MAX_SAFE_INTEGER, mode: input.currentMode,
-      attempts: [{ status: "Generating", running: true }],
     });
   }
 

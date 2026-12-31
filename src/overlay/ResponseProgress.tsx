@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useStreamStore, type StreamPhase } from "../stores/streamStore";
+import type { LiveAnswer, StreamPhase } from "../stores/streamStore";
 import { useAgentStore } from "../stores/agentStore";
 import { actionNameForMode } from "../lib/actionNames";
 import { useAIActionsStore } from "../stores/aiActionsStore";
@@ -7,51 +7,43 @@ import { formatDuration, linesLabel } from "./responseFormat";
 import { useT } from "../i18n";
 import { TruncatedText } from "../ui/TruncatedText";
 
-const PHASE_KEYS: Record<Exclude<StreamPhase, "idle">, string> = {
+const PHASE_KEYS: Record<StreamPhase, string> = {
   sending: "responseProgress.phase.sending",
   waiting: "responseProgress.phase.waiting",
   thinking: "responseProgress.phase.thinking",
   writing: "responseProgress.phase.writing",
 };
 
-/** Elapsed ms since `start`, ticking every 100 ms while `running`. */
-function useElapsed(start: number | null, running: boolean): number {
+/** Elapsed ms since `start`, ticking every 100 ms. */
+function useElapsed(start: number): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (!running) return;
     setNow(Date.now());
     const id = window.setInterval(() => setNow(Date.now()), 100);
     return () => window.clearInterval(id);
-  }, [running, start]);
-  return start === null ? 0 : now - start;
+  }, [start]);
+  return now - start;
 }
 
 /**
- * The calm status line above an answer in progress: action, phase, a live
+ * The calm status line above an answer on its way: action, phase, a live
  * timer, and what was sent (model, provider, scope, transcript lines).
  */
-export function ResponseProgress() {
+export function ResponseProgress({ answer }: { answer: LiveAnswer }) {
   const t = useT("overlay");
-  const phase = useStreamStore((s) => s.phase);
-  const mode = useStreamStore((s) => s.currentMode);
-  const startedAt = useStreamStore((s) => s.requestStartedAt);
-  const meta = useStreamStore((s) => s.streamMeta);
+  const { phase, meta, askedSources: asked } = answer;
   const actions = useAIActionsStore((s) => s.configs.actions);
-  const asked = useStreamStore((s) => s.requestSources);
   // An answer with a pill on waits for the with-sources session while it starts
   // (the Fast one, or the Deep one a Recap uses).
   const sourcesStarting = useAgentStore((s) =>
     Object.values(s.sessions).some((x) => x.with_sources && x.scope === "live" && x.state === "starting"),
   );
-  const running = phase !== "idle";
-  const elapsed = useElapsed(startedAt, running);
-
-  if (!running) return null;
+  const elapsed = useElapsed(answer.startedAt);
 
   const loadingSources =
     !!asked && (asked.library || asked.tools) && sourcesStarting && (phase === "sending" || phase === "waiting");
   const phaseText = loadingSources ? t("responseProgress.loadingSources") : t(PHASE_KEYS[phase]);
-  const label = mode ? actionNameForMode(actions, mode, t) : t("responseProgress.answer");
+  const label = actionNameForMode(actions, answer.mode, t);
   const details = meta
     ? [
         [meta.model, meta.provider].filter(Boolean).join(" · "),

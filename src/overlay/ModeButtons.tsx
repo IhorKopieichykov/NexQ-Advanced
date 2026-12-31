@@ -5,7 +5,7 @@ import { actionDisplayName } from "../lib/actionNames";
 import { ActionTip } from "./ActionTip";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { latestQuestion, useQuestionStore } from "../stores/questionStore";
-import { useStreamStore } from "../stores/streamStore";
+import { currentAnswer, currentRequestId, isAnswering, isBusy, useStreamStore } from "../stores/streamStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 import { useConfigStore } from "../stores/configStore";
 import { isMacPlatform } from "../lib/shortcutLabel";
@@ -59,11 +59,10 @@ const BUILT_IN_ORDER = ["Assist", "WhatToSay", "Shorten", "FollowUp", "Recap", "
 
 export function ModeButtons() {
   const t = useT("overlay");
-  const currentMode = useStreamStore((s) => s.currentMode);
-  const streaming = useStreamStore((s) => s.isStreaming);
+  const currentMode = useStreamStore((s) => currentAnswer(s)?.mode);
+  const streaming = useStreamStore(isAnswering);
   // A clicked action awaiting its start counts as running.
-  const sending = useStreamStore((s) => s.phase === "sending");
-  const isStreaming = streaming || sending;
+  const isStreaming = useStreamStore(isBusy);
   // An automatic answer gives way to what you ask for; an answer you asked for doesn't.
   const autoRunning = useAutoAnswerRunning();
   const locked = isStreaming && !autoRunning;
@@ -71,7 +70,7 @@ export function ModeButtons() {
   const questionDetection = useAIActionsStore((s) => s.configs.globalDefaults.questionDetection);
   const latestId = useQuestionStore((s) => latestQuestion(s)?.id);
   const latestQuestionId = questionDetection ? latestId : undefined;
-  const streamRequestId = useStreamStore((s) => s.streamRequestId);
+  const streamRequestId = useStreamStore(currentRequestId);
   const contextScope = useConfigStore((s) => s.contextScope ?? DEFAULT_CONTEXT_SCOPE);
   const actions = useAIActionsStore((s) => s.configs.actions);
   const hotkeys = useConfigStore((s) => s.hotkeys);

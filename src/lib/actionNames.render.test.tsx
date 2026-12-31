@@ -91,12 +91,12 @@ describe("the progress line of a running answer", () => {
   it("names a built-in from the catalog and a renamed one as typed", async () => {
     await setLanguage("en-XA");
     useStreamStore.getState().setPending("WhatToSay", "r1");
-    const first = render(<ResponseProgress />);
+    const first = render(<ResponseProgress answer={useStreamStore.getState().live.r1} />);
     expect(screen.getByText(pseudoize("Say"))).toBeTruthy();
     first.unmount();
     useStreamStore.getState().resetForMeeting();
     useStreamStore.getState().setPending("Recap", "r2");
-    render(<ResponseProgress />);
+    render(<ResponseProgress answer={useStreamStore.getState().live.r2} />);
     expect(screen.getByText("Wrap up")).toBeTruthy();
   });
 });

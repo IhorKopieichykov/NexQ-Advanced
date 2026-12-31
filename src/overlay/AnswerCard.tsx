@@ -199,22 +199,18 @@ function Markdown({ content }: { content: string }) {
 
 const PROSE = "prose prose-sm prose-invert max-w-none leading-relaxed";
 
-/** The answer on its way: progress, then the words as they arrive. */
+/** An answer on its way: progress, then the words as they arrive. */
 function LiveAnswer({ requestId, proseStyle }: { requestId?: string; proseStyle: React.CSSProperties }) {
-  const streaming = useStreamStore((s) => s.isStreaming && (!requestId || s.streamRequestId === requestId));
-  const sending = useStreamStore((s) => !s.isStreaming && s.pendingRequestId === requestId);
-  const content = useStreamStore((s) => (streaming ? s.currentContent : ""));
-  const activity = useStreamStore((s) => s.currentActivity);
-  const notices = useStreamStore((s) => s.currentNotices);
-  if (!streaming && !sending) return null;
+  const answer = useStreamStore((s) => (requestId ? s.live[requestId] : undefined));
+  if (!answer) return null;
   return (
     <div className="space-y-2.5" aria-atomic="false">
-      <ResponseProgress />
-      <SourceActivityLines lines={activity.map((a) => a.label)} />
-      <SourceNotices notices={notices} />
-      {content && (
+      <ResponseProgress answer={answer} />
+      <SourceActivityLines lines={answer.activity.map((a) => a.label)} />
+      <SourceNotices notices={answer.notices} />
+      {answer.content && (
         <div className={PROSE} style={proseStyle}>
-          <Markdown content={content} />
+          <Markdown content={answer.content} />
           <span className="inline-block h-3 w-0.5 animate-pulse bg-primary/60 ml-0.5" />
         </div>
       )}

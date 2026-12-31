@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import type { Meeting } from "../../lib/types";
 import type { SummaryGenerationState } from "../../hooks/useSummaryGeneration";
-import { useStreamStore } from "../../stores/streamStore";
+import { isAnswering, useStreamStore } from "../../stores/streamStore";
 import { showToast } from "../../stores/toastStore";
 import { Sparkles, Copy, Download, Loader2, X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
@@ -107,7 +107,7 @@ interface SummaryViewProps {
 
 export function SummaryView({ meeting, generation, onExport }: SummaryViewProps) {
   const t = useT("meeting");
-  const isOtherStreaming = useStreamStore((s) => s.isStreaming);
+  const isOtherStreaming = useStreamStore(isAnswering);
 
   const handleCopy = useCallback(async () => {
     const text = meeting.summary || generation.streamedContent;

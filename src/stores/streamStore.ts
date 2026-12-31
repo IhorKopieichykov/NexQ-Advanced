@@ -8,16 +8,15 @@ import { NO_USER_REQUESTS, type LastUserRequests } from "../lib/contextScope";
 export const RESPONSE_HISTORY_CAP = 100;
 
 /**
- * Where the current request is:
+ * Where a request on its way is:
  * - `sending`: the user acted, no `llm_stream_start` yet
  * - `waiting`: started, no tokens yet
  * - `thinking`: the model is reasoning (backend thinking event, or <think> tokens)
  * - `writing`: visible words are arriving
- * - `idle`: nothing in flight
  */
-export type StreamPhase = "idle" | "sending" | "waiting" | "thinking" | "writing";
+export type StreamPhase = "sending" | "waiting" | "thinking" | "writing";
 
-/** What the start event told us about the current request. */
+/** What the start event told us about a request. */
 export interface StreamMeta {
   model: string;
   provider: string;
@@ -29,9 +28,33 @@ export interface StreamMeta {
   sessionKey: string | null;
 }
 
-/** Optional start-event details for `startStream`. */
-export interface StreamStartDetails extends Partial<Omit<StreamMeta, "model" | "provider">> {
-  requestId?: string | null;
+/** The start of a stream; what is left out is unknown. */
+export type StreamStart = Pick<StreamMeta, "model" | "provider"> & Partial<StreamMeta> & { mode: IntelligenceMode };
+
+/** An answer on its way. Every one has its own: answers never share a field. */
+export interface LiveAnswer {
+  mode: IntelligenceMode;
+  phase: StreamPhase;
+  /** Epoch ms the user acted (or the stream started, when not user-invoked). */
+  startedAt: number;
+  /** Epoch ms the first visible words arrived. */
+  firstTokenAt: number | null;
+  content: string;
+  /** `content` with its <think> tags. */
+  raw: string;
+  /** Null until the stream starts. */
+  meta: StreamMeta | null;
+  sources: StreamSource[];
+  /** What the answer is doing with your sources, oldest first. */
+  activity: SourceActivity[];
+  /** Notes and tools the answer used so far, one chip each. */
+  chips: SourceChip[];
+  /** Quiet lines about sources that were not used, or only partly. */
+  notices: string[];
+  /** The pills the user asked this request with (null for an answer that may not use sources). */
+  askedSources: SourceToggles | null;
+  /** The transcript lines the user picked for this request (null when none). */
+  about: SelectionAbout | null;
 }
 
 /** One request of the meeting, known from the moment it was asked: its card exists before its answer. */
@@ -47,53 +70,21 @@ export interface RequestRecord {
 }
 
 interface StreamState {
-  // Current stream
-  isStreaming: boolean;
-  currentContent: string;
-  _rawContent: string; // unfiltered content (includes <think> tags)
-  currentMode: IntelligenceMode | null;
-  currentModel: string;
-  currentProvider: string;
-  currentSources: StreamSource[];
-  /** What the answer is doing with your sources, oldest first. */
-  currentActivity: SourceActivity[];
-  /** Notes and tools the answer used so far, one chip each. */
-  currentChips: SourceChip[];
-  /** Quiet lines about sources that were not used, or only partly. */
-  currentNotices: string[];
-  error: string | null;
-  latencyMs: number | null;
-
-  // Progress of the current request
-  phase: StreamPhase;
-  /** Epoch ms the user acted (or the stream started, when not user-invoked). */
-  requestStartedAt: number | null;
-  /** Epoch ms the first visible words arrived. */
-  firstTokenAt: number | null;
-  streamMeta: StreamMeta | null;
-  /** Request id of the user action awaiting its start event. */
-  pendingRequestId: string | null;
-  /** Request id of the answer streaming now (null when idle or unknown). */
-  streamRequestId: string | null;
-  /** The pills the user asked this request with (null for an answer that may not use sources). */
-  requestSources: SourceToggles | null;
-  /** The transcript lines the user picked for this request (null when none). */
-  requestAbout: SelectionAbout | null;
-
-  /** Id of the history entry shown as "Current" (null while streaming / none). */
-  currentId: string | null;
+  /** Ids of the answers on their way, in the order they were asked. Unlike `live` it stays the same while words arrive. */
+  running: string[];
+  /** Those answers, by request id. */
+  live: Record<string, LiveAnswer>;
+  /** How long the last finished answer took, and its first words. */
+  lastAnswer: { latencyMs: number; firstTokenMs: number | null } | null;
   /** Every answer of the meeting (newest first, capped). */
   responseHistory: AIResponse[];
   /** Every request of the meeting, oldest first. */
   requests: RequestRecord[];
-
   /** Start times of the previous user requests in this meeting (for "since last …" scopes). */
   lastUserRequest: LastUserRequests;
 
-  // Actions
-  setStreaming: (streaming: boolean) => void;
-  appendToken: (token: string) => void;
-  /** A user action was invoked: show "Sending…" until its start event. No-op while streaming. */
+  // Everything about an answer goes by its request id, and does nothing for one that is not on its way.
+  /** A user action was invoked: "Sending…" until its start event. */
   setPending: (
     mode: IntelligenceMode | string,
     requestId: string,
@@ -101,59 +92,61 @@ interface StreamState {
     about?: SelectionAbout,
     ask?: Pick<RequestRecord, "questionId" | "text">,
   ) => void;
-  /** The pending action failed before starting (only clears that request). */
+  /** The action ended without a stream. */
   clearPending: (requestId: string) => void;
-  /** Whether `requestId` is the request being sent or streamed now. */
-  isRunning: (requestId: string) => boolean;
-  setPhase: (phase: StreamPhase) => void;
-  startStream: (mode: IntelligenceMode, model: string, provider: string, details?: StreamStartDetails) => void;
-  setSources: (sources: StreamSource[]) => void;
-  /**
-   * A line about the sources of request `requestId`. It can arrive before that
-   * request's `llm_stream_start`: it waits by request id until the stream starts.
-   */
+  startStream: (requestId: string, start: StreamStart) => void;
+  appendToken: (requestId: string, token: string) => void;
+  /** The model is reasoning, which matters until its first words. */
+  setThinking: (requestId: string) => void;
+  setSources: (requestId: string, sources: StreamSource[]) => void;
+  /** A line about the sources. It can arrive before the stream of an automatic answer: it waits for it by request id. */
   addActivity: (requestId: string | null, activity: SourceActivity) => void;
-  endStream: (latencyMs: number) => void;
-  setError: (error: string | null) => void;
-  clearCurrent: () => void;
+  /** `firstTokenMs` as the backend measured it. */
+  endStream: (requestId: string, latencyMs: number, firstTokenMs?: number | null) => void;
+  /** The stream broke. Words already shown are kept as an answer; its attempt says why it stopped. */
+  failStream: (requestId: string, error: string) => void;
   recordUserRequest: (mode: string, at: number) => void;
-  /** Meeting start: forget the previous meeting's answers, requests and request times. */
+  /** Meeting start and end: forget the meeting's answers, requests and request times. */
   resetForMeeting: () => void;
 }
 
-const IDLE_PROGRESS = {
-  phase: "idle" as StreamPhase,
-  requestStartedAt: null,
-  firstTokenAt: null,
-  streamMeta: null,
-  pendingRequestId: null,
-  streamRequestId: null,
-  requestSources: null,
-  requestAbout: null,
-};
+/** Whether an answer is being written, not only sent. */
+export const isAnswering = ({ running, live }: StreamState): boolean => running.some((id) => live[id].phase !== "sending");
 
-/** A click can wait for the preceding answer to release the foreground slot. */
-const waitingClicks = new Map<string, { at: number; sources?: SourceToggles | null; about?: SelectionAbout | null }>();
+/** Whether anything is on its way. */
+export const isBusy = ({ running }: StreamState): boolean => running.length > 0;
 
-/** Activity that arrived before its request's stream started, by request id. */
+/** The answer to name where there is room for one: the first that was started, else the first sent. */
+export function currentRequestId({ running, live }: StreamState): string | null {
+  return running.find((id) => live[id].phase !== "sending") ?? running[0] ?? null;
+}
+
+export function currentAnswer(state: StreamState): LiveAnswer | null {
+  const id = currentRequestId(state);
+  return id ? state.live[id] : null;
+}
+
+function newAnswer(mode: IntelligenceMode): LiveAnswer {
+  return {
+    mode, phase: "sending", startedAt: Date.now(), firstTokenAt: null, content: "", raw: "", meta: null,
+    sources: [], activity: [], chips: [], notices: [], askedSources: null, about: null,
+  };
+}
+
+/** Activity that arrived before its request was known, by request id. */
 const earlyActivity = new Map<string, SourceActivity[]>();
 const EARLY_ACTIVITY_KEPT = 16;
 
-type ActivityState = Pick<StreamState, "currentActivity" | "currentChips" | "currentNotices">;
-const NO_ACTIVITY: ActivityState = { currentActivity: [], currentChips: [], currentNotices: [] };
-
-/** `state` with `activity` taken in: a notice is a quiet line, anything else an activity line (and its chip). */
-function withActivity(state: ActivityState, activity: SourceActivity): ActivityState {
+/** `answer` with `activity` taken in: a notice is a quiet line, anything else an activity line (and its chip). */
+function withActivity(answer: LiveAnswer, activity: SourceActivity): LiveAnswer {
   if (activity.kind === "notice") {
-    const { currentActivity, currentChips, currentNotices } = state;
-    if (currentNotices.includes(activity.label)) return { currentActivity, currentChips, currentNotices };
-    return { currentActivity, currentChips, currentNotices: [...currentNotices, activity.label] };
+    return answer.notices.includes(activity.label) ? answer : { ...answer, notices: [...answer.notices, activity.label] };
   }
   return {
+    ...answer,
     // A chip-only activity adds no line: its line was shown when the call started.
-    currentActivity: activity.chip_only ? state.currentActivity : [...state.currentActivity, activity],
-    currentChips: activity.chip ? dedupeChips([...state.currentChips, activity.chip]) : state.currentChips,
-    currentNotices: state.currentNotices,
+    activity: activity.chip_only ? answer.activity : [...answer.activity, activity],
+    chips: activity.chip ? dedupeChips([...answer.chips, activity.chip]) : answer.chips,
   };
 }
 
@@ -163,228 +156,145 @@ function withRequest(requests: RequestRecord[], request: Omit<RequestRecord, "at
   return [...requests, { ...request, at: Date.now() }];
 }
 
-export const useStreamStore = create<StreamState>((set, get) => ({
-  isStreaming: false,
-  currentContent: "",
-  _rawContent: "",
-  currentMode: null,
-  currentModel: "",
-  currentProvider: "",
-  currentSources: [],
-  ...NO_ACTIVITY,
-  error: null,
-  latencyMs: null,
-  ...IDLE_PROGRESS,
-  currentId: null,
-  responseHistory: [],
-  requests: [],
-  lastUserRequest: NO_USER_REQUESTS,
+/** The state with this answer on its way. */
+function withAnswer({ running, live }: StreamState, requestId: string, answer: LiveAnswer): Pick<StreamState, "running" | "live"> {
+  return { running: live[requestId] ? running : [...running, requestId], live: { ...live, [requestId]: answer } };
+}
 
-  setStreaming: (streaming) => set({ isStreaming: streaming }),
+function withoutAnswer({ running, live }: StreamState, requestId: string): Pick<StreamState, "running" | "live"> {
+  const { [requestId]: _ended, ...others } = live;
+  return { running: running.filter((id) => id !== requestId), live: others };
+}
 
-  appendToken: (token) =>
+const NO_ANSWERS = { running: [], live: {}, lastAnswer: null, responseHistory: [], requests: [], lastUserRequest: NO_USER_REQUESTS };
+
+export const useStreamStore = create<StreamState>((set, get) => {
+  /** Changes one answer and leaves the others as they are. */
+  const change = (requestId: string, to: (answer: LiveAnswer) => LiveAnswer) =>
     set((state) => {
-      const raw = state._rawContent + token;
-      const content = stripThinkTags(raw);
-      const progress: Partial<StreamState> = {};
-      if (state.firstTokenAt === null && content.trim().length > 0) {
-        progress.firstTokenAt = Date.now();
-        progress.phase = "writing";
-      } else if (state.firstTokenAt === null && raw.trim().length > 0) {
+      const answer = state.live[requestId];
+      return answer ? withAnswer(state, requestId, to(answer)) : state;
+    });
+
+  return {
+    ...NO_ANSWERS,
+
+    setPending: (mode, requestId, sources, about, ask) =>
+      set((state) => ({
+        ...withAnswer(state, requestId, {
+          ...newAnswer(mode as IntelligenceMode), askedSources: sources ?? null, about: about ?? null,
+        }),
+        requests: withRequest(state.requests, { requestId, mode: mode as IntelligenceMode, ...ask }),
+      })),
+
+    clearPending: (requestId) =>
+      set((state) => (state.live[requestId]?.phase === "sending" ? withoutAnswer(state, requestId) : state)),
+
+    startStream: (requestId, { mode, model, provider, scopeLabel = null, newLines = null, sessionKey = null }) => {
+      const early = earlyActivity.get(requestId) ?? [];
+      earlyActivity.delete(requestId);
+      set((state) => ({
+        ...withAnswer(state, requestId, {
+          ...early.reduce(withActivity, state.live[requestId] ?? newAnswer(mode)),
+          mode,
+          phase: "waiting",
+          meta: { model, provider, scopeLabel, newLines, sessionKey },
+        }),
+        requests: withRequest(state.requests, { requestId, mode }),
+      }));
+    },
+
+    appendToken: (requestId, token) =>
+      change(requestId, (answer) => {
+        const raw = answer.raw + token;
+        const content = stripThinkTags(raw);
+        const written = { ...answer, raw, content };
+        if (answer.firstTokenAt !== null) return written;
+        if (content.trim()) return { ...written, firstTokenAt: Date.now(), phase: "writing" };
         // Only <think> content so far.
-        progress.phase = "thinking";
+        return raw.trim() ? { ...written, phase: "thinking" } : written;
+      }),
+
+    setThinking: (requestId) =>
+      change(requestId, (answer) => (answer.firstTokenAt === null ? { ...answer, phase: "thinking" } : answer)),
+
+    setSources: (requestId, sources) => change(requestId, (answer) => ({ ...answer, sources })),
+
+    addActivity: (requestId, activity) => {
+      if (!requestId) return;
+      if (get().live[requestId]) {
+        change(requestId, (answer) => withActivity(answer, activity));
+        return;
       }
-      return { _rawContent: raw, currentContent: content, ...progress };
-    }),
+      // Its stream has not started (or is not this window's): hold it by request id.
+      const held = earlyActivity.get(requestId) ?? [];
+      earlyActivity.delete(requestId);
+      earlyActivity.set(requestId, [...held, activity]);
+      while (earlyActivity.size > EARLY_ACTIVITY_KEPT) {
+        const oldest = earlyActivity.keys().next().value;
+        if (oldest === undefined) break;
+        earlyActivity.delete(oldest);
+      }
+    },
 
-  setPending: (mode, requestId, sources, about, ask) => {
-    set(({ requests }) => ({ requests: withRequest(requests, { requestId, mode: mode as IntelligenceMode, ...ask }) }));
-    // A priority request waits for the preceding stream to release the slot.
-    // Keep its metadata without replacing the displayed answer.
-    if (get().isStreaming || get().phase === "sending") {
-      waitingClicks.set(requestId, { at: Date.now(), sources, about });
-      return;
-    }
-    set({
-      phase: "sending",
-      pendingRequestId: requestId,
-      requestSources: sources ?? null,
-      requestAbout: about ?? null,
-      requestStartedAt: Date.now(),
-      firstTokenAt: null,
-      streamMeta: null,
-      currentMode: mode as IntelligenceMode,
-      currentContent: "",
-      _rawContent: "",
-      currentSources: [],
-      ...NO_ACTIVITY,
-      currentId: null,
-      error: null,
-    });
-  },
+    endStream: (requestId, latencyMs, firstTokenMs) =>
+      set((state) => {
+        const answer = state.live[requestId];
+        if (!answer) return state;
+        const now = Date.now();
+        const firstWords = answer.firstTokenAt === null ? undefined : answer.firstTokenAt - answer.startedAt;
+        const response: AIResponse = {
+          id: crypto.randomUUID(),
+          request_id: requestId,
+          content: answer.content,
+          mode: answer.mode,
+          timestamp: now,
+          pinned: false,
+          model: answer.meta?.model ?? "",
+          provider: answer.meta?.provider ?? "",
+          latency_ms: latencyMs,
+          sources: answer.sources.length > 0 ? answer.sources : undefined,
+          source_chips: answer.chips.length > 0 ? answer.chips : undefined,
+          source_notices: answer.notices.length > 0 ? answer.notices : undefined,
+          total_ms: now - answer.startedAt,
+          first_token_ms: firstWords,
+          scope_label: answer.meta?.scopeLabel ?? null,
+          ...(answer.about ? { about: answer.about } : {}),
+        };
+        return {
+          ...withoutAnswer(state, requestId),
+          lastAnswer: { latencyMs, firstTokenMs: firstTokenMs ?? firstWords ?? null },
+          // A stream stopped before any words is nothing to keep.
+          responseHistory: answer.content.trim()
+            ? [response, ...state.responseHistory].slice(0, RESPONSE_HISTORY_CAP)
+            : state.responseHistory,
+        };
+      }),
 
-  clearPending: (requestId) => {
-    waitingClicks.delete(requestId);
-    if (get().pendingRequestId !== requestId) return;
-    set({ ...IDLE_PROGRESS, currentMode: get().isStreaming ? get().currentMode : null });
-  },
+    failStream: (requestId, error) => {
+      const answer = get().live[requestId];
+      if (!answer) return;
+      if (answer.content.trim()) {
+        get().endStream(requestId, 0);
+        return;
+      }
+      set((state) => ({
+        ...withoutAnswer(state, requestId),
+        requests: state.requests.map((r) => (r.requestId === requestId ? { ...r, error } : r)),
+      }));
+    },
 
-  isRunning: (requestId) => {
-    const state = get();
-    return state.pendingRequestId === requestId || (state.isStreaming && state.streamRequestId === requestId);
-  },
+    recordUserRequest: (mode, at) =>
+      set((state) => ({
+        lastUserRequest: {
+          anyAt: at,
+          byMode: { ...state.lastUserRequest.byMode, [mode]: at },
+        },
+      })),
 
-  setPhase: (phase) => set({ phase }),
-
-  startStream: (mode, model, provider, details = {}) => {
-    const state = get();
-    const fromClick =
-      state.pendingRequestId !== null &&
-      state.requestStartedAt !== null &&
-      (details.requestId == null || details.requestId === state.pendingRequestId);
-    const waiting = details.requestId ? waitingClicks.get(details.requestId) : undefined;
-    if (details.requestId) waitingClicks.delete(details.requestId);
-    if (!fromClick && state.pendingRequestId && state.requestStartedAt !== null) {
-      waitingClicks.set(state.pendingRequestId, {
-        at: state.requestStartedAt, sources: state.requestSources, about: state.requestAbout,
-      });
-    }
-    // Lines about the sources that came before the start belong to this stream.
-    const early = details.requestId ? earlyActivity.get(details.requestId) ?? [] : [];
-    if (details.requestId) earlyActivity.delete(details.requestId);
-    let activity: ActivityState = NO_ACTIVITY;
-    for (const a of early) activity = withActivity(activity, a);
-    set({
-      requests: details.requestId
-        ? withRequest(state.requests, { requestId: details.requestId, mode })
-        : state.requests,
-      isStreaming: true,
-      currentContent: "",
-      _rawContent: "",
-      currentMode: mode,
-      currentModel: model,
-      currentProvider: provider,
-      currentSources: [],
-      ...activity,
-      error: null,
-      latencyMs: null,
-      phase: "waiting",
-      requestStartedAt: fromClick ? state.requestStartedAt : waiting?.at ?? Date.now(),
-      requestSources: fromClick ? state.requestSources : waiting?.sources ?? null,
-      requestAbout: fromClick ? state.requestAbout : waiting?.about ?? null,
-      firstTokenAt: null,
-      pendingRequestId: null,
-      streamRequestId: details.requestId ?? null,
-      currentId: null,
-      streamMeta: {
-        model,
-        provider,
-        scopeLabel: details.scopeLabel ?? null,
-        newLines: details.newLines ?? null,
-        sessionKey: details.sessionKey ?? null,
-      },
-    });
-  },
-
-  setSources: (sources) => set({ currentSources: sources }),
-
-  addActivity: (requestId, activity) => {
-    if (!requestId) return;
-    const state = get();
-    if (state.isStreaming && state.streamRequestId === requestId) {
-      set(withActivity(state, activity));
-      return;
-    }
-    // Its stream has not started (or is not this window's): hold it by request id.
-    const held = earlyActivity.get(requestId) ?? [];
-    earlyActivity.delete(requestId);
-    earlyActivity.set(requestId, [...held, activity]);
-    while (earlyActivity.size > EARLY_ACTIVITY_KEPT) {
-      const oldest = earlyActivity.keys().next().value;
-      if (oldest === undefined) break;
-      earlyActivity.delete(oldest);
-    }
-  },
-
-  endStream: (latencyMs) => {
-    const state = get();
-    // Strip <think> tags from the final stored content
-    const content = stripThinkTags(state._rawContent);
-    const now = Date.now();
-    const started = state.requestStartedAt;
-    const response: AIResponse = {
-      id: crypto.randomUUID(),
-      request_id: state.streamRequestId ?? undefined,
-      content,
-      mode: state.currentMode!,
-      timestamp: now,
-      pinned: false,
-      model: state.currentModel,
-      provider: state.currentProvider,
-      latency_ms: latencyMs,
-      sources: state.currentSources.length > 0 ? state.currentSources : undefined,
-      source_chips: state.currentChips.length > 0 ? dedupeChips(state.currentChips) : undefined,
-      source_notices: state.currentNotices.length > 0 ? state.currentNotices : undefined,
-      total_ms: started !== null ? now - started : latencyMs,
-      first_token_ms: started !== null && state.firstTokenAt !== null ? state.firstTokenAt - started : undefined,
-      scope_label: state.streamMeta?.scopeLabel ?? null,
-      ...(state.requestAbout ? { about: state.requestAbout } : {}),
-    };
-    // A stream stopped before any words is nothing to keep.
-    const keep = content.trim().length > 0;
-
-    set((s) => ({
-      isStreaming: false,
-      currentContent: content,
-      latencyMs,
-      ...IDLE_PROGRESS,
-      currentId: keep ? response.id : null,
-      responseHistory: keep ? [response, ...s.responseHistory].slice(0, RESPONSE_HISTORY_CAP) : s.responseHistory,
-    }));
-  },
-
-  setError: (error) => {
-    const { isStreaming, _rawContent, endStream, streamRequestId, pendingRequestId } = get();
-    // Words already shown are kept as an answer; its attempt says why it stopped.
-    if (error && isStreaming && stripThinkTags(_rawContent).trim()) {
-      endStream(0);
-      return;
-    }
-    const failed = streamRequestId ?? pendingRequestId;
-    set(({ requests }) => ({
-      error,
-      isStreaming: false,
-      ...IDLE_PROGRESS,
-      requests: error ? requests.map((r) => (r.requestId === failed ? { ...r, error } : r)) : requests,
-    }));
-  },
-  clearCurrent: () =>
-    set({
-      currentContent: "",
-      _rawContent: "",
-      currentMode: null,
-      currentModel: "",
-      currentProvider: "",
-      currentSources: [],
-      ...NO_ACTIVITY,
-      error: null,
-      latencyMs: null,
-      currentId: null,
-      ...IDLE_PROGRESS,
-    }),
-
-  recordUserRequest: (mode, at) =>
-    set((state) => ({
-      lastUserRequest: {
-        anyAt: at,
-        byMode: { ...state.lastUserRequest.byMode, [mode]: at },
-      },
-    })),
-
-  resetForMeeting: () => {
-    earlyActivity.clear();
-    waitingClicks.clear();
-    get().clearCurrent();
-    set({ isStreaming: false, responseHistory: [], requests: [], lastUserRequest: NO_USER_REQUESTS });
-  },
-}));
+    resetForMeeting: () => {
+      earlyActivity.clear();
+      set(NO_ANSWERS);
+    },
+  };
+});

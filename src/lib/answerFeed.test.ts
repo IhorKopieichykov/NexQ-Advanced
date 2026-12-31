@@ -10,7 +10,7 @@ const finished = (requestId: string, questionId: string | null, status: LiveAnsw
 
 const feed = (input: Partial<FeedInput>) => buildFeed({
   questions: [], requests: [], answers: [], queue: null, responses: [],
-  isStreaming: false, streamRequestId: null, pendingRequestId: null, currentMode: null, ...input,
+  running: [], ...input,
 });
 
 describe("buildFeed", () => {
@@ -30,8 +30,7 @@ describe("buildFeed", () => {
       requests: [{ requestId: "r2", mode: "Assist", questionId: "a", at: 5 }],
       answers: [finished("r1", "a", "Cancelled")],
       responses: [response("r1", "half")],
-      isStreaming: true,
-      streamRequestId: "r2",
+      running: ["r2"],
     });
     expect(rest).toEqual([]);
     expect(card.attempts.map((a) => a.status)).toEqual(["Cancelled", "Generating"]);
@@ -57,7 +56,19 @@ describe("buildFeed", () => {
       queue: { meeting_id: "m", classifier_down: false, questions: [question("a", 1)], waiting: [], active: { question_id: "a", request_id: "r1", automatic: true } },
     });
     expect(card.status).toBe("Generating");
-    expect(card.attempts).toHaveLength(1);
+    expect(card.attempts).toMatchObject([{ running: true, automatic: true }]);
+  });
+
+  it("shows several answers on their way, each on its own card", () => {
+    const cards = feed({
+      questions: [question("a", 1), question("b", 2)],
+      requests: [{ requestId: "r1", mode: "Assist", questionId: "a", at: 3 }, { requestId: "r2", mode: "Assist", questionId: "b", at: 4 }],
+      running: ["r1", "r2"],
+    });
+    expect(cards.map((c) => [c.status, c.attempts.map((a) => [a.requestId, a.automatic])])).toEqual([
+      ["Generating", [["r1", false]]],
+      ["Generating", [["r2", false]]],
+    ]);
   });
 
   it("shows no card for a click that led to nothing", () => {

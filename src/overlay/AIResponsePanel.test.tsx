@@ -26,11 +26,11 @@ function answer(mode: string, text: string, about?: { segmentIds: string[]; coun
   const id = crypto.randomUUID();
   act(() => {
     s().setPending(mode, id, undefined, about);
-    s().startStream(mode as never, "haiku", "Claude CLI", { requestId: id });
+    s().startStream(id, { mode: mode as never, model: "haiku", provider: "Claude CLI" });
   });
   act(() => {
-    s().appendToken(text);
-    s().endStream(5);
+    s().appendToken(id, text);
+    s().endStream(id, 5);
   });
 }
 
@@ -110,9 +110,9 @@ describe("AIResponsePanel", () => {
     render(<AIResponsePanel />);
     act(() => {
       s().setPending("Assist", "r1", undefined, undefined, { questionId });
-      s().startStream("Assist", "m", "p", { requestId: "r1" });
-      s().appendToken("Because");
-      s().endStream(5);
+      s().startStream("r1", { mode: "Assist", model: "m", provider: "p" });
+      s().appendToken("r1", "Because");
+      s().endStream("r1", 5);
       finish("r1", "Answered");
       finish("r2", "Failed");
     });
@@ -136,7 +136,7 @@ describe("AIResponsePanel", () => {
     render(<AIResponsePanel />);
     act(() => {
       s().setPending("Recap", "r1");
-      s().startStream("Recap", "m", "p", { requestId: "r1" });
+      s().startStream("r1", { mode: "Recap", model: "m", provider: "p" });
     });
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     expect(cancelGeneration).toHaveBeenCalledWith("r1");
@@ -153,30 +153,25 @@ describe("AIResponsePanel", () => {
 
     act(() => {
       vi.advanceTimersByTime(300);
-      s().startStream("FollowUp", "haiku", "Claude CLI", {
-        requestId: "r1",
-        scopeLabel: "Last 5 min",
-        newLines: 0,
-        sessionKey: "live:m:fast",
-      });
+      s().startStream("r1", { mode: "FollowUp", model: "haiku", provider: "Claude CLI", scopeLabel: "Last 5 min", newLines: 0, sessionKey: "live:m:fast" });
     });
     expect(screen.getByText("Waiting for the first words…")).toBeInTheDocument();
     expect(screen.getByText("haiku · Claude CLI · Last 5 min · no new transcript since last answer")).toBeInTheDocument();
     expect(screen.getByText("0.3 s")).toBeInTheDocument();
 
-    act(() => s().setPhase("thinking"));
+    act(() => s().setThinking("r1"));
     expect(screen.getByText("Thinking…")).toBeInTheDocument();
 
     act(() => {
       vi.advanceTimersByTime(300);
-      s().appendToken("Hello");
+      s().appendToken("r1", "Hello");
     });
     expect(screen.getByText("Writing…")).toBeInTheDocument();
     expect(screen.getByText("Hello")).toBeInTheDocument();
 
     act(() => {
       vi.advanceTimersByTime(600);
-      s().endStream(1000);
+      s().endStream("r1", 1000);
     });
     expect(screen.queryByText("Writing…")).toBeNull();
     expect(screen.getByText("Last 5 min · 1.2 s · first words 0.6 s")).toBeInTheDocument();
@@ -187,18 +182,18 @@ describe("AIResponsePanel", () => {
     render(<AIResponsePanel />);
     act(() => {
       s().setPending("Assist", "r1", { library: true, tools: false });
-      s().startStream("Assist", "m", "Claude CLI", { requestId: "r1" });
+      s().startStream("r1", { mode: "Assist", model: "m", provider: "Claude CLI" });
       s().addActivity("r1", {
         kind: "notes",
         label: "Searching notes for 'Dana'",
         chip: { kind: "notes", label: "Dana.md", path: "D:\\V\\Dana.md" },
       });
-      s().appendToken("Dana owns it.");
+      s().appendToken("r1", "Dana owns it.");
     });
     expect(screen.getByText("Searching notes for 'Dana'")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Dana\.md/ })).toBeNull();
 
-    act(() => s().endStream(5));
+    act(() => s().endStream("r1", 5));
     expect(screen.queryByText("Searching notes for 'Dana'")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Dana\.md/ }));
     expect(openSourceFile).toHaveBeenCalledWith("D:\\V\\Dana.md");
@@ -210,13 +205,13 @@ describe("AIResponsePanel", () => {
       s().setPending("Assist", "r2");
       // Before llm_stream_start, as the backend sends it.
       s().addActivity("r2", { kind: "notice", label: "Your sources were not used: Mira did not start.", chip: null });
-      s().startStream("Assist", "m", "Claude CLI", { requestId: "r2" });
-      s().appendToken("Answer text");
+      s().startStream("r2", { mode: "Assist", model: "m", provider: "Claude CLI" });
+      s().appendToken("r2", "Answer text");
     });
     const notice = screen.getByText("Your sources were not used: Mira did not start.");
     const text = screen.getByText("Answer text");
     expect(notice.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    act(() => s().endStream(5));
+    act(() => s().endStream("r2", 5));
     expect(screen.getByText("Your sources were not used: Mira did not start.")).toBeInTheDocument();
   });
 
@@ -240,9 +235,9 @@ describe("AIResponsePanel", () => {
         meeting_id: "m", classifier_down: false, questions: [{ id: "s1", text: "Next?", asked_ms: Date.now() }], waiting: [],
         active: { question_id: "s1", request_id: "q1", automatic: true },
       });
-      s().startStream("Assist", "m", "p", { requestId: "q1" });
+      s().startStream("q1", { mode: "Assist", model: "m", provider: "p" });
     });
-    act(() => s().appendToken("queued words"));
+    act(() => s().appendToken("q1", "queued words"));
     expect(screen.getByText("long one")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "1 new answer" }));
     expect(screen.getByText("long one")).toBeInTheDocument();

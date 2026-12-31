@@ -399,7 +399,6 @@
       "writing": "正在撰写…"
     },
     "loadingSources": "正在加载你的来源",
-    "answer": "回答",
     "statusLabel": "{{label}}：{{phase}}"
   },
   "selectionBar": {

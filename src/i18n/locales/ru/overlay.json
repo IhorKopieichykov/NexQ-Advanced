@@ -417,7 +417,6 @@
       "writing": "Написание…"
     },
     "loadingSources": "Загрузка ваших источников",
-    "answer": "Ответ",
     "statusLabel": "{{label}}: {{phase}}"
   },
   "selectionBar": {

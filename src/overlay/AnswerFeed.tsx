@@ -18,16 +18,10 @@ function useFeed(): FeedCard[] {
   const queue = useQuestionStore((s) => s.queue);
   const requests = useStreamStore((s) => s.requests);
   const responses = useStreamStore((s) => s.responseHistory);
-  const isStreaming = useStreamStore((s) => s.isStreaming);
-  const streamRequestId = useStreamStore((s) => s.streamRequestId);
-  const pendingRequestId = useStreamStore((s) => s.pendingRequestId);
-  const currentMode = useStreamStore((s) => s.currentMode);
+  const running = useStreamStore((s) => s.running);
   return useMemo(
-    () => buildFeed({
-      questions, requests, answers, queue, responses,
-      isStreaming, streamRequestId, pendingRequestId, currentMode,
-    }),
-    [questions, requests, answers, queue, responses, isStreaming, streamRequestId, pendingRequestId, currentMode],
+    () => buildFeed({ questions, requests, answers, queue, responses, running }),
+    [questions, requests, answers, queue, responses, running],
   );
 }
 
@@ -39,10 +33,10 @@ function useExpanded(cards: FeedCard[]) {
   });
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
 
-  const running = cards.find((c) => c.status === "Generating")?.key;
   useEffect(() => {
-    if (running) setOpened((keys) => new Set(keys).add(running));
-  }, [running]);
+    const running = cards.filter((c) => c.status === "Generating").map((c) => c.key);
+    setOpened((keys) => (running.every((key) => keys.has(key)) ? keys : new Set([...keys, ...running])));
+  }, [cards]);
 
   const isExpanded = (key: string) => chosen[key] ?? opened.has(key);
   const setExpanded = useCallback((key: string, open: boolean) => setChosen((c) => ({ ...c, [key]: open })), []);
@@ -56,20 +50,16 @@ export function AnswerFeed({ proseStyle }: { proseStyle: React.CSSProperties }) 
   const isDemo = useDemoStore((s) => s.isDemoActive);
   const { questionDetection, autoTrigger } = useAIActionsStore((s) => s.configs.globalDefaults);
   const assistKey = useConfigStore((s) => s.hotkeys.mode_assist);
-  const error = useStreamStore((s) => (s.requests.some((r) => r.error) ? null : s.error));
   const { isExpanded, setExpanded } = useExpanded(cards);
-
   const running = cards.find((c) => c.status === "Generating");
-  // An answer the queue started is the only one the user did not ask for.
-  const automatic = useQuestionStore((s) =>
-    !!s.queue?.active?.automatic && !!running?.attempts.some((a) => a.requestId === s.queue?.active?.request_id));
-  const words = useStreamStore((s) => s.isStreaming && s.currentContent.length > 0);
+  const attempt = running?.attempts.find((a) => a.running);
+  const words = useStreamStore((s) => !!attempt?.requestId && s.live[attempt.requestId]?.firstTokenAt != null);
   // A launched card only has to be open: the feed goes to it when its answer starts.
   const launch = useCallback((key: string) => setExpanded(key, true), [setExpanded]);
   const scroll = useFeedScroll({
     running: running?.key,
-    requestId: running?.attempts.find((a) => a.running)?.requestId,
-    asked: !automatic,
+    requestId: attempt?.requestId,
+    asked: !attempt?.automatic,
     words,
     latest: [...cards].reverse().find((c) => c.attempts.length > 0)?.key,
   });
@@ -92,7 +82,7 @@ export function AnswerFeed({ proseStyle }: { proseStyle: React.CSSProperties }) 
         role="feed"
         aria-label={t("aiResponse.contentLabel")}
       >
-        {cards.length === 0 && !error ? (
+        {cards.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-xs text-muted-foreground/50">
             <Sparkles className="h-5 w-5 text-primary/30" aria-hidden="true" />
             {questionDetection && <p>{t("questions.listening")}</p>}
@@ -121,7 +111,6 @@ export function AnswerFeed({ proseStyle }: { proseStyle: React.CSSProperties }) 
                 onLaunch={launch}
               />
             ))}
-            {error && <p className="text-xs text-destructive/70">{error}</p>}
           </div>
         )}
         <div ref={scroll.spacerRef} aria-hidden="true" />

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useMeetingStore } from "../stores/meetingStore";
 import { useConfigStore } from "../stores/configStore";
-import { useStreamStore } from "../stores/streamStore";
+import { isAnswering, useStreamStore } from "../stores/streamStore";
 import { useRagStore } from "../stores/ragStore";
 import {
   setTrayState,
@@ -36,7 +36,7 @@ export function useTraySync() {
   const isRecording = useMeetingStore((s) => s.isRecording);
   const overlayHidden = useMeetingStore((s) => s.overlayHidden);
   const mutedYou = useConfigStore((s) => s.mutedYou);
-  const isStreaming = useStreamStore((s) => s.isStreaming);
+  const isStreaming = useStreamStore(isAnswering);
   const isIndexing = useRagStore((s) => s.isIndexing);
 
   // Sync tray state on store changes — skip initial idle (icon already set by Rust setup)

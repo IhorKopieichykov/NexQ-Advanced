@@ -27,12 +27,12 @@ describe("resetMeetingScopedStores", () => {
       confidence: 0.9,
     }]);
     addPeople("speaker_16");
-    useStreamStore.setState({ currentContent: "old answer" });
+    useStreamStore.getState().startStream("old", { mode: "Assist", model: "m", provider: "p" });
 
     await resetMeetingScopedStores();
 
     expect(useTranscriptStore.getState().segments).toEqual([]);
-    expect(useStreamStore.getState().currentContent).toBe("");
+    expect(useStreamStore.getState().running).toEqual([]);
     expect(useStreamStore.getState().responseHistory).toEqual([]);
     expect(useSpeakerStore.getState().speakers).toEqual({});
   });

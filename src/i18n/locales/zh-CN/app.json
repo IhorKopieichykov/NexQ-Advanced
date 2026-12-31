@@ -102,8 +102,7 @@
   },
   "streamLatency": {
     "thinking": "思考 {{seconds}} 秒",
-    "writing": "撰写 {{seconds}} 秒",
-    "answering": "正在回答…"
+    "writing": "撰写 {{seconds}} 秒"
   },
   "toast": {
     "dismiss": "忽略通知",

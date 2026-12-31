@@ -405,7 +405,6 @@
       "writing": "Writing…"
     },
     "loadingSources": "Loading your sources",
-    "answer": "Answer",
     "statusLabel": "{{label}}: {{phase}}"
   },
   "selectionBar": {

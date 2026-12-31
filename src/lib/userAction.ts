@@ -10,7 +10,7 @@ import { actionNameForMode } from "./actionNames";
 import i18n from "../i18n";
 import type { GenerateAssistOptions, ImageAttachment, SelectionAbout, SourceToggles } from "./types";
 import { useConfigStore } from "../stores/configStore";
-import { useStreamStore } from "../stores/streamStore";
+import { isBusy, useStreamStore } from "../stores/streamStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 import { useDemoStore } from "../demo/demoStore";
 import { useMeetingStore } from "../stores/meetingStore";
@@ -53,7 +53,7 @@ export async function runUserAction(
   const questionId = opts.questionId;
   const tracked = questionId ? useQuestionStore.getState().questions.find((question) => question.id === questionId) : undefined;
   // The slot may still belong to the preceding request.
-  const busy = stream.isStreaming || stream.phase === "sending";
+  const busy = isBusy(stream);
 
   stream.setPending(mode, requestId, opts.sources, opts.about, { questionId, text: customQuestion });
   // A one-off scope is used up by this action (not by a click the running
@@ -81,9 +81,7 @@ export async function runUserAction(
     store.clearPending(requestId);
     // The request failed after its stream started, and the backend's error event
     // didn't end it: don't leave the answer panel streaming forever.
-    if (store.isStreaming && store.streamRequestId === requestId) {
-      store.setError(typeof err === "string" ? err : err instanceof Error ? err.message : "Request failed");
-    }
+    store.failStream(requestId, typeof err === "string" ? err : err instanceof Error ? err.message : "Request failed");
     throw err;
   } finally {
     if (meetingId) useStreamStore.getState().clearPending(requestId);

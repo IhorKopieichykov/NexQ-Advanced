@@ -104,8 +104,7 @@
   },
   "streamLatency": {
     "thinking": "Pensando {{seconds}} s",
-    "writing": "Escribiendo {{seconds}} s",
-    "answering": "Respondiendo…"
+    "writing": "Escribiendo {{seconds}} s"
   },
   "toast": {
     "dismiss": "Descartar notificación",

@@ -1,4 +1,5 @@
 import type { DemoScenario } from './types';
+import { DEMO_REQUEST_ID } from './types';
 import type { TranscriptSegment, Speaker, TranslationResult, LogEntry } from '../../lib/types';
 import { useMeetingStore } from '../../stores/meetingStore';
 import { countDemoLine, showDemoSpeakers } from '../demoSpeakers';
@@ -254,14 +255,7 @@ function populate(): void {
 
   // 5. AI response
   useStreamStore.setState({
-    isStreaming: false,
-    currentContent: AI_RESPONSE,
-    _rawContent: AI_RESPONSE,
-    currentMode: 'Assist',
-    currentModel: 'gpt-4o',
-    currentProvider: 'openai',
-    latencyMs: 1200,
-    error: null,
+    lastAnswer: { latencyMs: 1200, firstTokenMs: null },
     responseHistory: [{
       id: 'demo-answer-001', content: AI_RESPONSE, mode: 'Assist', timestamp: now, pinned: false,
       model: 'gpt-4o', provider: 'openai', latency_ms: 1200,
@@ -377,7 +371,7 @@ function play(): () => void {
 
   // 11.5s — Show question detection via stream store "thinking" state
   schedule(() => {
-    useStreamStore.getState().startStream('Assist', 'gpt-4o', 'openai');
+    useStreamStore.getState().startStream(DEMO_REQUEST_ID, { mode: 'Assist', model: 'gpt-4o', provider: 'openai' });
   }, 11500);
 
   // 13s — Start streaming AI response
@@ -398,13 +392,13 @@ function play(): () => void {
     // Stream tokens
     tokens.forEach((token, i) => {
       schedule(() => {
-        useStreamStore.getState().appendToken((i === 0 ? '' : ' ') + token);
+        useStreamStore.getState().appendToken(DEMO_REQUEST_ID, (i === 0 ? '' : ' ') + token);
       }, i * tokenDelay);
     });
 
     // End stream after all tokens
     schedule(() => {
-      useStreamStore.getState().endStream(1200);
+      useStreamStore.getState().endStream(DEMO_REQUEST_ID, 1200);
       useCallLogStore.getState().completeEntry(entry.id, 420, 1200);
     }, tokens.length * tokenDelay + 100);
   }, 13000);

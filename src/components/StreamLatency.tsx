@@ -1,11 +1,10 @@
 // Footer latency indicator: a live "Thinking 2.3 s" / "Writing 3.1 s" timer
-// while an answer streams, then the last answer's time ("1.2 s") with its
+// while an answer streams (the first of them, when there are several), then the last answer's time ("1.2 s") with its
 // time to first words in the tooltip.
 
 import { useEffect, useState } from "react";
 import { Zap } from "lucide-react";
-import { useStreamStore } from "../stores/streamStore";
-import { useStreamTimingStore } from "../stores/streamTimingStore";
+import { currentAnswer, isAnswering, useStreamStore } from "../stores/streamStore";
 import { formatDuration, lastAnswerTooltip } from "../lib/agentUsage";
 import { Tooltip } from "../ui";
 import { useFormat, useT } from "../i18n";
@@ -26,31 +25,22 @@ function useNow(active: boolean, ms = 100): number {
 export function StreamLatency({ divider }: { divider?: React.ReactNode }) {
   const t = useT("app");
   const fmt = useFormat();
-  const isStreaming = useStreamStore((s) => s.isStreaming);
-  const latencyMs = useStreamStore((s) => s.latencyMs);
-  const startedAt = useStreamTimingStore((s) => s.startedAt);
-  const firstTokenAt = useStreamTimingStore((s) => s.firstTokenAt);
-  const running = useStreamTimingStore((s) => s.requestId != null);
-  const lastFirstTokenMs = useStreamTimingStore((s) => s.lastFirstTokenMs);
-  const live = isStreaming && running && startedAt != null;
-  const now = useNow(live);
-
-  useEffect(() => {
-    useStreamTimingStore.getState().init();
-  }, []);
-
-  if (!isStreaming && latencyMs == null) return null;
+  const isStreaming = useStreamStore(isAnswering);
+  const startedAt = useStreamStore((s) => currentAnswer(s)?.startedAt);
+  const writing = useStreamStore((s) => currentAnswer(s)?.phase === "writing");
+  const last = useStreamStore((s) => s.lastAnswer);
+  const now = useNow(isStreaming);
 
   let text: string;
   let title: string | undefined;
-  if (live) {
+  if (isStreaming && startedAt !== undefined) {
     const seconds = fmt.number(Math.max(0, now - startedAt) / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-    text = t(firstTokenAt == null ? "streamLatency.thinking" : "streamLatency.writing", { seconds });
-  } else if (isStreaming) {
-    text = t("streamLatency.answering");
+    text = t(writing ? "streamLatency.writing" : "streamLatency.thinking", { seconds });
+  } else if (last) {
+    text = formatDuration(last.latencyMs);
+    title = lastAnswerTooltip(last.latencyMs, last.firstTokenMs);
   } else {
-    text = formatDuration(latencyMs ?? 0);
-    title = lastAnswerTooltip(latencyMs ?? 0, lastFirstTokenMs);
+    return null;
   }
 
   return (

@@ -1,4 +1,5 @@
 import type { DemoScenario } from './types';
+import { DEMO_REQUEST_ID } from './types';
 import type { TranscriptSegment, Speaker, LogEntry } from '../../lib/types';
 import { useMeetingStore } from '../../stores/meetingStore';
 import { countDemoLine, showDemoSpeakers } from '../demoSpeakers';
@@ -213,16 +214,7 @@ function populate(): void {
   });
 
   // 7. AI response (Recap mode)
-  useStreamStore.setState({
-    isStreaming: false,
-    currentContent: AI_RESPONSE,
-    _rawContent: AI_RESPONSE,
-    currentMode: 'Recap',
-    currentModel: 'gpt-4o',
-    currentProvider: 'openai',
-    latencyMs: 1400,
-    error: null,
-  });
+  useStreamStore.setState({ lastAnswer: { latencyMs: 1400, firstTokenMs: null } });
 
   // 8. Call log: 1 Recap entry
   const entry = makeLogEntry();
@@ -350,7 +342,7 @@ function play(): () => void {
 
   // 11.5s \u2014 Start Recap stream
   schedule(() => {
-    useStreamStore.getState().startStream('Recap', 'gpt-4o', 'openai');
+    useStreamStore.getState().startStream(DEMO_REQUEST_ID, { mode: 'Recap', model: 'gpt-4o', provider: 'openai' });
   }, 11500);
 
   // 13s \u2014 Stream AI recap response
@@ -371,13 +363,13 @@ function play(): () => void {
     // Stream tokens
     tokens.forEach((token, i) => {
       schedule(() => {
-        useStreamStore.getState().appendToken((i === 0 ? '' : ' ') + token);
+        useStreamStore.getState().appendToken(DEMO_REQUEST_ID, (i === 0 ? '' : ' ') + token);
       }, i * tokenDelay);
     });
 
     // End stream after all tokens
     schedule(() => {
-      useStreamStore.getState().endStream(1400);
+      useStreamStore.getState().endStream(DEMO_REQUEST_ID, 1400);
       useCallLogStore.getState().completeEntry(entry.id, 380, 1400);
     }, tokens.length * tokenDelay + 100);
   }, 13000);

@@ -32,14 +32,7 @@ const start = (mode: string, request_id: string) =>
 
 describe("useStreamBuffer", () => {
   beforeEach(() => {
-    useStreamStore.setState({
-      isStreaming: false,
-      currentContent: "",
-      _rawContent: "",
-      currentMode: null,
-      error: null,
-      responseHistory: [],
-    });
+    useStreamStore.getState().resetForMeeting();
   });
 
   it("shows only the stream whose start it accepted", async () => {
@@ -54,12 +47,53 @@ describe("useStreamBuffer", () => {
     });
 
     const state = useStreamStore.getState();
-    expect(state.isStreaming).toBe(false);
+    expect(state.running).toEqual([]);
     expect(state.responseHistory[0]?.content).toBe("Hello");
   });
 
+  it("gives every word of two streams to its own answer, also when one ends or fails", async () => {
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((frame) => frames.push(frame));
+    renderHook(() => useStreamBuffer());
+    await waitFor(() => expect(handlers.end).toBeDefined());
+
+    start("Assist", "a");
+    start("Recap", "b");
+    start("Assist", "c");
+    handlers.token({ token: "One ", request_id: "a" });
+    handlers.token({ token: "Uno ", request_id: "b" });
+    handlers.token({ token: "two", request_id: "a" });
+    // One frame shows the words of all of them.
+    expect(frames).toHaveLength(1);
+    act(() => frames[0](0));
+    const shown = useStreamStore.getState().live;
+    expect([shown.a.content, shown.b.content, shown.c.content]).toEqual(["One two", "Uno ", ""]);
+
+    handlers.token({ token: " three", request_id: "a" });
+    handlers.token({ token: "dos", request_id: "b" });
+    act(() => {
+      handlers.end({ total_tokens: 3, latency_ms: 5, request_id: "a" });
+      handlers.error({ message: "boom", request_id: "c" });
+    });
+    expect(useStreamStore.getState().responseHistory.map((r) => r.content)).toEqual(["One two three"]);
+    expect(useStreamStore.getState().running).toEqual(["b"]);
+    act(() => frames[1](0));
+    expect(useStreamStore.getState().live.b.content).toBe("Uno dos");
+    raf.mockRestore();
+  });
+
+  it("does not show an answer stopped before its stream began", async () => {
+    renderHook(() => useStreamBuffer());
+    await waitFor(() => expect(handlers.end).toBeDefined());
+    act(() => {
+      useStreamStore.getState().setPending("Recap", "r1");
+      handlers.end({ total_tokens: 0, latency_ms: 0, request_id: "r1", cancelled: true });
+      start("Recap", "r1");
+    });
+    expect(useStreamStore.getState().running).toEqual([]);
+  });
+
   it("shows thinking until the first words of its own stream", async () => {
-    useStreamStore.getState().resetForMeeting();
     renderHook(() => useStreamBuffer());
     await waitFor(() => expect(handlers.thinking).toBeDefined());
 
@@ -67,21 +101,20 @@ describe("useStreamBuffer", () => {
       start("Assist", "live");
       handlers.thinking({ request_id: "someone-else" });
     });
-    expect(useStreamStore.getState().phase).toBe("waiting");
+    expect(useStreamStore.getState().live.live.phase).toBe("waiting");
 
     act(() => handlers.thinking({ request_id: "live" }));
-    expect(useStreamStore.getState().phase).toBe("thinking");
+    expect(useStreamStore.getState().live.live.phase).toBe("thinking");
   });
 
   it("carries the start details into the store and records the click time per mode", async () => {
-    useStreamStore.getState().resetForMeeting();
     renderHook(() => useStreamBuffer());
     await waitFor(() => expect(handlers.end).toBeDefined());
 
     act(() => {
       useStreamStore.getState().setPending("FollowUp", "r1");
     });
-    const clickedAt = useStreamStore.getState().requestStartedAt;
+    const clickedAt = useStreamStore.getState().live.r1.startedAt;
     act(() => {
       handlers.start({
         mode: "FollowUp",
@@ -95,8 +128,8 @@ describe("useStreamBuffer", () => {
     });
 
     const state = useStreamStore.getState();
-    expect(state.phase).toBe("waiting");
-    expect(state.streamMeta).toMatchObject({ scopeLabel: "Last 5 min", newLines: 0, sessionKey: "live:m:fast" });
+    expect(state.live.r1.phase).toBe("waiting");
+    expect(state.live.r1.meta).toMatchObject({ scopeLabel: "Last 5 min", newLines: 0, sessionKey: "live:m:fast" });
     expect(state.lastUserRequest.byMode.FollowUp).toBe(clickedAt);
     expect(state.lastUserRequest.anyAt).toBe(clickedAt);
   });
@@ -132,9 +165,7 @@ describe("useStreamBuffer", () => {
     });
 
     const state = useStreamStore.getState();
-    expect(state.isStreaming).toBe(false);
-    expect(state.currentContent).toBe("");
-    expect(state.error).toBeNull();
+    expect(state).toMatchObject({ running: [], requests: [], responseHistory: [] });
     expect(state.lastUserRequest.byMode.MeetingSummary).toBeUndefined();
   });
 });

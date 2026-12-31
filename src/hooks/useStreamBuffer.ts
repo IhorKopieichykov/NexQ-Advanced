@@ -1,7 +1,7 @@
 // Sub-PRD 6: Subscribe to llm_token/stream_start/stream_end events
 // Batch at 60fps via requestAnimationFrame
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { useMeetingStore } from "../stores/meetingStore";
 import { useStreamStore } from "../stores/streamStore";
 import {
@@ -25,157 +25,97 @@ export const PAST_MEETING_MODES: ReadonlySet<string> = new Set([
 
 /**
  * Hook that subscribes to LLM streaming events from the Tauri backend
- * and updates the streamStore. Batches token updates at 60fps using
+ * and updates the streamStore. Several answers can stream at once: every event
+ * goes to the answer of its request id. Batches token updates at 60fps using
  * requestAnimationFrame for smooth rendering.
  */
 export function useStreamBuffer() {
-  const appendToken = useStreamStore((s) => s.appendToken);
-  const startStream = useStreamStore((s) => s.startStream);
-  const endStream = useStreamStore((s) => s.endStream);
-  const setSources = useStreamStore((s) => s.setSources);
-  const setError = useStreamStore((s) => s.setError);
-  const recordUserRequest = useStreamStore((s) => s.recordUserRequest);
-
-  // Token batching buffer
-  const tokenBuffer = useRef<string>("");
-  const rafId = useRef<number | null>(null);
-  // request_id of the stream this buffer is showing — only streams whose
-  // start event we saw (and accepted) are displayed.
-  const activeRequest = useRef<{ id: string; meetingId?: string | null } | null>(null);
-
   useEffect(() => {
+    const store = useStreamStore.getState;
     const unlisteners: Array<Promise<() => void>> = [];
+    /**
+     * The streams shown here, by request id: the meeting of each and its words
+     * since the last frame. Only those whose start event we saw and accepted.
+     */
+    const streams = new Map<string, { meetingId?: string | null; tokens: string }>();
     const cancelledBeforeStart = new Set<string>();
+    let frame: number | null = null;
+
     const inMeeting = (id?: string | null) => !id || useMeetingStore.getState().activeMeeting?.id === id;
-
-    // Flush buffered tokens to the store at ~60fps
-    const flushTokens = () => {
-      if (activeRequest.current && inMeeting(activeRequest.current.meetingId) && tokenBuffer.current.length > 0) {
-        appendToken(tokenBuffer.current);
-      }
-      tokenBuffer.current = "";
-      rafId.current = null;
+    const streamOf = (requestId: string | null) => {
+      const stream = requestId ? streams.get(requestId) : undefined;
+      return stream && inMeeting(stream.meetingId) ? stream : undefined;
     };
 
-    // Schedule a flush if not already scheduled
-    const scheduleFlush = () => {
-      if (rafId.current === null) {
-        rafId.current = requestAnimationFrame(flushTokens);
-      }
+    const flush = (requestId: string) => {
+      const stream = streamOf(requestId);
+      if (!stream?.tokens) return;
+      store().appendToken(requestId, stream.tokens);
+      stream.tokens = "";
     };
 
-    const isActive = (requestId: string | null) =>
-      activeRequest.current !== null && requestId === activeRequest.current.id && inMeeting(activeRequest.current.meetingId);
+    /** The stream is over: its last words go in at once. */
+    const finish = (requestId: string, end: () => void) => {
+      flush(requestId);
+      streams.delete(requestId);
+      end();
+    };
 
-    // Subscribe to stream start
     unlisteners.push(
       onStreamStart((event) => {
-        if (PAST_MEETING_MODES.has(event.mode) || !inMeeting(event.meeting_id)
-            || (event.request_id && cancelledBeforeStart.delete(event.request_id))) return;
-        activeRequest.current = event.request_id ? { id: event.request_id, meetingId: event.meeting_id } : null;
-        tokenBuffer.current = "";
-        if (rafId.current !== null) {
-          cancelAnimationFrame(rafId.current);
-          rafId.current = null;
-        }
-        startStream(
-          event.mode as IntelligenceMode,
-          event.model,
-          event.provider,
-          {
-            requestId: event.request_id,
-            scopeLabel: event.scope_label ?? null,
-            newLines: event.transcript_segments_count ?? null,
-            sessionKey: event.session_key ?? null,
-          }
-        );
-        // The store recovers the click time even for a request that waited for
-        // the preceding stream to release the foreground slot.
-        recordUserRequest(event.mode, useStreamStore.getState().requestStartedAt ?? Date.now());
-      })
-    );
-
-    // Subscribe to stream tokens — batch at 60fps
-    unlisteners.push(
+        const id = event.request_id;
+        if (!id || PAST_MEETING_MODES.has(event.mode) || !inMeeting(event.meeting_id) || cancelledBeforeStart.delete(id)) return;
+        streams.set(id, { meetingId: event.meeting_id, tokens: "" });
+        store().startStream(id, {
+          mode: event.mode as IntelligenceMode,
+          model: event.model,
+          provider: event.provider,
+          scopeLabel: event.scope_label ?? null,
+          newLines: event.transcript_segments_count ?? null,
+          sessionKey: event.session_key ?? null,
+        });
+        // From the click, also for a request that waited for its turn.
+        store().recordUserRequest(event.mode, store().live[id].startedAt);
+      }),
       onStreamToken((event) => {
-        if (!isActive(event.request_id)) return;
-        tokenBuffer.current += event.token;
-        scheduleFlush();
-      })
-    );
-
-    // Subscribe to stream end
-    unlisteners.push(
+        const stream = streamOf(event.request_id);
+        if (!stream) return;
+        stream.tokens += event.token;
+        frame ??= requestAnimationFrame(() => {
+          frame = null;
+          for (const id of streams.keys()) flush(id);
+        });
+      }),
       onStreamEnd((event) => {
-        if (!isActive(event.request_id)) {
-          if (event.cancelled && event.request_id) {
-            cancelledBeforeStart.add(event.request_id);
-            useStreamStore.getState().clearPending(event.request_id);
-          }
-          return;
+        const id = event.request_id;
+        if (!id) return;
+        if (streamOf(id)) {
+          finish(id, () => store().endStream(id, event.latency_ms, event.usage?.first_token_ms));
+        } else if (event.cancelled) {
+          cancelledBeforeStart.add(id);
+          store().clearPending(id);
         }
-        activeRequest.current = null;
-        // Flush any remaining buffered tokens immediately
-        if (tokenBuffer.current.length > 0) {
-          appendToken(tokenBuffer.current);
-          tokenBuffer.current = "";
-        }
-        if (rafId.current !== null) {
-          cancelAnimationFrame(rafId.current);
-          rafId.current = null;
-        }
-        endStream(event.latency_ms);
-      })
-    );
-
-    // The model is reasoning before it answers (Claude extended thinking).
-    unlisteners.push(
-      onStreamThinking((event) => {
-        if (!isActive(event.request_id)) return;
-        const store = useStreamStore.getState();
-        if (store.firstTokenAt === null) store.setPhase("thinking");
-      })
-    );
-
-    // Subscribe to grounding sources (emitted before stream end, when web search is enabled)
-    unlisteners.push(
-      onStreamSources((event) => {
-        if (!isActive(event.request_id)) return;
-        setSources(event.sources);
-      })
-    );
-
-    // What the answer does with your sources. It can come before the start
-    // event (a notice that sources were not used): the store holds it by request id.
-    unlisteners.push(
-      onStreamActivity((event) => {
-        useStreamStore.getState().addActivity(event.request_id, event.activity);
-      })
-    );
-
-    // Subscribe to stream errors
-    unlisteners.push(
+      }),
       onStreamError((event) => {
-        if (!isActive(event.request_id)) return;
-        activeRequest.current = null;
-        if (tokenBuffer.current.length > 0) {
-          appendToken(tokenBuffer.current);
-          tokenBuffer.current = "";
-        }
-        if (rafId.current !== null) {
-          cancelAnimationFrame(rafId.current);
-          rafId.current = null;
-        }
-        setError(event.message);
-      })
+        const id = event.request_id;
+        if (id && streamOf(id)) finish(id, () => store().failStream(id, event.message));
+      }),
+      // The model is reasoning before it answers (Claude extended thinking).
+      onStreamThinking((event) => {
+        if (event.request_id && streamOf(event.request_id)) store().setThinking(event.request_id);
+      }),
+      // Grounding sources (emitted before stream end, when web search is enabled).
+      onStreamSources((event) => {
+        if (event.request_id && streamOf(event.request_id)) store().setSources(event.request_id, event.sources);
+      }),
+      // What the answer does with your sources. It can come before the start
+      // event (a notice that sources were not used): the store holds it by request id.
+      onStreamActivity((event) => store().addActivity(event.request_id, event.activity)),
     );
 
-    // Cleanup on unmount
     return () => {
-      if (rafId.current !== null) {
-        cancelAnimationFrame(rafId.current);
-      }
+      if (frame !== null) cancelAnimationFrame(frame);
       unlisteners.forEach((p) => p.then((unlisten) => unlisten()));
     };
-  }, [appendToken, startStream, endStream, setSources, setError, recordUserRequest]);
+  }, []);
 }

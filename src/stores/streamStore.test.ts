@@ -1,16 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useStreamStore, RESPONSE_HISTORY_CAP } from "./streamStore";
+import { currentRequestId, isAnswering, isBusy, useStreamStore, RESPONSE_HISTORY_CAP } from "./streamStore";
 import type { SourceActivity } from "../lib/types";
 
 const T0 = 1_700_000_000_000;
 const s = () => useStreamStore.getState();
 
+const start = (requestId: string, mode = "Assist") => s().startStream(requestId, { mode: mode as never, model: "m", provider: "p" });
+
 /** One full answer: pending → start → token → end. */
-function answer(mode: string, text: string, requestId = crypto.randomUUID()) {
+function answer(mode: string, text: string, requestId: string = crypto.randomUUID()) {
   s().setPending(mode, requestId);
-  s().startStream(mode as never, "haiku", "Claude CLI", { requestId });
-  s().appendToken(text);
-  s().endStream(10);
+  start(requestId, mode);
+  s().appendToken(requestId, text);
+  s().endStream(requestId, 10);
 }
 
 describe("streamStore: answers about picked transcript lines", () => {
@@ -19,23 +21,89 @@ describe("streamStore: answers about picked transcript lines", () => {
   it("keeps what the request was about on its answer, and not on the next one", () => {
     const about = { segmentIds: ["a", "b"], count: 2 };
     s().setPending("Assist", "r1", undefined, about);
-    s().startStream("Assist", "m", "p", { requestId: "r1" });
-    s().appendToken("Answer");
-    s().endStream(10);
+    start("r1");
+    s().appendToken("r1", "Answer");
+    s().endStream("r1", 10);
     expect(s().responseHistory[0].about).toEqual(about);
-    expect(s().requestAbout).toBeNull();
 
-    s().setPending("Assist", "r2");
-    s().startStream("Assist", "m", "p", { requestId: "r2" });
-    s().appendToken("Plain");
-    s().endStream(10);
+    answer("Assist", "Plain");
     expect(s().responseHistory[0].about).toBeUndefined();
   });
+});
 
-  it("a failed request forgets it", () => {
-    s().setPending("Assist", "r1", undefined, { segmentIds: ["a"], count: 1 });
-    s().clearPending("r1");
-    expect(s().requestAbout).toBeNull();
+describe("streamStore: several answers at once", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+    s().resetForMeeting();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("keeps their words, phases and times apart", () => {
+    s().setPending("Assist", "a", { library: true, tools: false });
+    start("a");
+    vi.setSystemTime(T0 + 100);
+    start("b", "Recap");
+    s().appendToken("b", "Second ");
+    s().setThinking("a");
+    vi.setSystemTime(T0 + 300);
+    s().appendToken("a", "First ");
+    s().appendToken("b", "answer");
+    s().appendToken("a", "answer");
+
+    expect(s().live).toMatchObject({
+      a: { mode: "Assist", content: "First answer", startedAt: T0, firstTokenAt: T0 + 300, askedSources: { library: true } },
+      b: { mode: "Recap", content: "Second answer", startedAt: T0 + 100, firstTokenAt: T0 + 100, askedSources: null },
+    });
+  });
+
+  it("ends, stops and fails one of them without touching the others", () => {
+    for (const id of ["ended", "stopped", "failed", "running"]) start(id);
+    for (const id of ["ended", "stopped", "running"]) s().appendToken(id, `words of ${id}`);
+    const before = s().live.running;
+
+    s().endStream("ended", 5);
+    s().endStream("stopped", 0);
+    s().failStream("failed", "boom");
+
+    expect(s().running).toEqual(["running"]);
+    expect(s().live).toEqual({ running: before });
+    expect(s().responseHistory.map((r) => [r.request_id, r.content])).toEqual([
+      ["stopped", "words of stopped"],
+      ["ended", "words of ended"],
+    ]);
+    expect(s().requests.filter((r) => r.error)).toEqual([expect.objectContaining({ requestId: "failed", error: "boom" })]);
+  });
+
+  it("keeps the list of running answers as it is while words arrive", () => {
+    start("a");
+    start("b");
+    const { running } = s();
+    s().appendToken("a", "words");
+    expect(s().running).toBe(running);
+  });
+
+  it("names the first one started where there is room for one", () => {
+    expect([currentRequestId(s()), isBusy(s()), isAnswering(s())]).toEqual([null, false, false]);
+    s().setPending("Recap", "sent");
+    expect([currentRequestId(s()), isBusy(s()), isAnswering(s())]).toEqual(["sent", true, false]);
+    start("first");
+    start("second");
+    expect([currentRequestId(s()), isAnswering(s())]).toEqual(["first", true]);
+    s().endStream("first", 1);
+    expect(currentRequestId(s())).toBe("second");
+  });
+
+  it("does nothing for an answer that is not on its way", () => {
+    start("a");
+    const before = s();
+    s().appendToken("gone", "late words");
+    s().setThinking("gone");
+    s().setSources("gone", []);
+    s().endStream("gone", 5);
+    s().failStream("gone", "boom");
+    s().clearPending("gone");
+    expect(s()).toBe(before);
   });
 });
 
@@ -47,80 +115,61 @@ describe("streamStore", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("walks the phases: sending → waiting → writing → idle, with timer fields", () => {
+  it("walks the phases: sending → waiting → writing → done, with the times", () => {
     s().setPending("FollowUp", "r1");
-    expect(s()).toMatchObject({ phase: "sending", requestStartedAt: T0, currentMode: "FollowUp", firstTokenAt: null });
+    expect(s().live.r1).toMatchObject({ phase: "sending", startedAt: T0, mode: "FollowUp", firstTokenAt: null, meta: null });
 
     vi.setSystemTime(T0 + 400);
-    s().startStream("FollowUp", "haiku", "Claude CLI", {
-      requestId: "r1",
-      scopeLabel: "Last 5 min",
-      newLines: 3,
-      sessionKey: "live:m:fast",
-    });
-    expect(s().phase).toBe("waiting");
-    expect(s().requestStartedAt).toBe(T0); // the click, not the start event
-    expect(s().streamMeta).toEqual({
-      model: "haiku",
-      provider: "Claude CLI",
-      scopeLabel: "Last 5 min",
-      newLines: 3,
-      sessionKey: "live:m:fast",
-    });
+    const meta = { model: "haiku", provider: "Claude CLI", scopeLabel: "Last 5 min", newLines: 3, sessionKey: "live:m:fast" };
+    s().startStream("r1", { mode: "FollowUp", ...meta });
+    // From the click, not the start event.
+    expect(s().live.r1).toMatchObject({ phase: "waiting", startedAt: T0, meta });
 
-    s().setPhase("thinking");
-    expect(s().phase).toBe("thinking");
+    s().setThinking("r1");
+    expect(s().live.r1.phase).toBe("thinking");
 
     vi.setSystemTime(T0 + 600);
-    s().appendToken("Hi");
-    expect(s()).toMatchObject({ phase: "writing", firstTokenAt: T0 + 600 });
+    s().appendToken("r1", "Hi");
+    expect(s().live.r1).toMatchObject({ phase: "writing", firstTokenAt: T0 + 600 });
     vi.setSystemTime(T0 + 700);
-    s().appendToken(" there");
-    expect(s().firstTokenAt).toBe(T0 + 600);
+    s().appendToken("r1", " there");
+    s().setThinking("r1");
+    expect(s().live.r1).toMatchObject({ phase: "writing", firstTokenAt: T0 + 600 });
 
     vi.setSystemTime(T0 + 1200);
-    s().endStream(1100);
-    expect(s().phase).toBe("idle");
+    s().endStream("r1", 1100);
+    expect(s()).toMatchObject({ running: [], live: {}, lastAnswer: { latencyMs: 1100, firstTokenMs: 600 } });
     expect(s().responseHistory[0]).toMatchObject({
       content: "Hi there",
       total_ms: 1200,
       first_token_ms: 600,
       scope_label: "Last 5 min",
     });
-    expect(s().currentId).toBe(s().responseHistory[0].id);
   });
 
   it("think-tag tokens read as thinking, not as first words", () => {
-    s().startStream("Assist", "m", "p");
-    s().appendToken("<think>hmm");
-    expect(s()).toMatchObject({ phase: "thinking", firstTokenAt: null });
+    start("r1");
+    s().appendToken("r1", "<think>hmm");
+    expect(s().live.r1).toMatchObject({ phase: "thinking", firstTokenAt: null });
     vi.setSystemTime(T0 + 50);
-    s().appendToken("</think>Answer");
-    expect(s()).toMatchObject({ phase: "writing", firstTokenAt: T0 + 50 });
+    s().appendToken("r1", "</think>Answer");
+    expect(s().live.r1).toMatchObject({ phase: "writing", firstTokenAt: T0 + 50 });
   });
 
   it("a start without a pending click times from the start event", () => {
     vi.setSystemTime(T0 + 5);
-    s().startStream("Assist", "m", "p");
-    expect(s().requestStartedAt).toBe(T0 + 5);
+    start("r1");
+    expect(s().live.r1.startedAt).toBe(T0 + 5);
   });
 
-  it("clearPending only clears its own request, and an error goes idle", () => {
+  it("clearPending takes back its own request, and never one whose stream has started", () => {
     s().setPending("Assist", "r1");
-    s().clearPending("other");
-    expect(s().phase).toBe("sending");
-    s().clearPending("r1");
-    expect(s()).toMatchObject({ phase: "idle", requestStartedAt: null });
-
     s().setPending("Assist", "r2");
-    s().setError("boom");
-    expect(s()).toMatchObject({ phase: "idle", error: "boom" });
-  });
-
-  it("a click while streaming does not disturb the running stream", () => {
-    s().startStream("Assist", "m", "p", { requestId: "r1" });
-    s().setPending("Recap", "r2");
-    expect(s()).toMatchObject({ phase: "waiting", currentMode: "Assist" });
+    s().clearPending("r1");
+    expect(s().running).toEqual(["r2"]);
+    start("r2");
+    s().clearPending("r2");
+    expect(s().running).toEqual(["r2"]);
   });
 
   it("keeps every answer (newest first) up to the cap", () => {
@@ -131,40 +180,24 @@ describe("streamStore", () => {
   });
 
   it("a stream stopped before any words is not kept", () => {
-    s().startStream("Assist", "m", "p");
-    s().endStream(0);
+    start("r1");
+    s().endStream("r1", 0);
     expect(s().responseHistory).toHaveLength(0);
-    expect(s().currentId).toBeNull();
   });
 
-  it("knows which request is running, from sending until it ends", () => {
-    s().setPending("Assist", "req-1");
-    expect(s().isRunning("req-1")).toBe(true);
-    s().startStream("Assist", "m", "p", { requestId: "req-1" });
-    expect([s().isRunning("req-1"), s().isRunning("req-2")]).toEqual([true, false]);
-    s().endStream(10);
-    expect(s().isRunning("req-1")).toBe(false);
-  });
-
-  it("keeps the words already shown when an answer is stopped or fails", () => {
-    s().startStream("Assist", "m", "p", { requestId: "stopped" });
-    s().appendToken("Half an ans");
-    s().endStream(0);
-    s().startStream("Assist", "m", "p", { requestId: "failed" });
-    s().appendToken("Another half");
-    s().setError("boom");
-    expect(s().responseHistory.map((r) => [r.request_id, r.content])).toEqual([
-      ["failed", "Another half"],
-      ["stopped", "Half an ans"],
-    ]);
-    expect(s()).toMatchObject({ isStreaming: false, error: null, currentContent: "Another half" });
+  it("keeps the words already shown when an answer fails", () => {
+    start("failed");
+    s().appendToken("failed", "Half an ans");
+    s().failStream("failed", "boom");
+    expect(s().responseHistory.map((r) => [r.request_id, r.content])).toEqual([["failed", "Half an ans"]]);
+    expect(s().running).toEqual([]);
   });
 
   it("records every request once: a click when it is made, an automatic one when it starts", () => {
     s().setPending("Assist", "r1", undefined, undefined, { questionId: "q1", text: "Why?" });
-    s().startStream("Assist", "m", "p", { requestId: "r1" });
-    s().setError("boom");
-    s().startStream("Recap", "m", "p", { requestId: "auto" });
+    start("r1");
+    s().failStream("r1", "boom");
+    start("auto", "Recap");
     expect(s().requests).toEqual([
       expect.objectContaining({ requestId: "r1", mode: "Assist", questionId: "q1", text: "Why?", error: "boom" }),
       expect.objectContaining({ requestId: "auto", mode: "Recap" }),
@@ -177,14 +210,15 @@ describe("streamStore", () => {
     expect(s().lastUserRequest).toEqual({ anyAt: T0 + 20, byMode: { FollowUp: T0 + 10, Recap: T0 + 20 } });
 
     answer("Assist", "x");
+    start("still running");
     s().resetForMeeting();
     expect(s()).toMatchObject({
+      running: [],
+      live: {},
+      lastAnswer: null,
       responseHistory: [],
       requests: [],
       lastUserRequest: { anyAt: null, byMode: {} },
-      phase: "idle",
-      currentContent: "",
-      currentId: null,
     });
   });
 
@@ -202,18 +236,18 @@ describe("streamStore", () => {
 
     it("activity for another request is ignored; ours is listed and its chips are kept on the saved response", () => {
       s().setPending("Assist", "mine");
-      s().startStream("Assist", "m", "p", { requestId: "mine" });
+      start("mine");
       s().addActivity("someone-else", search("Reading Other.md", "D:\\V\\Other.md"));
       s().addActivity("mine", search("Searching notes for 'Dana'", "D:\\V\\Dana.md"));
       s().addActivity("mine", tool);
       s().addActivity("mine", search("Reading Dana.md", "D:\\V\\Dana.md"));
-      expect(s().currentActivity.map((a) => a.label)).toEqual([
+      expect(s().live.mine.activity.map((a) => a.label)).toEqual([
         "Searching notes for 'Dana'",
         "Mira: person_brief",
         "Reading Dana.md",
       ]);
-      s().appendToken("Dana owns it.");
-      s().endStream(5);
+      s().appendToken("mine", "Dana owns it.");
+      s().endStream("mine", 5);
       expect(s().responseHistory[0].source_chips).toEqual([
         { kind: "notes", label: "Dana.md", path: "D:\\V\\Dana.md" },
         { kind: "tool", label: "Mira: person_brief", path: null },
@@ -222,56 +256,54 @@ describe("streamStore", () => {
 
     it("a chip-only activity adds the chip but no line, and a line without one leaves no chip", () => {
       s().setPending("Assist", "r9");
-      s().startStream("Assist", "m", "p", { requestId: "r9" });
+      start("r9");
       // The call started: a line, no chip yet (it may still be denied).
       s().addActivity("r9", { kind: "tool", label: "Mira: add_task", chip: null });
-      expect(s().currentChips).toEqual([]);
+      expect(s().live.r9.chips).toEqual([]);
       // A call that worked: its chip arrives on its own.
       s().addActivity("r9", { kind: "tool", label: "Mira: person_brief", chip: tool.chip, chip_only: true });
-      expect(s().currentActivity.map((a) => a.label)).toEqual(["Mira: add_task"]);
-      expect(s().currentChips).toEqual([tool.chip]);
+      expect(s().live.r9.activity.map((a) => a.label)).toEqual(["Mira: add_task"]);
+      expect(s().live.r9.chips).toEqual([tool.chip]);
     });
 
-    it("activity that arrives before llm_stream_start is held by request id and shown once it starts", () => {
-      s().setPending("Assist", "r1");
+    it("activity that arrives before its request is known is held by request id and shown once it starts", () => {
       s().addActivity("r1", { kind: "notice", label: "Mira did not start, so its tools are not available", chip: null });
       s().addActivity("r1", search("Reading Dana.md", "D:\\V\\Dana.md"));
       s().addActivity("r2", tool); // another request's: must not leak into r1
-      expect(s().currentActivity).toEqual([]);
 
-      s().startStream("Assist", "m", "p", { requestId: "r1" });
-      expect(s().currentNotices).toEqual(["Mira did not start, so its tools are not available"]);
-      expect(s().currentActivity.map((a) => a.label)).toEqual(["Reading Dana.md"]);
-      s().startStream("Assist", "m", "p", { requestId: "r2" });
-      expect(s().currentActivity.map((a) => a.label)).toEqual(["Mira: person_brief"]);
+      start("r1");
+      expect(s().live.r1.notices).toEqual(["Mira did not start, so its tools are not available"]);
+      expect(s().live.r1.activity.map((a) => a.label)).toEqual(["Reading Dana.md"]);
+      start("r2");
+      expect(s().live.r2.activity.map((a) => a.label)).toEqual(["Mira: person_brief"]);
     });
 
     it("a notice is a quiet line, not an activity line, and has no chip; it is kept with the answer", () => {
       s().setPending("Assist", "r1");
-      s().startStream("Assist", "m", "p", { requestId: "r1" });
+      start("r1");
       s().addActivity("r1", { kind: "notice", label: "Your notes were not used.", chip: null });
       s().addActivity("r1", { kind: "notice", label: "Your notes were not used.", chip: null });
-      expect(s().currentActivity).toEqual([]);
-      expect(s().currentNotices).toEqual(["Your notes were not used."]);
-      s().appendToken("answer");
-      s().endStream(5);
+      expect(s().live.r1.activity).toEqual([]);
+      expect(s().live.r1.notices).toEqual(["Your notes were not used."]);
+      s().appendToken("r1", "answer");
+      s().endStream("r1", 5);
       expect(s().responseHistory[0].source_notices).toEqual(["Your notes were not used."]);
       expect(s().responseHistory[0].source_chips).toBeUndefined();
     });
 
     it("the same note read twice is one chip, and the next request starts clean", () => {
       s().setPending("Assist", "r1");
-      s().startStream("Assist", "m", "p", { requestId: "r1" });
+      start("r1");
       s().addActivity("r1", search("Reading Dana.md", "D:\\V\\Dana.md"));
       s().addActivity("r1", search("Reading Dana.md", "D:\\V\\Dana.md"));
-      expect(s().currentChips).toHaveLength(1);
-      s().appendToken("x");
-      s().endStream(1);
+      expect(s().live.r1.chips).toHaveLength(1);
+      s().appendToken("r1", "x");
+      s().endStream("r1", 1);
 
       s().setPending("Assist", "r2");
-      expect(s().currentActivity).toEqual([]);
-      expect(s().currentChips).toEqual([]);
-      expect(s().currentNotices).toEqual([]);
+      expect(s().live.r2.activity).toEqual([]);
+      expect(s().live.r2.chips).toEqual([]);
+      expect(s().live.r2.notices).toEqual([]);
     });
 
     it("an answer that used no sources has no chips or notices", () => {
@@ -282,9 +314,9 @@ describe("streamStore", () => {
 
     it("an activity line without a request id is ignored", () => {
       s().setPending("Assist", "r1");
-      s().startStream("Assist", "m", "p", { requestId: "r1" });
+      start("r1");
       s().addActivity(null, tool);
-      expect(s().currentActivity).toEqual([]);
+      expect(s().live.r1.activity).toEqual([]);
     });
   });
 });

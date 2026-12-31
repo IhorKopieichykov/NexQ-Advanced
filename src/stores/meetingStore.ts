@@ -533,8 +533,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
     // 7. Clear AI response history and dev log for fresh next meeting
     try {
       const { useStreamStore } = await import("./streamStore");
-      useStreamStore.getState().clearCurrent();
-      useStreamStore.setState({ responseHistory: [], requests: [] });
+      useStreamStore.getState().resetForMeeting();
     } catch {
       // Non-critical
     }

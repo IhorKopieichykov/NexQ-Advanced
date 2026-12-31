@@ -411,7 +411,6 @@
       "writing": "Escrevendo…"
     },
     "loadingSources": "Carregando suas fontes",
-    "answer": "Resposta",
     "statusLabel": "{{label}}: {{phase}}"
   },
   "selectionBar": {

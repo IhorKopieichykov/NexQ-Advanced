@@ -1,4 +1,5 @@
 import type { DemoScenario } from './types';
+import { DEMO_REQUEST_ID } from './types';
 import type {
   MeetingSummary,
   TranscriptSegment,
@@ -460,7 +461,7 @@ function play(): () => void {
 
   // 9s — "Generate Summary" — start streaming a meeting summary
   schedule(() => {
-    useStreamStore.getState().startStream('MeetingSummary', 'gpt-4o', 'openai');
+    useStreamStore.getState().startStream(DEMO_REQUEST_ID, { mode: 'MeetingSummary', model: 'gpt-4o', provider: 'openai' });
 
     // Stream tokens rapidly over ~3.5 seconds
     const tokens = MEETING_SUMMARY_CONTENT.split(' ');
@@ -468,13 +469,13 @@ function play(): () => void {
 
     tokens.forEach((token, i) => {
       schedule(() => {
-        useStreamStore.getState().appendToken((i === 0 ? '' : ' ') + token);
+        useStreamStore.getState().appendToken(DEMO_REQUEST_ID, (i === 0 ? '' : ' ') + token);
       }, i * tokenDelay);
     });
 
     // Summary complete (4s after start)
     schedule(() => {
-      useStreamStore.getState().endStream(1400);
+      useStreamStore.getState().endStream(DEMO_REQUEST_ID, 1400);
     }, 4000);
   }, 9000);
 

@@ -105,8 +105,7 @@
   },
   "streamLatency": {
     "thinking": "Думает {{seconds}} с",
-    "writing": "Пишет {{seconds}} с",
-    "answering": "Отвечает…"
+    "writing": "Пишет {{seconds}} с"
   },
   "toast": {
     "dismiss": "Отклонить уведомление",

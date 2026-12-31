@@ -70,7 +70,7 @@ beforeEach(() => {
   asked.calls.length = 0;
   asked.fail = false;
   useMeetingStore.setState({ activeMeeting: { id: "m1", title: "Sync", workspace_id: "w1" } as never });
-  useStreamStore.setState({ isStreaming: false, phase: "idle" } as never);
+  useStreamStore.getState().resetForMeeting();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -256,7 +256,7 @@ describe("Ask about this", () => {
 
   it("is off while an answer you asked for is being written, and says why", async () => {
     seed();
-    useStreamStore.setState({ isStreaming: true, phase: "streaming" } as never);
+    useStreamStore.getState().startStream("r1", { mode: "Assist", model: "m", provider: "p" });
     render(<BriefPanel />);
     const button = screen.getByRole("button", { name: "Ask about this topic: Pricing" });
     // not a disabled control (it would show no hover help): it says it is unavailable and does nothing

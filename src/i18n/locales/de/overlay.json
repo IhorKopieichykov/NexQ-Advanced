@@ -405,7 +405,6 @@
       "writing": "Schreibt…"
     },
     "loadingSources": "Ihre Quellen werden geladen",
-    "answer": "Antwort",
     "statusLabel": "{{label}}: {{phase}}"
   },
   "selectionBar": {

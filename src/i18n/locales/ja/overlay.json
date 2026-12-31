@@ -399,7 +399,6 @@
       "writing": "作成中…"
     },
     "loadingSources": "ソースを読み込んでいます",
-    "answer": "回答",
     "statusLabel": "{{label}}: {{phase}}"
   },
   "selectionBar": {

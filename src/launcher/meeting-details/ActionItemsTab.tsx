@@ -2,7 +2,7 @@ import { useState, useCallback, useRef, useEffect } from "react";
 import type { Meeting, ActionItem } from "../../lib/types";
 import type { ActionItemsExtractionState } from "../../hooks/useActionItemsExtraction";
 import { updateActionItem, deleteActionItem, saveMeetingActionItems } from "../../lib/ipc";
-import { useStreamStore } from "../../stores/streamStore";
+import { isAnswering, useStreamStore } from "../../stores/streamStore";
 import { useConfigStore } from "../../stores/configStore";
 import { showToast } from "../../stores/toastStore";
 import { useAudioPlayerStore } from "../../stores/audioPlayerStore";
@@ -221,7 +221,7 @@ export function ActionItemsTab({
   const t = useT("meeting");
   const items = meeting.action_items ?? [];
   const meetingStartMs = new Date(meeting.start_time).getTime();
-  const isOtherStreaming = useStreamStore((s) => s.isStreaming);
+  const isOtherStreaming = useStreamStore(isAnswering);
   const llmModel = useConfigStore((s) => s.llmModel);
   const llmProvider = useConfigStore((s) => s.llmProvider);
   const [dragOverId, setDragOverId] = useState<string | null>(null);

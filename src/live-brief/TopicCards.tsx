@@ -3,7 +3,7 @@ import { ChevronRight, HelpCircle, Pin, PinOff } from "lucide-react";
 import { BubbleText, BubbleTitle, Tooltip, TruncatedText } from "../ui";
 import { useT } from "../i18n";
 import { useAutoAnswerRunning } from "../lib/autoAnswer";
-import { useStreamStore } from "../stores/streamStore";
+import { isBusy, useStreamStore } from "../stores/streamStore";
 import type { BriefSheet } from "../lib/types";
 import { askAboutTopic } from "./askAbout";
 import { CutText, FactList } from "./BriefFacts";
@@ -47,7 +47,7 @@ export function Fold({ open, children }: { open: boolean; children: ReactNode })
 
 /** Whether an answer the person asked for is being written now: a second question would be refused. */
 function useAskLocked(): boolean {
-  const streaming = useStreamStore((s) => s.isStreaming || s.phase === "sending");
+  const streaming = useStreamStore(isBusy);
   const autoRunning = useAutoAnswerRunning();
   // An automatic answer gives way to what you ask for; an answer you asked for does not.
   return streaming && !autoRunning;

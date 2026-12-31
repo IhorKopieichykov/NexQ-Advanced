@@ -4,6 +4,7 @@ import { sendLiveQuestions } from "../lib/ipc";
 import { logToFile } from "../lib/logger";
 import { useMeetingStore } from "../stores/meetingStore";
 import { useQuestionStore } from "../stores/questionStore";
+import { useStreamStore } from "../stores/streamStore";
 
 /** Mirrors the running meeting's questions and answers from the backend, also while the panel is hidden. */
 export function useLiveQuestions(meetingId: string | null) {
@@ -14,7 +15,10 @@ export function useLiveQuestions(meetingId: string | null) {
       if (isOpen(event.meeting_id)) useQuestionStore.getState().setQueue(event);
     });
     const finished = onLiveAnswerFinished((answer) => {
-      if (isOpen(answer.meeting_id)) useQuestionStore.getState().addAnswer(answer);
+      if (!isOpen(answer.meeting_id)) return;
+      useQuestionStore.getState().addAnswer(answer);
+      // Its stream has ended by now; one whose end got lost would count as running for good.
+      useStreamStore.getState().endStream(answer.request_id, 0);
     });
     // What was asked before this window listened.
     Promise.all([queue, finished])

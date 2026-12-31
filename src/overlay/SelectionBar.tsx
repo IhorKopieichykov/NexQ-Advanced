@@ -12,7 +12,7 @@ import { ActionTip } from "./ActionTip";
 import { MODE_ICONS } from "./ModeButtons";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 import { useConfigStore } from "../stores/configStore";
-import { useStreamStore } from "../stores/streamStore";
+import { isBusy, useStreamStore } from "../stores/streamStore";
 import { useTranscriptStore } from "../stores/transcriptStore";
 import { useAutoAnswerRunning } from "../lib/autoAnswer";
 import { modeHotkey } from "../lib/hotkeys";
@@ -29,7 +29,7 @@ export function SelectionBar({ count }: { count: number }) {
   const t = useT("overlay");
   const actions = useAIActionsStore((s) => s.configs.actions);
   const hotkeys = useConfigStore((s) => s.hotkeys);
-  const streaming = useStreamStore((s) => s.isStreaming || s.phase === "sending");
+  const streaming = useStreamStore(isBusy);
   const autoRunning = useAutoAnswerRunning();
   // An automatic answer gives way to what you ask for; an answer you asked for does not.
   const locked = streaming && !autoRunning;

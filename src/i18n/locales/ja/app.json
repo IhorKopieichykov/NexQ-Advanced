@@ -102,8 +102,7 @@
   },
   "streamLatency": {
     "thinking": "思考 {{seconds}}秒",
-    "writing": "作成 {{seconds}}秒",
-    "answering": "回答中…"
+    "writing": "作成 {{seconds}}秒"
   },
   "toast": {
     "dismiss": "通知を閉じる",
