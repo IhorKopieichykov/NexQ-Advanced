@@ -75,24 +75,30 @@ pub fn finish(meeting_id: &str) {
         return;
     }
     RUN.fetch_add(1, Ordering::SeqCst);
-    let State { meeting, samples, gauges, counts, .. } = std::mem::take(state);
+    let state = std::mem::take(state);
     drop(locked);
-    let lasted = meeting.map(|(_, at)| at.elapsed().as_millis().max(1) as u64).unwrap_or(1);
+    let lasted = state.meeting.as_ref().map_or(1, |(_, at)| at.elapsed().as_millis().max(1) as u64);
     log::info!("===== SUMMARY of meeting {meeting_id}, {} s =====", lasted / 1000);
-    for (name, mut values) in samples {
-        values.sort_unstable();
-        let at = |share: f64| values[((values.len() - 1) as f64 * share).round() as usize];
-        let sum: u64 = values.iter().sum();
-        log::info!(
-            "SUMMARY {name}: {} times, median {} ms, p90 {} ms, max {} ms, {} ms in all ({}% of the meeting)",
-            values.len(), at(0.5), at(0.9), at(1.0), sum, sum * 100 / lasted
-        );
+    for line in state.summary(lasted) {
+        log::info!("SUMMARY {line}");
     }
-    for (name, (_, most)) in gauges {
-        log::info!("SUMMARY {name}: at most {most}");
-    }
-    for (name, count) in counts {
-        log::info!("SUMMARY {name}: {count}");
+}
+
+impl State {
+    /// The lines that sum up a meeting of `lasted` ms.
+    fn summary(self, lasted: u64) -> Vec<String> {
+        let samples = self.samples.into_iter().map(|(name, mut values)| {
+            values.sort_unstable();
+            let at = |share: f64| values[((values.len() - 1) as f64 * share).round() as usize];
+            let sum: u64 = values.iter().sum();
+            format!(
+                "{name}: {} times, median {} ms, p90 {} ms, max {} ms, {sum} ms in all ({}% of the meeting)",
+                values.len(), at(0.5), at(0.9), at(1.0), sum * 100 / lasted
+            )
+        });
+        let gauges = self.gauges.into_iter().map(|(name, (_, most))| format!("{name}: at most {most}"));
+        let counts = self.counts.into_iter().map(|(name, count)| format!("{name}: {count}"));
+        samples.chain(gauges).chain(counts).collect()
     }
 }
 
@@ -153,6 +159,14 @@ struct Progress {
     text: String,
     first_word: Option<u64>,
     first_useful: Option<u64>,
+}
+
+/// How an answer went.
+struct Report {
+    /// What it was busy with and for how long; adds up to the total.
+    line: String,
+    /// For the meeting's summary.
+    samples: Vec<(String, u64)>,
 }
 
 /// One answer on its way, from the queue to its last word.
@@ -221,11 +235,28 @@ impl Answer {
 
     /// Logs how the answer ended and where all the time went.
     pub fn finish(&self, question: &str, how: &str, asked: Option<(u64, SentenceTimes)>) {
+        let Report { line, samples } = self.report(asked, Instant::now(), epoch_ms());
+        log::info!("Question {question} {how} | {line}");
+        for (name, ms) in samples {
+            sample(name, ms);
+        }
+        if let Some((_, SentenceTimes { judge_waited: Some(waited), judge_took: Some(took), .. })) = asked {
+            log::info!("Question {question}: its last classification waited {waited} ms and took {took} ms");
+        }
+        log::debug!("Question {question} answer text:\n{}", self.text());
+        count(match how {
+            "ANSWERED" => "answers finished",
+            "FAILED" => "answers failed",
+            _ => "answers stopped",
+        });
+    }
+
+    fn report(&self, asked: Option<(u64, SentenceTimes)>, now: Instant, now_ms: u64) -> Report {
         let (stages, first_word, first_useful) = {
             let progress = self.progress();
             (progress.stages.clone(), progress.first_word, progress.first_useful)
         };
-        let now = Instant::now();
+        let mut samples = Vec::new();
         let mut parts: Vec<(&'static str, u64)> = Vec::new();
         for (index, (name, from)) in stages.iter().enumerate() {
             let until = stages.get(index + 1).map_or(now, |(_, at)| *at);
@@ -236,7 +267,7 @@ impl Answer {
             }
         }
         for (name, took) in &parts {
-            sample(format!("answer: {name}"), *took);
+            samples.push((format!("answer: {name}"), *took));
         }
         let mut before: Vec<(&'static str, Option<u64>)> = Vec::new();
         let mut from = self.started_ms;
@@ -250,11 +281,11 @@ impl Answer {
             from = times.spoken.unwrap_or(ready_ms);
             for (name, took) in &before {
                 if let Some(took) = took {
-                    sample(format!("question: {name}"), *took);
+                    samples.push((format!("question: {name}"), *took));
                 }
             }
             if let Some(first) = first_word {
-                sample("question: speech end to first word", first.saturating_sub(from));
+                samples.push(("question: speech end to first word".into(), first.saturating_sub(from)));
             }
         }
         let shown = |ms: Option<u64>| ms.map_or("unknown".to_string(), |ms| ms.to_string());
@@ -262,22 +293,14 @@ impl Answer {
         let during = parts.iter().map(|(name, ms)| format!("{name} {ms}"));
         let line = before.chain(during).collect::<Vec<_>>().join(" + ");
         let since = |at: Option<u64>| shown(at.map(|at| at.saturating_sub(from)));
-        log::info!(
-            "Question {question} {how} | total {} ms = {line} | first word after {}, first useful word after {} (counted from {})",
-            epoch_ms().saturating_sub(from),
+        let line = format!(
+            "total {} ms = {line} | first word after {}, first useful word after {} (counted from {})",
+            now_ms.saturating_sub(from),
             since(first_word),
             since(first_useful),
             if from == self.started_ms { "the answer's start" } else { "the speech end, or the ready sentence without one" },
         );
-        if let Some((_, SentenceTimes { judge_waited: Some(waited), judge_took: Some(took), .. })) = asked {
-            log::info!("Question {question}: its last classification waited {waited} ms and took {took} ms");
-        }
-        log::debug!("Question {question} answer text:\n{}", self.text());
-        count(match how {
-            "ANSWERED" => "answers finished",
-            "FAILED" => "answers failed",
-            _ => "answers stopped",
-        });
+        Report { line, samples }
     }
 }
 
@@ -397,5 +420,17 @@ mod tests {
         heard("test", 5, vec![(3, 100), (10, 200), (14, 300)]);
         assert_eq!(spoken_at("test", 5, 11), Some(200));
         assert_eq!(spoken_at("test", 5, 2), None);
+    }
+
+    #[test]
+    fn the_summary_has_every_sample_gauge_and_count() {
+        let mut state = State::default();
+        state.samples.insert("call".into(), vec![300, 100, 200]);
+        state.gauges.insert("queue", (0, 2));
+        state.counts.insert("failures", 4);
+        assert_eq!(
+            state.summary(1_000),
+            ["call: 3 times, median 200 ms, p90 300 ms, max 300 ms, 600 ms in all (60% of the meeting)", "queue: at most 2", "failures: 4"]
+        );
     }
 }
