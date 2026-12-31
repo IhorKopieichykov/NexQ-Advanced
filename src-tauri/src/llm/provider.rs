@@ -243,6 +243,7 @@ pub fn emit_end_with_stats(app: &AppHandle, params: &GenerationParams, stats: &C
 /// Emits `llm_stream_thinking` for this request (nothing for silent
 /// streams): the model is thinking before its first words. Once per request.
 pub fn emit_thinking(app: &AppHandle, params: &GenerationParams) {
+    crate::pipeline::trace::thought();
     if params.silent {
         return;
     }
@@ -307,6 +308,10 @@ pub struct CompletionStats {
     /// The text was cut at the output limit, says the provider.
     #[serde(default)]
     pub truncated: bool,
+    /// The server's own count, from a provider whose numbers above only count
+    /// the pieces of the stream.
+    #[serde(default)]
+    pub usage: Option<StreamUsage>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

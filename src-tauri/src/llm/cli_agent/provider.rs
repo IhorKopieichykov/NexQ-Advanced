@@ -246,6 +246,7 @@ fn stats_from(turn: &TurnResult, latency_ms: u64) -> CompletionStats {
         cache_read_tokens: turn.cache_read_tokens,
         cache_write_tokens: turn.cache_write_tokens,
         truncated: false,
+        usage: None,
     }
 }
 

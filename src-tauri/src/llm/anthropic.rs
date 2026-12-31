@@ -377,6 +377,9 @@ impl LLMProvider for AnthropicClient {
                                     .unwrap_or(0);
                             }
                         }
+                        "content_block_start" if event.data["content_block"]["type"] == "thinking" => {
+                            crate::pipeline::trace::thought();
+                        }
                         "content_block_delta" => {
                             if let Some(token) = SSEParser::extract_anthropic_token(&event.data) {
                                 if !token.is_empty() {
@@ -457,6 +460,7 @@ impl LLMProvider for AnthropicClient {
             cache_read_tokens,
             cache_write_tokens,
             truncated,
+            usage: None,
         };
 
         check_cancelled(&params)?;

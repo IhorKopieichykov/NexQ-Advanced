@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::time::Instant;
 
-use super::provider::{
+use super::provider::{StreamUsage, 
     CompletionStats, GenerationParams, LLMError, LLMMessage, LLMProvider, ModelInfo,
     cancellable, check_cancelled, is_cancelled, emit_end, emit_error, emit_token, TokenSink,
 };
@@ -259,6 +259,23 @@ impl CustomClient {
         events.chain(NDJSONParser::parse_chunk(line)).any(|data| cut_by_length(&data))
     }
 
+    /// The server's token count, OpenAI's way or Ollama's. Not asked for: a
+    /// server we don't know may refuse the field.
+    fn usage_in(line: &str) -> Option<StreamUsage> {
+        if !line.contains("\"usage\"") && !line.contains("\"eval_count\"") {
+            return None;
+        }
+        let ollama = |data: &serde_json::Value| {
+            Some(StreamUsage {
+                input_tokens: data["prompt_eval_count"].as_u64().unwrap_or(0),
+                output_tokens: data["eval_count"].as_u64()?,
+                ..Default::default()
+            })
+        };
+        let events = SSEParser::parse_chunk(line).into_iter().flatten().chain(NDJSONParser::parse_chunk(line));
+        events.filter_map(|data| SSEParser::extract_openai_usage(&data).or_else(|| ollama(&data))).next_back()
+    }
+
     fn try_extract_token(line: &str) -> Vec<(Option<String>, bool)> {
         let mut results = Vec::new();
 
@@ -498,6 +515,7 @@ impl LLMProvider for CustomClient {
         let mut line_buffer = LineBuffer::new();
         let mut token_count: u64 = 0;
         let mut truncated = false;
+        let mut usage = None;
 
         while let Some(chunk_result) = cancellable(&params, stream.next()).await? {
             check_cancelled(&params)?;
@@ -514,6 +532,10 @@ impl LLMProvider for CustomClient {
 
             for line in lines {
                 truncated |= Self::is_cut(&line);
+                usage = Self::usage_in(&line).or(usage);
+                if line.contains("\"reasoning") && SSEParser::parse_chunk(&line).iter().flatten().any(SSEParser::has_openai_thinking) {
+                    crate::pipeline::trace::thought();
+                }
                 let extractions = Self::try_extract_token(&line);
                 for (maybe_token, _is_done) in extractions {
                     if let Some(token) = maybe_token {
@@ -530,6 +552,7 @@ impl LLMProvider for CustomClient {
         // Flush remaining
         if let Some(remaining) = line_buffer.flush() {
             truncated |= Self::is_cut(&remaining);
+            usage = Self::usage_in(&remaining).or(usage);
             let extractions = Self::try_extract_token(&remaining);
             for (maybe_token, _is_done) in extractions {
                 if let Some(token) = maybe_token {
@@ -549,6 +572,7 @@ impl LLMProvider for CustomClient {
             total_tokens: token_count,
             latency_ms,
             truncated,
+            usage,
             ..Default::default()
         };
 
@@ -682,6 +706,15 @@ mod tests {
         assert_eq!(response.status(), 200);
         let paths: Vec<String> = seen.lock().unwrap().iter().map(|(p, _)| p.clone()).collect();
         assert_eq!(paths, ["/v1/chat/completions", "/v1/api/chat"]);
+    }
+
+    #[test]
+    fn a_token_count_is_read_when_the_server_sends_one() {
+        let count = |line| CustomClient::usage_in(line).map(|usage| (usage.input_tokens, usage.output_tokens));
+        assert_eq!(count(r#"data: {"choices":[],"usage":{"prompt_tokens":9,"completion_tokens":7}}"#), Some((9, 7)));
+        assert_eq!(count(r#"{"message":{"content":""},"done":true,"prompt_eval_count":9,"eval_count":7}"#), Some((9, 7)));
+        assert_eq!(count(r#"data: {"choices":[{"delta":{"content":"the \"usage\" of it"}}]}"#), None);
+        assert_eq!(count("data: [DONE]"), None);
     }
 
     #[test]

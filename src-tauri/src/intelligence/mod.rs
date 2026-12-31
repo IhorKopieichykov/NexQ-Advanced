@@ -22,7 +22,7 @@ use context_builder::ContextBuilder;
 use question_detector::{DetectedQuestion, QuestionDetector, QuestionLanguage};
 use transcript_buffer::TranscriptBuffer;
 
-use crate::llm::provider::{CancelToken, GenerationParams, TokenSink};
+use crate::llm::provider::{CancelToken, GenerationParams, StreamUsage, TokenSink};
 
 /// Event payload for question detection events emitted to the frontend.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -433,10 +433,19 @@ impl IntelligenceEngine {
             .await;
 
         match &result {
-            Ok(stats) => log::info!(
-                "Model finished after {} ms: {} prompt tokens (0: not told), {} tokens written, cut at the limit: {}",
-                stats.latency_ms, stats.prompt_tokens, stats.completion_tokens, stats.truncated
-            ),
+            Ok(stats) => {
+                let usage = stats.usage.clone().or_else(|| StreamUsage::from_stats(stats));
+                let told = usage.as_ref().map_or("the server gave no token count".to_string(), |usage| {
+                    format!(
+                        "{} prompt tokens and {} from the cache, {} tokens written, {} of them thinking",
+                        usage.input_tokens, usage.cache_read_tokens, usage.output_tokens, usage.thinking_tokens
+                    )
+                });
+                log::info!("Model finished after {} ms: {told}, cut at the limit: {}", stats.latency_ms, stats.truncated);
+                if let Some(usage) = usage {
+                    crate::pipeline::trace::tokens(usage);
+                }
+            }
             Err(e) if cancel_token.is_cancelled() => log::info!("Model stopped after {} ms ({e})", sent.elapsed().as_millis()),
             Err(e) => log::warn!("Model failed after {} ms: {e}", sent.elapsed().as_millis()),
         }

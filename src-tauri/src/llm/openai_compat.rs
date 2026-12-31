@@ -10,6 +10,7 @@ use super::provider::{
     cancellable, check_cancelled, is_cancelled, emit_end, emit_error, emit_token, TokenSink,
 };
 use super::stream_parser::{cut_by_length, LineBuffer, SSEParser};
+use crate::pipeline::trace;
 use super::thinking::{self, RequestOptions, Sent, ThinkingSetting};
 
 /// Configuration for an OpenAI-compatible provider instance.
@@ -62,7 +63,9 @@ pub(crate) fn build_chat_body(
     let mut body = json!({
         "model": model_id,
         "messages": msgs,
-        "stream": true
+        "stream": true,
+        // The last chunk then has the token count.
+        "stream_options": { "include_usage": true }
     });
 
     if let Some(temp) = params.temperature {
@@ -257,6 +260,7 @@ impl LLMProvider for OpenAICompatClient {
         let mut line_buffer = LineBuffer::new();
         let mut token_count: u64 = 0;
         let mut truncated = false;
+        let mut usage = None;
 
         while let Some(chunk_result) = cancellable(&params, stream.next()).await? {
             check_cancelled(&params)?;
@@ -277,6 +281,10 @@ impl LLMProvider for OpenAICompatClient {
                     match event {
                         Some(data) => {
                             truncated |= cut_by_length(&data);
+                            usage = SSEParser::extract_openai_usage(&data).or(usage);
+                            if SSEParser::has_openai_thinking(&data) {
+                                trace::thought();
+                            }
                             if let Some(token) = SSEParser::extract_openai_token(&data) {
                                 if !token.is_empty() {
                                     token_count += 1;
@@ -298,6 +306,7 @@ impl LLMProvider for OpenAICompatClient {
             let events = SSEParser::parse_chunk(&remaining);
             for data in events.into_iter().flatten() {
                 truncated |= cut_by_length(&data);
+                usage = SSEParser::extract_openai_usage(&data).or(usage);
                 if let Some(token) = SSEParser::extract_openai_token(&data) {
                     if !token.is_empty() {
                         token_count += 1;
@@ -310,11 +319,12 @@ impl LLMProvider for OpenAICompatClient {
 
         let latency_ms = start.elapsed().as_millis() as u64;
         let stats = CompletionStats {
-            prompt_tokens: 0, // Not available in streaming mode for most providers
+            prompt_tokens: 0,
             completion_tokens: token_count,
             total_tokens: token_count,
             latency_ms,
             truncated,
+            usage,
             ..Default::default()
         };
 
@@ -397,6 +407,7 @@ mod thinking_tests {
             assert_eq!(b["temperature"], 0.3);
             assert_eq!(b["max_tokens"], 50);
             assert_eq!(b["stream"], true);
+            assert_eq!(b["stream_options"]["include_usage"], true);
         }
     }
 

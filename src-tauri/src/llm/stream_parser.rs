@@ -2,6 +2,8 @@
 
 use serde_json::Value;
 
+use super::provider::StreamUsage;
+
 /// Whether an object of a stream, in any provider's format, says that the text
 /// was cut at the output limit.
 pub fn cut_by_length(data: &Value) -> bool {
@@ -60,6 +62,28 @@ impl SSEParser {
             .and_then(|delta| delta.get("content"))
             .and_then(|content| content.as_str())
             .map(|s| s.to_string())
+    }
+
+    /// The server's token count, which comes with the last chunk (that one may
+    /// have no choices), when the server sends it.
+    pub fn extract_openai_usage(data: &Value) -> Option<StreamUsage> {
+        let usage = data.get("usage").filter(|usage| usage.is_object())?;
+        let count = |path: &str| usage.pointer(path).and_then(Value::as_u64);
+        let cached = count("/prompt_tokens_details/cached_tokens").unwrap_or(0);
+        Some(StreamUsage {
+            input_tokens: count("/prompt_tokens").unwrap_or(0).saturating_sub(cached),
+            cache_read_tokens: cached,
+            output_tokens: count("/completion_tokens")?,
+            thinking_tokens: count("/completion_tokens_details/reasoning_tokens").unwrap_or(0),
+            ..Default::default()
+        })
+    }
+
+    /// Whether the model thinks in this chunk, apart from the answer's text.
+    pub fn has_openai_thinking(data: &Value) -> bool {
+        ["/choices/0/delta/reasoning_content", "/choices/0/delta/reasoning"]
+            .iter()
+            .any(|path| data.pointer(path).and_then(Value::as_str).is_some_and(|text| !text.is_empty()))
     }
 
     /// Extract token text from an Anthropic SSE content_block_delta event.
@@ -222,5 +246,35 @@ mod tests {
         ] {
             assert!(!cut_by_length(&whole), "{whole}");
         }
+    }
+}
+
+#[cfg(test)]
+mod usage_tests {
+    use super::*;
+
+    fn read(line: &str) -> Value {
+        SSEParser::parse_chunk(line).remove(0).unwrap()
+    }
+
+    #[test]
+    fn the_token_count_comes_with_a_chunk_without_choices() {
+        let last = read(r#"data: {"choices":[],"usage":{"prompt_tokens":900,"completion_tokens":112,"prompt_tokens_details":{"cached_tokens":600},"completion_tokens_details":{"reasoning_tokens":12}}}"#);
+        let usage = SSEParser::extract_openai_usage(&last).unwrap();
+        assert_eq!((usage.input_tokens, usage.cache_read_tokens, usage.output_tokens, usage.thinking_tokens), (300, 600, 112, 12));
+        assert_eq!(SSEParser::extract_openai_token(&last), None);
+    }
+
+    #[test]
+    fn a_chunk_without_a_count_has_none() {
+        for line in [r#"data: {"choices":[{"delta":{"content":"Yes"}}]}"#, r#"data: {"choices":[],"usage":null}"#, r#"data: {"usage":{}}"#] {
+            assert_eq!(SSEParser::extract_openai_usage(&read(line)), None, "{line}");
+        }
+    }
+
+    #[test]
+    fn thinking_is_told_from_the_answer() {
+        assert!(SSEParser::has_openai_thinking(&read(r#"data: {"choices":[{"delta":{"reasoning_content":"Hm"}}]}"#)));
+        assert!(!SSEParser::has_openai_thinking(&read(r#"data: {"choices":[{"delta":{"content":"Yes","reasoning_content":""}}]}"#)));
     }
 }

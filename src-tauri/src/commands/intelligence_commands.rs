@@ -958,6 +958,7 @@ pub(crate) async fn session_assist(state: &AppState, app: &AppHandle, req: Sessi
             state.claude_health.record_success();
             let total = turn.prompt_tokens() + turn.output_tokens;
             let usage = crate::llm::cli_agent::provider::stream_usage(&turn, timing.first_token_ms());
+            crate::pipeline::trace::tokens(usage.clone());
             crate::llm::provider::emit_end_with_usage(
                 app,
                 params,

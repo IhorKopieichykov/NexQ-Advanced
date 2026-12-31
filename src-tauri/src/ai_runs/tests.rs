@@ -103,6 +103,7 @@ impl ApiBackend for FakeApi {
                     cache_read_tokens: 40,
                     cache_write_tokens: 3,
                     truncated: false,
+                    usage: None,
                 })
             }
             Behavior::Fail(make) => Err(make()),

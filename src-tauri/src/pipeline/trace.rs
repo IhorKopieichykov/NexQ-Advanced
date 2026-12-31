@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+use crate::llm::provider::StreamUsage;
 use crate::stt::time::epoch_ms;
 
 /// How often the load of the machine is logged.
@@ -52,6 +53,8 @@ struct State {
     words: HashMap<TurnKey, Vec<(usize, u64)>>,
     sentences: HashMap<u64, SentenceTimes>,
     samples: BTreeMap<String, Vec<u64>>,
+    /// Tokens per second of each finished answer.
+    speeds: Vec<u64>,
     /// The last value and the highest one.
     gauges: BTreeMap<&'static str, (usize, usize)>,
     counts: BTreeMap<&'static str, u64>,
@@ -102,19 +105,27 @@ pub fn finish(meeting_id: &str) {
 
 impl State {
     /// The lines that sum up a meeting of `lasted` ms.
-    fn summary(self, lasted: u64) -> Vec<String> {
+    fn summary(mut self, lasted: u64) -> Vec<String> {
+        fn at(sorted: &[u64], share: f64) -> u64 {
+            sorted[((sorted.len() - 1) as f64 * share).round() as usize]
+        }
         let samples = self.samples.into_iter().map(|(name, mut values)| {
             values.sort_unstable();
-            let at = |share: f64| values[((values.len() - 1) as f64 * share).round() as usize];
+            let at = |share: f64| at(&values, share);
             let sum: u64 = values.iter().sum();
             format!(
                 "{name}: {} times, median {} ms, p90 {} ms, max {} ms, {sum} ms in all ({}% of the meeting)",
                 values.len(), at(0.5), at(0.9), at(1.0), sum * 100 / lasted
             )
         });
+        self.speeds.sort_unstable();
+        let speeds = (!self.speeds.is_empty()).then(|| {
+            let (speeds, count) = (&self.speeds, self.speeds.len());
+            format!("answer: tokens per second: {count} times, median {}, slowest {}, fastest {}", at(speeds, 0.5), at(speeds, 0.0), at(speeds, 1.0))
+        });
         let gauges = self.gauges.into_iter().map(|(name, (_, most))| format!("{name}: at most {most}"));
         let counts = self.counts.into_iter().map(|(name, count)| format!("{name}: {count}"));
-        samples.chain(gauges).chain(counts).collect()
+        samples.chain(speeds).chain(gauges).chain(counts).collect()
     }
 }
 
@@ -227,6 +238,41 @@ struct Progress {
     text: String,
     first_word: Option<Instant>,
     first_useful: Option<Instant>,
+    last_word: Option<Instant>,
+    /// Pieces of text the stream came in; a server may put any number of
+    /// tokens into one.
+    pieces: u64,
+    /// The model was thinking, and the server's own count.
+    thought: bool,
+    usage: Option<StreamUsage>,
+}
+
+impl Progress {
+    /// Tokens of the text itself per second, from its first word to its last.
+    fn tokens_per_second(&self) -> Option<u64> {
+        let usage = self.usage.as_ref()?;
+        // How many of them were thinking nobody told.
+        if self.thought && usage.thinking_tokens == 0 {
+            return None;
+        }
+        // The first token is there when the time starts.
+        let written = usage.output_tokens.checked_sub(usage.thinking_tokens)?.checked_sub(1)?;
+        let took = self.last_word?.saturating_duration_since(self.first_word?).as_millis() as u64;
+        (written * 1_000).checked_div(took)
+    }
+
+    fn written(&self) -> String {
+        let Some(usage) = &self.usage else {
+            return format!("{} stream pieces (no token count)", self.pieces);
+        };
+        let thinking = match usage.thinking_tokens {
+            0 if self.thought => ", thinking included".to_string(),
+            0 => String::new(),
+            count => format!(", {count} of them thinking"),
+        };
+        let speed = self.tokens_per_second().map_or(String::new(), |speed| format!(", {speed} tokens/s"));
+        format!("{} tokens{thinking}{speed}", usage.output_tokens)
+    }
 }
 
 /// How an answer went.
@@ -235,6 +281,7 @@ struct Report {
     line: String,
     /// For the meeting's summary.
     samples: Vec<(String, u64)>,
+    tokens_per_second: Option<u64>,
     clock_moved: bool,
 }
 
@@ -259,13 +306,23 @@ pub fn stage(name: &'static str) {
     let _ = ANSWER.try_with(|answer| answer.stage(name));
 }
 
+/// The model of this task's answer is thinking.
+pub fn thought() {
+    let _ = ANSWER.try_with(|answer| answer.progress().thought = true);
+}
+
+/// The server's token count for this task's answer.
+pub fn tokens(usage: StreamUsage) {
+    let _ = ANSWER.try_with(|answer| answer.progress().usage = Some(usage));
+}
+
 impl Answer {
     pub fn begin() -> Arc<Self> {
         Arc::new(Self::starting(epoch_ms(), Instant::now()))
     }
 
     fn starting(started_ms: u64, began: Instant) -> Self {
-        let progress = Progress { stages: vec![("preparing", began)], text: String::new(), first_word: None, first_useful: None };
+        let progress = Progress { stages: vec![("preparing", began)], text: String::new(), first_word: None, first_useful: None, last_word: None, pieces: 0, thought: false, usage: None };
         Self { started_ms, began, run: RUN.load(Ordering::SeqCst), progress: Mutex::new(progress) }
     }
 
@@ -293,6 +350,8 @@ impl Answer {
             progress.first_word = Some(now);
             progress.stages.push(("model writing", now));
         }
+        progress.last_word = Some(now);
+        progress.pieces += 1;
         progress.text.push_str(token);
         if progress.first_useful.is_none() && has_more_than_marker(&progress.text) {
             progress.first_useful = Some(now);
@@ -312,7 +371,7 @@ impl Answer {
     /// ago the question was heard says nothing then. `summed_up`: it answers a
     /// question of the meeting, and counts in the meeting's summary.
     pub fn finish(&self, question: &str, ending: Ending, asked: Option<SentenceTimes>, summed_up: bool) {
-        let Report { line, samples, clock_moved } = self.report(ending, asked, Instant::now(), clock_lead());
+        let Report { line, samples, tokens_per_second, clock_moved } = self.report(ending, asked, Instant::now(), clock_lead());
         log::info!("Question {question} {} | {line}", ending.label());
         if let Some(SentenceTimes { judge_waited: Some(waited), judge_took: Some(took), .. }) = asked {
             log::info!("Question {question}: its last classification waited {waited} ms and took {took} ms");
@@ -325,6 +384,7 @@ impl Answer {
         for (name, ms) in samples {
             sample(name, ms);
         }
+        state().get().speeds.extend(tokens_per_second);
         if clock_moved {
             count("questions left out, the system clock moved");
         }
@@ -384,15 +444,17 @@ impl Answer {
             None => "the answer's start",
         };
         let mut line = format!(
-            "total {} ms = {line} | first word after {}, first useful word after {} (counted from {from})",
+            "total {} ms = {line} | first word after {}, first useful word after {} (counted from {from}) | {}",
             lead + ms(now),
             after(progress.first_word),
             after(progress.first_useful),
+            progress.written(),
         );
         if let Some(moved) = clock_moved {
             line += &format!(" | CLOCK MOVED by {moved} ms on the way: the times before \"preparing\", the total and the words are wrong");
         }
-        Report { line, samples, clock_moved: clock_moved.is_some() }
+        let tokens_per_second = progress.tokens_per_second().filter(|_| ending == Ending::Answered);
+        Report { line, samples, tokens_per_second, clock_moved: clock_moved.is_some() }
     }
 }
 
@@ -545,9 +607,15 @@ mod tests {
         state.samples.insert("call".into(), vec![300, 100, 200]);
         state.gauges.insert("queue", (0, 2));
         state.counts.insert("failures", 4);
+        state.speeds = vec![70, 90, 80];
         assert_eq!(
             state.summary(1_000),
-            ["call: 3 times, median 200 ms, p90 300 ms, max 300 ms, 600 ms in all (60% of the meeting)", "queue: at most 2", "failures: 4"]
+            [
+                "call: 3 times, median 200 ms, p90 300 ms, max 300 ms, 600 ms in all (60% of the meeting)",
+                "answer: tokens per second: 3 times, median 80, slowest 70, fastest 90",
+                "queue: at most 2",
+                "failures: 4",
+            ]
         );
     }
 
@@ -585,7 +653,7 @@ mod tests {
         assert_eq!(
             report.line,
             "total 2560 ms = speech end to ready 300 + ready to verdict 400 + waiting for its turn 300 + preparing 0 + rag: search 60 \
-             + model: until the first word 500 + model writing 1000 | first word after 1560, first useful word after 1600 (counted from the speech end)"
+             + model: until the first word 500 + model writing 1000 | first word after 1560, first useful word after 1600 (counted from the speech end) | 2 stream pieces (no token count)"
         );
         assert_eq!(sums(&report.line), (2_560, 2_560));
         assert_eq!(sampled(&report, "question: speech end to first word"), Some(1_560));
@@ -616,7 +684,7 @@ mod tests {
         let (answer, end) = answer();
         let report = answer.report(Ending::Answered, None, end, 0);
         assert_eq!(sums(&report.line), (1_560, 1_560));
-        assert!(report.line.ends_with("(counted from the answer's start)"));
+        assert!(report.line.contains("(counted from the answer's start)"));
         assert!(report.samples.iter().all(|(name, _)| name.starts_with("answer: ")));
     }
 
@@ -640,6 +708,26 @@ mod tests {
         assert!(silent.report(Ending::Failed, Some(ASKED), end, 0).samples.is_empty());
     }
 
+    #[test]
+    fn the_speed_needs_the_servers_count_of_the_words_alone() {
+        let written = |output_tokens, thinking_tokens, thought| {
+            let (answer, end) = answer();
+            // The last word 1,000 ms after the first.
+            let first_word = answer.progress().first_word.unwrap();
+            answer.wrote_at(".", first_word + Duration::from_secs(1));
+            let mut progress = answer.progress();
+            progress.usage = Some(StreamUsage { output_tokens, thinking_tokens, ..Default::default() });
+            progress.thought = thought;
+            drop(progress);
+            let report = answer.report(Ending::Answered, Some(ASKED), end, 0);
+            assert_eq!(answer.report(Ending::Stopped, Some(ASKED), end, 0).tokens_per_second, None);
+            (report.line.rsplit(" | ").next().unwrap().to_string(), report.tokens_per_second)
+        };
+        assert_eq!(written(81, 0, false), ("81 tokens, 80 tokens/s".into(), Some(80)));
+        assert_eq!(written(281, 200, true), ("281 tokens, 200 of them thinking, 80 tokens/s".into(), Some(80)));
+        assert_eq!(written(281, 0, true), ("281 tokens, thinking included".into(), None));
+    }
+
     #[tokio::test]
     async fn two_answers_at_once_keep_their_own_stages_and_words() {
         let both = Arc::new(tokio::sync::Barrier::new(2));
@@ -651,16 +739,19 @@ mod tests {
                     stage(name);
                     both.wait().await;
                     answer.wrote(word);
+                    tokens(StreamUsage { output_tokens: word.len() as u64 * 100, ..Default::default() });
+                    both.wait().await;
                     both.wait().await;
                 };
                 answer.run(work).await;
                 let stages: Vec<_> = answer.progress().stages.iter().map(|(name, _)| *name).collect();
-                (stages, answer.text())
+                let written = answer.progress().usage.as_ref().map(|usage| usage.output_tokens);
+                (stages, answer.text(), written)
             }
         };
-        let (first, second) = tokio::join!(tokio::spawn(run("prompt", "one")), tokio::spawn(run("rag: search", "two")));
-        assert_eq!(first.unwrap(), (vec!["preparing", "prompt", "model writing"], "one".to_string()));
-        assert_eq!(second.unwrap(), (vec!["preparing", "rag: search", "model writing"], "two".to_string()));
+        let (first, second) = tokio::join!(tokio::spawn(run("prompt", "one")), tokio::spawn(run("rag: search", "three")));
+        assert_eq!(first.unwrap(), (vec!["preparing", "prompt", "model writing"], "one".to_string(), Some(300)));
+        assert_eq!(second.unwrap(), (vec!["preparing", "rag: search", "model writing"], "three".to_string(), Some(500)));
     }
 
     #[test]
