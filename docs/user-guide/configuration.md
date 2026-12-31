@@ -138,6 +138,7 @@ NexQ uses a two-party audio model: **"You"** (microphone) and **"Them"** (system
 - **New Line Pause Duration.** How long a silence starts a new transcript line. It is shared by every engine.
 - **Transcription language.** Shared by both sides unless one has its own language in Audio & Devices. The tab warns when the engine cannot detect or transcribe the language you picked.
 - **Test connection.** For engines that need no key. It checks that the engine can start and, for local engines, that a model is downloaded.
+- **Test speech.** Click **Test Speech** and talk: the text appears as you speak, with the loudness of your microphone and any error. It always listens to your microphone. If "You" and "Them" use a different model or language, choose whose to test. Nothing is saved and no question is answered. A test stops by itself after 2 minutes. With a cloud engine NexQ asks first, because the provider may charge for it.
 
 ### Parakeet TDT (local)
 
@@ -197,11 +198,26 @@ An added model shows **Yours**. Press **Activate** to use it in meetings. NexQ m
 
 **Free models after a while.** At the bottom of the list, **Free models kept in memory between meetings after** takes **5 minutes**, **10 minutes** (the default), **30 minutes** or **Never**. The speech models of a meeting are always freed when the meeting ends. This setting is for models that stay loaded between meetings, such as the translation model. Nothing is freed during a meeting, or while a speed check or the test of an added model runs.
 
+## Classifier LLM Providers
+
+The classifier is a small model on your PC that decides which of the other side's sentences need an answer. Question cards and Auto-Answer depend on it. How it works is in the [Interview Copilot guide](interview-copilot.md#how-questions-are-found-and-answered).
+
+- **Local providers**: Ollama or LM Studio, at its usual address on this computer. Cloud providers aren't offered, so the conversation doesn't leave your PC for this step.
+- **Model**: click **Load Models** and pick one. A small model is enough and replies faster.
+- **Test model**: sends one sentence with your rules and examples, and shows the category, the time it took and exactly what was sent. It warns when the reply took longer than the timeout. If the model was still loading, test again.
+- **Context window**: how much of the talk before a sentence the classifier reads, 60 seconds by default (15 to 300).
+- **Timeout**: how long to wait for its reply, 2 seconds by default (1 to 30). After that the sentence is answered anyway.
+- **Prompts**: the rules and the examples it follows. You can rewrite both and go back to the defaults. The default rules are written for a job interview, so adapt them for other kinds of meetings, but keep the category names: NexQ accepts no others.
+
+Changes apply from the next meeting. The one exception: if a meeting started without a classifier, the first model you pick starts working at once.
+
 ## Main LLM Providers
 
 ![Main LLM Providers settings panel](../../website/public/screenshots/docs/settings-llm-providers.webp)
 
 The LLM provider powers all AI features: Assist, What to Say, Shorten, Follow-Up, Recap, Ask Question, Meeting Summary, and Action Items. See the [AI Providers Guide](ai-providers.md) for a detailed comparison of all LLM providers, including local vs cloud tradeoffs and setup instructions.
+
+**Test model** sends one question with your Interview and Assist prompts, as a meeting does, but without documents or a transcript. It shows the answer, the time to the first words and in total, and exactly what was sent. With a cloud provider NexQ asks first, because the request may cost money.
 
 ### Ollama (Local)
 
@@ -329,8 +345,8 @@ Meetings, chats and files are kept in [workspaces](workspaces.md). Most workspac
 The AI Actions panel configures how NexQ's AI assistance behaves during meetings. Key options include:
 
 - **Action types**: enable or disable specific AI modes (Assist, What to Say, Shorten, Follow-Up, Recap, Ask Question). A new install has only Assist on. An action that is off has no button and its key does nothing, so to type your own question, switch Ask Question on
-- **Question Detection**: show questions from the other party as cards in the overlay; click a card to get an answer to that question. A question without a question mark is also found in English, German, Spanish, French, Brazilian Portuguese and Russian, by the transcription language of each side (see [Interview Copilot](interview-copilot.md))
-- **Auto-Answer**: on by default. It answers detected questions on its own, one at a time; turn it off to pick which question cards to answer. Asking for something yourself during an automatic answer (`Space`, a number key, a button or a question card) stops it and runs what you asked for; an automatic answer never interrupts yours
+- **Question Detection**: show questions from the other party as cards in the overlay; click a card to get an answer to that question. It needs a [classifier](#classifier-llm-providers)
+- **Auto-Answer**: on by default. It answers detected questions on its own, one at a time, in the order they were asked; turn it off to pick which question cards to answer. Asking for something yourself during an automatic answer (`Space`, a number key, a button or a question card) stops it and runs what you asked for; an automatic answer never interrupts yours
 - **Response style**: adjust the tone, length, and format of AI responses
 - **Context window**: control how much conversation history is sent to the LLM with each request
 

@@ -9,6 +9,7 @@ NexQ can act as your real-time interview copilot: transcribing both sides of the
 - NexQ installed and running ([Getting Started](getting-started.md))
 - An STT provider configured ([AI Providers Guide](ai-providers.md))
 - An LLM provider configured ([AI Providers Guide](ai-providers.md))
+- For question cards and Auto-Answer: Ollama or LM Studio with a small model ([the classifier](ai-providers.md#the-classifier-finding-questions))
 - Headphones (required to prevent echo)
 
 ## Setting Up for an Interview
@@ -30,13 +31,17 @@ Open Settings > Main LLM Providers and configure one of these:
 - **Ollama with llama3.2**: local, private, free. Your conversation data never leaves your machine. Best for privacy-sensitive interviews.
 - **OpenAI GPT-4o**: cloud, highest quality suggestions. Best when you want the most accurate and nuanced AI assistance.
 
-### 3. Select the Interview Scenario
+### 3. Choose the Classifier
+
+Open Settings > Classifier LLM Providers, choose **Ollama** or **LM Studio**, click **Load Models** and pick a small model. It finds the interviewer's questions. Without it there are no question cards and no automatic answers, but `Space` still works. All its settings are in the [Configuration Guide](configuration.md#classifier-llm-providers).
+
+### 4. Select the Interview Scenario
 
 ![AI Scenarios settings panel](../../website/public/screenshots/docs/settings-ai-scenarios.webp)
 
 In NexQ Settings, select the **Interview** scenario. This configures the AI prompts to focus on interview-specific assistance: follow-up suggestions, answer framing, and conversational guidance.
 
-### 4. Load Your Resume and Job Description
+### 5. Load Your Resume and Job Description
 
 Use Context Intelligence (RAG) to give the AI background about you and the role:
 
@@ -64,7 +69,7 @@ When the meeting starts, the overlay window (500x700, always-on-top, transparent
 
 1. **Start the meeting** with `Ctrl+M` before the interview begins
 2. NexQ transcribes both sides in real-time: your mic captures your voice, and system audio captures the interviewer
-3. **AI suggestions appear automatically** as the conversation flows. The AI analyzes the dialogue and provides contextual help
+3. **Questions appear as cards** and Auto-Answer answers them one after another
 4. Press **Space** to manually trigger AI Assist at any moment for an instant analysis of the current conversation
 5. Use the number keys for specific AI modes. A key works only while its action is on in Settings > AI Actions, and a new install has only Assist on:
    - `1`: What to Say (suggests your next response)
@@ -73,17 +78,22 @@ When the meeting starts, the overlay window (500x700, always-on-top, transparent
    - `4`: Recap (summarizes the conversation so far)
    - `5`: Ask Question (free-form query)
 
-Question detection recognizes `?` and `？`. A question without a question mark is common in live speech, because lines are often cut mid-sentence. For English, German, Spanish, French, Brazilian Portuguese and Russian, NexQ also reads question words ("warum", "cómo", "pourquoi", "почему"), verbs that open a question ("Können Sie", "Pouvez-vous", "Você pode") and interview prompts ("Erzählen Sie", "cuéntame sobre", "parlez-moi de", "fale sobre", "расскажите о"). Each side uses the words of its transcription language, the one picked for that side or else the shared transcription language. On **Auto-detect** it uses the language the speech engine reports, when it reports one; otherwise it reads English plus only the words of the other languages that no other supported language uses as everyday words, so "It was fine" is never taken for a German question. A language without word lists of its own uses the English ones. Anyone can add a language: see [Adding a language to question detection](../contributing-question-detection.md). Phrases that mean "whatever" ("was auch immer", "lo que sea", "quoi que", "o que quer que", "что бы ни") and bare tags ("Right?", "Oder?", "¿Verdad?", "Да?") are not treated as questions. Chinese and Japanese are always recognized: common Chinese question words (such as 什么 / 什麼, 怎么 / 怎麼 and 哪), Chinese sentence endings 吗 / 嗎 and 呢, and Japanese question endings such as ですか, ますか and でしょうか. Suggestions ending in 吧 ("let's…") and phrases such as 没什么 or 无论如何 are not treated as questions. These are heuristic signals: an ambiguous phrase can still be marked as a question.
+### How questions are found and answered
 
-Detected questions appear as cards in the overlay. **Auto-Answer** is on by default and answers them on its own; turn it off in Settings > AI Actions to pick which cards to answer yourself.
+Everything the other side says is split into sentences. A small AI model on your PC, the **classifier**, reads each one together with the last minute of the conversation and decides whether it needs an answer. It judges the meaning, so it also finds questions without a question mark ("Walk me through your last project") and leaves out greetings, explanations and "Can you hear me?". There are no word lists: how well it works in your language depends on the model you pick. Your own sentences are only context.
 
-### Who asked
+A question appears as a card in the overlay. If the speech engine cut one question in two, NexQ joins the pieces on one card.
 
-When you have named the person who asked, the card says so above the question, for example **Alice asked**, with that person's color dot. The name follows the speaker: rename them in the transcript, or let NexQ recognize them from a person you named before ([Speakers](audio-setup.md#speakers)), and the card changes with it, even if the question was asked earlier. When several people speak on the other side and nobody is named yet, the card says **Speaker 2 asked**, so you can tell them apart. With one unnamed voice (a one-to-one interview) it says nothing extra. Older questions in the list show the same person as a color dot with a hover.
+**Auto-Answer** is on by default and answers the cards on its own; turn it off in Settings > AI Actions to pick which ones to answer yourself.
 
-When you click a question card, or Auto-Answer answers it, the answer knows who asked too. NexQ adds a line such as `Asked by: Alice` next to the question. If your workspace [memory](memory.md) has a fact that names that person (for example "Alice Chen is the CFO"), up to three of those facts ride along as `About Alice:`, so the answer can fit their role. A name is matched as whole words, ignoring case, and only the name and those facts are sent: never a voice signature or anything else about the person. A meeting kept out of AI is handled as before, and an answer about a finished meeting, about lines you picked, or to a question you typed yourself carries no asker. With an online AI provider the name and those facts go to it like the rest of the live prompt.
+- **In order.** Questions are answered one at a time, in the order they were asked.
+- **Yours first.** Press `Space`, or click a question or an action, at any time. That stops an automatic answer and runs what you asked for.
+- **Short.** An automatic answer stops after 10 seconds or 512 tokens. An answer you ask for yourself is not cut off this way.
+- **The question went on.** If the interviewer adds to a question while it is being answered, NexQ drops that answer and answers the complete question.
 
-NexQ starts an automatic answer when the interviewer has finished. Deepgram Flux and Cartesia report that themselves; with Parakeet, a small model on your PC judges it from the sound. If the interviewer keeps going after a pause, NexQ drops the answer it started and answers the complete question. Press `Space`, or click a question or an action, at any time to get your own answer instead.
+In the built-in Interview scenario the classifier also tells NexQ what kind of question it is. Questions about you and your work are answered from your documents; general theory, system design and coding questions are answered without them.
+
+If the classifier can't be reached, NexQ takes every phrase for a question rather than miss one, and a notice in the meeting window tells you. See [Questions Are Missed or Everything Is Answered](troubleshooting.md#questions-are-missed-or-everything-is-answered).
 
 ### Ask about lines you pick
 
@@ -111,6 +121,7 @@ A question may not show up as a card, or it may run across several lines, or you
 - **Mute desktop notifications.** Turn on Windows Focus Assist or Do Not Disturb mode to prevent popups during the interview.
 - **Use headphones.** This is not optional: speakers cause echo that feeds your voice back into the "Them" channel, confusing transcription.
 - **Load focused documents.** A 2-page resume and a 1-page job description work better than dumping 50 pages of content. Smaller, relevant documents produce better AI context.
+- **Test your models.** Use **Test Speech** in Settings > STT Providers, and **Test Model** in Settings > Classifier LLM Providers and Settings > Main LLM Providers.
 - **Test your audio devices.** Use the Test button in Settings > Audio to verify both mic and system audio are working before the interview starts.
 
 ## Next Steps

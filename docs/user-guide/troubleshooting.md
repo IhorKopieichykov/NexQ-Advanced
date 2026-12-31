@@ -91,7 +91,7 @@ If a side stays silent after you reconnected the device, pick the device again i
 1. **Update NexQ**: versions before v2.26.1 couldn't decode the Parakeet TDT 0.6B v3 model, so it heard audio but returned no text. Update from Settings > About.
 2. **Check the model**: for Parakeet, open Settings > STT Providers and make sure a model is downloaded and active. **Check speed on this PC** shows whether it keeps up
 3. **Check provider config**: Open Settings > STT and verify your provider is correctly configured
-4. **Test connection**: Click **Test Connection** to verify the STT provider is reachable
+4. **Test it**: Click **Test Connection** to verify the STT provider is reachable, then **Test Speech** and talk: you see the text, the loudness of your microphone and any error
 5. **Check API key**: For cloud providers (Deepgram and Cartesia), make sure your API key is valid: **Save & Test** checks it
 6. **Check internet connection**: Cloud STT providers require a stable internet connection. If your connection is intermittent, transcription may fail silently
 7. **Try another engine**: switch that side to a different provider for a moment. If it writes text, the problem is in the first provider's setup; if not, check the audio source
@@ -130,11 +130,22 @@ If a side stays silent after you reconnected the device, pick the device again i
 **Solution**:
 
 1. **Check provider config**: Open Settings > Main LLM Providers and verify your provider is connected
-2. **Test connection**: Click **Test Connection** to verify the LLM provider is reachable
+2. **Test it**: Click **Test Connection** to verify the LLM provider is reachable, then **Test Model** to see a real answer and how long it takes
 3. **Check API key**: For cloud providers, ensure your API key is valid
 4. **Ollama**: Verify Ollama is running (`ollama list` in terminal) and has at least one model pulled
 5. **Check model selection**: Ensure a model is selected in the LLM settings dropdown
 6. **Custom endpoint**: the error names each path NexQ tried (`/chat/completions`, then `/api/chat`) and what the endpoint answered. `401 Unauthorized` means the token or key is wrong: paste it again under Settings > Main LLM Providers > Custom, and it applies at once. `404` with "model not found" means the model name is wrong. For Ollama Cloud, use the base URL `https://ollama.com/v1`, **Bearer Token** and a model name such as `gemma4:31b`
+
+### Questions Are Missed or Everything Is Answered
+
+**Problem**: No question cards appear, or every phrase becomes a question.
+
+**Solution**:
+
+1. **No cards at all**: check that **Question Detection** is on in Settings > AI Actions and that a model is picked in Settings > Classifier LLM Providers
+2. **Every phrase is a question**: the classifier isn't answering. Check that Ollama or LM Studio is running
+3. **Test it**: click **Test Model** in Settings > Classifier LLM Providers. If the reply takes longer than the timeout, use a smaller model or raise **Timeout**
+4. **Wrong decisions**: try another model, or adapt the rules and examples under **Prompts**. The default rules are written for job interviews
 
 ### Ollama Not Detected
 

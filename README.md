@@ -132,7 +132,7 @@ How-to: [Workspaces for clients and projects](https://getnexq.com/guides/workspa
 ### In the meeting
 
 - **Both sides, apart.** Your mic and the system audio, each with its own engine, language and mute, with speaker labels, remote-speaker separation and echo cancellation. **Recognize people I've named** (off by default) can name a speaker you named before, from a voice signature kept on your PC.
-- **One key answers.** Assist, What to Say, Shorten, Follow-Up, Recap and free-form Ask (a new install has Assist on; switch the others on in Settings > AI Actions). Question detection catches what was asked, in English, German, Spanish, French, Brazilian Portuguese, Russian, Chinese and Japanese, with Auto-Answer, which you can turn off. Scenarios for interviews, lectures, oral exam practice, webinars and team meetings, with editable prompts.
+- **One key answers.** Assist, What to Say, Shorten, Follow-Up, Recap and free-form Ask (a new install has Assist on; switch the others on in Settings > AI Actions). A small local model (Ollama or LM Studio) finds the questions the other side asks, with or without a question mark, and Auto-Answer, which you can turn off, answers them one after another. Scenarios for interviews, lectures, oral exam practice, webinars and team meetings, with editable prompts.
 - **Knowledge and Tools pills.** Decide per answer whether it may use the meeting's workspace files and tools. Ask about your screen with a screenshot (Claude subscription).
 - **Talking points that follow you.** Manual, Auto-scroll or **My voice**, which follows what you say on your own PC. Lines you have said are ticked off, and **Go to** offers the point you seem to be on.
 - **Live notes and the brief.** A tidy page of topics, decisions, tasks and questions as you talk, and a short sheet of what the workspace knows about the topic that your answers can use.
@@ -221,7 +221,7 @@ flowchart LR
     B["System audio<br/>(Them)"] --> S2["Speech-to-text"]
     S1 --> T["Live transcript"]
     S2 --> T
-    T --> Q["Question<br/>detection"]
+    T --> Q["Classifier<br/>finds questions"]
     T -->|"you press Assist or Ask"| L["LLM"]
     Q -.->|"Auto-Answer"| L
     C["The meeting's workspace:<br/>Library, memory,<br/>talking points"] --> L

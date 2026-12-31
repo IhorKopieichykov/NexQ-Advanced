@@ -89,6 +89,15 @@ On macOS, NexQ looks for Codex on your PATH first and then in `~/.local/bin`, `/
 
 **Use Anthropic (Claude)** if you prefer nuanced, well-reasoned responses, especially for complex or sensitive topics.
 
+### The classifier: finding questions
+
+Question cards and [Auto-Answer](interview-copilot.md#how-questions-are-found-and-answered) use a second, small model that decides which sentences need an answer. It runs on your PC in Ollama or LM Studio, whatever provider writes the answers, and is set in **Settings > Classifier LLM Providers** ([all settings](configuration.md#classifier-llm-providers)).
+
+If the classifier and the answers use the same local server, they can slow each other down:
+
+- **Ollama, one model for both**: requests wait for each other. Set `OLLAMA_NUM_PARALLEL=2` and restart Ollama.
+- **LM Studio, two models**: it may unload one to load the other. If answers are slow, turn off Auto-Evict in LM Studio's settings.
+
 ### Choosing a model for chat, notes and the brief
 
 Live answers use the provider you set above. Three newer features can use a different one, so a slow, careful model for questions doesn't have to answer live:
@@ -138,6 +147,13 @@ The first reply can take longer while Ollama loads the model or thinks. The chat
 A few seconds after a meeting starts, NexQ sends the selected AI one short test request ("Reply with OK.") in the background. It never delays recording or transcription, and it sends no transcript, workspace material or notes. For a local model in Ollama or LM Studio the request also loads the model into memory, so the first real answer comes faster. For a subscription CLI provider, NexQ checks the connection instead. Nothing shows when the AI answers.
 
 If the AI does not answer, a message says why, for example that Ollama is not running, with a button to open the AI settings. A model that is still loading shows a softer "slow to load" note instead. The message goes away by itself once the AI answers, and you can close it at any time. If no AI or model is chosen yet, the check is skipped.
+
+### Notices about models during a meeting
+
+The meeting window tells you about two more problems, with a button to the right settings. Neither delays or stops the meeting:
+
+- **A model isn't set up**: the classifier, the main LLM or both. The notice goes away once you pick a model. With Question Detection off, NexQ doesn't ask for a classifier.
+- **The classifier isn't answering**: until it is back, every phrase is taken for a question. NexQ keeps trying, and the notice goes away once the classifier answers.
 
 ### Recommended Ollama Models
 
@@ -238,7 +254,7 @@ The same steps work for other OpenAI-compatible services: use the base URL from 
 
 - **Mix and match providers.** You can use different STT providers for "You" and "Them" channels, and a different LLM provider for AI assistance. For example: Parakeet for your microphone, Deepgram for system audio, and Ollama for LLM.
 - **Start with free options.** Parakeet (STT) + Ollama (LLM) gives you a fully functional setup at zero cost.
-- **Test connection before meetings.** Always click Test Connection after setting up a new provider to catch configuration issues early.
+- **Test connection before meetings.** Always click Test Connection after setting up a new provider to catch configuration issues early. **Test Model** and **Test Speech** go further: they show a real reply and what NexQ hears from you.
 - **Monitor usage for paid providers.** Cloud providers charge per use. Check your dashboard regularly to avoid unexpected costs.
 - **Groq has a free tier for the LLM.** Together with Parakeet for speech, it gives you fast answers without paying.
 

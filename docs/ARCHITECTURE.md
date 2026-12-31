@@ -51,10 +51,12 @@ flowchart LR
   TR -- "transcript_changed" --> FE[Windows: transcript as shown]
   FE -- "edit_live_transcript" --> TR
   TR --> SQL[(SQLite)]
-  ACC --> BUF[intelligence transcript buffer]
-  BUF --> QD[question detector] -- "question_detected" --> FE
-  FE -- "generate_assist" --> PB[prompt assembly + context / RAG]
-  BUF --> PB
+  STTR --> SEN[sentences]
+  SEN -- "Them" --> CLS[classifier: local LLM]
+  CLS --> Q[questions + answer queue] -- "live_question_queue" --> FE
+  Q --> PB[prompt assembly + context / RAG]
+  FE -- "generate_assist" --> PB
+  TR --> PB
   PB --> LLMR[LLM router] -- "llm_stream_*" --> FE
 ```
 
@@ -70,9 +72,16 @@ flowchart LR
 
 3. **Segmentation.** `pipeline/side/segment_accumulator.rs` merges partial results into paragraphs using the configurable pause threshold, and hands every line, interim or final, to its side's subscribers (`pipeline/side/subscribers.rs`): the live transcript, the intelligence engine and the live helpers.
 4. **Live transcript** (`src-tauri/src/transcript/`). The backend owns the running meeting's transcript and speakers; the windows only show them. `lines.rs` has the rules for interim and final lines, `people.rs` the names and voice matches, `mod.rs` who a line is shown as (the voice heard, then the user's corrections and joined people), and `saving.rs` what is saved and when. `live.rs` is the shared copy every side writes into. None of it knows about Tauri or the database: `commands/live_transcript_commands.rs` connects them. A window loads everything once with `get_live_transcript`, follows the numbered `transcript_changed` events (`src/lib/liveTranscript.ts` loads again when one was missed) and sends what the user does with the speakers as `edit_live_transcript`. A line is saved as soon as it is final, and again when it grows or goes to someone else. The speakers are saved when the meeting ends. If a line can't be saved then, the meeting stays open.
-5. **Intelligence** (`src-tauri/src/intelligence/`). `transcript_buffer.rs` keeps the rolling transcript; `question_detector.rs` emits `question_detected`; `context_scope.rs` resolves which part of the transcript an action uses; `context_builder.rs` and `prompt_templates.rs` assemble the prompt from the transcript, the active scenario (pushed by the frontend with `set_active_scenario`), loaded documents and RAG results. User actions (Assist, What to Say, Recap, Ask, summaries, action items and so on) all go through the `generate_assist` command.
-6. **LLM** (`src-tauri/src/llm/`). Providers implement a common streaming trait (`provider.rs`) behind a router (`llm/mod.rs`): OpenAI-compatible endpoints (`openai_compat.rs`, used for OpenAI, Groq, LM Studio and OpenRouter), Anthropic, Gemini (plus `gemini_cache.rs` for Gemini Context Cache), Ollama, and custom endpoints (`custom.rs`, SSE or NDJSON). Tokens stream to the UI as `llm_stream_start`, `llm_stream_token`, `llm_stream_thinking`, `llm_stream_sources`, `llm_stream_end` and `llm_stream_error`, scoped by request id so concurrent requests and cancellation (`cancel_generation`) stay separate.
-7. **Claude CLI provider** (`src-tauri/src/llm/cli_agent/`). Uses the user's own Claude subscription by running the local `claude` CLI as a persistent hidden child process speaking the stream-json protocol (`session.rs`, `protocol.rs`), with tools disabled (`command.rs`). `manager.rs` keeps warm per-meeting sessions and sends only transcript deltas; `detect.rs` finds the CLI and checks the login; `routing.rs` decides when to fall back. Status is reported through `agent_session_status` and `agent_fallback` events.
+5. **Questions** (`src-tauri/src/pipeline/`). `meeting.rs` turns both sides' speech into sentences with the talk before them. While Question Detection is on, the other side's sentences go to the classifier, a local model in Ollama or LM Studio, which gives each a category and says whether it continues the previous one. The model judges only the meaning; the code decides what follows from it.
+   - `questions/queue.rs` judges one sentence at a time and tells when the classifier stops answering. A failed call counts as "answer it": an extra answer is better than a missed question.
+   - `questions/list.rs` holds the meeting's questions, joins the pieces of a cut one and keeps the order of the answers.
+   - `commands/question_queue_commands.rs` runs the answers one after the other. What the user asks for goes first and stops an automatic answer, which is also limited to 10 s and 512 tokens. The windows only show the state they get with `live_question_queue`; `live_answer_finished` tells how an answer ended.
+   - `intelligence/interview.rs` has the categories and, for the built-in Interview scenario, what each one changes in the prompt: instructions, documents, earlier answers.
+
+   How to change the categories or the prompt is in [Changing how questions are found](contributing-question-detection.md).
+6. **Intelligence** (`src-tauri/src/intelligence/`). `context_scope.rs` resolves which part of the transcript an action uses; `context_builder.rs` and `prompt_templates.rs` assemble the prompt from the transcript, the active scenario (pushed by the frontend with `set_active_scenario`), loaded documents and RAG results. User actions (Assist, What to Say, Recap, Ask, summaries, action items and so on) all go through the `generate_assist` command. The old word-list detector (`question_detector.rs`, `question_packs.rs`) is no longer used.
+7. **LLM** (`src-tauri/src/llm/`). Providers implement a common streaming trait (`provider.rs`) behind a router (`llm/mod.rs`): OpenAI-compatible endpoints (`openai_compat.rs`, used for OpenAI, Groq, LM Studio and OpenRouter), Anthropic, Gemini (plus `gemini_cache.rs` for Gemini Context Cache), Ollama, and custom endpoints (`custom.rs`, SSE or NDJSON). Tokens stream to the UI as `llm_stream_start`, `llm_stream_token`, `llm_stream_thinking`, `llm_stream_sources`, `llm_stream_end` and `llm_stream_error`, scoped by request id so concurrent requests and cancellation (`cancel_generation`) stay separate.
+8. **Claude CLI provider** (`src-tauri/src/llm/cli_agent/`). Uses the user's own Claude subscription by running the local `claude` CLI as a persistent hidden child process speaking the stream-json protocol (`session.rs`, `protocol.rs`), with tools disabled (`command.rs`). `manager.rs` keeps warm per-meeting sessions and sends only transcript deltas; `detect.rs` finds the CLI and checks the login; `routing.rs` decides when to fall back. Status is reported through `agent_session_status` and `agent_fallback` events.
 
 ## Supporting subsystems
 
