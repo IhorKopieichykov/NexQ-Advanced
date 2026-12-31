@@ -10,7 +10,7 @@ import { actionNameForMode } from "./actionNames";
 import i18n from "../i18n";
 import type { GenerateAssistOptions, ImageAttachment, SelectionAbout, SourceToggles } from "./types";
 import { useConfigStore } from "../stores/configStore";
-import { isBusy, useStreamStore } from "../stores/streamStore";
+import { useStreamStore } from "../stores/streamStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 import { useDemoStore } from "../demo/demoStore";
 import { useMeetingStore } from "../stores/meetingStore";
@@ -25,8 +25,7 @@ export function actionLabel(mode: string): string {
 
 /**
  * Resolves once the answer has finished (or was stopped); rejects when it
- * couldn't start (the code "ai.generationRunning" when another answer is running). `requestId` lets the
- * caller name the request, to stop exactly this one later.
+ * couldn't start. `requestId` lets the caller name the request, to stop exactly this one later.
  */
 export async function runUserAction(
   mode: string,
@@ -52,13 +51,10 @@ export async function runUserAction(
   const meetingId = useDemoStore.getState().isDemoActive ? undefined : useMeetingStore.getState().activeMeeting?.id;
   const questionId = opts.questionId;
   const tracked = questionId ? useQuestionStore.getState().questions.find((question) => question.id === questionId) : undefined;
-  // The slot may still belong to the preceding request.
-  const busy = isBusy(stream);
 
   stream.setPending(mode, requestId, opts.sources, opts.about, { questionId, text: customQuestion });
-  // A one-off scope is used up by this action (not by a click the running
-  // stream will refuse).
-  if (!config.contextScopeSticky && setting.kind !== "default" && !busy) {
+  // A one-off scope is used up by this action.
+  if (!config.contextScopeSticky && setting.kind !== "default") {
     config.setContextScope({ ...setting, kind: "default" });
   }
 

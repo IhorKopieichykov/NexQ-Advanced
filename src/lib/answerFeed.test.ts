@@ -10,7 +10,7 @@ const finished = (requestId: string, questionId: string | null, status: LiveAnsw
 
 const feed = (input: Partial<FeedInput>) => buildFeed({
   questions: [], requests: [], answers: [], queue: null, responses: [],
-  running: [], ...input,
+  running: [], sent: [], ...input,
 });
 
 describe("buildFeed", () => {
@@ -42,9 +42,9 @@ describe("buildFeed", () => {
       questions: [question("a", 1), question("b", 2)],
       queue: {
         meeting_id: "m", classifier_down: false,
-        active: null,
+        active: [],
         questions: [question("a", 1), question("b", 2)],
-        waiting: ["b", "a"],
+        waiting: [{ question_id: "b", request_id: null }, { question_id: "a", request_id: null }],
       },
     });
     expect(cards.map((c) => [c.status, c.queuePosition])).toEqual([["Queued", 2], ["Queued", 1]]);
@@ -53,7 +53,7 @@ describe("buildFeed", () => {
   it("puts the queue's active request on its question before the stream starts", () => {
     const [card] = feed({
       questions: [question("a", 1)],
-      queue: { meeting_id: "m", classifier_down: false, questions: [question("a", 1)], waiting: [], active: { question_id: "a", request_id: "r1", automatic: true } },
+      queue: { meeting_id: "m", classifier_down: false, questions: [question("a", 1)], waiting: [], active: [{ question_id: "a", request_id: "r1", automatic: true }] },
     });
     expect(card.status).toBe("Generating");
     expect(card.attempts).toMatchObject([{ running: true, automatic: true }]);
@@ -69,6 +69,41 @@ describe("buildFeed", () => {
       ["Generating", [["r1", false]]],
       ["Generating", [["r2", false]]],
     ]);
+  });
+
+  const queue = (change: Partial<NonNullable<FeedInput["queue"]>>) =>
+    ({ meeting_id: "m", classifier_down: false, questions: [], waiting: [], active: [], ...change });
+
+  it("shows what the user asked for as waiting, with a card of its own when it is to no question", () => {
+    const cards = feed({
+      questions: [question("a", 1)],
+      requests: [{ requestId: "r1", mode: "Recap", at: 5 }, { requestId: "r2", mode: "Assist", questionId: "a", at: 6 }],
+      queue: queue({ waiting: [{ question_id: "a", request_id: "r2" }, { question_id: null, request_id: "r1" }] }),
+      running: ["r1", "r2"],
+      sent: ["r1", "r2"],
+    });
+    expect(cards.map((c) => [c.key, c.status, c.queuePosition, c.waiting?.request_id, c.attempts.length])).toEqual([
+      ["q:a", "Queued", 1, "r2", 0],
+      ["r:r1", "Queued", 2, "r1", 0],
+    ]);
+  });
+
+  it("shows a click only once the queue has it, so one that changes nothing never appears", () => {
+    const click = { requests: [{ requestId: "r1", mode: "Recap" as const, at: 5 }], running: ["r1"], sent: ["r1"] };
+    expect(feed({ ...click, queue: queue({}) })).toEqual([]);
+    const [card] = feed({ ...click, queue: queue({ active: [{ question_id: null, request_id: "r1", automatic: false }] }) });
+    expect(card).toMatchObject({ status: "Generating", attempts: [{ running: true, automatic: false }] });
+  });
+
+  it("shows every answer the queue has started", () => {
+    const cards = feed({
+      questions: [question("a", 1), question("b", 2)],
+      queue: queue({ active: [
+        { question_id: "a", request_id: "r1", automatic: true },
+        { question_id: "b", request_id: "r2", automatic: true },
+      ] }),
+    });
+    expect(cards.map((c) => [c.status, c.attempts[0].automatic])).toEqual([["Generating", true], ["Generating", true]]);
   });
 
   it("shows no card for a click that led to nothing", () => {

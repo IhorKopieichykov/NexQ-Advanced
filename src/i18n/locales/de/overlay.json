@@ -225,7 +225,6 @@
     "cancelFailed": "Das Erstellen konnte nicht abgebrochen werden",
     "generateFailed": "Die KI-Antwort konnte nicht erstellt werden",
     "sendFailed": "Die Frage konnte nicht gesendet werden",
-    "screenshotQueued": "Screenshot hinzugefügt. „Fragen“ öffnet sich, wenn diese Antwort fertig ist.",
     "help": {
       "Assist": "Beantwortet die letzte Frage oder das letzte Thema anhand des aktuellen Transkripts und Ihrer Dokumente.",
       "WhatToSay": "Schreibt in Ihren eigenen Worten, was Sie als Nächstes sagen könnten, bereit zum Vorlesen.",
@@ -234,7 +233,6 @@
       "Recap": "Fasst das Meeting bisher zusammen: Themen, Entscheidungen und Aufgaben.",
       "AskQuestion": "Öffnet ein Feld, in dem Sie Ihre eigene Frage eingeben. Sie können auch einen Screenshot einfügen oder anhängen.",
       "custom": "Führt Ihre eigene Aktion für das Meeting bisher aus.",
-      "stop": "Erneut klicken, um diese Antwort zu beenden.",
       "send": "Sendet Ihre Frage und alle angehängten Screenshots an die KI. Drücken Sie Enter zum Senden.",
       "close": "Schließt das Fragefeld, ohne zu senden. Drücken Sie Esc."
     },

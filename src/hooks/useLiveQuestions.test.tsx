@@ -24,12 +24,12 @@ vi.mock("../lib/ipc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/ipc")>()),
   sendLiveQuestions: vi.fn(async (id: string) => { backend.calls.push(`send ${id}`); }),
   queueLiveQuestion: vi.fn(() => Promise.resolve()),
-  unqueueLiveQuestion: vi.fn(() => Promise.resolve()),
+  unqueueLiveAnswer: vi.fn(() => Promise.resolve()),
 }));
 
 import { AIResponsePanel } from "../overlay/AIResponsePanel";
 import { useLiveQuestions } from "./useLiveQuestions";
-import { queueLiveQuestion, sendLiveQuestions, unqueueLiveQuestion } from "../lib/ipc";
+import { queueLiveQuestion, sendLiveQuestions, unqueueLiveAnswer } from "../lib/ipc";
 import { runUserAction } from "../lib/userAction";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 import { useConfigStore } from "../stores/configStore";
@@ -46,7 +46,7 @@ function Panel({ meetingId = "m" as string | null }) {
 }
 
 const snapshot = (change: Partial<LiveQuestionQueue> = {}): LiveQuestionQueue => ({
-  meeting_id: "m", questions: [{ id: "s1", text: "Why Rust?", asked_ms: 1 }], waiting: [], active: null, classifier_down: false, ...change,
+  meeting_id: "m", questions: [{ id: "s1", text: "Why Rust?", asked_ms: 1 }], waiting: [], active: [], classifier_down: false, ...change,
 });
 
 /** Opens the window and has the backend send `queue`. */
@@ -81,7 +81,7 @@ describe("the meeting's questions", () => {
   });
 
   it("are shown as the backend sends them: a replaced one goes away", async () => {
-    await show(snapshot({ waiting: ["s1"] }));
+    await show(snapshot({ waiting: [{ question_id: "s1", request_id: null }] }));
     expect(screen.getByText("Why Rust?")).toBeTruthy();
     expect(screen.getByText("Queued · 1")).toBeTruthy();
     act(() => backend.queue?.(snapshot({ questions: [{ id: "s2", text: "Why Rust and not Go?", asked_ms: 2 }] })));
@@ -106,9 +106,24 @@ describe("the meeting's questions", () => {
     await show(snapshot());
     fireEvent.click(screen.getByRole("button", { name: "Add to queue" }));
     expect(queueLiveQuestion).toHaveBeenCalledWith("m", "s1");
-    act(() => backend.queue?.(snapshot({ waiting: ["s1"] })));
+    act(() => backend.queue?.(snapshot({ waiting: [{ question_id: "s1", request_id: null }] })));
     fireEvent.click(screen.getByRole("button", { name: "Remove from queue" }));
-    expect(unqueueLiveQuestion).toHaveBeenCalledWith("m", "s1");
+    expect(unqueueLiveAnswer).toHaveBeenCalledWith("m", { question_id: "s1", request_id: null });
+  });
+
+  it("show what the user asked for in its place in the queue, and it can be taken back", async () => {
+    await show(snapshot());
+    const recap = { question_id: null, request_id: "mine" };
+    act(() => useStreamStore.getState().setPending("Recap", "mine"));
+    // The queue has not told of it yet.
+    expect(screen.queryByText("Recap")).toBeNull();
+    act(() => backend.queue?.(snapshot({ waiting: [recap, { question_id: "s1", request_id: null }] })));
+    expect(screen.getByText("Queued · 1")).toBeTruthy();
+    expect(screen.getByText("Queued · 2")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove from queue" })[1]);
+    expect(unqueueLiveAnswer).toHaveBeenCalledWith("m", recap);
+    act(() => backend.queue?.(snapshot({ active: [{ ...recap, request_id: "mine", automatic: false }] })));
+    expect(screen.getByText("Generating")).toBeTruthy();
   });
 
   it("show how the last attempt ended, and a failed one can be queued again", async () => {

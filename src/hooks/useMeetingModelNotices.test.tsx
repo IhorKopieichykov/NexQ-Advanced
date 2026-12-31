@@ -20,7 +20,7 @@ function detection(on: boolean) {
 }
 
 const classifierDown = (down: boolean) =>
-  useQuestionStore.getState().setQueue({ meeting_id: "m", questions: [], waiting: [], active: null, classifier_down: down });
+  useQuestionStore.getState().setQueue({ meeting_id: "m", questions: [], waiting: [], active: [], classifier_down: down });
 
 beforeEach(() => {
   useToastStore.setState({ toasts: [] });

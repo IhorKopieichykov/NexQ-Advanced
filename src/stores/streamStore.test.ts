@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { currentRequestId, isAnswering, isBusy, useStreamStore, RESPONSE_HISTORY_CAP } from "./streamStore";
+import { currentAnswer, isAnswering, useStreamStore, RESPONSE_HISTORY_CAP } from "./streamStore";
 import type { SourceActivity } from "../lib/types";
 
 const T0 = 1_700_000_000_000;
@@ -84,14 +84,14 @@ describe("streamStore: several answers at once", () => {
   });
 
   it("names the first one started where there is room for one", () => {
-    expect([currentRequestId(s()), isBusy(s()), isAnswering(s())]).toEqual([null, false, false]);
     s().setPending("Recap", "sent");
-    expect([currentRequestId(s()), isBusy(s()), isAnswering(s())]).toEqual(["sent", true, false]);
+    expect([currentAnswer(s()), isAnswering(s())]).toEqual([undefined, false]);
     start("first");
     start("second");
-    expect([currentRequestId(s()), isAnswering(s())]).toEqual(["first", true]);
+    expect(currentAnswer(s())).toBe(s().live.first);
+    expect(isAnswering(s())).toBe(true);
     s().endStream("first", 1);
-    expect(currentRequestId(s())).toBe("second");
+    expect(currentAnswer(s())).toBe(s().live.second);
   });
 
   it("does nothing for an answer that is not on its way", () => {

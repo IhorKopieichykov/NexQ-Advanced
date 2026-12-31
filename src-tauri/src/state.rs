@@ -57,6 +57,8 @@ pub struct AppState {
     pub stt: Option<Arc<Mutex<STTRouter>>>,
     pub llm: Option<Arc<Mutex<LLMRouter>>>,
     pub intelligence: Option<Arc<Mutex<IntelligenceEngine>>>,
+    /// The answers and summaries being written, to stop each by its request id.
+    pub generations: crate::intelligence::generations::Generations,
     pub context: Option<Arc<Mutex<ContextManager>>>,
     pub credentials: Option<Arc<Mutex<CredentialManager>>>,
     pub model_manager: Option<Arc<Mutex<ModelManager>>>,
@@ -228,6 +230,7 @@ impl AppState {
             stt: None,
             llm: None,
             intelligence: None,
+            generations: Default::default(),
             context: None,
             credentials: None,
             model_manager: None,

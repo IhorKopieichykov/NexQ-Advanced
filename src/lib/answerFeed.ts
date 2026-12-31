@@ -2,7 +2,7 @@
 // one per action that answers no question, oldest first.
 
 import type { RequestRecord } from "../stores/streamStore";
-import type { AIResponse, IntelligenceMode, LiveAnswerEvent, LiveQuestion, LiveQuestionQueue, QuestionStatus } from "./types";
+import type { AIResponse, IntelligenceMode, LiveAnswerEvent, LiveQuestion, LiveQuestionQueue, QuestionStatus, WaitingAnswer } from "./types";
 
 export interface FeedAttempt {
   requestId?: string;
@@ -24,7 +24,8 @@ export interface FeedCard {
   text?: string;
   attempts: FeedAttempt[];
   status?: QuestionStatus;
-  /** 1-based place among the waiting questions. */
+  /** What waits in the queue for this card, and its 1-based place there. */
+  waiting?: WaitingAnswer;
   queuePosition?: number;
 }
 
@@ -36,6 +37,8 @@ export interface FeedInput {
   responses: AIResponse[];
   /** The stream store's requests on their way, sent or streaming. */
   running: string[];
+  /** Those of them that were only sent. */
+  sent: string[];
 }
 
 export function buildFeed(input: FeedInput): FeedCard[] {
@@ -43,7 +46,11 @@ export function buildFeed(input: FeedInput): FeedCard[] {
   const records = new Map(requests.map((r) => [r.requestId, r]));
   const finished = new Map(answers.map((a) => [a.request_id, a]));
   const answered = new Map(responses.flatMap((r) => (r.request_id ? [[r.request_id, r] as const] : [])));
-  const active = queue?.active ?? null;
+  const active = new Map(queue?.active.map((a) => [a.request_id, a]));
+  const waiting = queue?.waiting ?? [];
+  const waitingRequests = new Set(waiting.flatMap((w) => w.request_id ?? []));
+  // A click is shown once the queue has it, which is at once: as an answer that starts, or as one that waits.
+  const unconfirmed = new Set(queue ? input.sent.filter((id) => !active.has(id)) : []);
 
   const cards = new Map<string, FeedCard>();
   const questionCards = new Map<string, FeedCard>();
@@ -54,15 +61,16 @@ export function buildFeed(input: FeedInput): FeedCard[] {
   }
 
   // Finished attempts in the order they ended, then the ones still on their way.
-  const requestIds = new Set([...finished.keys(), ...records.keys(), ...(active ? [active.request_id] : [])]);
+  const requestIds = new Set([...finished.keys(), ...records.keys(), ...active.keys()]);
   for (const requestId of requestIds) {
     const record = records.get(requestId);
     const answer = finished.get(requestId);
     const response = answered.get(requestId);
-    const started = active?.request_id === requestId ? active : null;
-    const running = !response && !answer && (!!started || input.running.includes(requestId));
+    const started = active.get(requestId);
+    const running = !response && !answer && (!!started || (input.running.includes(requestId) && !unconfirmed.has(requestId)));
     const error = answer?.error ?? record?.error;
-    if (!running && !response && !answer && !error) continue;
+    const waits = waitingRequests.has(requestId);
+    if (!running && !waits && !response && !answer && !error) continue;
 
     const questionId = record?.questionId ?? answer?.question_id ?? started?.question_id;
     let card = questionId ? questionCards.get(questionId) : undefined;
@@ -74,6 +82,7 @@ export function buildFeed(input: FeedInput): FeedCard[] {
       };
       cards.set(key, card);
     }
+    if (waits) continue;
     const status = running ? "Generating" : answer?.status ?? (error ? "Failed" : "Answered");
     card.attempts.push({ requestId, response, status, error, running, automatic: running && !!started?.automatic });
   }
@@ -87,15 +96,13 @@ export function buildFeed(input: FeedInput): FeedCard[] {
   }
 
   for (const card of cards.values()) {
-    const waiting = card.question
-      ? queue?.waiting.indexOf(card.question.id) ?? -1
-      : -1;
-    const running = card.attempts.some((a) => a.running)
-      || (!!card.question && active?.question_id === card.question.id);
-    if (running) card.status = "Generating";
-    else if (waiting >= 0) {
+    const place = waiting.findIndex((w) =>
+      card.question ? w.question_id === card.question.id : !!w.request_id && card.key === `r:${w.request_id}`);
+    if (card.attempts.some((a) => a.running)) card.status = "Generating";
+    else if (place >= 0) {
       card.status = "Queued";
-      card.queuePosition = waiting + 1;
+      card.waiting = waiting[place];
+      card.queuePosition = place + 1;
     } else card.status = card.attempts[card.attempts.length - 1]?.status;
   }
   return [...cards.values()].sort((a, b) => a.at - b.at);

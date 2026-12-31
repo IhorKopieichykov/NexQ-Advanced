@@ -2,8 +2,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ChevronRight, HelpCircle, Pin, PinOff } from "lucide-react";
 import { BubbleText, BubbleTitle, Tooltip, TruncatedText } from "../ui";
 import { useT } from "../i18n";
-import { useAutoAnswerRunning } from "../lib/autoAnswer";
-import { isBusy, useStreamStore } from "../stores/streamStore";
 import type { BriefSheet } from "../lib/types";
 import { askAboutTopic } from "./askAbout";
 import { CutText, FactList } from "./BriefFacts";
@@ -45,32 +43,23 @@ export function Fold({ open, children }: { open: boolean; children: ReactNode })
   );
 }
 
-/** Whether an answer the person asked for is being written now: a second question would be refused. */
-function useAskLocked(): boolean {
-  const streaming = useStreamStore(isBusy);
-  const autoRunning = useAutoAnswerRunning();
-  // An automatic answer gives way to what you ask for; an answer you asked for does not.
-  return streaming && !autoRunning;
-}
-
 /** "Pin" and "Ask about this" for one topic. */
 function CardActions({ sheet, pinned, onPin }: { sheet: BriefSheet; pinned: boolean; onPin: () => void }) {
   const t = useT("liveBrief");
-  const locked = useAskLocked();
   const [sending, setSending] = useState(false);
   const topic = sheet.now;
   const PinIcon = pinned ? PinOff : Pin;
   return (
     <div className="lb-actions">
-      <Tooltip content={locked ? t("help.askBusy") : t("help.ask")}>
+      <Tooltip content={sending ? t("help.askBusy") : t("help.ask")}>
         <button
           type="button"
           className="rs-tool rs-tool-solid lb-ask"
           aria-label={t("card.askLabel", { topic })}
           // Not `disabled`: a disabled button shows no hover help, and this one has something to say.
-          aria-disabled={locked || sending || undefined}
+          aria-disabled={sending || undefined}
           onClick={() => {
-            if (!locked && !sending) askAboutTopic(t, sheet, { onSending: setSending });
+            if (!sending) askAboutTopic(t, sheet, { onSending: setSending });
           }}
         >
           <HelpCircle className="h-3 w-3" aria-hidden />

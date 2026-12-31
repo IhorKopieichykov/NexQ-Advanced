@@ -69,13 +69,11 @@ describe("runUserAction", () => {
     expect((generateAssist.mock.calls[2][2] as { scope: unknown }).scope).toBeNull();
   });
 
-  it("a second press while the first is still sending keeps the first's progress and scope", async () => {
-    useConfigStore.setState({ contextScope: { kind: "minutes", minutes: 5 }, contextScopeSticky: false });
+  it("a second press while the first is on its way is a request of its own", async () => {
     useStreamStore.getState().setPending("Assist", "first");
-    generateAssist.mockRejectedValueOnce(new Error("Generation already in progress"));
-    await expect(runUserAction("Assist")).rejects.toThrow("already in progress");
-    expect(running()).toEqual(["first"]);
-    expect(useConfigStore.getState().contextScope).toEqual({ kind: "minutes", minutes: 5 });
+    await runUserAction("Recap");
+    expect(running()).toHaveLength(2);
+    expect(live("first").mode).toBe("Assist");
   });
 
   it("a request that fails after its stream started ends that stream with the error", async () => {

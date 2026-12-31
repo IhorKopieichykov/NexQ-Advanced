@@ -16,6 +16,7 @@ import type {
   ImportProviderOption, JobView, MediaInfo, StartImportRequest,
   TranscriptVersion, TranscriptVersionLine, TranscriptLineEdit, TranscriptEditStatus, RetranscribeInfo, StartRetranscribeRequest, SpeakersInfo,
   StatsReport, StatsLine, StatsPeriod,
+  WaitingAnswer,
 } from "./types";
 import type {
   McpAppId, McpChange, McpStatus,
@@ -440,11 +441,12 @@ export function queueLiveQuestion(meetingId: string, questionId: string) {
   return invoke<void>("queue_live_question", { meetingId, questionId });
 }
 
-export function unqueueLiveQuestion(meetingId: string, questionId: string) {
-  return invoke<void>("unqueue_live_question", { meetingId, questionId });
+/** The user takes what waits out of the queue. */
+export function unqueueLiveAnswer(meetingId: string, { question_id, request_id }: WaitingAnswer) {
+  return invoke<void>("unqueue_live_answer", { meetingId, questionId: question_id, requestId: request_id });
 }
 
-/** Stops the answer being generated; with `requestId`, only if that one is still running. */
+/** Stops this answer and no other; without `requestId`, the one asked for outside the running meeting. */
 export async function cancelGeneration(requestId?: string): Promise<void> {
   return invoke("cancel_generation", requestId ? { requestId } : {});
 }

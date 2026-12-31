@@ -5,11 +5,7 @@ import { requestToggles } from "../stores/assistSourcesStore";
 import type { ImageAttachment, SelectionAbout } from "./types";
 import { latestQuestion, useQuestionStore } from "../stores/questionStore";
 
-/** An automatic answer gives way to manually requested actions. */
-export function useAutoAnswerRunning(): boolean {
-  return useQuestionStore((s) => s.queue?.active?.automatic === true);
-}
-
+/** Asks for an answer. It goes before the questions that wait and stops nothing that runs. */
 export function runYourAction(
   mode: string, question?: string, images?: ImageAttachment[], about?: SelectionAbout, questionId?: string,
 ): Promise<void> {

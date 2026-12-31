@@ -254,17 +254,14 @@ describe("Ask about this", () => {
     expect(asked.calls.map((c) => c.question)).toEqual([expect.stringContaining("this topic from the meeting: Travel.")]);
   });
 
-  it("is off while an answer you asked for is being written, and says why", async () => {
+  it("asks also while another answer is being written", async () => {
     seed();
-    useStreamStore.getState().startStream("r1", { mode: "Assist", model: "m", provider: "p" });
+    useStreamStore.getState().startStream("r1", { mode: "Recap", model: "m", provider: "p" });
     render(<BriefPanel />);
     const button = screen.getByRole("button", { name: "Ask about this topic: Pricing" });
-    // not a disabled control (it would show no hover help): it says it is unavailable and does nothing
-    expect(button).toHaveAttribute("aria-disabled", "true");
-    await userEvent.hover(button);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("An answer is being written. Ask again when it is done.");
+    expect(button).not.toHaveAttribute("aria-disabled");
     await userEvent.click(button);
-    expect(asked.calls).toHaveLength(0);
+    expect(asked.calls).toHaveLength(1);
   });
 
   it("tells the person when the question could not be sent", async () => {

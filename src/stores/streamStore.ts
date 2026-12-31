@@ -113,17 +113,9 @@ interface StreamState {
 /** Whether an answer is being written, not only sent. */
 export const isAnswering = ({ running, live }: StreamState): boolean => running.some((id) => live[id].phase !== "sending");
 
-/** Whether anything is on its way. */
-export const isBusy = ({ running }: StreamState): boolean => running.length > 0;
-
-/** The answer to name where there is room for one: the first that was started, else the first sent. */
-export function currentRequestId({ running, live }: StreamState): string | null {
-  return running.find((id) => live[id].phase !== "sending") ?? running[0] ?? null;
-}
-
-export function currentAnswer(state: StreamState): LiveAnswer | null {
-  const id = currentRequestId(state);
-  return id ? state.live[id] : null;
+/** The answer to name where there is room for one: the first of those being written. */
+export function currentAnswer({ running, live }: StreamState): LiveAnswer | undefined {
+  return running.map((id) => live[id]).find((answer) => answer.phase !== "sending");
 }
 
 function newAnswer(mode: IntelligenceMode): LiveAnswer {

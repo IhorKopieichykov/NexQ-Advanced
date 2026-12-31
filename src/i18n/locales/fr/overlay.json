@@ -229,7 +229,6 @@
     "cancelFailed": "Impossible d'annuler la génération",
     "generateFailed": "Impossible de générer la réponse de l'IA",
     "sendFailed": "Impossible d'envoyer la question",
-    "screenshotQueued": "Capture d'écran ajoutée. La zone Demander s'ouvre quand cette réponse est terminée.",
     "help": {
       "Assist": "Répond à la dernière question ou au dernier sujet, d'après la transcription récente et vos documents.",
       "WhatToSay": "Rédige ce que vous pourriez dire ensuite, dans votre propre style, prêt à être lu à voix haute.",
@@ -238,7 +237,6 @@
       "Recap": "Résume la réunion jusqu'ici : sujets, décisions et tâches.",
       "AskQuestion": "Ouvre une zone où saisir votre propre question. Vous pouvez aussi coller ou joindre une capture d'écran.",
       "custom": "Lance votre propre action sur la réunion jusqu'ici.",
-      "stop": "Cliquez de nouveau pour arrêter cette réponse.",
       "send": "Envoie votre question, et les captures d'écran jointes, à l'IA. Appuyez sur Enter pour envoyer.",
       "close": "Ferme la zone de question sans l'envoyer. Appuyez sur Esc."
     },

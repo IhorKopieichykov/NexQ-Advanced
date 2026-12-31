@@ -1,6 +1,6 @@
 //! `LiveGate`: how a live answer keeps priority over every other AI run.
 //!
-//! Live code (`begin_generation`) calls [`LiveGate::enter`] and holds the
+//! Live code (`intelligence::generations`) calls [`LiveGate::enter`] and holds the
 //! returned [`LiveBusy`] until the answer is done. That is one atomic add and a
 //! `notify_waiters` (nobody is waiting in the common case): no lock, no await,
 //! no allocation, so a live answer never waits for the gate.

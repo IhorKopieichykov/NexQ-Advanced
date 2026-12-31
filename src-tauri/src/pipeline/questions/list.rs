@@ -23,11 +23,12 @@ use super::sentences::{normalized, went_on, Sentence};
 /// How many earlier answers go along with a question.
 const EARLIER_ANSWERS: usize = 5;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Progress {
     /// No answer was started.
     Open,
-    Answering,
+    /// By the answer of this request; an older one may still be ending.
+    Answering(String),
     /// An answer ended, however it went.
     Done,
 }
@@ -274,7 +275,7 @@ impl Questions {
     pub fn queue(&mut self, id: &str) {
         let waits = self.waiting.iter().any(|waiting| waiting == id);
         let mut questions = self.all.iter_mut();
-        let known = questions.find(|question| question.id == id && question.progress != Progress::Answering);
+        let known = questions.find(|question| question.id == id && !matches!(question.progress, Progress::Answering(_)));
         if let Some(question) = known.filter(|_| !waits) {
             question.by_user = true;
             self.waiting.push_back(id.to_string());
@@ -286,27 +287,27 @@ impl Questions {
         self.waiting.retain(|waiting| waiting != id);
     }
 
-    /// The next waiting question; its answer starts now.
-    pub fn start_next(&mut self) -> Option<HeardQuestion> {
+    /// The next waiting question; its answer starts now, as `request_id`.
+    pub fn start_next(&mut self, request_id: &str) -> Option<HeardQuestion> {
         let id = self.waiting.front()?.clone();
-        self.start(&id)
+        self.start(&id, request_id)
     }
 
-    /// The answer to this question starts now.
-    pub fn start(&mut self, id: &str) -> Option<HeardQuestion> {
+    /// The answer to this question starts now, as `request_id`.
+    pub fn start(&mut self, id: &str, request_id: &str) -> Option<HeardQuestion> {
         self.unqueue(id);
         let question = self.all.iter_mut().find(|question| question.id == id)?;
-        question.progress = Progress::Answering;
+        question.progress = Progress::Answering(request_id.into());
         question.text = question.newest();
         Some(question.clone())
     }
 
-    /// The answer to this question ended, however it went. `answer` is there
-    /// when it is whole. A question that went on meanwhile waits for its next
-    /// answer, and this one changes nothing.
-    pub fn finish(&mut self, id: &str, answer: Option<String>) {
+    /// This answer ended, however it went. `answer` is there when it is whole.
+    /// A question that went on meanwhile belongs to its next answer, waiting or
+    /// started, and this one changes nothing.
+    pub fn finish(&mut self, request_id: &str, answer: Option<String>) {
         let mut questions = self.all.iter_mut();
-        let answered = questions.find(|question| question.id == id && question.progress == Progress::Answering);
+        let answered = questions.find(|question| matches!(&question.progress, Progress::Answering(by) if by == request_id));
         if let Some(question) = answered {
             question.progress = Progress::Done;
             question.answer = answer.or(question.answer.take());
@@ -414,6 +415,12 @@ mod tests {
         questions.all().iter().map(|q| q.text.as_str()).collect()
     }
 
+    /// The answer to the question "s1" has the request "r1".
+    fn start_next(questions: &mut Questions) -> Option<HeardQuestion> {
+        let request_id = questions.waiting().next()?.replace('s', "r");
+        questions.start_next(&request_id)
+    }
+
     fn waiting(questions: &Questions) -> Vec<&str> {
         questions.waiting().collect()
     }
@@ -427,26 +434,26 @@ mod tests {
         assert_eq!(waiting(&questions), ["s1", "s3"]);
         assert_eq!(questions.latest().unwrap().asked_ms, 3_000);
 
-        assert_eq!(questions.start_next().unwrap().id, "s1");
-        assert_eq!(questions.start_next().unwrap().id, "s3");
-        assert!(questions.start_next().is_none());
+        assert_eq!(start_next(&mut questions).unwrap().id, "s1");
+        assert_eq!(start_next(&mut questions).unwrap().id, "s3");
+        assert!(start_next(&mut questions).is_none());
     }
 
     #[test]
     fn a_question_that_is_not_queued_is_the_users_to_queue() {
         let mut questions = Questions::default();
         questions.take(yes(1, "Why Rust?"), false);
-        assert!(questions.start_next().is_none());
+        assert!(start_next(&mut questions).is_none());
         questions.queue("s1");
         questions.queue("s1");
         questions.queue("unknown");
         assert_eq!(waiting(&questions), ["s1"]);
 
         // Not while it is answered; again once that ended.
-        questions.start("s1");
+        questions.start("s1", "r1");
         questions.queue("s1");
         assert!(waiting(&questions).is_empty());
-        questions.finish("s1", None);
+        questions.finish("r1", None);
         questions.queue("s1");
         assert_eq!(waiting(&questions), ["s1"]);
     }
@@ -481,10 +488,10 @@ mod tests {
     fn a_question_whose_answer_started_stays_as_it_is() {
         let mut questions = Questions::default();
         questions.take(failed(1, "So we are"), true);
-        questions.start_next();
+        start_next(&mut questions);
         assert!(!questions.take(no(1, "So we are ten."), true));
         assert!(!questions.take(yes(1, "So we are ten."), true));
-        questions.finish("s1", None);
+        questions.finish("r1", None);
         assert!(!questions.take(no(1, "So we are ten."), true));
         assert_eq!(texts(&questions), ["So we are"]);
     }
@@ -503,7 +510,7 @@ mod tests {
     fn a_piece_being_answered_stays_and_the_whole_question_is_answered_too() {
         let mut questions = Questions::default();
         questions.take(yes(1, "How would you test."), true);
-        questions.start_next();
+        start_next(&mut questions);
         questions.take(rest(2, "A service?", &[(1, "How would you test.")]), true);
         assert_eq!(texts(&questions), ["How would you test.", "How would you test A service?"]);
         assert_eq!(waiting(&questions), ["s2"]);
@@ -572,12 +579,12 @@ mod tests {
         let mut questions = Questions::default();
         for id in 1..=7 {
             questions.take(design(id, "Which tables?"), true);
-            questions.start_next();
-            questions.finish(&format!("s{id}"), (id != 6).then(|| format!("answer {id}")));
+            start_next(&mut questions);
+            questions.finish(&format!("r{id}"), (id != 6).then(|| format!("answer {id}")));
         }
         questions.take(yes(8, "What is ACID?"), true);
-        questions.start("s8");
-        questions.finish("s8", Some("Four rules.".into()));
+        questions.start("s8", "r8");
+        questions.finish("r8", Some("Four rules.".into()));
         questions.take(design(9, "Why?"), true);
 
         let answers = |id: &str| -> Vec<String> {
@@ -594,8 +601,8 @@ mod tests {
     fn questions_without_a_category_have_nothing_in_common() {
         let mut questions = Questions::default();
         questions.take(failed(1, "Why?"), true);
-        questions.start_next();
-        questions.finish("s1", Some("Because.".into()));
+        start_next(&mut questions);
+        questions.finish("r1", Some("Because.".into()));
         questions.take(failed(2, "How?"), true);
         assert!(questions.asking("s2").unwrap().earlier.is_empty());
     }
@@ -619,7 +626,7 @@ mod tests {
 
         let revision = questions.revise(&sentence(1, "Would you store the price and an offer?"));
         assert_eq!(revision, Revision { shown: true, growth: None, judge_again: false });
-        assert_eq!(questions.start_next().unwrap().text, "Would you store the price and an offer?");
+        assert_eq!(start_next(&mut questions).unwrap().text, "Would you store the price and an offer?");
     }
 
     #[test]
@@ -628,9 +635,9 @@ mod tests {
             let mut questions = Questions::default();
             questions.take(yes(1, "16."), true);
             questions.take(yes(2, "Why Rust?"), true);
-            questions.start_next();
+            start_next(&mut questions);
             if ended {
-                questions.finish("s1", Some("Old.".into()));
+                questions.finish("r1", Some("Old.".into()));
             }
             let longer = "16 Why did you leave?";
             assert!(questions.revise(&sentence(1, longer)).judge_again);
@@ -640,7 +647,7 @@ mod tests {
             assert!(questions.take(yes(1, longer), true));
             assert_eq!(texts(&questions), [longer, "Why Rust?"]);
             // The end of the first attempt leaves the next one alone.
-            questions.finish("s1", Some("Old.".into()));
+            questions.finish("r1", Some("Old.".into()));
             assert_eq!(waiting(&questions), ["s2", "s1"]);
             assert!(questions.asking("s2").unwrap().earlier.is_empty());
 
@@ -650,7 +657,7 @@ mod tests {
             assert!(!revision.judge_again);
             questions.take(yes(1, longer), true);
             assert_eq!(waiting(&questions), ["s2", "s1"]);
-            questions.start("s1");
+            questions.start("s1", "r1");
             assert!(!questions.take(yes(1, longer), true));
         }
     }
@@ -659,7 +666,7 @@ mod tests {
     fn a_correction_after_the_answer_started_changes_nothing() {
         let mut questions = Questions::default();
         questions.take(yes(1, "What did you do at Soft Blues."), true);
-        questions.start_next();
+        start_next(&mut questions);
         assert!(!questions.revise(&sentence(1, "What did you do at SoftBlues?")).judge_again);
         assert!(!questions.take(yes(1, "What did you do at SoftBlues?"), true));
         assert!(waiting(&questions).is_empty());
@@ -677,13 +684,31 @@ mod tests {
     fn an_answered_question_changes_when_it_is_answered_again() {
         let mut questions = Questions::default();
         questions.take(yes(1, "Would you store it?"), true);
-        questions.start_next();
+        start_next(&mut questions);
         let revision = questions.revise(&sentence(1, "Would you store it in one table?"));
         assert_eq!(revision, Revision { shown: false, growth: Some(Growth::Late), judge_again: true });
         assert_eq!(texts(&questions), ["Would you store it?"]);
-        questions.finish("s1", None);
+        questions.finish("r1", None);
         assert_eq!(texts(&questions), ["Would you store it?"]);
-        assert_eq!(questions.start("s1").unwrap().text, "Would you store it in one table?");
+        assert_eq!(questions.start("s1", "r1").unwrap().text, "Would you store it in one table?");
         assert_eq!(texts(&questions), ["Would you store it in one table?"]);
+    }
+
+    #[test]
+    fn an_older_answer_ending_late_leaves_the_newer_one_to_its_question() {
+        let mut questions = Questions::default();
+        questions.take(yes(1, "Would you store it?"), true);
+        questions.start("s1", "old");
+        questions.take(yes(1, "Would you store it in one table?"), true);
+        questions.start("s1", "new");
+        questions.finish("old", Some("No.".into()));
+        // Still being answered: not queued again, and the older words are no answer to it.
+        questions.queue("s1");
+        assert!(waiting(&questions).is_empty());
+        questions.take(yes(2, "And then?"), true);
+        assert!(questions.asking("s2").unwrap().earlier.is_empty());
+
+        questions.finish("new", Some("Two tables.".into()));
+        assert_eq!(questions.asking("s2").unwrap().earlier[0].answer, "Two tables.");
     }
 }

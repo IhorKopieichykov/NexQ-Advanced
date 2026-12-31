@@ -229,7 +229,6 @@
     "cancelFailed": "No se pudo cancelar la generación",
     "generateFailed": "No se pudo generar la respuesta de IA",
     "sendFailed": "No se pudo enviar la pregunta",
-    "screenshotQueued": "Captura de pantalla agregada. Preguntar se abre cuando termine esta respuesta.",
     "help": {
       "Assist": "Responde a la última pregunta o tema, usando la transcripción reciente y tus documentos.",
       "WhatToSay": "Escribe lo que podrías decir a continuación, con tu propia voz, listo para leerlo en voz alta.",
@@ -238,7 +237,6 @@
       "Recap": "Resume la reunión hasta ahora: temas, decisiones y tareas.",
       "AskQuestion": "Abre un cuadro donde escribes tu propia pregunta. También puedes pegar o adjuntar una captura de pantalla.",
       "custom": "Ejecuta tu propia acción sobre la reunión hasta ahora.",
-      "stop": "Haz clic de nuevo para detener esta respuesta.",
       "send": "Envía tu pregunta, y las capturas de pantalla adjuntas, a la IA. Pulsa Enter para enviar.",
       "close": "Cierra el cuadro de pregunta sin enviar. Pulsa Esc."
     },

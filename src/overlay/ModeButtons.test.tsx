@@ -43,9 +43,8 @@ function automaticAnswerRunning() {
   useStreamStore.getState().startStream("auto-1", { mode: "Assist", model: "m", provider: "p" });
   useQuestionStore.getState().setQueue({
     meeting_id: "meeting", classifier_down: false, questions: [], waiting: [],
-    active: { request_id: "auto-1", question_id: "line", automatic: true },
+    active: [{ request_id: "auto-1", question_id: "line", automatic: true }],
   });
-  vi.mocked(cancelGeneration).mockImplementation(async () => useStreamStore.getState().endStream("auto-1", 0));
 }
 
 beforeEach(() => {
@@ -140,44 +139,30 @@ describe("ModeButtons Ask box with a pasted image", () => {
     expect(sources).toEqual([`data:image/png;base64,${btoa("shot")}`]);
   });
 
-  it("says the Ask box opens later while the user's own answer is running, then shows the screenshot with the cursor in it", async () => {
+  it("opens the Ask box for a screenshot also while an answer is being written", async () => {
     const { deliverScreenshot } = await import("../lib/screenCapture");
     useStreamStore.getState().startStream("mine-1", { mode: "AskQuestion", model: "m", provider: "p" });
     render(<ModeButtons />);
     act(() => deliverScreenshot(new File(["shot"], "screen.png", { type: "image/png" })));
-    expect(useToastStore.getState().toasts).toEqual([
-      expect.objectContaining({ message: "Screenshot added. Ask opens when this answer finishes.", type: "info" }),
-    ]);
-    expect(screen.queryByLabelText("Ask a question")).toBeNull();
-
-    act(() => useStreamStore.getState().endStream("mine-1", 0));
     expect(await screen.findByRole("group", { name: "Attached images" })).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(input()));
+    expect(useToastStore.getState().toasts).toEqual([]);
   });
 
-  it("refuses a screenshot when the running Ask request holds every image slot, with no false 'added'", async () => {
-    const { deliverScreenshot } = await import("../lib/screenCapture");
-    let resolveAnswer!: () => void;
-    vi.mocked(runUserAction).mockImplementationOnce(() => new Promise<void>((resolve) => (resolveAnswer = resolve)));
+  it("sends a second question with its own images while the first is on its way", async () => {
+    vi.mocked(runUserAction).mockImplementation(() => new Promise<void>(() => {}));
     render(<ModeButtons />);
     openAsk();
-    fireEvent.change(input(), { target: { value: "what are these?" } });
     for (const name of ["a", "b", "c"]) await pasteImage(name);
     await waitFor(() => expect(chips()!.querySelectorAll("img")).toHaveLength(3));
     fireEvent.click(button(/^Send question/));
-    await waitFor(() => expect(runUserAction).toHaveBeenCalled());
 
-    useToastStore.setState({ toasts: [] });
-    act(() => deliverScreenshot(new File(["shot"], "screen.png", { type: "image/png" })));
-    const messages = useToastStore.getState().toasts.map((t) => t.message);
-    expect(messages).toEqual(["You can attach up to 3 images"]);
-    expect(messages.join()).not.toMatch(/Screenshot added/);
-
-    // Once the answer is in, its slots are free again.
-    await act(async () => resolveAnswer());
+    openAsk();
     expect(chips()).toBeNull();
-    act(() => deliverScreenshot(new File(["shot2"], "screen.png", { type: "image/png" })));
-    expect(await screen.findByRole("group", { name: "Attached images" })).toBeTruthy();
+    await pasteImage("d");
+    fireEvent.click(button(/^Send question/));
+    const sent = vi.mocked(runUserAction).mock.calls.map((call) => call[2]?.images?.map((image) => atob(image.data)));
+    expect(sent).toEqual([["a", "b", "c"], ["d"]]);
   });
 
   it("an empty box with an image sends the default question with the image", async () => {
@@ -454,32 +439,32 @@ describe("ModeButtons screenshot button", () => {
 });
 
 describe("ModeButtons while an answer runs", () => {
-  it("another action can be sent while an automatic answer is running", async () => {
-    automaticAnswerRunning();
-    render(<ModeButtons />);
-    const recap = button(/^Recap/);
-    expect(recap.disabled).toBe(false);
+  const yours = () => useStreamStore.getState().startStream("yours", { mode: "Recap", model: "m", provider: "p" });
 
-    fireEvent.click(recap);
-    await waitFor(() => expect(runUserAction).toHaveBeenCalledWith("Recap", undefined, expect.objectContaining({ sources: expect.any(Object) })));
+  it("every action can be asked for, whoever started the one that runs", async () => {
+    automaticAnswerRunning();
+    yours();
+    render(<ModeButtons />);
+    for (const name of [/^Assist/, /^Recap/, /^Short/]) fireEvent.click(button(name));
+    await waitFor(() => expect(vi.mocked(runUserAction).mock.calls.map(([mode]) => mode)).toEqual(["Assist", "Recap", "Shorten"]));
     expect(cancelGeneration).not.toHaveBeenCalled();
   });
 
-  it("the running action's own button still just stops it", async () => {
-    automaticAnswerRunning();
+  it("the Ask box opens and sends", async () => {
+    yours();
     render(<ModeButtons />);
-    fireEvent.click(button(/^Assist/));
-    await waitFor(() => expect(cancelGeneration).toHaveBeenCalled());
-    expect(runUserAction).not.toHaveBeenCalled();
+    fireEvent.click(button(/^Ask/));
+    fireEvent.change(screen.getByLabelText("Ask a question"), { target: { value: "Why?" } });
+    fireEvent.click(button(/^Send question/));
+    await waitFor(() => expect(runUserAction).toHaveBeenCalledWith("AskQuestion", "Why?", expect.anything()));
   });
 
-  it("an answer you asked for keeps the other actions locked", () => {
-    useStreamStore.getState().startStream("yours", { mode: "Assist", model: "m", provider: "p" });
+  it("shows which actions are on their way, and stops none: that is up to the cards", () => {
+    automaticAnswerRunning();
+    useStreamStore.getState().setPending("Recap", "waits");
     render(<ModeButtons />);
-    expect(button(/^Recap/).disabled).toBe(true);
-    fireEvent.click(button(/^Recap/));
-    expect(runUserAction).not.toHaveBeenCalled();
-    expect(cancelGeneration).not.toHaveBeenCalled();
+    expect([/^Assist/, /^Recap/, /^Short/].map((name) => button(name).getAttribute("aria-pressed"))).toEqual(["true", "true", "false"]);
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
   });
 });
 

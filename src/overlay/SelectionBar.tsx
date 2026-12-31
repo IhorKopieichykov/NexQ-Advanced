@@ -12,16 +12,14 @@ import { ActionTip } from "./ActionTip";
 import { MODE_ICONS } from "./ModeButtons";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 import { useConfigStore } from "../stores/configStore";
-import { isBusy, useStreamStore } from "../stores/streamStore";
 import { useTranscriptStore } from "../stores/transcriptStore";
-import { useAutoAnswerRunning } from "../lib/autoAnswer";
 import { modeHotkey } from "../lib/hotkeys";
 import { askAboutSelection, selectedLinesLabel, SELECTION_MODES } from "../lib/transcriptSelection";
 import type { IntelligenceMode } from "../lib/types";
 
 /** An action button of the bar: the look of the assistant's mode buttons. */
 const ACTION_BASE =
-  "flex items-center gap-1 rounded-lg px-2 py-1 text-meta font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-40";
+  "flex items-center gap-1 rounded-lg px-2 py-1 text-meta font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 const ACTION = `${ACTION_BASE} text-muted-foreground/60 hover:bg-accent/50 hover:text-foreground`;
 const ACTION_ON = `${ACTION_BASE} bg-info/10 text-info`;
 
@@ -29,10 +27,6 @@ export function SelectionBar({ count }: { count: number }) {
   const t = useT("overlay");
   const actions = useAIActionsStore((s) => s.configs.actions);
   const hotkeys = useConfigStore((s) => s.hotkeys);
-  const streaming = useStreamStore(isBusy);
-  const autoRunning = useAutoAnswerRunning();
-  // An automatic answer gives way to what you ask for; an answer you asked for does not.
-  const locked = streaming && !autoRunning;
   const [askOpen, setAskOpen] = useState(false);
   const [typed, setTyped] = useState("");
 
@@ -56,7 +50,7 @@ export function SelectionBar({ count }: { count: number }) {
   const clear = () => useTranscriptStore.getState().clearSelection();
 
   const send = () => {
-    if (locked || !typed.trim()) return;
+    if (!typed.trim()) return;
     const text = typed;
     if (askAboutSelection("AskQuestion", { typed: text, onFailed: (back) => setTyped((now) => now || back) })) {
       setTyped("");
@@ -90,7 +84,7 @@ export function SelectionBar({ count }: { count: number }) {
           }
         }}
       >
-        {askOpen && !locked && (
+        {askOpen && (
           <div className="flex items-center gap-1.5 rounded-lg border border-info/20 bg-info/5 px-2 py-1">
             <input
               type="text"
@@ -132,7 +126,6 @@ export function SelectionBar({ count }: { count: number }) {
                 <button
                   type="button"
                   onClick={() => askAboutSelection(mode)}
-                  disabled={locked}
                   aria-label={t("selectionBar.modeAria", { name })}
                   className={ACTION}
                 >
@@ -147,7 +140,6 @@ export function SelectionBar({ count }: { count: number }) {
               <button
                 type="button"
                 onClick={() => setAskOpen((open) => !open)}
-                disabled={locked}
                 aria-pressed={askOpen}
                 aria-label={t("selectionBar.askAria", { name: askName })}
                 className={askOpen ? ACTION_ON : ACTION}

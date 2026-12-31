@@ -1080,13 +1080,20 @@ export interface LiveQuestion {
   speakerKey?: string | null;
 }
 
+/** One that waits: a question for its automatic answer, or what the user asked for, which has a request already. */
+export interface WaitingAnswer {
+  question_id: string | null;
+  request_id: string | null;
+}
+
 export interface LiveQuestionQueue {
   meeting_id: string;
   /** Every question of the meeting, oldest first. */
   questions: LiveQuestion[];
-  /** Ids waiting for an automatic answer, the next one first. */
-  waiting: string[];
-  active: LiveAnswerRef | null;
+  /** The next one first. */
+  waiting: WaitingAnswer[];
+  /** The answers on their way, in the order they started. */
+  active: LiveAnswerRef[];
   /** The classifier is not answering: every sentence counts as a question. */
   classifier_down: boolean;
 }

@@ -19,10 +19,16 @@ pub(crate) fn queue_live_question(meeting_id: String, question_id: String, app: 
     state.live_answers.queue_question(&meeting_id, &question_id, &app);
 }
 
-/// The user takes a question out of the queue; an answer already running goes on.
+/// The user takes what waits out of the queue, named as `live_question_queue` names it.
 #[command]
-pub(crate) fn unqueue_live_question(meeting_id: String, question_id: String, app: AppHandle, state: State<'_, AppState>) {
-    state.live_answers.unqueue_question(&meeting_id, &question_id, &app);
+pub(crate) fn unqueue_live_answer(
+    meeting_id: String,
+    question_id: Option<String>,
+    request_id: Option<String>,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) {
+    state.live_answers.take_back(&meeting_id, question_id.as_deref(), request_id.as_deref(), &app);
 }
 
 /// Resolves when the answer has ended. `question_id` names the meeting's question the action answers.
@@ -37,8 +43,5 @@ pub(crate) async fn run_live_action(
     if state.intelligence.is_none() {
         return Err(UserError::not_ready());
     }
-    match state.live_answers.ask(&meeting_id, question_id, input, &app)? {
-        Some(ended) => ended.await.unwrap_or(Ok(())),
-        None => Ok(()),
-    }
+    state.live_answers.ask(&meeting_id, question_id, input, &app).await.unwrap_or(Ok(()))
 }

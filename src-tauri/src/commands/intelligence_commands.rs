@@ -6,6 +6,7 @@ use tauri::{command, AppHandle, Emitter, State};
 use crate::intelligence::action_config::{AllActionConfigs, InstructionPresets};
 use crate::intelligence::asked::Asked;
 use crate::intelligence::context_scope::{self, ResolvedScope, TranscriptWindow};
+use crate::intelligence::generations::Generation;
 use crate::intelligence::interview::{self, AnswerRules, Category};
 use crate::intelligence::{live_lines, selection};
 use crate::intelligence::{IntelligenceEngine, Written};
@@ -1236,7 +1237,7 @@ pub(crate) async fn run_assist(
     input: AssistInput,
     app_handle: AppHandle,
     state: &AppState,
-    live_claim: Option<(&str, crate::intelligence::GenerationGuard)>,
+    live: Option<(&str, Generation)>,
 ) -> Result<Option<Written>, UserError> {
     let AssistInput {
         mode,
@@ -1255,10 +1256,7 @@ pub(crate) async fn run_assist(
         heard_question,
         max_tokens,
     } = input;
-    let (meeting_id, claimed) = match live_claim {
-        Some((id, guard)) => (Some(id), Some(guard)),
-        None => (None, None),
-    };
+    let (meeting_id, live) = live.unzip();
     let (session_scope, epoch) = request_scope(state, past_meeting_id.as_deref());
     if let Some(id) = meeting_id {
         if session_scope != SessionScope::Live(id.to_owned()) {
@@ -1268,7 +1266,6 @@ pub(crate) async fn run_assist(
     let live_id = live_owner(&session_scope);
     let transcript_segments = transcript_segments
         .or_else(|| Some(state.live_transcript.of(live_id?)?.read(live_lines::to_json)));
-    // Read before the engine is locked: the answer queue takes the two locks the other way round.
     let latest_question = live_id
         .filter(|_| live_question_allowed(&mode, past_meeting_id.as_deref()))
         .and_then(|id| state.live_answers.latest(id));
@@ -1276,7 +1273,7 @@ pub(crate) async fn run_assist(
     // An action config of the user's own for the summary comes before it.
     let scenario_summary = crate::intelligence::prompt_templates::scenario_summary_prompt(&mode, summary_prompt.as_deref());
     // An automatic summary of a finished meeting runs beside the user's own
-    // questions: it does not take the foreground slot, so none of them is refused.
+    // questions: none of them is refused because of it.
     let background = background.unwrap_or(false) && mode == "MeetingSummary" && past_meeting_id.is_some();
     // A meeting kept out of AI: never in the background, and for the person's own click only after the window asked.
     private_assist_gate(state, past_meeting_id.as_deref(), background, confirm_private == Some(true))?;
@@ -1301,7 +1298,7 @@ pub(crate) async fn run_assist(
     let request_id = request_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
 
     // Extract what we need from the intelligence engine under its lock
-    let (generation_guard, cancel_token, action_config_snapshot, composed_instructions, presets) = {
+    let (action_config_snapshot, composed_instructions, presets) = {
         let intel = state
             .intelligence
             .as_ref()
@@ -1309,19 +1306,6 @@ pub(crate) async fn run_assist(
         let engine = intel
             .lock()
             .map_err(|_| UserError::busy())?;
-
-        // The guard releases the engine on every exit path (early returns included),
-        // and only once this function, and so `stream_completion`, has finished.
-        // It covers the Claude session path and the fallback alike.
-        let guard = if let Some(claimed) = claimed {
-            crate::intelligence::Claim::Foreground(claimed)
-        } else if background {
-            crate::intelligence::Claim::Background(engine.begin_background_generation(&request_id))
-        } else {
-            crate::intelligence::Claim::Foreground(
-                engine.begin_generation(&request_id).ok_or_else(|| UserError::new("ai.generationRunning"))?,
-            )
-        };
 
         // Look up per-action config
         let action_cfg = engine.get_action_config(&mode).cloned();
@@ -1336,10 +1320,16 @@ pub(crate) async fn run_assist(
         // Presets alone: in a Claude session the custom text is in the session prompt.
         let presets = compose_instructions(&all_configs.instruction_presets, "");
 
-        let cancel = guard.cancel_token();
-
-        (guard, cancel, (action_cfg, global_defaults), composed, presets)
+        ((action_cfg, global_defaults), composed, presets)
     };
+    // Held until this function, and so `stream_completion`, has finished, on every way
+    // out. It covers the Claude session path and the fallback alike.
+    let generation = match live {
+        Some(generation) => generation,
+        None if background => state.generations.begin_background(&request_id),
+        None => state.generations.begin_asked(&request_id).ok_or_else(|| UserError::new("ai.generationRunning"))?,
+    };
+    let cancel_token = generation.cancel_token();
 
     if cancel_token.is_cancelled() {
         return Ok(None);
@@ -1453,8 +1443,8 @@ pub(crate) async fn run_assist(
         };
         match run_session_assist(state, &app_handle, key.clone(), make_req).await {
             SessionOutcome::Done(result) => {
-                // Release the engine only now that the stream has fully stopped.
-                drop(generation_guard);
+                // Over only now that the stream has fully stopped.
+                drop(generation);
                 return result.map(|answer| answer.map(|answer| Written { text: answer.turn.text, truncated: false })).map_err(UserError::from);
             }
             // `run_session_assist` already fell back; kept for completeness.
@@ -1503,7 +1493,7 @@ pub(crate) async fn run_assist(
             },
             &message,
         );
-        drop(generation_guard);
+        drop(generation);
         return Err(UserError::from(message));
     }
 
@@ -1732,56 +1722,51 @@ pub(crate) async fn run_assist(
     )
     .await;
 
-    // Release the engine only now that the stream has fully stopped.
-    drop(generation_guard);
+    // Over only now that the stream has fully stopped.
+    drop(generation);
 
     result.map_err(UserError::from)
 }
 
-/// Stops the answer being generated. With `request_id`, only that answer: if
-/// another one is running instead, it is left alone.
+/// Stops an answer. Without `request_id`, the one asked for outside the running meeting.
 #[command]
 pub async fn cancel_generation(
     request_id: Option<String>,
     app_handle: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), UserError> {
-    let intel = state
-        .intelligence
-        .as_ref()
-        .ok_or_else(UserError::not_ready)?;
-
-    let engine = intel
-        .lock()
-        .map_err(|_| UserError::busy())?;
-
-    // Only sets the flag: providers stop at the next chunk and the generation guard is
-    // released when `generate_assist` returns. The cancelled end event is emitted here so
-    // the UI settles immediately, tagged with the in-flight request id.
-    let in_flight = match request_id.as_deref() {
-        Some(id) => engine.cancel_request(id),
-        None => engine.cancel(),
-    };
-    drop(engine);
-
-    emit_cancelled(&app_handle, in_flight);
-    log::info!("Generation cancelled");
+    match request_id {
+        Some(id) => stop_generation(&state, &app_handle, &id),
+        None => {
+            if let Some(id) = state.generations.stop_asked() {
+                emit_cancelled(&app_handle, id);
+            }
+        }
+    }
     Ok(())
 }
 
-pub(crate) fn emit_cancelled(app_handle: &AppHandle, in_flight: Option<String>) {
-    if let Some(request_id) = in_flight {
-        let _ = app_handle.emit(
-            "llm_stream_end",
-            StreamEndPayload {
-                total_tokens: 0,
-                latency_ms: 0,
-                request_id: Some(request_id),
-                cancelled: true,
-                usage: None,
-            },
-        );
+/// Stops one answer and no other. Only sets the flag: the provider stops at the next
+/// chunk, and the generation is over when its stream is.
+pub(crate) fn stop_generation(state: &AppState, app: &AppHandle, request_id: &str) {
+    if state.generations.stop(request_id) {
+        emit_cancelled(app, request_id.into());
     }
+}
+
+/// The end of a stopped answer, told at once so the windows settle immediately.
+fn emit_cancelled(app_handle: &AppHandle, request_id: String) {
+    log::info!("Generation {request_id} cancelled");
+    let _ = app_handle.emit(
+        "llm_stream_end",
+        StreamEndPayload {
+            total_tokens: 0,
+            latency_ms: 0,
+            request_id: Some(request_id),
+            cancelled: true,
+            usage: None,
+        },
+    );
 }
 
 #[command]

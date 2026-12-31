@@ -1,12 +1,13 @@
 //! Which answer runs now: the next one is taken from the meeting's queue as soon
-//! as it may start. The classifier's verdicts and the user's clicks come in here.
+//! as there is room, and runs on its own from then on. The classifier's verdicts
+//! and the user's clicks come in here.
 
 use std::sync::{Arc, Mutex, Once};
 
 use tauri::{AppHandle, Manager};
 use tokio::sync::{oneshot, Notify};
 
-use crate::commands::intelligence_commands::{emit_cancelled, AssistInput};
+use crate::commands::intelligence_commands::{stop_generation, AssistInput};
 use crate::pipeline::questions::list::{Asking, Growth};
 use crate::pipeline::questions::queue::{Classified, Outbox};
 use crate::pipeline::questions::sentences::Sentence;
@@ -14,30 +15,26 @@ use crate::pipeline::trace;
 use crate::state::AppState;
 use crate::user_error::UserError;
 
-use super::queue::{ManualAnswer, MeetingQueue};
+use super::queue::MeetingQueue;
 use super::run::Work;
 
-/// Ends when the answer the user asked for does.
-type Asked = oneshot::Receiver<Result<(), UserError>>;
+/// Told when the answer the user asked for ends; closed when it is taken back
+/// or was on its way already.
+type Ended = oneshot::Receiver<Result<(), UserError>>;
 
 #[derive(Default)]
 pub(crate) struct LiveAnswers {
     meeting: Mutex<Option<MeetingQueue>>,
     changed: Notify,
-    worker: Once,
+    dispatcher: Once,
 }
 
 impl LiveAnswers {
     /// The questions of a new meeting; its classifier's verdicts go to what this returns.
     pub(crate) fn start_meeting(&self, id: &str, auto_answer: bool, app: &AppHandle) -> Arc<dyn Outbox> {
         if let Ok(mut meeting) = self.meeting.lock() {
-            *meeting = Some(MeetingQueue {
-                id: id.to_owned(),
-                enabled: auto_answer,
-                ..Default::default()
-            });
+            *meeting = Some(MeetingQueue::new(id, auto_answer));
         }
-        self.changed.notify_one();
         Arc::new(AnswerQueue { app: app.clone(), meeting_id: id.to_owned() })
     }
 
@@ -56,15 +53,12 @@ impl LiveAnswers {
         self.with_meeting(id, |queue| queue.questions.asking(&queue.questions.latest()?.id))?
     }
 
+    /// Stops what runs and forgets what waits.
     pub(crate) fn end_meeting(&self, id: &str, state: &AppState, app: &AppHandle) {
-        if let Ok(mut meeting) = self.meeting.lock() {
-            if meeting.as_ref().is_some_and(|queue| queue.id == id) {
-                if let Some(active) = meeting.take().and_then(|queue| queue.active) {
-                    cancel(state, app, &active.request_id);
-                }
-            }
+        let ended = self.meeting.lock().ok().and_then(|mut meeting| meeting.take_if(|queue| queue.id == id));
+        for request_id in ended.iter().flat_map(MeetingQueue::running) {
+            stop_generation(state, app, request_id);
         }
-        self.changed.notify_one();
     }
 
     /// Has the windows told everything about the questions.
@@ -81,72 +75,25 @@ impl LiveAnswers {
         self.wake(app);
     }
 
-    /// The user takes a question out of the queue; an answer already running goes on.
-    pub(crate) fn unqueue_question(&self, meeting_id: &str, question_id: &str, app: &AppHandle) {
+    /// The user takes what waits out of the queue; an answer already running goes on.
+    pub(crate) fn take_back(&self, meeting_id: &str, question_id: Option<&str>, request_id: Option<&str>, app: &AppHandle) {
         self.with_meeting(meeting_id, |queue| {
-            queue.questions.unqueue(question_id);
+            queue.take_back(question_id, request_id);
             queue.publish(app);
         });
     }
 
     /// The user asks for an answer; `question_id` names the meeting's question it is to.
-    /// What it returns ends with the answer. `None`: that question is being answered already.
-    pub(crate) fn ask(
-        &self,
-        meeting_id: &str,
-        question_id: Option<String>,
-        mut input: AssistInput,
-        app: &AppHandle,
-    ) -> Result<Option<Asked>, UserError> {
-        let state = app.state::<AppState>();
-        let (send, receive) = oneshot::channel();
-        input
-            .request_id
-            .get_or_insert_with(|| uuid::Uuid::new_v4().to_string());
-        let accepted = self
-            .with_meeting(meeting_id, |queue| {
-                if let Some(id) = &question_id {
-                    let answering = queue
-                        .active
-                        .as_ref()
-                        .is_some_and(|active| active.question_id.as_ref() == Some(id));
-                    if answering {
-                        return Ok(false);
-                    }
-                    // The card may show a question a longer one has replaced since: its words still count.
-                    let clicked = input.custom_question.take().map(|text| Asking { text, category: None, earlier: Vec::new() });
-                    input.heard_question = queue.questions.asking(id).or(clicked);
-                }
-                let foreground_id = state
-                    .intelligence
-                    .as_ref()
-                    .and_then(|engine| engine.lock().ok()?.foreground_request_id());
-                let busy = foreground_id.is_some();
-                // Other live actions retain their existing ability to interrupt Auto-Answer.
-                if input.mode != "Assist"
-                    && (queue.manual.is_some()
-                        || busy && !queue.active.as_ref().is_some_and(|active| active.automatic))
-                {
-                    return Err(UserError::new("ai.generationRunning"));
-                }
-                if let Some(id) = foreground_id {
-                    cancel(&state, app, &id);
-                }
-                if let Some(previous) = queue.manual.replace(ManualAnswer {
-                    question_id,
-                    input,
-                    completion: send,
-                }) {
-                    let _ = previous.completion.send(Ok(()));
-                }
-                Ok(true)
-            })
-            .transpose()?
-            .unwrap_or(false);
-        if accepted {
-            self.wake(app);
-        }
-        Ok(accepted.then_some(receive))
+    pub(crate) fn ask(&self, meeting_id: &str, question_id: Option<String>, input: AssistInput, app: &AppHandle) -> Ended {
+        let (completion, ended) = oneshot::channel();
+        self.with_meeting(meeting_id, |queue| {
+            // One that starts at once is told of when it does.
+            if queue.ask(question_id, input, completion) && !queue.has_room() {
+                queue.publish(app);
+            }
+        });
+        self.wake(app);
+        ended
     }
 
     pub(super) fn with_meeting<T>(&self, id: &str, f: impl FnOnce(&mut MeetingQueue) -> T) -> Option<T> {
@@ -154,21 +101,36 @@ impl LiveAnswers {
         meeting.as_mut().filter(|queue| queue.id == id).map(f)
     }
 
-    fn wake(&self, app: &AppHandle) {
-        self.worker.call_once(|| {
-            tauri::async_runtime::spawn(drive(app.clone()));
+    /// Something may start now: a question came, or an answer made room.
+    pub(super) fn wake(&self, app: &AppHandle) {
+        self.dispatcher.call_once(|| {
+            tauri::async_runtime::spawn(dispatch(app.clone()));
         });
         self.changed.notify_one();
     }
 
-    fn take_work(&self, state: &AppState, app: &AppHandle) -> Option<Work> {
+    fn next(&self, state: &AppState, app: &AppHandle) -> Option<Work> {
         let mut meeting = self.meeting.lock().ok()?;
         let queue = meeting.as_mut()?;
-        let engine = state.intelligence.as_ref()?.lock().ok()?;
-        let work = queue.claim_next(&engine)?;
-        drop(engine);
+        let next = queue.next()?;
+        let work = Work {
+            meeting_id: queue.id.clone(),
+            generation: state.generations.begin_live(&next.active.request_id),
+            next,
+        };
         queue.publish(app);
         Some(work)
+    }
+}
+
+/// Starts every answer there is room for. None of them waits for another.
+async fn dispatch(app: AppHandle) {
+    let state = app.state::<AppState>();
+    loop {
+        while let Some(work) = state.live_answers.next(&state, &app) {
+            tauri::async_runtime::spawn(work.run(app.clone()));
+        }
+        state.live_answers.changed.notified().await;
     }
 }
 
@@ -183,11 +145,11 @@ impl Outbox for AnswerQueue {
         let state = self.app.state::<AppState>();
         state.live_answers.with_meeting(&self.meeting_id, |queue| {
             let (changed, outdated) = queue.take(classified);
-            if let Some(request_id) = outdated {
+            for request_id in outdated {
                 log::info!("The running answer is stopped: its question went on");
-                cancel(&state, &self.app, &request_id);
+                stop_generation(&state, &self.app, &request_id);
             }
-            trace::gauge("answer queue", queue.questions.waiting().count());
+            trace::gauge("answer queue", queue.waiting().count());
             if changed {
                 queue.publish(&self.app);
             }
@@ -223,36 +185,3 @@ impl Outbox for AnswerQueue {
         });
     }
 }
-
-/// Works the queue off, one answer after the other.
-async fn drive(app: AppHandle) {
-    let state = app.state::<AppState>();
-    let service = &state.live_answers;
-    let Some(released) = state.intelligence.as_ref().and_then(|engine| {
-        engine
-            .lock()
-            .ok()
-            .map(|engine| engine.foreground_released())
-    }) else {
-        return;
-    };
-    loop {
-        let Some(work) = service.take_work(&state, &app) else {
-            tokio::select! {
-                _ = service.changed.notified() => {},
-                _ = released.notified() => {},
-            }
-            continue;
-        };
-        work.run(app.clone()).await;
-    }
-}
-
-pub(super) fn cancel(state: &AppState, app: &AppHandle, id: &str) {
-    let in_flight = state
-        .intelligence
-        .as_ref()
-        .and_then(|engine| engine.lock().ok()?.cancel_request(id));
-    emit_cancelled(app, in_flight);
-}
-

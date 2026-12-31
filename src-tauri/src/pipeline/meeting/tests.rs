@@ -486,7 +486,7 @@ async fn what_the_classifier_picks_waits_for_an_answer_whole() {
     model.assert_idle().await;
 
     let mut questions = answers.questions.lock().unwrap();
-    let mut next = || questions.start_next().map(|question| question.text);
+    let mut next = || questions.start_next("r").map(|question| question.text);
     assert_eq!(next().as_deref(), Some("How would you test A service?"));
     assert_eq!(next().as_deref(), Some("Why Rust?"), "a failure is not a no");
     assert_eq!(next(), None);
@@ -506,6 +506,6 @@ async fn a_question_that_went_on_while_it_waited_is_answered_whole() {
     them.report(ended("Would you store the initial price and the final offer?"));
     model.assert_idle().await;
 
-    let next = answers.questions.lock().unwrap().start_next().unwrap();
+    let next = answers.questions.lock().unwrap().start_next("r").unwrap();
     assert_eq!(next.text, "Would you store the initial price and the final offer?");
 }

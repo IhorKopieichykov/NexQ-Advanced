@@ -7,7 +7,7 @@ import { noRemoteImages } from "../lib/answerMarkdown";
 import { pastActionName } from "../lib/actionNames";
 import { runYourAction } from "../lib/autoAnswer";
 import { backendTextNow } from "../lib/backendMessage";
-import { cancelGeneration, queueLiveQuestion, unqueueLiveQuestion } from "../lib/ipc";
+import { cancelGeneration, queueLiveQuestion, unqueueLiveAnswer } from "../lib/ipc";
 import { revealSelection, selectedLinesLabel } from "../lib/transcriptSelection";
 import type { AIResponse, LiveQuestion, StreamSource } from "../lib/types";
 import { useAIActionsStore } from "../stores/aiActionsStore";
@@ -59,10 +59,11 @@ export const AnswerCard = memo(function AnswerCard({
 }: AnswerCardProps) {
   const t = useT("overlay");
   const actions = useAIActionsStore((s) => s.configs.actions);
-  const { question, status, attempts } = card;
+  const { question, status, attempts, waiting } = card;
   const modeName = pastActionName(actions, card.mode, t);
   const title = question?.text ?? (card.text ? `${modeName}: ${card.text}` : modeName);
-  const running = attempts.find((a) => a.running);
+  // A stopped attempt may still be ending beside the one that replaced it.
+  const running = [...attempts].reverse().find((a) => a.running);
 
   // A pick among the attempts lasts until the next attempt.
   const [pick, setPick] = useState<{ index: number; count: number } | null>(null);
@@ -73,7 +74,8 @@ export const AnswerCard = memo(function AnswerCard({
   const statusText = () => {
     switch (status) {
       case "Queued":
-        return paused ? t("questions.paused") : t("questions.queuedAt", { position: card.queuePosition ?? 1 });
+        // What you asked for yourself is answered also while Auto-Answer is off.
+        return paused && !waiting?.request_id ? t("questions.paused") : t("questions.queuedAt", { position: card.queuePosition ?? 1 });
       case "Generating": return t("questions.generating");
       case "Answered": return t("questions.answered");
       case "Failed": return t("questions.failed");
@@ -88,15 +90,16 @@ export const AnswerCard = memo(function AnswerCard({
       showToast(t("questions.generateFailed"), "error");
     });
   };
-  const toggleQueue = (asked: LiveQuestion) => {
+  const canQueue = !!waiting || (!!question && status !== "Generating" && status !== "Answered");
+  const toggleQueue = () => {
     if (!meetingId) return;
-    const change = status === "Queued" ? unqueueLiveQuestion : queueLiveQuestion;
-    change(meetingId, asked.id).catch(() => showToast(t("questions.queueFailed"), "error"));
+    const change = waiting ? unqueueLiveAnswer(meetingId, waiting) : question && queueLiveQuestion(meetingId, question.id);
+    change?.catch(() => showToast(t("questions.queueFailed"), "error"));
   };
   const stop = () => {
     cancelGeneration(running?.requestId).catch(() => showToast(t("modeButtons.cancelFailed"), "error"));
   };
-  const queueLabel = t(status === "Queued" ? "questions.removeFromQueue" : "questions.addToQueue");
+  const queueLabel = t(waiting ? "questions.removeFromQueue" : "questions.addToQueue");
   const tint = status === "Generating" ? "bg-primary/5" : question ? "bg-info/5" : "bg-card/20";
   const edge = status === "Generating" ? "border-primary/30" : question ? "border-info/10" : "border-border/20";
   const open = expanded && !!shown;
@@ -141,10 +144,10 @@ export const AnswerCard = memo(function AnswerCard({
                 </button>
               </Tooltip>
             )}
-            {question && meetingId && status !== "Generating" && status !== "Answered" && (
+            {meetingId && canQueue && (
               <Tooltip content={queueLabel}>
-                <button type="button" onClick={() => toggleQueue(question)} aria-label={queueLabel} className={ICON_BUTTON}>
-                  {status === "Queued"
+                <button type="button" onClick={toggleQueue} aria-label={queueLabel} className={ICON_BUTTON}>
+                  {waiting
                     ? <ListMinus className="h-3.5 w-3.5" aria-hidden="true" />
                     : <ListPlus className="h-3.5 w-3.5" aria-hidden="true" />}
                 </button>

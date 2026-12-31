@@ -34,8 +34,6 @@ export function askPlaceholder(canAttach: boolean): string {
 export function useAskImages() {
   const t = useT("images");
   const [images, setImages] = useState<ImageAttachment[]>([]);
-  // A request with these images is on its way: they aren't shown meanwhile.
-  const [sending, setSending] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const canAttach = useConfigStore((s) => canAttachImages(s));
   // Selected as plain strings: an object built per call would never compare equal.
@@ -107,15 +105,18 @@ export function useAskImages() {
     setAnnouncement(t("ask.removed"));
   }, [t]);
 
-  /**
-   * Drops the images that were just sent (by identity) and frees their slots;
-   * one attached while the request was on its way stays.
-   */
-  const removeSent = useCallback((sent: ImageAttachment[]) => {
-    if (sent.length === 0) return;
+  /** These are on their way with a question: the box is free for the next one. */
+  const take = useCallback((sent: ImageAttachment[]) => {
     count.current = Math.max(0, count.current - sent.length);
     setImages((prev) => prev.filter((image) => !sent.includes(image)));
     setAnnouncement("");
+  }, []);
+
+  /** Their question could not be sent: they come back, as many as there is room for by now. */
+  const giveBack = useCallback((unsent: ImageAttachment[]) => {
+    const kept = unsent.slice(0, MAX_IMAGES - count.current);
+    count.current += kept.length;
+    setImages((prev) => [...kept, ...prev]);
   }, []);
 
   const clear = useCallback(() => {
@@ -124,7 +125,7 @@ export function useAskImages() {
     setAnnouncement("");
   }, []);
 
-  return { images, sending, setSending, canAttach, note: noteText ? { text: noteText, tone: noteTone } : null, announcement, onPaste, attach, remove, removeSent, clear };
+  return { images, canAttach, note: noteText ? { text: noteText, tone: noteTone } : null, announcement, onPaste, attach, remove, take, giveBack, clear };
 }
 
 /**

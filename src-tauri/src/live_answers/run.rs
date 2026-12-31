@@ -7,20 +7,20 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Listener, Manager};
 
-use crate::commands::intelligence_commands::{run_assist, AssistInput};
+use crate::commands::intelligence_commands::{run_assist, stop_generation};
 use crate::intelligence::interview::kept_answer;
-use crate::intelligence::{GenerationGuard, Written};
+use crate::intelligence::generations::Generation;
+use crate::intelligence::Written;
 use crate::pipeline::trace::{self, Ending};
 use crate::state::AppState;
 use crate::user_error::UserError;
 
-use super::dispatcher::cancel;
-use super::queue::{ActiveAnswer, Completion};
+use super::queue::{ActiveAnswer, Next};
 
 /// How long an automatic answer may run, from the moment its question is taken
 /// from the queue. What still arrives does not make it longer.
 const ANSWER_TIME_LIMIT: Duration = Duration::from_secs(10);
-/// How long a stopped answer gets to end by itself.
+/// How long a stopped answer gets to end by it
 const STOP_GRACE: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -44,46 +44,44 @@ struct FinishedAnswer<'a> {
 /// An answer the queue has started.
 pub(super) struct Work {
     pub meeting_id: String,
-    pub active: ActiveAnswer,
-    pub input: AssistInput,
-    pub completion: Option<Completion>,
-    pub by_hand: bool,
-    pub guard: GenerationGuard,
+    pub next: Next,
+    pub generation: Generation,
 }
 
 impl Work {
     pub async fn run(self, app: AppHandle) {
+        let Work { meeting_id, next: Next { active, input, completion, by_hand }, generation } = self;
         let state = app.state::<AppState>();
         let service = &state.live_answers;
-        let token = self.guard.cancel_token();
+        let token = generation.cancel_token();
         // Only what Assist answers is an answer to the question.
-        let assists = self.input.mode == "Assist";
+        let assists = input.mode == "Assist";
         let trace = trace::Answer::begin();
-        let question = self.active.question_id.as_deref().unwrap_or("(none)");
+        let question = active.question_id.as_deref().unwrap_or("(none)");
         let times = question.strip_prefix('s').and_then(|id| id.parse().ok()).map(trace::sentence);
-        let words = follow(&app, &self.active, trace.clone());
-        let waiting = service.with_meeting(&self.meeting_id, |queue| queue.questions.waiting().map(str::to_owned).collect::<Vec<_>>());
+        let words = follow(&app, &active, trace.clone());
+        let waiting = service.with_meeting(&meeting_id, |queue| queue.waiting().map(|waiting| waiting.name().to_owned()).collect::<Vec<_>>());
         let waiting = waiting.unwrap_or_default();
         trace::gauge("answer queue", waiting.len());
         log::info!(
             "Question {question}: its answer starts ({}, {}), {} more waiting {waiting:?}",
-            self.input.mode, if self.active.automatic { "automatic" } else { "by hand" }, waiting.len()
+            input.mode, if active.automatic { "automatic" } else { "by hand" }, waiting.len()
         );
-        if let Some(heard) = &self.input.heard_question {
+        if let Some(heard) = &input.heard_question {
             log::debug!("Question {question} asks: {} | category {:?}, {} earlier answers go along", heard.text, heard.category, heard.earlier.len());
         }
         let answer = run_assist(
-            self.input,
+            input,
             app.clone(),
             &state,
-            Some((&self.meeting_id, self.guard)),
+            Some((&meeting_id, generation)),
         );
-        let limit = self.active.automatic.then_some(ANSWER_TIME_LIMIT);
+        let limit = active.automatic.then_some(ANSWER_TIME_LIMIT);
         let mut out_of_time = false;
         let result = run_limited(limit, trace.run(answer), || {
             out_of_time = true;
             log::warn!("Question {question}: its answer is stopped at the time limit of {} s, while: {}", ANSWER_TIME_LIMIT.as_secs(), trace.current_stage());
-            cancel(&state, &app, &self.active.request_id);
+            stop_generation(&state, &app, &active.request_id);
         })
         .await
         .unwrap_or(Ok(None));
@@ -103,17 +101,17 @@ impl Work {
             AnswerStatus::Cancelled if truncated => Ending::LengthLimit,
             AnswerStatus::Cancelled => Ending::Stopped,
         };
-        trace.finish(question, ending, times.filter(|_| !self.by_hand), assists && self.active.question_id.is_some());
+        trace.finish(question, ending, times.filter(|_| !by_hand), assists && active.question_id.is_some());
         let answer = result.as_ref().ok().and_then(Option::as_ref);
         let answer = answer.filter(|_| assists && status == AnswerStatus::Answered);
         let answer = answer.and_then(|written| kept_answer(&written.text));
-        service.with_meeting(&self.meeting_id, |queue| {
-            queue.finish(answer);
+        service.with_meeting(&meeting_id, |queue| {
+            queue.finish(&active.request_id, answer);
             let _ = app.emit(
                 "live_answer_finished",
                 FinishedAnswer {
-                    meeting_id: &self.meeting_id,
-                    answer: &self.active,
+                    meeting_id: &meeting_id,
+                    answer: &active,
                     status,
                     error: result
                         .as_ref()
@@ -123,7 +121,8 @@ impl Work {
             );
             queue.publish(&app);
         });
-        if let Some(completion) = self.completion {
+        service.wake(&app);
+        if let Some(completion) = completion {
             let _ = completion.send(if token.is_cancelled() { Ok(()) } else { result.map(drop) });
         }
     }
@@ -171,8 +170,8 @@ fn follow(app: &AppHandle, active: &ActiveAnswer, trace: Arc<trace::Answer>) -> 
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, Ordering};
-    use crate::intelligence::IntelligenceEngine;
-    use crate::live_answers::queue::tests::{ask, auto_queue};
+    use crate::intelligence::generations::Generations;
+    use crate::live_answers::queue::tests::{auto_queue, hear};
 
     #[test]
     fn an_answer_cut_at_the_output_limit_is_not_a_finished_one() {
@@ -186,50 +185,51 @@ mod tests {
     /// A model that never ends its answer: a token every 100 ms.
     #[tokio::test(start_paused = true)]
     async fn an_endless_answer_is_stopped_and_the_next_question_starts() {
-        let engine = IntelligenceEngine::new();
-        let mut queue = auto_queue();
-        ask(&mut queue, 1, "8.");
-        ask(&mut queue, 2, "How did you optimize it?");
-        let Work { guard, active, .. } = queue.claim_next(&engine).unwrap();
+        let generations = Generations::default();
+        let mut queue = auto_queue(1);
+        hear(&mut queue, 1, "8.");
+        hear(&mut queue, 2, "How did you optimize it?");
+        let active = queue.next().unwrap().active;
+        let generation = generations.begin_live(&active.request_id);
         let started = tokio::time::Instant::now();
         let tokens = AtomicBool::new(false);
         let answer = async {
-            let token = guard.cancel_token();
+            let token = generation.cancel_token();
             while !token.is_cancelled() {
                 tokio::time::sleep(Duration::from_millis(100)).await;
                 tokens.store(true, Ordering::Relaxed);
             }
-            drop(guard);
             Ok(None)
         };
         let stop = || {
             assert_eq!(started.elapsed(), ANSWER_TIME_LIMIT);
-            assert!(engine.cancel_request(&active.request_id).is_some());
+            assert!(generations.stop(&active.request_id));
         };
         let result = run_limited(Some(ANSWER_TIME_LIMIT), answer, stop).await;
         assert!(tokens.load(Ordering::Relaxed));
         assert!(started.elapsed() <= ANSWER_TIME_LIMIT + Duration::from_millis(100));
         assert_eq!(outcome(true, &result.unwrap()), AnswerStatus::Cancelled);
 
-        queue.finish(None);
-        assert_eq!(queue.claim_next(&engine).unwrap().active.question_id.as_deref(), Some("s2"));
+        queue.finish(&active.request_id, None);
+        assert_eq!(queue.next().unwrap().active.question_id.as_deref(), Some("s2"));
         // What was cut is no earlier answer for the next one.
         assert!(queue.questions.asking("s2").unwrap().earlier.is_empty());
     }
 
     #[tokio::test(start_paused = true)]
     async fn an_answer_that_does_not_react_to_the_stop_is_dropped() {
-        let engine = IntelligenceEngine::new();
-        let guard = engine.begin_generation("stuck").unwrap();
+        let generations = Generations::default();
+        let generation = generations.begin_live("stuck");
+        let token = generation.cancel_token();
         let started = tokio::time::Instant::now();
         let answer = async {
-            let _guard = guard;
+            let _generation = generation;
             std::future::pending::<()>().await
         };
-        let ended = run_limited(Some(ANSWER_TIME_LIMIT), answer, || drop(engine.cancel_request("stuck"))).await;
-        assert!(ended.is_none());
+        let ended = run_limited(Some(ANSWER_TIME_LIMIT), answer, || { generations.stop("stuck"); }).await;
+        assert!(ended.is_none() && token.is_cancelled());
         assert_eq!(started.elapsed(), ANSWER_TIME_LIMIT + STOP_GRACE);
-        assert!(!engine.is_generating());
+        assert_eq!(std::sync::Arc::strong_count(&token), 1, "nothing holds it any more");
     }
 
     #[tokio::test(start_paused = true)]

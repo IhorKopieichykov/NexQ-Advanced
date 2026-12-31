@@ -919,7 +919,7 @@ pub fn run() {
             intelligence_commands::generate_assist,
             question_queue_commands::send_live_questions,
             question_queue_commands::queue_live_question,
-            question_queue_commands::unqueue_live_question,
+            question_queue_commands::unqueue_live_answer,
             question_queue_commands::run_live_action,
             intelligence_commands::cancel_generation,
             intelligence_commands::set_auto_trigger,

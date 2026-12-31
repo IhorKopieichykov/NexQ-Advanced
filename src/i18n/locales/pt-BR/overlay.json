@@ -229,7 +229,6 @@
     "cancelFailed": "Não foi possível cancelar a geração",
     "generateFailed": "Não foi possível gerar a resposta da IA",
     "sendFailed": "Não foi possível enviar a pergunta",
-    "screenshotQueued": "Captura de tela adicionada. A caixa de pergunta abre quando esta resposta terminar.",
     "help": {
       "Assist": "Responde à última pergunta ou ao último assunto, usando a transcrição recente e seus documentos.",
       "WhatToSay": "Escreve o que você poderia dizer em seguida, com suas próprias palavras, pronto para ler em voz alta.",
@@ -238,7 +237,6 @@
       "Recap": "Resume a reunião até agora: tópicos, decisões e tarefas.",
       "AskQuestion": "Abre uma caixa onde você digita sua própria pergunta. Você também pode colar ou anexar uma captura de tela.",
       "custom": "Executa sua própria ação na reunião até agora.",
-      "stop": "Clique de novo para interromper esta resposta.",
       "send": "Envia sua pergunta, e as capturas de tela anexadas, à IA. Pressione Enter para enviar.",
       "close": "Fecha a caixa de pergunta sem enviar. Pressione Esc."
     },

@@ -4,16 +4,16 @@ import { useT } from "../i18n";
 import { actionDisplayName } from "../lib/actionNames";
 import { ActionTip } from "./ActionTip";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { latestQuestion, useQuestionStore } from "../stores/questionStore";
-import { currentAnswer, currentRequestId, isAnswering, isBusy, useStreamStore } from "../stores/streamStore";
+import { useShallow } from "zustand/react/shallow";
+import { useStreamStore } from "../stores/streamStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 import { useConfigStore } from "../stores/configStore";
 import { isMacPlatform } from "../lib/shortcutLabel";
 import { useStealthSupported } from "../lib/stealthSupport";
 import { useMeetingStore } from "../stores/meetingStore";
-import { cancelGeneration, cancelScreenPicker, readScreenText } from "../lib/ipc";
+import { cancelScreenPicker, readScreenText } from "../lib/ipc";
 import { backendTextNow } from "../lib/backendMessage";
-import { runYourAction, useAutoAnswerRunning } from "../lib/autoAnswer";
+import { runYourAction } from "../lib/autoAnswer";
 import { AskImageChips, askPlaceholder, useAskImages } from "./AskImages";
 import { imageRefusal } from "../lib/imageAttachments";
 import { SCREENSHOT_EVENT, captureScreenIntoAsk, screenPickerHint, takePendingScreenshots } from "../lib/screenCapture";
@@ -59,18 +59,8 @@ const BUILT_IN_ORDER = ["Assist", "WhatToSay", "Shorten", "FollowUp", "Recap", "
 
 export function ModeButtons() {
   const t = useT("overlay");
-  const currentMode = useStreamStore((s) => currentAnswer(s)?.mode);
-  const streaming = useStreamStore(isAnswering);
-  // A clicked action awaiting its start counts as running.
-  const isStreaming = useStreamStore(isBusy);
-  // An automatic answer gives way to what you ask for; an answer you asked for doesn't.
-  const autoRunning = useAutoAnswerRunning();
-  const locked = isStreaming && !autoRunning;
-  const activeQuestion = useQuestionStore((s) => s.queue?.active);
-  const questionDetection = useAIActionsStore((s) => s.configs.globalDefaults.questionDetection);
-  const latestId = useQuestionStore((s) => latestQuestion(s)?.id);
-  const latestQuestionId = questionDetection ? latestId : undefined;
-  const streamRequestId = useStreamStore(currentRequestId);
+  /** What is being answered or waits for its turn after your click. */
+  const activeModes: string[] = useStreamStore(useShallow((s) => s.running.map((id) => s.live[id].mode)));
   const contextScope = useConfigStore((s) => s.contextScope ?? DEFAULT_CONTEXT_SCOPE);
   const actions = useAIActionsStore((s) => s.configs.actions);
   const hotkeys = useConfigStore((s) => s.hotkeys);
@@ -124,13 +114,6 @@ export function ModeButtons() {
 
   const handleClick = useCallback(
     (mode: string) => {
-      if (isStreaming) {
-        if (streaming && currentMode === mode && (mode !== "Assist" || !latestQuestionId)) {
-          cancelGeneration(streamRequestId ?? undefined).catch(() => showToast(t("modeButtons.cancelFailed"), "error"));
-          return;
-        }
-        if (locked && mode !== "Assist") return;
-      }
       // AskQuestion mode: toggle ask input instead of direct generation
       if (mode === "AskQuestion") {
         setAskInputVisible((v) => !v);
@@ -140,20 +123,19 @@ export function ModeButtons() {
       if ((SELECTION_MODES as readonly string[]).includes(mode) && askAboutSelection(mode)) return;
       runYourAction(mode).catch((err) => showToast(err instanceof Error ? err.message : t("modeButtons.generateFailed"), "error"));
     },
-    [isStreaming, locked, streaming, currentMode, latestQuestionId, streamRequestId, t]
+    [t]
   );
 
   const {
     images: askImages,
-    sending: askSending,
-    setSending: setAskSending,
     canAttach: canAttachImage,
     note: askImageNote,
     announcement: askAnnouncement,
     onPaste: onAskPaste,
     attach: attachAskImages,
     remove: removeAskImage,
-    removeSent: removeSentImages,
+    take: takeAskImages,
+    giveBack: giveBackAskImages,
     clear: clearAskImages,
   } = useAskImages();
 
@@ -172,33 +154,28 @@ export function ModeButtons() {
   const askInputRef = useRef<HTMLTextAreaElement>(null);
   const [focusAsk, setFocusAsk] = useState(0);
   const wantsFocus = useRef(false);
-  // The user's own answer is running: the Ask box stays hidden until it ends.
-  const lockedRef = useRef(locked);
-  lockedRef.current = locked;
   useEffect(() => {
     const take = (e?: Event) => {
       const files = takePendingScreenshots();
       if (files.length === 0) return;
       e?.preventDefault(); // taken: nobody else needs to make room for it
       setAskInputVisible(true);
-      // A refused screenshot (no free slot, wrong provider) is explained by the
-      // attach itself; only an accepted one is announced.
-      const accepted = attachAskImages(files);
-      if (accepted && lockedRef.current) showToast(t("modeButtons.screenshotQueued"), "info");
+      // A refused screenshot (no free slot, wrong provider) is explained by the attach itself.
+      attachAskImages(files);
       wantsFocus.current = true;
       setFocusAsk((n) => n + 1);
     };
     take();
     window.addEventListener(SCREENSHOT_EVENT, take);
     return () => window.removeEventListener(SCREENSHOT_EVENT, take);
-  }, [attachAskImages, t]);
+  }, [attachAskImages]);
   useEffect(() => {
-    // Waits for the Ask box to exist (it is hidden while an answer runs).
+    // Waits for the Ask box to exist.
     if (wantsFocus.current && askInputRef.current) {
       askInputRef.current.focus();
       wantsFocus.current = false;
     }
-  }, [focusAsk, locked, askInputVisible]);
+  }, [focusAsk, askInputVisible]);
 
   const screenRead = useRef<symbol | null>(null);
   const [readingScreen, setReadingScreen] = useState(false);
@@ -207,7 +184,7 @@ export function ModeButtons() {
     if (screenRead.current) void cancelScreenPicker().catch(() => {});
     screenRead.current = null;
     setReadingScreen(false);
-  }, [askInputVisible, locked, meetingId]);
+  }, [askInputVisible, meetingId]);
 
   // The draft as last drawn: the recognized text is joined to it when OCR ends, not when it started.
   const draftRef = useRef(askInputText);
@@ -251,47 +228,43 @@ export function ModeButtons() {
   };
 
   const handleAskSubmit = useCallback(() => {
-    if (locked) return;
-    // A screenshot taken while this request is on its way is not part of it.
-    const carried = askSending ? [] : askImages;
     // The model may have changed since the image was attached: say so before sending, not after.
-    const refusal = carried.length > 0 ? imageRefusal(useConfigStore.getState()) : null;
+    const refusal = askImages.length > 0 ? imageRefusal(useConfigStore.getState()) : null;
     if (refusal) {
       showToast(refusal, "warning");
       return;
     }
     const sent = sendAsk({
       typed: askInputText,
-      images: carried,
+      images: askImages,
       fallbackError: t("modeButtons.sendFailed"),
-      onSending: setAskSending,
-      onSent: () => removeSentImages(carried),
-      // A failed send keeps the typed text and the images, to send again.
-      onFailed: (typed) => setAskInputText((current) => current || typed),
+      // A failed send gives back the typed text and the images, to send again.
+      onFailed: (typed) => {
+        setAskInputText((current) => current || typed);
+        giveBackAskImages(askImages);
+      },
     });
     if (!sent) return;
+    takeAskImages(askImages);
     setAskInputText("");
     setAskInputVisible(false);
-  }, [askInputText, askImages, askSending, locked, removeSentImages, setAskSending, t]);
+  }, [askInputText, askImages, takeAskImages, giveBackAskImages, t]);
 
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1">
       <div className="flex flex-wrap items-center gap-0.5">
         {visibleModes.map(({ mode, label, shortcut, icon: Icon, isCustom }) => {
-          const isActive = currentMode === mode && isStreaming;
-          const isAskActive = mode === "AskQuestion" && askInputVisible && !isStreaming;
+          const isActive = activeModes.includes(mode);
+          const isAskActive = mode === "AskQuestion" && askInputVisible;
           const hint = scopeHint(contextScope, label);
           const name = hint ? `${label} · ${hint}` : label;
-          const help = isActive && (mode !== "Assist" || !latestQuestionId)
-            ? t("modeButtons.help.stop")
-            : isCustom
-              ? t("modeButtons.help.custom")
-              : t(`modeButtons.help.${mode}`, { defaultValue: t("modeButtons.help.custom") });
+          const help = isCustom
+            ? t("modeButtons.help.custom")
+            : t(`modeButtons.help.${mode}`, { defaultValue: t("modeButtons.help.custom") });
           return (
             <Tooltip key={mode} content={<ActionTip name={name} shortcut={shortcut} help={help} />}>
             <button
               onClick={() => handleClick(mode)}
-              disabled={locked && !isActive && mode !== "Assist"}
               aria-label={shortcut ? `${name} (${shortcut})` : name}
               aria-pressed={isActive || isAskActive}
               className={`flex items-center gap-1 rounded-lg px-2 py-1 text-meta font-medium transition-all duration-150 cursor-pointer ${
@@ -302,7 +275,7 @@ export function ModeButtons() {
                     : isCustom
                       ? "text-warning/60 hover:bg-warning/10 hover:text-warning border border-warning/10"
                       : "text-muted-foreground/60 hover:bg-accent/50 hover:text-foreground"
-              } ${locked && !isActive && mode !== "Assist" ? "opacity-40 cursor-not-allowed" : ""}`}
+              }`}
             >
               {isActive ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> : <Icon className="h-3 w-3" aria-hidden="true" />}
               <span>{label}</span>
@@ -310,18 +283,12 @@ export function ModeButtons() {
             </Tooltip>
           );
         })}
-        {activeQuestion && latestQuestionId && streamRequestId === activeQuestion.request_id && currentMode === "Assist" && (
-          <button type="button" className="shrink-0 rounded px-2 py-1 text-meta text-muted-foreground hover:bg-accent/50"
-            onClick={() => cancelGeneration(activeQuestion.request_id).catch(() => showToast(t("modeButtons.cancelFailed"), "error"))}>
-            {t("questions.stop")}
-          </button>
-        )}
         <ContextScopePicker />
         <SourcePills scope="live" />
       </div>
 
       {/* Inline Ask input */}
-      {askInputVisible && !locked && (
+      {askInputVisible && (
         <div
           className="flex flex-col gap-1 rounded-lg border border-info/20 bg-info/5 px-2 py-1 slide-down-enter"
           // Keys pressed on the thumbnails' remove buttons (Space, digits) must not
@@ -334,7 +301,7 @@ export function ModeButtons() {
             }
           }}
         >
-          <AskImageChips images={askSending ? [] : askImages} onRemove={removeAskImage} announcement={askAnnouncement} note={askImageNote} />
+          <AskImageChips images={askImages} onRemove={removeAskImage} announcement={askAnnouncement} note={askImageNote} />
           {/* Wraps in a narrow panel: the buttons drop under the box instead of squeezing it to a few letters. */}
           <div className="flex flex-wrap items-center gap-1.5">
           <textarea
@@ -392,7 +359,7 @@ export function ModeButtons() {
           <Tooltip content={<ActionTip name={t("modeButtons.send")} shortcut="Enter" help={t("modeButtons.help.send")} />}>
             <button
               onClick={handleAskSubmit}
-              disabled={!askInputText.trim() && (askImages.length === 0 || askSending)}
+              disabled={!askInputText.trim() && askImages.length === 0}
               className="rounded-md p-1 text-info/60 hover:bg-info/10 hover:text-info disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
               aria-label={t("modeButtons.send")}
             >

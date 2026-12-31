@@ -185,7 +185,7 @@ pub async fn ask_meeting(
     }
     let asked_at = now_ms();
 
-    let (generation_guard, cancel, presets, composed, temperature) = {
+    let (presets, composed, temperature) = {
         let intel = state
             .intelligence
             .as_ref()
@@ -193,16 +193,14 @@ pub async fn ask_meeting(
         let engine = intel
             .lock()
             .map_err(|_| UserError::busy())?;
-        // Released on every exit path, once the stream has fully stopped.
-        let guard = engine
-            .begin_generation(&request_id)
-            .ok_or_else(|| UserError::new("ai.generationRunning"))?;
         let configs = engine.get_action_configs();
         let presets = compose_instructions(&configs.instruction_presets, "");
         let composed = compose_instructions(&configs.instruction_presets, &configs.custom_instructions);
-        let cancel = guard.cancel_token();
-        (guard, cancel, presets, composed, configs.global_defaults.temperature)
+        (presets, composed, configs.global_defaults.temperature)
     };
+    // Over on every way out, once the stream has fully stopped.
+    let generation = state.generations.begin_asked(&request_id).ok_or_else(|| UserError::new("ai.generationRunning"))?;
+    let cancel = generation.cancel_token();
     let params = GenerationParams {
         request_id: Some(request_id.clone()),
         cancel: Some(cancel.clone()),
@@ -258,11 +256,11 @@ pub async fn ask_meeting(
                         text: answer.turn.text,
                     },
                 );
-                drop(generation_guard);
+                drop(generation);
                 return saved;
             }
             SessionOutcome::Done(result) => {
-                drop(generation_guard);
+                drop(generation);
                 return result.map(|_| ()).map_err(UserError::from);
             }
             SessionOutcome::Stateless | SessionOutcome::SourcesFailed(_) => route = Route::Stateless,
@@ -358,7 +356,7 @@ pub async fn ask_meeting(
         Err(_) if cancel.is_cancelled() => Ok(()),
         Err(e) => Err(UserError::from(e.to_string())),
     };
-    drop(generation_guard);
+    drop(generation);
     outcome
 }
 

@@ -1,9 +1,9 @@
 //! The running meeting's questions and their answers: the classifier hands its
-//! verdicts in here, the answers are given one after the other, and the windows
-//! are told about every change.
+//! verdicts in here, what waits is answered in its turn, and the windows are told
+//! about every change.
 //!
 //! - [`queue`]: what waits, what is being answered and what comes next.
-//! - [`dispatcher`]: takes the next one as soon as it may start.
+//! - [`dispatcher`]: starts the next one as soon as there is room.
 //! - [`run`]: one answer, from the queue to its last word.
 
 mod dispatcher;

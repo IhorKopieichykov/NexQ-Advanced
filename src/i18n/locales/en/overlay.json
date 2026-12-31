@@ -225,7 +225,6 @@
     "cancelFailed": "Couldn't cancel generation",
     "generateFailed": "Couldn't generate AI response",
     "sendFailed": "Couldn't send question",
-    "screenshotQueued": "Screenshot added. Ask opens when this answer finishes.",
     "help": {
       "Assist": "Answers the latest question or topic, using the recent transcript and your documents.",
       "WhatToSay": "Writes what you could say next, in your own voice, ready to read out.",
@@ -234,7 +233,6 @@
       "Recap": "Summarizes the meeting so far: topics, decisions and action items.",
       "AskQuestion": "Opens a box where you type your own question. You can also paste or attach a screenshot.",
       "custom": "Runs your own action on the meeting so far.",
-      "stop": "Click again to stop this answer.",
       "send": "Sends your question, and any attached screenshots, to the AI. Press Enter to send.",
       "close": "Closes the question box without sending. Press Esc."
     },

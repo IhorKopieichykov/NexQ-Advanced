@@ -24,9 +24,7 @@ interface SendAskOptions {
   fallbackError: string;
   /** The request is on its way (true) or finished either way (false). */
   onSending?: (sending: boolean) => void;
-  /** The answer came: the box and its images can be cleared. */
-  onSent?: () => void;
-  /** The send failed: hand the typed text back so it isn't lost. */
+  /** It failed: hand the typed text back so it isn't lost. */
   onFailed?: (typed: string) => void;
 }
 
@@ -35,19 +33,16 @@ interface SendAskOptions {
  * images, a question that makes the image the task. Shared by both Ask boxes.
  * Returns false when there is nothing to send.
  */
-export function sendAsk({ typed, images, fallbackError, onSending, onSent, onFailed }: SendAskOptions): boolean {
+export function sendAsk({ typed, images, fallbackError, onSending, onFailed }: SendAskOptions): boolean {
   const text = typed.trim() || (images.length > 0 ? DEFAULT_IMAGE_QUESTION : "");
   if (!text) return false;
   const withImages = images.length > 0;
   onSending?.(true);
   runYourAction("AskQuestion", text, images)
-    .then(
-      () => onSent?.(),
-      (err) => {
-        showToast(askErrorMessage(err, withImages, fallbackError), "error");
-        onFailed?.(typed);
-      },
-    )
+    .catch((err) => {
+      showToast(askErrorMessage(err, withImages, fallbackError), "error");
+      onFailed?.(typed);
+    })
     .finally(() => onSending?.(false));
   return true;
 }

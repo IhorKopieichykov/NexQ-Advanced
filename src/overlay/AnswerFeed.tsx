@@ -20,9 +20,10 @@ function useFeed(): FeedCard[] {
   const requests = useStreamStore((s) => s.requests);
   const responses = useStreamStore((s) => s.responseHistory);
   const running = useStreamStore((s) => s.running);
+  const sent = useStreamStore(useShallow((s) => s.running.filter((id) => s.live[id].phase === "sending")));
   return useMemo(
-    () => buildFeed({ questions, requests, answers, queue, responses, running }),
-    [questions, requests, answers, queue, responses, running],
+    () => buildFeed({ questions, requests, answers, queue, responses, running, sent }),
+    [questions, requests, answers, queue, responses, running, sent],
   );
 }
 
