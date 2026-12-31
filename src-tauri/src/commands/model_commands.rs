@@ -106,7 +106,7 @@ pub struct ImportedModel {
 }
 
 /// Clears the single-flight flag of the heavy model checks when dropped.
-struct CheckFlag<'a>(&'a std::sync::atomic::AtomicBool);
+pub(super) struct CheckFlag<'a>(&'a std::sync::atomic::AtomicBool);
 
 impl Drop for CheckFlag<'_> {
     fn drop(&mut self) {
@@ -118,7 +118,7 @@ pub(crate) const NOT_DURING_A_MEETING: &str =
     "Not while a meeting is running: checking a model uses the processor at full speed and would slow the live transcript. Try again after the meeting.";
 
 /// Takes the one slot for a heavy model check, outside meetings.
-fn begin_check(state: &AppState) -> Result<CheckFlag<'_>, UserError> {
+pub(super) fn begin_check(state: &AppState) -> Result<CheckFlag<'_>, UserError> {
     if state.meeting_active.load(Ordering::SeqCst) {
         return Err(UserError::new("model.notDuringMeeting"));
     }

@@ -710,10 +710,12 @@
     "connectionTestFailed": "连接测试失败：{{reason}}",
     "keyMissing": "请在“设置”的“STT 提供商”中添加你的 {{provider}} API 密钥。",
     "keyRejected": "{{provider}} 拒绝了该 API 密钥。请在“设置”的“STT 提供商”中检查。",
+    "noModel": "尚未下载语音模型。请在“设置”的“STT 提供商”中下载。",
     "notReady": "语音转文字尚未就绪。请重启 NexQ 后重试。",
     "onProcessor": "显卡无法运行语音模型。语音识别将在处理器上继续进行。",
     "rateLimited": "{{provider}} 目前正在限制请求。请稍等片刻后重试。",
     "startFailed": "无法启动语音转文字：{{reason}}",
+    "testMicClosed": "麦克风不再传来声音。请重新开始测试。",
     "unknownProvider": "NexQ 不认识语音转文字提供商“{{provider}}”。",
     "writeError": "无法向语音服务发送音频：{{reason}}"
   },

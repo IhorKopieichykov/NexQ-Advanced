@@ -3,7 +3,7 @@
 //! Nothing of it reaches the answers' window or the AI call log.
 
 use std::future::Future;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -43,26 +43,6 @@ pub struct TestResult {
     /// What the classifier decided. `None` when its reply can't be read, and
     /// for the main model.
     category: Option<Category>,
-}
-
-/// The one test that may run at a time.
-#[derive(Default)]
-pub struct TestSlot(Mutex<Option<Arc<CancelToken>>>);
-
-impl TestSlot {
-    /// Stops the test before it.
-    fn begin(&self) -> Arc<CancelToken> {
-        let token = Arc::new(CancelToken::new());
-        self.replace(Some(token.clone()));
-        token
-    }
-
-    fn replace(&self, next: Option<Arc<CancelToken>>) {
-        let mut slot = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(before) = std::mem::replace(&mut *slot, next) {
-            before.cancel();
-        }
-    }
 }
 
 /// Waits for the model, but no longer than `limit` and only until the test is stopped.
@@ -197,12 +177,13 @@ pub async fn test_llm_model(
 
 #[command]
 pub fn cancel_model_test(state: State<'_, AppState>) {
-    state.model_test.replace(None);
+    state.model_test.stop();
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
     use crate::import::mock_http::{serve, Reply};
     use crate::intelligence::interview::answer_rules;
     use crate::pipeline::questions::model::ModelConfig;
@@ -258,16 +239,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_new_test_or_stop_ends_the_one_before() {
-        let slot = TestSlot::default();
-        let first = slot.begin();
-        let second = slot.begin();
-        assert!(first.is_cancelled() && !second.is_cancelled());
-        slot.replace(None);
-        assert!(second.is_cancelled());
-
+    async fn a_stopped_test_does_not_wait_for_the_model() {
+        let stop = CancelToken::new();
+        stop.cancel();
         let never = std::future::pending::<Result<(), LLMError>>();
-        let stopped = ask(&ProviderType::Openai, CLASSIFIER_LIMIT, &second, never).await;
+        let stopped = ask(&ProviderType::Openai, CLASSIFIER_LIMIT, &stop, never).await;
         assert_eq!(stopped.unwrap_err().code, "ai.cancelled");
     }
 

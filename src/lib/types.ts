@@ -1484,8 +1484,8 @@ export interface AllActionConfigs {
 export interface STTConnectionStatusEvent {
   provider: string;
   party: string;
-  /** "on_processor": the video card can't run the model, the processor goes on. */
-  status: "connecting" | "connected" | "error" | "disconnected" | "reconnecting" | "on_processor";
+  /** "ready": a model on this PC is loaded. "on_processor": the video card can't run the model, the processor goes on. */
+  status: "connecting" | "connected" | "error" | "disconnected" | "reconnecting" | "ready" | "on_processor";
   message?: string;
 }
 
@@ -1634,6 +1634,22 @@ export interface ModelTestResult {
   total_ms: number;
   /** What the classifier decided; null when its reply can't be read, and for the main model. */
   category: string | null;
+}
+
+/** What a speech test tells while it runs (mirrors `SttTestEvent`). */
+export type SttTestEvent =
+  | { kind: "listening" }
+  | { kind: "reconnecting" }
+  /** A line is new or reads differently now; without text it is taken back. */
+  | { kind: "line"; id: string; text: string }
+  /** Loudness, 0 to 1, and whether it is a sound at all. */
+  | { kind: "level"; level: number; sound: boolean }
+  | { kind: "warning"; warning: import("./backendMessage").BackendMessage };
+
+/** How a speech test ended (mirrors `SttTestResult`). */
+export interface SttTestResult {
+  /** It ended by itself, not by Stop. */
+  limit_reached: boolean;
 }
 
 /** The texts used until the user writes their own (mirrors `ClassifierDefaults`). */

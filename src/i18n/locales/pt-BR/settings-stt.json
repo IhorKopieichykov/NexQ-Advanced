@@ -101,6 +101,37 @@
     "ready": "Pronto",
     "failed": "Falha na conexão"
   },
+  "speechTest": {
+    "label": "Testar a fala",
+    "description": "Fale no microfone e veja o que é reconhecido",
+    "help": "Ouve o seu microfone com o mecanismo e o idioma que uma reunião usaria. Nada é salvo e nenhuma pergunta é respondida.",
+    "side": "Mecanismo a testar",
+    "sideModel": "{{side}}: {{model}}",
+    "using": "{{model}} · {{language}} · {{microphone}}",
+    "button": "Testar a fala",
+    "stop": "Parar",
+    "phase": {
+      "preparing": "Preparando o modelo…",
+      "listening": "Fale agora",
+      "reconnecting": "Conexão perdida, reconectando…",
+      "finishing": "Terminando as últimas palavras…"
+    },
+    "inMeeting": "Indisponível durante uma reunião.",
+    "level": "Nível do microfone",
+    "silent": "O microfone não está enviando som. Confira se ele está ligado, sem mudo e escolhido para Você em “Áudio e dispositivos”.",
+    "text": "Texto reconhecido",
+    "noWords": "Houve som, mas nenhuma palavra foi reconhecida. Fale mais alto ou confira o idioma.",
+    "limitReached_one": "Parado após {{count}} minuto, o máximo que um teste dura.",
+    "limitReached_many": "Parado após {{count}} de minutos, o máximo que um teste dura.",
+    "limitReached_other": "Parado após {{count}} minutos, o máximo que um teste dura.",
+    "paid": {
+      "title": "Este teste pode custar dinheiro",
+      "body_one": "Ele envia o que você diz para {{model}} até você parar, por no máximo {{count}} minuto. O provedor pode cobrar por isso.",
+      "body_many": "Ele envia o que você diz para {{model}} até você parar, por no máximo {{count}} de minutos. O provedor pode cobrar por isso.",
+      "body_other": "Ele envia o que você diz para {{model}} até você parar, por no máximo {{count}} minutos. O provedor pode cobrar por isso.",
+      "start": "Iniciar"
+    }
+  },
   "pause": {
     "label": "Duração da pausa para nova linha",
     "description": "Inicia uma nova linha de transcrição depois que nenhuma palavra é ouvida por este tempo. Vale para todos os provedores de STT.",

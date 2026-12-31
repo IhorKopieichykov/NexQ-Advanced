@@ -115,7 +115,9 @@ pub struct AppState {
     /// The question classifier's settings, pushed by the frontend.
     pub classifier_settings: Mutex<crate::pipeline::questions::settings::ClassifierSettings>,
     /// The model test running in Settings.
-    pub model_test: crate::commands::model_test_commands::TestSlot,
+    pub model_test: crate::commands::test_slot::TestSlot,
+    /// The speech test running in Settings.
+    pub stt_test: crate::commands::test_slot::TestSlot,
     /// Completion signal for the active capture's provider and transcript drain.
     /// Stop/restart waits for this before emitting stopped or persisting the recording.
     pub transcript_drain: tokio::sync::Mutex<Option<crate::pipeline::side::drain::TranscriptDrain>>,
@@ -250,6 +252,7 @@ impl AppState {
             side_swap: Mutex::new(None),
             classifier_settings: Default::default(),
             model_test: Default::default(),
+            stt_test: Default::default(),
             transcript_drain: tokio::sync::Mutex::new(None),
             openrouter_cache: Arc::new(Mutex::new(None)),
             tray_manager: Arc::new(Mutex::new(None)),

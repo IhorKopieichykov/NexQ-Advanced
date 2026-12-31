@@ -47,6 +47,7 @@ import { SettingsSection } from "./SettingsSection";
 import { DeepgramAdvancedSettings } from "./SttDeepgramCard";
 import { VoiceNoteEngineSetting } from "./VoiceNoteEngineSetting";
 import { PauseThresholdSetting } from "./PauseThresholdSetting";
+import { SttTestRow } from "./SttTestRow";
 
 // The presets are tested through this module (and read by the Deepgram card).
 
@@ -609,6 +610,10 @@ export function STTSettings() {
           </SettingRow>
         </SettingsSection>
       )}
+
+      <SettingsSection>
+        <SttTestRow engines={localEngines} />
+      </SettingsSection>
 
       <VoiceNoteEngineSetting
         refreshKey={[hasStoredKey, verifiedCloudProviders.join(), localEngines.flatMap((e) => e.models.filter((m) => m.is_downloaded).map((m) => m.id)).join()].join("|")}

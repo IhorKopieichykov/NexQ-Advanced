@@ -710,10 +710,12 @@
     "connectionTestFailed": "接続テストに失敗しました。{{reason}}",
     "keyMissing": "設定の「STTプロバイダー」で、{{provider}}のAPIキーを入力してください。",
     "keyRejected": "{{provider}}がAPIキーを拒否しました。設定の「STTプロバイダー」で確認してください。",
+    "noModel": "音声モデルがダウンロードされていません。設定の「STTプロバイダー」でダウンロードしてください。",
     "notReady": "音声認識の準備ができていません。NexQを再起動して、もう一度お試しください。",
     "onProcessor": "グラフィックカードで音声モデルを実行できません。音声認識はプロセッサーで続行します。",
     "rateLimited": "{{provider}}が現在リクエストを制限しています。しばらく待ってから、もう一度お試しください。",
     "startFailed": "音声認識を開始できませんでした。{{reason}}",
+    "testMicClosed": "マイクから音が届かなくなりました。もう一度テストを開始してください。",
     "unknownProvider": "NexQは音声認識プロバイダー「{{provider}}」を認識できません。",
     "writeError": "音声認識サービスに音声を送信できませんでした。{{reason}}"
   },

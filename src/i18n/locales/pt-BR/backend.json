@@ -712,10 +712,12 @@
     "connectionTestFailed": "O teste de conexão falhou: {{reason}}",
     "keyMissing": "Adicione a sua chave de API de {{provider}} em Configurações, Provedores de STT.",
     "keyRejected": "{{provider}} rejeitou a chave de API. Confira em Configurações, Provedores de STT.",
+    "noModel": "Nenhum modelo de fala foi baixado. Baixe um em Configurações, Provedores de STT.",
     "notReady": "O reconhecimento de fala não está pronto. Reinicie o NexQ e tente de novo.",
     "onProcessor": "A placa de vídeo não consegue executar o modelo de fala. O reconhecimento de fala continua no processador.",
     "rateLimited": "{{provider}} está limitando as solicitações no momento. Aguarde um instante e tente de novo.",
     "startFailed": "Não foi possível iniciar o reconhecimento de fala: {{reason}}",
+    "testMicClosed": "O microfone parou de enviar som. Inicie o teste novamente.",
     "unknownProvider": "O NexQ não conhece o provedor de STT \"{{provider}}\".",
     "writeError": "Não foi possível enviar o áudio ao serviço de fala: {{reason}}"
   },

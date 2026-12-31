@@ -74,6 +74,7 @@ use tauri::{
 use commands::audio_commands;
 use commands::classifier_commands;
 use commands::model_test_commands;
+use commands::stt_test_commands;
 // == MODULE COMMANDS: stt ==
 use commands::stt_commands;
 use commands::them_source_commands;
@@ -914,6 +915,8 @@ pub fn run() {
             model_test_commands::test_classifier_model,
             model_test_commands::test_llm_model,
             model_test_commands::cancel_model_test,
+            stt_test_commands::test_stt,
+            stt_test_commands::stop_stt_test,
             // == COMMANDS: intelligence ==
             intelligence_commands::generate_assist,
             question_queue_commands::send_live_questions,

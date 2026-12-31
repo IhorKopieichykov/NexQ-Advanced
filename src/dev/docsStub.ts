@@ -6,7 +6,7 @@
 //   - Settings has a few saved choices (tone, format, noise preset, Interview scenario) so no page looks untouched
 // Dev builds only: main.tsx loads sweepInstall behind import.meta.env.DEV, so none of this reaches a release.
 
-import type { ModelTestEvent, ModelTestResult } from "../lib/types";
+import type { ModelTestEvent, ModelTestResult, SttTestEvent, SttTestResult } from "../lib/types";
 import { NOT_HANDLED } from "./recognizeStub";
 
 type Json = Record<string, unknown>;
@@ -116,6 +116,25 @@ function modelTest(args: Json, user: string, text: string, result: ModelTestResu
   return result;
 }
 
+/** Test Speech: a sentence that grows, until Stop. */
+let endSpeechTest = () => {};
+function speechTest(args: Json): Promise<SttTestResult> {
+  const { onmessage } = args.onEvent as { onmessage: (event: SttTestEvent) => void };
+  const words = "What is the difference between a process and a thread?".split(" ");
+  let said = 0;
+  onmessage({ kind: "listening" });
+  const timer = window.setInterval(() => {
+    onmessage({ kind: "level", level: 0.1 + 0.1 * (said % 3), sound: true });
+    if (said < words.length) onmessage({ kind: "line", id: "1", text: words.slice(0, ++said).join(" ") });
+  }, 200);
+  return new Promise((resolve) => {
+    endSpeechTest = () => {
+      window.clearInterval(timer);
+      resolve({ limit_reached: false });
+    };
+  });
+}
+
 /** Answers what the Settings pages ask while the docs profile is on; anything else is left to the caller (`NOT_HANDLED`). */
 export function docsStub(cmd: string, args: Json, params: URLSearchParams): unknown {
   if (!docsOn(params)) return NOT_HANDLED;
@@ -143,6 +162,10 @@ export function docsStub(cmd: string, args: Json, params: URLSearchParams): unkn
       return modelTest(args, `## Detected Question\n${args.question}`, "A process has its own memory. Threads share the memory of their process.", {
         first_token_ms: 640, total_ms: 2850, category: null,
       });
+    case "test_stt":
+      return speechTest(args);
+    case "stop_stt_test":
+      return endSpeechTest();
     case "list_models": {
       const provider = args.provider as string;
       if (provider === "ollama") {

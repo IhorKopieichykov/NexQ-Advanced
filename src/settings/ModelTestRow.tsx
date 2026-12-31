@@ -1,12 +1,13 @@
 // "Test Model": sends one real request to the chosen model and shows what was sent, what came back and how long it took.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Loader2, MessageSquare, Square, Timer } from "lucide-react";
-import { useFormat, useT } from "../i18n";
+import { MessageSquare, Square, Timer } from "lucide-react";
+import { useT } from "../i18n";
 import { cancelModelTest } from "../lib/ipc";
 import { plainError } from "../lib/plainError";
 import type { ModelTestEvent, ModelTestResult } from "../lib/types";
 import { Button, ConfirmDialog, SettingRow } from "../ui";
+import { Stopwatch, TextBox, useSeconds } from "./testParts";
 
 interface Test {
   status: "running" | "done" | "stopped" | "failed";
@@ -18,9 +19,6 @@ interface Test {
   result?: ModelTestResult;
   error?: string;
 }
-
-/** How often the stopwatch moves. */
-const TICK_MS = 100;
 
 export function ModelTestRow({
   target,
@@ -144,29 +142,8 @@ export function ModelTestRow({
 /** The stopwatch while the test runs, then how long it took. */
 function TestTime({ test }: { test: Test }) {
   const t = useT("settings-llm");
-  const fmt = useFormat();
-  const [now, setNow] = useState(test.startedAt);
-  const isRunning = test.status === "running";
-
-  useEffect(() => {
-    if (!isRunning) return;
-    const timer = window.setInterval(() => setNow(performance.now()), TICK_MS);
-    return () => window.clearInterval(timer);
-  }, [isRunning, test.startedAt]);
-
-  const seconds = (ms: number, digits: number) =>
-    t("classifier.seconds", {
-      value: fmt.number(Math.max(0, ms) / 1000, { minimumFractionDigits: digits, maximumFractionDigits: digits }),
-    });
-
-  if (isRunning) {
-    return (
-      <span role="timer" className="flex items-center gap-1 text-xs tabular-nums text-muted-foreground">
-        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-        {seconds(now - test.startedAt, 1)}
-      </span>
-    );
-  }
+  const seconds = useSeconds();
+  if (test.status === "running") return <Stopwatch startedAt={test.startedAt} />;
   const total = seconds(test.totalMs ?? 0, 2);
   const first = test.result?.first_token_ms;
   return (
@@ -206,24 +183,6 @@ function TestOutcome({ test, verdict }: { test: Test; verdict?: (result: ModelTe
           </div>
         </details>
       )}
-    </div>
-  );
-}
-
-/** A text of the model or for it, as it is. */
-function TextBox({ label, text }: { label: string; text: string }) {
-  return (
-    <div>
-      <p className="mb-1 text-xs text-muted-foreground">{label}</p>
-      {/* Focusable: a long text is scrolled with the keyboard too. */}
-      <pre
-        tabIndex={0}
-        role="region"
-        aria-label={label}
-        className="max-h-60 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-border/30 bg-muted/30 p-3 font-mono text-xs text-foreground"
-      >
-        {text}
-      </pre>
     </div>
   );
 }

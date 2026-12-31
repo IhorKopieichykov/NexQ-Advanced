@@ -149,7 +149,7 @@ it("says which sides are transcribed in a language of their own, under the share
   });
   render(<STTSettings />);
   expect(screen.getByText("Them: Spanish, set in Audio & Devices.")).toBeInTheDocument();
-  expect(screen.queryByText(/^You: /)).toBeNull();
+  expect(screen.queryByText(/^You: .*, set in/)).toBeNull();
 
   cleanup();
   useConfigStore.setState({
@@ -168,7 +168,7 @@ it("says which sides are transcribed in a language of their own, under the share
   useMeetingStore.setState({ audioMode: "in_person" });
   render(<STTSettings />);
   expect(screen.getByText("Room: Spanish, set in Audio & Devices.")).toBeInTheDocument();
-  expect(screen.queryByText(/^You: /)).toBeNull();
+  expect(screen.queryByText(/^You: .*, set in/)).toBeNull();
 });
 
 it("warns about a side that picked Auto-detect itself, though the shared language is fixed", () => {

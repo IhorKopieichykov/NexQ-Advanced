@@ -101,6 +101,37 @@
     "ready": "Listo",
     "failed": "Error de conexión"
   },
+  "speechTest": {
+    "label": "Probar la voz",
+    "description": "Habla al micrófono y mira qué se reconoce",
+    "help": "Escucha tu micrófono con el motor y el idioma que usaría una reunión. No se guarda nada ni se responde a ninguna pregunta.",
+    "side": "Motor que se va a probar",
+    "sideModel": "{{side}}: {{model}}",
+    "using": "{{model}} · {{language}} · {{microphone}}",
+    "button": "Probar la voz",
+    "stop": "Detener",
+    "phase": {
+      "preparing": "Preparando el modelo…",
+      "listening": "Habla ahora",
+      "reconnecting": "Conexión perdida, conectando de nuevo…",
+      "finishing": "Terminando las últimas palabras…"
+    },
+    "inMeeting": "No disponible durante una reunión.",
+    "level": "Nivel del micrófono",
+    "silent": "El micrófono no da sonido. Comprueba que está encendido, sin silenciar y elegido para Tú en «Audio y dispositivos».",
+    "text": "Texto reconocido",
+    "noWords": "Hubo sonido, pero no se reconoció ninguna palabra. Habla más alto o revisa el idioma.",
+    "limitReached_one": "Detenida tras {{count}} minuto, lo máximo que dura una prueba.",
+    "limitReached_many": "Detenida tras {{count}} de minutos, lo máximo que dura una prueba.",
+    "limitReached_other": "Detenida tras {{count}} minutos, lo máximo que dura una prueba.",
+    "paid": {
+      "title": "Esta prueba puede costar dinero",
+      "body_one": "Envía lo que dices a {{model}} hasta que la detengas, durante {{count}} minuto como máximo. El proveedor puede cobrártelo.",
+      "body_many": "Envía lo que dices a {{model}} hasta que la detengas, durante {{count}} de minutos como máximo. El proveedor puede cobrártelo.",
+      "body_other": "Envía lo que dices a {{model}} hasta que la detengas, durante {{count}} minutos como máximo. El proveedor puede cobrártelo.",
+      "start": "Empezar"
+    }
+  },
   "pause": {
     "label": "Duración de la pausa para línea nueva",
     "description": "Empieza una línea de transcripción nueva cuando no se oyen palabras durante este tiempo. Se aplica a todos los proveedores de STT.",

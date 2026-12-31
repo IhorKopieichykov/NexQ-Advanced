@@ -342,12 +342,13 @@ impl DeepgramSTT {
     }
 
     /// The events of a Flux message, the turn report first. Errors and
-    /// warnings are logged (codes and descriptions only, never text).
+    /// warnings are logged (codes and descriptions only, never text), errors told too.
     fn on_message(
         json_str: &str,
         speaker: &str,
         turns: &mut FluxTurns,
         timeline: &AudioTimeline,
+        status: &StatusTeller,
     ) -> Vec<SttEvent> {
         let Some(message) = FluxMessage::parse(json_str) else { return Vec::new() };
         match message {
@@ -360,6 +361,7 @@ impl DeepgramSTT {
             }
             FluxMessage::Error { code, description } => {
                 log::warn!("DeepgramSTT: Flux error ({}): {} {}", speaker, code, description);
+                status.status("error", Some(format!("Deepgram: {description} ({code})")));
             }
             FluxMessage::Warning { code, description } => {
                 log::warn!("DeepgramSTT: Flux warning ({}): {} {}", speaker, code, description);
@@ -374,6 +376,7 @@ impl DeepgramSTT {
         mut read_half: SplitStream<DeepgramSocket>,
         result_tx: mpsc::Sender<SttEvent>,
         speaker: String,
+        status: StatusTeller,
         stop_flag: Arc<AtomicBool>,
         timeline: Arc<Mutex<AudioTimeline>>,
         connection_state: Arc<AtomicU8>,
@@ -391,7 +394,7 @@ impl DeepgramSTT {
                     Ok(Message::Text(text)) => {
                         let events = {
                             let timeline = timeline.lock().unwrap_or_else(|e| e.into_inner());
-                            Self::on_message(&text, &speaker, &mut turns, &timeline)
+                            Self::on_message(&text, &speaker, &mut turns, &timeline, &status)
                         };
                         for event in events {
                             if result_tx.send(event).await.is_err() {
@@ -756,6 +759,7 @@ impl DeepgramSTT {
             read_half,
             result_tx,
             self.party.clone(),
+            self.status.clone(),
             Arc::clone(&self.stop_flag),
             Arc::clone(&self.timeline),
             Arc::clone(&self.connection_state),
@@ -1091,6 +1095,16 @@ mod tests {
         DeepgramSTT::tell_vocabulary_dropped(&status, &told);
         DeepgramSTT::tell_vocabulary_dropped(&status, &told);
         assert_eq!(notices.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn an_error_from_flux_is_told() {
+        let (status, notices) = crate::stt::status::recorded("deepgram");
+        let error = r#"{"type":"Error","code":"INSUFFICIENT_FUNDS","description":"No credits left"}"#;
+        assert!(DeepgramSTT::on_message(error, "You", &mut FluxTurns::new("You"), &AudioTimeline::new(), &status).is_empty());
+        let told = notices.lock().unwrap();
+        let [crate::stt::status::ProviderNotice::Status(event)] = told.as_slice() else { panic!("{told:?}") };
+        assert_eq!((event.status.as_str(), event.message.as_deref()), ("error", Some("Deepgram: No credits left (INSUFFICIENT_FUNDS)")));
     }
 
     /// 0.1 s of 16 kHz audio.

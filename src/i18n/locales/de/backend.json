@@ -711,10 +711,12 @@
     "connectionTestFailed": "Der Verbindungstest ist fehlgeschlagen: {{reason}}",
     "keyMissing": "Geben Sie Ihren API-Schlüssel für {{provider}} in den Einstellungen unter „STT-Anbieter“ ein.",
     "keyRejected": "{{provider}} hat den API-Schlüssel abgelehnt. Prüfen Sie ihn in den Einstellungen unter „STT-Anbieter“.",
+    "noModel": "Es ist kein Sprachmodell heruntergeladen. Laden Sie eines in den Einstellungen unter „STT-Anbieter“ herunter.",
     "notReady": "Die Spracherkennung ist nicht bereit. Starten Sie NexQ neu und versuchen Sie es erneut.",
     "onProcessor": "Die Grafikkarte kann das Sprachmodell nicht ausführen. Die Spracherkennung läuft auf dem Prozessor weiter.",
     "rateLimited": "{{provider}} begrenzt Anfragen gerade. Warten Sie einen Moment und versuchen Sie es erneut.",
     "startFailed": "Die Spracherkennung konnte nicht gestartet werden: {{reason}}",
+    "testMicClosed": "Das Mikrofon liefert keinen Ton mehr. Starten Sie den Test erneut.",
     "unknownProvider": "NexQ kennt den Anbieter „{{provider}}“ für die Spracherkennung nicht.",
     "writeError": "Das Audio konnte nicht an den Sprachdienst gesendet werden: {{reason}}"
   },

@@ -101,6 +101,37 @@
     "ready": "Prêt",
     "failed": "Échec de la connexion"
   },
+  "speechTest": {
+    "label": "Tester la voix",
+    "description": "Parlez dans le micro et voyez ce qui est reconnu",
+    "help": "Écoute votre micro avec le moteur et la langue qu'une réunion utiliserait. Rien n'est enregistré et aucune question ne reçoit de réponse.",
+    "side": "Moteur à tester",
+    "sideModel": "{{side}} : {{model}}",
+    "using": "{{model}} · {{language}} · {{microphone}}",
+    "button": "Tester la voix",
+    "stop": "Arrêter",
+    "phase": {
+      "preparing": "Préparation du modèle…",
+      "listening": "Parlez maintenant",
+      "reconnecting": "Connexion perdue, reconnexion…",
+      "finishing": "Derniers mots en cours…"
+    },
+    "inMeeting": "Indisponible pendant une réunion.",
+    "level": "Niveau du micro",
+    "silent": "Le micro ne donne aucun son. Vérifiez qu'il est allumé, non coupé et choisi pour Vous dans « Audio et appareils ».",
+    "text": "Texte reconnu",
+    "noWords": "Il y avait du son, mais aucun mot n'a été reconnu. Parlez plus fort ou vérifiez la langue.",
+    "limitReached_one": "Arrêté après {{count}} minute, la durée maximale d'un test.",
+    "limitReached_many": "Arrêté après {{count}} de minutes, la durée maximale d'un test.",
+    "limitReached_other": "Arrêté après {{count}} minutes, la durée maximale d'un test.",
+    "paid": {
+      "title": "Ce test peut être payant",
+      "body_one": "Il envoie ce que vous dites à {{model}} jusqu'à ce que vous l'arrêtiez, pendant {{count}} minute au plus. Le fournisseur peut vous le facturer.",
+      "body_many": "Il envoie ce que vous dites à {{model}} jusqu'à ce que vous l'arrêtiez, pendant {{count}} de minutes au plus. Le fournisseur peut vous le facturer.",
+      "body_other": "Il envoie ce que vous dites à {{model}} jusqu'à ce que vous l'arrêtiez, pendant {{count}} minutes au plus. Le fournisseur peut vous le facturer.",
+      "start": "Démarrer"
+    }
+  },
   "pause": {
     "label": "Durée de pause pour une nouvelle ligne",
     "description": "Démarre une nouvelle ligne de transcription quand aucun mot n'est entendu pendant cette durée. S'applique à tous les fournisseurs STT.",

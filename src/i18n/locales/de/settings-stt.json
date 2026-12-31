@@ -100,6 +100,35 @@
     "ready": "Bereit",
     "failed": "Verbindung fehlgeschlagen"
   },
+  "speechTest": {
+    "label": "Sprache testen",
+    "description": "Sprechen Sie ins Mikrofon und sehen Sie, was erkannt wird",
+    "help": "Hört Ihr Mikrofon mit der Engine und Sprache, die auch ein Meeting nutzt. Nichts wird gespeichert, keine Frage wird beantwortet.",
+    "side": "Wessen Engine testen",
+    "sideModel": "{{side}}: {{model}}",
+    "using": "{{model}} · {{language}} · {{microphone}}",
+    "button": "Sprache testen",
+    "stop": "Stoppen",
+    "phase": {
+      "preparing": "Modell wird vorbereitet…",
+      "listening": "Sprechen Sie jetzt",
+      "reconnecting": "Verbindung verloren, wird neu verbunden…",
+      "finishing": "Die letzten Wörter werden erkannt…"
+    },
+    "inMeeting": "Nicht während eines Meetings.",
+    "level": "Mikrofonpegel",
+    "silent": "Das Mikrofon liefert keinen Ton. Prüfen Sie, ob es eingeschaltet, nicht stummgeschaltet und unter „Audio und Geräte“ für „Ich“ ausgewählt ist.",
+    "text": "Erkannter Text",
+    "noWords": "Es war Ton da, aber es wurden keine Wörter erkannt. Sprechen Sie lauter oder prüfen Sie die Sprache.",
+    "limitReached_one": "Nach {{count}} Minute gestoppt, länger läuft ein Test nicht.",
+    "limitReached_other": "Nach {{count}} Minuten gestoppt, länger läuft ein Test nicht.",
+    "paid": {
+      "title": "Dieser Test kann Geld kosten",
+      "body_one": "Er sendet, was Sie sagen, an {{model}}, bis Sie ihn stoppen, höchstens {{count}} Minute lang. Der Anbieter kann Ihnen das berechnen.",
+      "body_other": "Er sendet, was Sie sagen, an {{model}}, bis Sie ihn stoppen, höchstens {{count}} Minuten lang. Der Anbieter kann Ihnen das berechnen.",
+      "start": "Starten"
+    }
+  },
   "pause": {
     "label": "Pausendauer für neue Zeile",
     "description": "Beginnt eine neue Transkriptzeile, wenn so lange keine Wörter zu hören sind. Gilt für alle STT-Anbieter.",

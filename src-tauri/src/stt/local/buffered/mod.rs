@@ -146,6 +146,7 @@ impl STTProvider for BufferedStt {
                 log::warn!("[{side}] The speech model's warm-up failed: {error}");
             }
             let _resident = probe.mark_loaded();
+            status.status("ready", None);
             log::info!("[{side}] The speech model is ready ({threads} threads)");
             let mut transcriber = Transcriber::new(model, &side, language, |event| send(&result_tx, event));
             while let Ok(cue) = cue_rx.recv() {

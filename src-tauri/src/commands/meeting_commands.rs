@@ -819,6 +819,7 @@ pub async fn start_meeting(
         meeting.title = event_title;
     }
     state.meeting_active.store(true, Ordering::SeqCst);
+    state.stt_test.stop();
 
     drop(db); // release DB lock before acquiring other locks
     // A voice note still being recorded is saved now. Off this thread: saving it takes the

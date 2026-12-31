@@ -100,6 +100,35 @@
     "ready": "Ready",
     "failed": "Connection failed"
   },
+  "speechTest": {
+    "label": "Test speech",
+    "description": "Talk into the microphone and see what is recognized",
+    "help": "Hears your microphone with the engine and language a meeting would use. Nothing is saved, and no question is answered.",
+    "side": "Whose engine to test",
+    "sideModel": "{{side}}: {{model}}",
+    "using": "{{model}} · {{language}} · {{microphone}}",
+    "button": "Test Speech",
+    "stop": "Stop",
+    "phase": {
+      "preparing": "Preparing the model…",
+      "listening": "Speak now",
+      "reconnecting": "Connection lost, connecting again…",
+      "finishing": "Finishing the last words…"
+    },
+    "inMeeting": "Not during a meeting.",
+    "level": "Microphone level",
+    "silent": "The microphone gives no sound. Check that it is on, not muted, and chosen for You in Audio & Devices.",
+    "text": "Recognized text",
+    "noWords": "There was sound, but no words were recognized. Speak louder or check the language.",
+    "limitReached_one": "Stopped after {{count}} minute, the longest a test can run.",
+    "limitReached_other": "Stopped after {{count}} minutes, the longest a test can run.",
+    "paid": {
+      "title": "This test may cost money",
+      "body_one": "It sends what you say to {{model}} until you stop it, for {{count}} minute at most. The provider may charge you for it.",
+      "body_other": "It sends what you say to {{model}} until you stop it, for {{count}} minutes at most. The provider may charge you for it.",
+      "start": "Start"
+    }
+  },
   "pause": {
     "label": "New Line Pause Duration",
     "description": "Start a new transcript line after no words are heard for this long. Applies to all STT providers.",

@@ -244,7 +244,7 @@ export function onTranscriptIndexed(
 export interface STTConnectionStatusEvent {
   provider: string;
   party: string;
-  status: string; // "connecting", "connected", "error", "disconnected", "reconnecting", "paused" (muted)
+  status: string; // "connecting", "connected", "error", "disconnected", "reconnecting", "paused" (muted), "ready", "on_processor"
   message?: string;
   /** The code of `message` in the "backend" catalog and its values (see backendMessage.ts), when NexQ worded it. */
   code?: string;

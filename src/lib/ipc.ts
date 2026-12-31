@@ -34,6 +34,8 @@ import type {
   ClassifierDefaults,
   ModelTestEvent,
   ModelTestResult,
+  SttTestEvent,
+  SttTestResult,
   ProxyConfig,
   ProxyTestResult,
   AudioApp,
@@ -1142,6 +1144,20 @@ export async function testLLMModel(
 /** Settings: stop the model test that is running, if any. */
 export async function cancelModelTest(): Promise<void> {
   return invoke("cancel_model_test");
+}
+
+/** Settings: hear the microphone with a side's speech-to-text until `stopSttTest`; answers when the test is over. */
+export async function testStt(
+  config: PartyAudioConfig,
+  micDevice: string,
+  onEvent: (event: SttTestEvent) => void,
+): Promise<SttTestResult> {
+  return invoke("test_stt", { config, micDevice, onEvent: new Channel<SttTestEvent>(onEvent) });
+}
+
+/** Settings: end the speech test; its last words still come. */
+export async function stopSttTest(): Promise<void> {
+  return invoke("stop_stt_test");
 }
 
 /** Network: put the proxy setting in force for the next connection. Rejects a manual address that is not valid. */

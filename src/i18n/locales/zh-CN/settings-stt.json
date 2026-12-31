@@ -99,6 +99,33 @@
     "ready": "就绪",
     "failed": "连接失败"
   },
+  "speechTest": {
+    "label": "测试语音",
+    "description": "对着麦克风说话，查看识别结果",
+    "help": "使用会议所用的引擎和语言收听你的麦克风。不会保存任何内容，也不会回答问题。",
+    "side": "要测试的引擎",
+    "sideModel": "{{side}}：{{model}}",
+    "using": "{{model}} · {{language}} · {{microphone}}",
+    "button": "测试语音",
+    "stop": "停止",
+    "phase": {
+      "preparing": "正在准备模型…",
+      "listening": "请说话",
+      "reconnecting": "连接已断开，正在重新连接…",
+      "finishing": "正在处理最后几个词…"
+    },
+    "inMeeting": "会议期间不可用。",
+    "level": "麦克风音量",
+    "silent": "麦克风没有声音。请检查它是否已开启、未静音，并已在“音频和设备”中为“你”选中。",
+    "text": "识别出的文字",
+    "noWords": "有声音，但没有识别出文字。请说大声一点，或检查语言设置。",
+    "limitReached_other": "已在 {{count}} 分钟后停止，这是测试的最长时间。",
+    "paid": {
+      "title": "此测试可能产生费用",
+      "body_other": "在你停止之前，它会将你说的话发送给 {{model}}，最长 {{count}} 分钟。提供商可能会向你收费。",
+      "start": "开始"
+    }
+  },
   "pause": {
     "label": "换行停顿时长",
     "description": "在这么长时间内听不到任何词后，开始新的转录行。适用于所有 STT 提供商。",
