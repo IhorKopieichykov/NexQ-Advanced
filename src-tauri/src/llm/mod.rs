@@ -15,7 +15,6 @@ use crate::user_error::UserError;
 use provider::{LLMError, LLMProvider};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use tokio::sync::Mutex as TokioMutex;
 
 /// Provider type enum matching the frontend LLMProviderType
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -288,7 +287,7 @@ pub fn create_provider(config: &ProviderConfig) -> Result<Box<dyn LLMProvider>, 
 
 /// Routes to active LLM provider, supports hot-switching.
 pub struct LLMRouter {
-    active_provider: Option<Arc<TokioMutex<Box<dyn LLMProvider>>>>,
+    active_provider: Option<Arc<dyn LLMProvider>>,
     active_model: String,
     active_provider_type: Option<ProviderType>,
 }
@@ -316,13 +315,14 @@ impl LLMRouter {
         let provider_type = ProviderType::from_str(&config.provider_type)?;
         let provider = create_provider(&config).map_err(LLMError::NotConfigured)?;
 
-        self.active_provider = Some(Arc::new(TokioMutex::new(provider)));
+        self.active_provider = Some(Arc::from(provider));
         self.active_provider_type = Some(provider_type);
         Ok(())
     }
 
-    /// Get a reference to the active provider (behind a tokio mutex for async access).
-    pub fn get_provider(&self) -> Result<Arc<TokioMutex<Box<dyn LLMProvider>>>, LLMError> {
+    /// The active provider. Requests share it and run side by side; one already
+    /// running keeps it when another provider takes its place.
+    pub fn get_provider(&self) -> Result<Arc<dyn LLMProvider>, LLMError> {
         self.active_provider
             .clone()
             .ok_or_else(|| LLMError::NotConfigured(UserError::new("ai.noProviderSelected").message))
@@ -377,6 +377,7 @@ impl LLMRouter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn cfg(provider_type: &str, api_key: Option<&str>, base_url: Option<&str>) -> ProviderConfig {
         ProviderConfig {
@@ -499,5 +500,100 @@ mod tests {
         // A damaged value never breaks loading.
         let bad: ProviderConfig = serde_json::from_str(r#"{"provider_type":"ollama","thinking":"nonsense"}"#).unwrap();
         assert!(bad.thinking.is_auto());
+    }
+
+    /// Echoes each request's question, but holds every reply until `together`
+    /// requests are there: sent one after the other, they never get one. Also
+    /// counts the requests that came.
+    async fn echo_once_together(together: usize) -> (String, Arc<AtomicUsize>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}/v1", listener.local_addr().unwrap());
+        let all_here = Arc::new(tokio::sync::Barrier::new(together));
+        let came = Arc::new(AtomicUsize::new(0));
+        let count = came.clone();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let (all_here, count) = (all_here.clone(), count.clone());
+                tokio::spawn(async move {
+                    let mut raw = Vec::new();
+                    let request: serde_json::Value = loop {
+                        socket.read_buf(&mut raw).await.unwrap();
+                        let text = String::from_utf8_lossy(&raw);
+                        let body = text.split_once("\r\n\r\n").map(|(_, body)| serde_json::from_str(body));
+                        if let Some(Ok(request)) = body {
+                            break request;
+                        }
+                    };
+                    count.fetch_add(1, Ordering::SeqCst);
+                    all_here.wait().await;
+                    let question = request["messages"].as_array().unwrap().last().unwrap()["content"].clone();
+                    let reply = serde_json::json!({ "choices": [{ "message": { "content": question } }] }).to_string();
+                    let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", reply.len());
+                    // A stopped request is no longer there to read it.
+                    let _ = socket.write_all((head + &reply).as_bytes()).await;
+                });
+            }
+        });
+        (base, came)
+    }
+
+    /// Asks the router's provider, the way every caller gets it.
+    async fn ask(router: &LLMRouter, question: &str, cancel: Option<Arc<provider::CancelToken>>) -> Result<String, LLMError> {
+        let request = tool_calls::ToolRequest {
+            model: "m".into(),
+            system: String::new(),
+            messages: vec![tool_calls::ToolMsg::Text { role: "user".into(), content: question.into() }],
+            tools: Vec::new(),
+            allow_tools: false,
+            max_tokens: 10,
+            temperature: None,
+            num_ctx: None,
+            cache_system: false,
+            cancel,
+        };
+        let provider = router.get_provider()?;
+        let answer = tokio::time::timeout(std::time::Duration::from_secs(5), provider.tool_completion(&request)).await;
+        answer.expect("the requests waited for each other").map(|turn| turn.text)
+    }
+
+    fn router_at(base: &str) -> LLMRouter {
+        let mut router = LLMRouter::new();
+        router.set_provider(cfg("custom", None, Some(base))).unwrap();
+        router
+    }
+
+    #[tokio::test]
+    async fn one_provider_serves_several_requests_at_once_and_keeps_them_apart() {
+        let router = router_at(&echo_once_together(3).await.0);
+        let (a, b, c) = tokio::join!(ask(&router, "a", None), ask(&router, "b", None), ask(&router, "c", None));
+        assert_eq!([a.unwrap(), b.unwrap(), c.unwrap()], ["a", "b", "c"]);
+    }
+
+    #[tokio::test]
+    async fn stopping_one_request_leaves_the_other_running() {
+        let (base, came) = echo_once_together(3).await;
+        let router = router_at(&base);
+        let stop = Arc::new(provider::CancelToken::new());
+        let stop_and_ask = async {
+            while came.load(Ordering::SeqCst) < 2 {
+                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+            }
+            stop.cancel();
+            ask(&router, "last", None).await
+        };
+        let (kept, stopped, last) = tokio::join!(ask(&router, "kept", None), ask(&router, "stopped", Some(stop.clone())), stop_and_ask);
+        assert!(matches!(stopped, Err(LLMError::Cancelled)));
+        assert_eq!([kept.unwrap(), last.unwrap()], ["kept", "last"]);
+    }
+
+    #[test]
+    fn a_request_keeps_the_provider_it_started_with() {
+        let mut router = LLMRouter::new();
+        router.set_provider(cfg("lm_studio", None, None)).unwrap();
+        let running = router.get_provider().unwrap();
+        router.set_provider(cfg("ollama", None, None)).unwrap();
+        assert_eq!(running.provider_name(), "lm_studio");
+        assert_eq!(router.get_provider().unwrap().provider_name(), "ollama");
     }
 }

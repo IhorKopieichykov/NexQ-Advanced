@@ -588,8 +588,7 @@ pub fn run() {
 
                 let state = auto_detect_app.state::<AppState>();
                 if let Some(ref llm_arc) = state.llm {
-                    // Get the provider arc while holding the std lock briefly
-                    let (provider_arc, needs_model) = {
+                    let (provider, needs_model) = {
                         match llm_arc.lock() {
                             Ok(router) => {
                                 let needs = router.active_model().is_empty();
@@ -601,13 +600,11 @@ pub fn run() {
                     };
 
                     if needs_model {
-                        if let Some(provider_arc) = provider_arc {
-                            let provider = provider_arc.lock().await;
+                        if let Some(provider) = provider {
                             match provider.list_models().await {
                                 Ok(models) if !models.is_empty() => {
                                     let first_model = models[0].id.clone();
                                     let model_count = models.len();
-                                    drop(provider); // release tokio lock before std lock
 
                                     if let Ok(mut router) = llm_arc.lock() {
                                         router.set_active_model(first_model.clone());

@@ -587,7 +587,7 @@ pub(crate) fn images_refusal(active: Option<&ProviderType>) -> &'static str {
 async fn resolve_fallback(
     state: &AppState,
     mut config: ProviderConfig,
-) -> Result<(Arc<tokio::sync::Mutex<Box<dyn LLMProvider>>>, String, String), String> {
+) -> Result<(Arc<dyn LLMProvider>, String, String), String> {
     let provider_type = ProviderType::from_str(&config.provider_type).map_err(|e| e.to_string())?;
     if config.api_key.is_none() {
         config.api_key = state
@@ -626,7 +626,7 @@ async fn resolve_fallback(
     };
     let resolved = routing::CachedFallback {
         key: cache_key,
-        provider: Arc::new(tokio::sync::Mutex::new(provider)),
+        provider: Arc::from(provider),
         model,
         name: provider_type.display_name().to_string(),
     };
@@ -1077,7 +1077,7 @@ pub(crate) async fn stateless_provider(
     app: &AppHandle,
     route: &Route,
     params: &GenerationParams,
-) -> Result<(Arc<tokio::sync::Mutex<Box<dyn LLMProvider>>>, String, String, Option<ProviderType>), String> {
+) -> Result<(Arc<dyn LLMProvider>, String, String, Option<ProviderType>), String> {
     match route {
         Route::Fallback(config) => match resolve_fallback(state, config.clone()).await {
             Ok((provider, model, name)) => {

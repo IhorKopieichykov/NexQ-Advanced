@@ -537,7 +537,7 @@ async fn translate_via_llm(
         content: prompt,
     }];
 
-    let provider_arc = {
+    let provider = {
         let router = llm_arc.lock().map_err(|_| UserError::busy())?;
         router.get_provider().map_err(|e| UserError::because("ai.noActiveProvider", e))?
     };
@@ -561,7 +561,6 @@ async fn translate_via_llm(
         silent: true,
         ..Default::default()
     };
-    let provider = provider_arc.lock().await;
     let result = provider.stream_completion(
         messages, &model, params, app.clone(), Some(sink)
     ).await;

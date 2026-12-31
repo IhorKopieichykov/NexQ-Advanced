@@ -428,7 +428,7 @@ impl HealthTracker {
 pub struct CachedFallback {
     /// `(provider type, configured fallback model, API key)` it was built for.
     pub key: (String, Option<String>, Option<String>),
-    pub provider: Arc<tokio::sync::Mutex<Box<dyn LLMProvider>>>,
+    pub provider: Arc<dyn LLMProvider>,
     pub model: String,
     /// Display name, e.g. "Ollama".
     pub name: String,

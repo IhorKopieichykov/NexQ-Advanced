@@ -326,18 +326,15 @@ pub async fn ask_meeting(
         LLMMessage { role: "system".into(), content: system_prompt },
         LLMMessage { role: "user".into(), content: user_prompt },
     ];
-    let result = {
-        let provider = provider.lock().await;
-        provider
-            .stream_completion(
-                messages,
-                &model,
-                GenerationParams { temperature: Some(temperature), ..params },
-                app_handle.clone(),
-                Some(sink),
-            )
-            .await
-    };
+    let result = provider
+        .stream_completion(
+            messages,
+            &model,
+            GenerationParams { temperature: Some(temperature), ..params },
+            app_handle.clone(),
+            Some(sink),
+        )
+        .await;
 
     // The provider already emitted the end / error event of this request; a
     // stopped stream got its end from `cancel_generation` and is not saved.

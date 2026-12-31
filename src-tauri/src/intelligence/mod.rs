@@ -337,7 +337,7 @@ impl IntelligenceEngine {
         earlier_answers: &str,
         asker: &str,
         reminder: Option<&str>,
-        llm_provider: Arc<tokio::sync::Mutex<Box<dyn crate::llm::provider::LLMProvider>>>,
+        llm_provider: Arc<dyn crate::llm::provider::LLMProvider>,
         model: String,
         provider_name: String,
         params: GenerationParams,
@@ -437,11 +437,9 @@ impl IntelligenceEngine {
             let written = written.clone();
             Arc::new(move |token: &str| written.lock().unwrap_or_else(PoisonError::into_inner).push_str(token))
         };
-        trace::stage("waiting for the provider");
-        let provider_guard = llm_provider.lock().await;
         trace::stage("model: until the first word");
         let sent = std::time::Instant::now();
-        let result = provider_guard
+        let result = llm_provider
             .stream_completion(messages, &model, params, app_handle.clone(), Some(sink))
             .await;
 

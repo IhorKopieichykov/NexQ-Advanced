@@ -1,7 +1,6 @@
 use std::sync::Arc;
 use crate::user_error::UserError;
 use tauri::{command, State};
-use tokio::sync::Mutex as TokioMutex;
 
 use crate::llm::provider::{GenerationParams, LLMError, LLMMessage, LLMProvider, ThinkingSetting};
 use crate::llm::{create_provider, LLMRouter, ProviderConfig, ProviderType};
@@ -96,11 +95,10 @@ pub async fn check_meeting_ai(app: tauri::AppHandle, state: State<'_, AppState>)
         (active, model, provider_type)
     };
     let check = async {
-        let provider = active.lock().await;
         if provider_type.is_cli_agent() {
-            return probe_cli_connection(provider.as_ref()).await;
+            return probe_cli_connection(active.as_ref()).await;
         }
-        provider
+        active
             .stream_completion(meeting_check_messages(), &model, meeting_check_params(), app, None)
             .await
             .map(|_| ())
@@ -117,10 +115,10 @@ pub async fn check_meeting_ai(app: tauri::AppHandle, state: State<'_, AppState>)
 fn resolve_provider(
     llm: &std::sync::Mutex<LLMRouter>,
     provider: &str,
-) -> Result<Arc<TokioMutex<Box<dyn LLMProvider>>>, UserError> {
+) -> Result<Arc<dyn LLMProvider>, UserError> {
     if let Ok(config) = serde_json::from_str::<ProviderConfig>(provider) {
         let temp = create_provider(&config).map_err(crate::llm::coded_setup_error)?;
-        return Ok(Arc::new(TokioMutex::new(temp)));
+        return Ok(Arc::from(temp));
     }
 
     let router = llm
@@ -217,10 +215,7 @@ pub async fn list_models(
         .ok_or_else(UserError::not_ready)?;
 
     // A JSON config uses a temporary provider; the active provider is never switched.
-    let provider_arc = resolve_provider(llm, &provider)?;
-
-    let provider_guard = provider_arc.lock().await;
-    let models = provider_guard
+    let models = resolve_provider(llm, &provider)?
         .list_models()
         .await
         .map_err(|e| e.user_error(|reason| UserError::because("ai.listModelsFailed", reason)))?;
@@ -259,10 +254,7 @@ pub async fn test_llm_connection(
         .ok_or_else(UserError::not_ready)?;
 
     // A JSON config uses a temporary provider; the active provider is never switched.
-    let provider_arc = resolve_provider(llm, &provider)?;
-
-    let provider_guard = provider_arc.lock().await;
-    provider_guard.test_connection_coded().await
+    resolve_provider(llm, &provider)?.test_connection_coded().await
 }
 
 #[command]

@@ -391,12 +391,7 @@ pub async fn test_rag_answer(
     // If the frontend passed a provider that differs from the active one, use a
     // temporary provider for this call. The router's active provider and model
     // are never changed by a test.
-    // A one-off shape; a named alias would not make it clearer.
-    #[allow(clippy::type_complexity)]
-    let mut temp_provider: Option<(
-        Arc<tokio::sync::Mutex<Box<dyn crate::llm::provider::LLMProvider>>>,
-        String,
-    )> = None;
+    let mut temp_provider: Option<(Arc<dyn crate::llm::provider::LLMProvider>, String)> = None;
     if let Some(ref provider_str) = llm_provider {
         let requested = provider_str.to_lowercase();
         let current_type = {
@@ -427,7 +422,7 @@ pub async fn test_rag_answer(
                         .map(|pt| pt.display_name().to_string())
                         .unwrap_or_else(|_| requested.clone());
                     log::info!("Test KB: using temporary {} provider", requested);
-                    temp_provider = Some((Arc::new(tokio::sync::Mutex::new(p)), display));
+                    temp_provider = Some((Arc::from(p), display));
                 }
                 Err(e) => return Err(UserError::new("ai.cannotUseProvider").with("provider", requested.as_str()).with("reason", e.to_string())),
             }
