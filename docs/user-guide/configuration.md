@@ -346,7 +346,8 @@ The AI Actions panel configures how NexQ's AI assistance behaves during meetings
 
 - **Action types**: enable or disable specific AI modes (Assist, What to Say, Shorten, Follow-Up, Recap, Ask Question). A new install has only Assist on. An action that is off has no button and its key does nothing, so to type your own question, switch Ask Question on
 - **Question Detection**: show questions from the other party as cards in the overlay; click a card to get an answer to that question. It needs a [classifier](#classifier-llm-providers)
-- **Auto-Answer**: on by default. It answers detected questions on its own, one at a time, in the order they were asked; turn it off to pick which question cards to answer. Asking for something yourself during an automatic answer (`Space`, a number key, a button or a question card) stops it and runs what you asked for; an automatic answer never interrupts yours
+- **Auto-Answer**: on by default. It answers detected questions on its own, in the order they were asked; turn it off to pick which question cards to answer. What you ask for yourself (`Space`, a number key, a button or a question card) goes ahead of the questions that wait and doesn't stop an answer being written
+- **Parallel answers**: how many answers are written at the same time, from 1 (the default) to 5, with every provider alike. With more than 1, questions asked close together are answered side by side, but each answer may come more slowly. Your AI server or provider has to take that many requests at once; if the classifier uses the same local server, allow one more for it. A change applies at once, also during a meeting
 - **Response style**: adjust the tone, length, and format of AI responses
 - **Context window**: control how much conversation history is sent to the LLM with each request
 

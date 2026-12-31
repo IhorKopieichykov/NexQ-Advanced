@@ -28,7 +28,7 @@ These shortcuts are registered system-wide and work regardless of which applicat
 | `Ctrl+B` | Switch between overlay and dashboard | Switches between the launcher (dashboard) and the overlay (meeting) window. With no meeting running, it brings the dashboard back. In a NexQ text editor, such as the talking points editor, it makes the selection bold instead |
 | `Ctrl+,` | Open / Close Settings | Toggles the settings panel |
 | `Ctrl+Shift+H` | Hide from screen share | Turns Hide from screen share on or off |
-| `Ctrl+Shift+Space` | Assist from any app | During a meeting, generates AI Assist without switching to NexQ. Stops an automatic answer that's running |
+| `Ctrl+Shift+Space` | Assist from any app | During a meeting, generates AI Assist without switching to NexQ. Goes ahead of the questions that wait for an answer |
 | `Ctrl+Shift+S` | Capture screen into Ask | During a meeting with Claude (subscription) or OpenCode, freezes your screens so you can drag an area (`Enter` takes the whole screen your mouse is on, `Esc` or a right click cancels), then attaches a picture of that area to the Ask box, opens it and puts the cursor there; press Enter to send. NexQ's own windows are left out of the picture on Windows; [macOS and Linux](#screenshots-and-screen-text-on-macos-and-linux) depend on the system. Not used with other providers, or with an OpenCode model that can't see images, so the key stays free for your other apps (use **Read screen text** there instead) |
 | `Ctrl+Shift+U` | Voice note | Off until you turn it on. Records a note from your microphone and saves it to the workspace open in the dashboard; press it again to save. See [Voice notes](#voice-notes) |
 
@@ -68,7 +68,7 @@ The number keys `1` to `5` work only while their action is on in Settings > AI A
 
 | Shortcut | Action | AI Mode |
 |----------|--------|---------|
-| `Space` | Generate AI Assist | Assist: analyzes conversation and provides contextual help. Stops an automatic answer that's running |
+| `Space` | Generate AI Assist | Assist: analyzes conversation and provides contextual help. Goes ahead of the questions that wait for an answer |
 | `1` | What to Say | Suggests what you should say next based on the conversation |
 | `2` | Shorten | Condenses the recent discussion into a brief summary |
 | `3` | Follow-Up | Generates follow-up questions or discussion points |

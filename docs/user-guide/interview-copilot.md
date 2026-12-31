@@ -69,7 +69,7 @@ When the meeting starts, the overlay window (500x700, always-on-top, transparent
 
 1. **Start the meeting** with `Ctrl+M` before the interview begins
 2. NexQ transcribes both sides in real-time: your mic captures your voice, and system audio captures the interviewer
-3. **Questions appear as cards** and Auto-Answer answers them one after another
+3. **Questions appear as cards** and Auto-Answer answers them in the order they were asked
 4. Press **Space** to manually trigger AI Assist at any moment for an instant analysis of the current conversation
 5. Use the number keys for specific AI modes. A key works only while its action is on in Settings > AI Actions, and a new install has only Assist on:
    - `1`: What to Say (suggests your next response)
@@ -86,8 +86,10 @@ A question appears as a card in the overlay. If the speech engine cut one questi
 
 **Auto-Answer** is on by default and answers the cards on its own; turn it off in Settings > AI Actions to pick which ones to answer yourself.
 
-- **In order.** Questions are answered one at a time, in the order they were asked.
-- **Yours first.** Press `Space`, or click a question or an action, at any time. That stops an automatic answer and runs what you asked for.
+- **In order.** Questions are answered in the order they were asked, one at a time unless you choose more.
+- **Several at once.** **Parallel answers** in Settings > AI Actions sets how many answers are written at the same time, from 1 to 5. Questions asked close together then don't wait for each other. Your AI server or provider has to take that many requests at once, and each answer may come more slowly. You can change it during a meeting.
+- **Yours first.** Press `Space`, or click a question or an action, at any time. It goes ahead of the questions that wait and starts as soon as there is room; an answer already being written is finished first. A waiting request has a card with its place in the queue, and you can take it out there.
+- **Stop** on a card ends that answer only.
 - **Short.** An automatic answer stops after 10 seconds or 512 tokens. An answer you ask for yourself is not cut off this way.
 - **The question went on.** If the interviewer adds to a question while it is being answered, NexQ drops that answer and answers the complete question.
 

@@ -12,7 +12,7 @@ The word lists in `src-tauri/resources/question-packs/` belong to the previous d
 | Default rules, examples and reply format of the classifier | `src-tauri/src/pipeline/questions/classifier.rs` |
 | Which sentences are judged, and again when | `src-tauri/src/pipeline/questions/queue.rs` |
 | The list of questions, joining cut ones | `src-tauri/src/pipeline/questions/list.rs` |
-| Running the answers | `src-tauri/src/commands/question_queue_commands.rs` |
+| Queueing and running the answers | `src-tauri/src/live_answers/` |
 
 ## Changing the prompt
 
