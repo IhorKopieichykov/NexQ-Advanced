@@ -21,7 +21,7 @@ pub enum MeetingAiCheck {
 /// How long the check waits for the AI. A local model can take minutes to load into memory on a slow
 /// computer, and giving up would cancel that load, so local servers get a long wait; an online AI
 /// that has not answered in a minute is stuck.
-fn meeting_check_limit(provider: &ProviderType) -> std::time::Duration {
+pub(crate) fn meeting_check_limit(provider: &ProviderType) -> std::time::Duration {
     let secs = match provider {
         ProviderType::Ollama | ProviderType::LmStudio | ProviderType::Custom => 300,
         _ => 60,

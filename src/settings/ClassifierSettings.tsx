@@ -4,9 +4,9 @@
 import { useEffect, useState } from "react";
 import { Server } from "lucide-react";
 import { CLASSIFIER_TIMEOUT_SECONDS, CLASSIFIER_WINDOW_SECONDS } from "../lib/classifierConfig";
-import { getClassifierDefaults, listModels, testLLMConnection } from "../lib/ipc";
+import { getClassifierDefaults, listModels, testClassifierModel, testLLMConnection } from "../lib/ipc";
 import { connectionErrorText, filterChatModels } from "../lib/localModels";
-import type { ClassifierDefaults, ModelInfo } from "../lib/types";
+import type { ClassifierDefaults, ModelInfo, ModelTestResult } from "../lib/types";
 import { useT } from "../i18n";
 import { useConfigStore } from "../stores/configStore";
 import { Notice } from "../ui";
@@ -14,10 +14,14 @@ import { ConnectionRow, type Connection } from "./ConnectionRow";
 import { InUseBanner } from "./InUseBanner";
 import { LOCAL_PROVIDER_NAMES, LOCAL_PROVIDERS, localHint, localStatus, useLocalReach, type LocalProvider } from "./localProviders";
 import { ModelSection } from "./ModelSection";
+import { ModelTestRow } from "./ModelTestRow";
 import { PromptCard } from "./PromptCard";
 import { ProviderCard } from "./ProviderCard";
 import { SettingsSection } from "./SettingsSection";
 import { SliderRow } from "./SettingRows";
+
+/** What the test offers to send; English, like the prompts. */
+const SAMPLE_SENTENCE = "Can you explain how an index speeds up a query?";
 
 const PROMPT_FIELDS = [
   { field: "prompt", text: "rules" },
@@ -90,8 +94,37 @@ function ClassifierModel() {
       loading={loading}
       error={error}
     >
+      <ModelTestRow
+        target={model}
+        help={t("classifier.test.help")}
+        inputLabel={t("classifier.test.sentence")}
+        sample={SAMPLE_SENTENCE}
+        disabled={!model}
+        run={(sentence, onEvent) => testClassifierModel(useConfigStore.getState().classifier, sentence, onEvent)}
+        verdict={(result) => <TestVerdict result={result} />}
+      />
       <SharedServerNotice />
     </ModelSection>
+  );
+}
+
+/** What a meeting would make of the tested reply. */
+function TestVerdict({ result }: { result: ModelTestResult }) {
+  const t = useT("settings-llm");
+  const timeout = useConfigStore((s) => s.classifier.timeout_seconds);
+  return (
+    <>
+      {result.category ? (
+        <p className="text-xs text-foreground">{t("classifier.test.category", { category: result.category })}</p>
+      ) : (
+        <p role="alert" className="text-xs text-destructive">{t("classifier.test.unreadable")}</p>
+      )}
+      {result.total_ms > timeout * 1000 && (
+        <p role="status" className="text-xs text-warning">
+          {t("classifier.test.slow", { limit: t("classifier.seconds", { value: timeout }) })}
+        </p>
+      )}
+    </>
   );
 }
 

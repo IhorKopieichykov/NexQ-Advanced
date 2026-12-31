@@ -8,6 +8,7 @@ import {
   setActiveModel,
   setLLMProvider,
   testLLMConnection,
+  testLLMModel,
   storeApiKey,
   deleteApiKey,
   getApiKey,
@@ -24,10 +25,13 @@ import { ProviderCard, type StatusTone } from "./ProviderCard";
 import { ConnectionRow, type Connection } from "./ConnectionRow";
 import { InUseBanner } from "./InUseBanner";
 import { ModelSection } from "./ModelSection";
+import { ModelTestRow } from "./ModelTestRow";
 import { isLocalProvider, localHint, localStatus, useLocalReach, type LocalReach } from "./localProviders";
 import { SettingsSection } from "./SettingsSection";
+import { isLocalLlm } from "../lib/meetingTitles";
 import { requestOptionFields } from "../lib/llmRequestOptions";
 import { useAgentStore } from "../stores/agentStore";
+import { scenarioTemplateById, useScenarioStore } from "../stores/scenarioStore";
 import i18n, { useT } from "../i18n";
 import { useSecretStore } from "../lib/secretStore";
 import { Button, IconButton, Select, SettingRow, Tooltip } from "../ui";
@@ -64,6 +68,11 @@ const PROVIDER_DISPLAY: Record<LLMProviderType, { label: string; requiresKey: bo
 const ALL_PROVIDERS: LLMProviderType[] = [
   "ollama", "lm_studio", "openai", "anthropic", "groq", "gemini", "openrouter", "custom",
 ];
+
+/** What the model test offers to ask; English, like the prompts. */
+const SAMPLE_QUESTION = "What is the difference between a process and a thread?";
+/** The scenario whose prompt the model test sends, with the user's edits. */
+const TEST_SCENARIO_ID = "interview";
 
 // ── Provider status ──
 // One word per card, always about the provider itself and never about whether
@@ -374,6 +383,9 @@ export function LLMSettings() {
     }
   };
 
+  const shownModel = selectedModel || savedModel;
+  const missingAccess = (requiresApiKey && !apiKey) || (isCustom && !customBaseUrl);
+
   const inUseLabel = PROVIDER_DISPLAY[llmProvider]?.label || llmProvider;
   const selectedLabel = info?.label || selectedProvider;
   const noKeyPlaceholder = t("apiKey.placeholder", { provider: selectedLabel });
@@ -548,7 +560,7 @@ export function LLMSettings() {
             provider={selectedLabel}
             description={isLocalProvider(selectedProvider) ? localHint(t, selectedProvider) : t("connection.test.description")}
             connection={connection}
-            disabled={(requiresApiKey && !apiKey) || (isCustom && !customBaseUrl)}
+            disabled={missingAccess}
             onTest={handleTestConnection}
           />
         )}
@@ -576,18 +588,40 @@ export function LLMSettings() {
           savedLabel={inUse ? t("model.selected.label") : t("model.lastUsed.label")}
           savedHelp={inUse ? t("model.help") : t("model.lastUsed.help")}
           options={modelOptions}
-          value={selectedModel || savedModel}
+          value={shownModel}
           onSelect={handleModelSelect}
           onLoad={handleLoadModels}
           loading={modelsLoading}
-          loadDisabled={(requiresApiKey && !apiKey) || (isCustom && !customBaseUrl)}
+          loadDisabled={missingAccess}
           error={modelsError}
           catalog={
             selectedProvider === "openrouter" && openRouterModels.length > 0 ? (
               <OpenRouterModelCatalog models={openRouterModels} />
             ) : undefined
           }
-        />
+        >
+          <ModelTestRow
+            target={`${selectedProvider}/${shownModel}`}
+            help={t("modelTest.help")}
+            inputLabel={t("modelTest.question")}
+            sample={SAMPLE_QUESTION}
+            disabled={!shownModel || missingAccess}
+            paid={isLocalLlm(selectedProvider, customBaseUrl) ? undefined : { provider: selectedLabel, model: shownModel }}
+            run={(question, onEvent) => {
+              const { customScenarios, scenarioOverrides } = useScenarioStore.getState();
+              return testLLMModel(
+                {
+                  provider: buildProviderConfig(),
+                  model: shownModel,
+                  question,
+                  sample: question === SAMPLE_QUESTION,
+                  scenarioPrompt: scenarioTemplateById(TEST_SCENARIO_ID, customScenarios, scenarioOverrides).system_prompt,
+                },
+                onEvent,
+              );
+            }}
+          />
+        </ModelSection>
       )}
 
       {/* Thinking (how long the model reasons before answering) + advanced request JSON */}

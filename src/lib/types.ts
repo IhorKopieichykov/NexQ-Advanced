@@ -1622,6 +1622,20 @@ export interface ClassifierConfig {
   examples: string | null;
 }
 
+/** What a model test tells while it runs (mirrors `TestEvent`). */
+export type ModelTestEvent =
+  | { kind: "request"; system: string; user: string }
+  | { kind: "token"; text: string };
+
+/** How a model test ended (mirrors `TestResult`). */
+export interface ModelTestResult {
+  /** null when the reply came in one piece, or without words. */
+  first_token_ms: number | null;
+  total_ms: number;
+  /** What the classifier decided; null when its reply can't be read, and for the main model. */
+  category: string | null;
+}
+
 /** The texts used until the user writes their own (mirrors `ClassifierDefaults`). */
 export interface ClassifierDefaults {
   prompt: string;

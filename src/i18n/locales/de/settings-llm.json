@@ -134,6 +134,27 @@
     },
     "none": "Keines"
   },
+  "modelTest": {
+    "label": "Modell testen",
+    "description": "Sehen Sie, was das Modell antwortet und wie lange es dauert",
+    "help": "Sendet diese Frage mit Ihren Prompts für Interview und Assist wie in einem Meeting, aber ohne Dokumente und Transkript.",
+    "question": "Testfrage",
+    "button": "Modell testen",
+    "stop": "Stoppen",
+    "total": "Gesamt {{total}}",
+    "firstAndTotal": "Erste Wörter {{first}} · gesamt {{total}}",
+    "stoppedAfter": "Gestoppt nach {{total}}",
+    "answer": "Antwort",
+    "noText": "Das Modell hat ohne Text geendet.",
+    "request": "Anfrage",
+    "system": "System-Prompt",
+    "user": "Nachricht",
+    "paid": {
+      "title": "Dieser Test kann Geld kosten",
+      "body": "Er sendet eine Anfrage an {{provider}} ({{model}}), die der Anbieter Ihnen berechnen kann.",
+      "send": "Senden"
+    }
+  },
   "toast": {
     "customApplyFailed": "Der benutzerdefinierte Endpunkt konnte nicht angewendet werden: {{error}}",
     "keySaveFailed": "Der API-Schlüssel konnte nicht gespeichert werden",
@@ -269,6 +290,13 @@
         "description": "Beispielsätze mit der erwarteten Antwort",
         "help": "Kleine Modelle folgen Beispielen genau. Behalten Sie das Format bei: CONTEXT, PREVIOUS, TARGET und eine JSON-Antwort."
       }
+    },
+    "test": {
+      "help": "Sendet diesen Satz mit Ihren Regeln und Beispielen wie in einem Meeting. Ein Gespräch davor gibt es nicht.",
+      "sentence": "Testsatz",
+      "category": "Kategorie: {{category}}",
+      "unreadable": "NexQ kann in dieser Antwort keine Kategorie lesen. In einem Meeting würde der Satz trotzdem beantwortet.",
+      "slow": "Länger als das Zeitlimit ({{limit}}): In einem Meeting würde der Satz ohne Kategorie beantwortet. Falls das Modell noch geladen wurde, testen Sie erneut."
     }
   }
 }

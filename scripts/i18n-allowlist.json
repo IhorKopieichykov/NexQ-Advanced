@@ -91,6 +91,16 @@
   ],
   "logic": [
     {
+      "file": "settings/ClassifierSettings.tsx",
+      "match": "Can you explain how an index speeds up a query?",
+      "reason": "Example sentence the model test sends to the classifier; its prompt is English, and the user can type another one."
+    },
+    {
+      "file": "settings/LLMSettings.tsx",
+      "match": "What is the difference between a process and a thread?",
+      "reason": "Example question the model test sends to the model; the prompt is English, and the user can type another one."
+    },
+    {
       "file": "dev/recognizeStub.ts",
       "match": "speaker model could not be loaded",
       "reason": "Sample failure text of the browser stub used for review screenshots; the stub ships no UI text."

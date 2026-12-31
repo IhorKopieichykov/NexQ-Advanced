@@ -117,14 +117,16 @@ impl ClassifierModel {
     /// The model's reply. No time limit of its own: the caller's ends the
     /// request by dropping it.
     pub async fn complete(&self, system: &str, user: &str) -> Result<String, ClassifyError> {
-        let reply = self
-            .send(system, user, MAX_TOKENS)
-            .await
-            .map_err(classify_error)?;
+        let reply = self.reply(system, user).await.map_err(classify_error)?;
         if reply.trim().is_empty() {
             return Err(ClassifyError::InvalidReply);
         }
         Ok(reply)
+    }
+
+    /// The model's reply as it is, empty or not, and the server's own error.
+    pub async fn reply(&self, system: &str, user: &str) -> Result<String, LLMError> {
+        self.send(system, user, MAX_TOKENS).await
     }
 
     /// Have the server load the model, so the first sentence doesn't wait for it.

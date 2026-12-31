@@ -22,6 +22,7 @@ pub mod meeting_commands;
 pub mod calendar_commands;
 pub mod network_commands;
 pub mod model_commands;
+pub mod model_test_commands;
 pub mod screen_capture_commands;
 pub mod screen_picker_commands;
 pub mod settings_commands;

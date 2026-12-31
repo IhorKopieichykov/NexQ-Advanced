@@ -6,6 +6,7 @@
 //   - Settings has a few saved choices (tone, format, noise preset, Interview scenario) so no page looks untouched
 // Dev builds only: main.tsx loads sweepInstall behind import.meta.env.DEV, so none of this reaches a release.
 
+import type { ModelTestEvent, ModelTestResult } from "../lib/types";
 import { NOT_HANDLED } from "./recognizeStub";
 
 type Json = Record<string, unknown>;
@@ -107,6 +108,14 @@ export function docsStoreDefaults(params: URLSearchParams): Record<string, unkno
   };
 }
 
+/** Test Model: the request, the whole reply, then the times. */
+function modelTest(args: Json, user: string, text: string, result: ModelTestResult): ModelTestResult {
+  const { onmessage } = args.onEvent as { onmessage: (event: ModelTestEvent) => void };
+  onmessage({ kind: "request", system: "You help a candidate in a live job interview.", user });
+  onmessage({ kind: "token", text });
+  return result;
+}
+
 /** Answers what the Settings pages ask while the docs profile is on; anything else is left to the caller (`NOT_HANDLED`). */
 export function docsStub(cmd: string, args: Json, params: URLSearchParams): unknown {
   if (!docsOn(params)) return NOT_HANDLED;
@@ -124,6 +133,16 @@ export function docsStub(cmd: string, args: Json, params: URLSearchParams): unkn
       }
       return kind === "ollama" || kind === "openai";
     }
+    case "get_classifier_defaults":
+      return { prompt: "Name the category of the TARGET sentence.", examples: "TARGET: What is a deadlock?" };
+    case "test_classifier_model":
+      return modelTest(args, `CONTEXT:\n(none)\n\nPREVIOUS: (none)\n\nTARGET: ${args.sentence}`, '{"category": "technical_knowledge", "continues": false}', {
+        first_token_ms: null, total_ms: 420, category: "technical_knowledge",
+      });
+    case "test_llm_model":
+      return modelTest(args, `## Detected Question\n${args.question}`, "A process has its own memory. Threads share the memory of their process.", {
+        first_token_ms: 640, total_ms: 2850, category: null,
+      });
     case "list_models": {
       const provider = args.provider as string;
       if (provider === "ollama") {

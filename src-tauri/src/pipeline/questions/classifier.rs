@@ -10,12 +10,14 @@ use async_trait::async_trait;
 use serde_json::{json, Value};
 
 use crate::intelligence::interview::Category;
+use crate::llm::provider::LLMError;
 use crate::pipeline::side::turns::TurnEvent;
 use crate::pipeline::side::Party;
 
 use super::model::{ClassifierModel, ModelConfig, SetupError};
 use super::queue::{Classifier, ClassifyError, Judgement};
 use super::sentences::Sentence;
+use super::settings::ClassifierSettings;
 
 /// Time one call gets.
 pub const TIMEOUT: Duration = Duration::from_secs(2);
@@ -143,6 +145,29 @@ impl LocalClassifier {
         log::debug!("Classifier instructions:\n{system}");
         Ok(Self { model: ClassifierModel::new(config, &schema())?, system })
     }
+
+    /// As the user set it up.
+    pub fn from_settings(settings: &ClassifierSettings) -> Result<Self, SetupError> {
+        let config = ModelConfig {
+            provider: settings.provider.clone(),
+            base_url: None,
+            model: settings.model.clone(),
+        };
+        Self::new(config, settings.prompt.as_deref(), settings.examples.as_deref())
+    }
+
+    /// The instructions, the same for every sentence.
+    pub fn system(&self) -> &str {
+        &self.system
+    }
+
+    /// What the model says to one [`message`], for the test in Settings: the
+    /// reply as it is, and the verdict when there is one in it.
+    pub async fn try_out(&self, message: &str) -> Result<(String, Option<Judgement>), LLMError> {
+        let reply = self.model.reply(&self.system, message).await?;
+        let judgement = read(&reply).ok();
+        Ok((reply, judgement))
+    }
 }
 
 #[async_trait]
@@ -169,7 +194,8 @@ impl Classifier for LocalClassifier {
     }
 }
 
-fn message(sentence: &str, context: &str, previous: Option<&str>) -> String {
+/// What the model is shown for a sentence.
+pub fn message(sentence: &str, context: &str, previous: Option<&str>) -> String {
     let context = if context.is_empty() {
         "(none)"
     } else {

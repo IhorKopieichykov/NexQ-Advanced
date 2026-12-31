@@ -3,6 +3,7 @@
 // Each sub-PRD fills its section. Stubs return placeholder data.
 // ============================================================================
 
+import { Channel } from "@tauri-apps/api/core";
 import { invoke } from "./invoke";
 import { codedText } from "./sourcesText";
 import type {
@@ -31,6 +32,8 @@ import type {
   MeetingDetectionSupport,
   ClassifierConfig,
   ClassifierDefaults,
+  ModelTestEvent,
+  ModelTestResult,
   ProxyConfig,
   ProxyTestResult,
   AudioApp,
@@ -1109,6 +1112,36 @@ export async function setClassifierConfig(config: ClassifierConfig): Promise<voi
 /** Classifier: the rules and examples used until the user writes their own. */
 export async function getClassifierDefaults(): Promise<ClassifierDefaults> {
   return invoke("get_classifier_defaults");
+}
+
+/** Settings: send one sentence to the classifier's model, as a meeting does. A new model test stops the one before it. */
+export async function testClassifierModel(
+  config: ClassifierConfig,
+  sentence: string,
+  onEvent: (event: ModelTestEvent) => void,
+): Promise<ModelTestResult> {
+  return invoke("test_classifier_model", { config, sentence, onEvent: new Channel<ModelTestEvent>(onEvent) });
+}
+
+/** Settings: send one question to a model, as Assist does in an interview. The provider in use is not changed. */
+export async function testLLMModel(
+  test: {
+    /** Provider config JSON, as for `testLLMConnection`. */
+    provider: string;
+    model: string;
+    question: string;
+    /** The question is NexQ's own example, whose kind is known. */
+    sample: boolean;
+    scenarioPrompt: string;
+  },
+  onEvent: (event: ModelTestEvent) => void,
+): Promise<ModelTestResult> {
+  return invoke("test_llm_model", { ...test, onEvent: new Channel<ModelTestEvent>(onEvent) });
+}
+
+/** Settings: stop the model test that is running, if any. */
+export async function cancelModelTest(): Promise<void> {
+  return invoke("cancel_model_test");
 }
 
 /** Network: put the proxy setting in force for the next connection. Rejects a manual address that is not valid. */

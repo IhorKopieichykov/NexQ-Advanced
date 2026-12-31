@@ -134,6 +134,27 @@
     },
     "none": "None"
   },
+  "modelTest": {
+    "label": "Test model",
+    "description": "See what the model answers and how long it takes",
+    "help": "Sends this question with your Interview and Assist prompts, as a meeting does, but without documents or a transcript.",
+    "question": "Test question",
+    "button": "Test Model",
+    "stop": "Stop",
+    "total": "Total {{total}}",
+    "firstAndTotal": "First words {{first}} · total {{total}}",
+    "stoppedAfter": "Stopped after {{total}}",
+    "answer": "Answer",
+    "noText": "The model finished without any text.",
+    "request": "Request",
+    "system": "System prompt",
+    "user": "Message",
+    "paid": {
+      "title": "This test may cost money",
+      "body": "It sends one request to {{provider}} ({{model}}), and the provider may charge you for it.",
+      "send": "Send"
+    }
+  },
   "toast": {
     "customApplyFailed": "Couldn't apply the custom endpoint: {{error}}",
     "keySaveFailed": "Failed to save API key",
@@ -269,6 +290,13 @@
         "description": "Sample sentences with the expected reply",
         "help": "Small models follow examples closely. Keep their format: CONTEXT, PREVIOUS, TARGET and a JSON reply."
       }
+    },
+    "test": {
+      "help": "Sends this sentence with your rules and examples, as a meeting does. The conversation before it is empty.",
+      "sentence": "Test sentence",
+      "category": "Category: {{category}}",
+      "unreadable": "NexQ can't read a category in this answer. In a meeting the sentence would be answered anyway.",
+      "slow": "Longer than the timeout ({{limit}}): in a meeting the sentence would be answered without a category. If the model was still loading, test again."
     }
   }
 }

@@ -134,6 +134,27 @@
     },
     "none": "无"
   },
+  "modelTest": {
+    "label": "测试模型",
+    "description": "查看模型的回答和所用时间",
+    "help": "像会议中一样，将此问题连同您的 Interview 和 Assist 提示词一起发送，但不包含文档和转录。",
+    "question": "测试问题",
+    "button": "测试模型",
+    "stop": "停止",
+    "total": "总计 {{total}}",
+    "firstAndTotal": "首个字词 {{first}} · 总计 {{total}}",
+    "stoppedAfter": "已在 {{total}} 后停止",
+    "answer": "回答",
+    "noText": "模型已结束，但没有返回任何文本。",
+    "request": "请求",
+    "system": "系统提示词",
+    "user": "消息",
+    "paid": {
+      "title": "此测试可能产生费用",
+      "body": "将向 {{provider}}（{{model}}）发送一次请求，提供商可能会向您收费。",
+      "send": "发送"
+    }
+  },
   "toast": {
     "customApplyFailed": "无法应用自定义端点：{{error}}",
     "keySaveFailed": "无法保存 API 密钥",
@@ -268,6 +289,13 @@
         "description": "带有预期回复的示例句子",
         "help": "小模型会紧跟示例。请保持示例格式：CONTEXT、PREVIOUS、TARGET 和 JSON 回复。"
       }
+    },
+    "test": {
+      "help": "像会议中一样，将此句子连同您的规则和示例一起发送。句子之前没有对话。",
+      "sentence": "测试句子",
+      "category": "类别：{{category}}",
+      "unreadable": "NexQ 无法从此回答中读出类别。在会议中，仍会回答这句话。",
+      "slow": "超过了超时时间（{{limit}}）：在会议中，会在没有类别的情况下回答这句话。如果模型当时仍在加载，请重新测试。"
     }
   }
 }

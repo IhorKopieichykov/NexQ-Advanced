@@ -6,6 +6,10 @@ const ipc = vi.hoisted(() => ({
   getClassifierDefaults: vi.fn(async () => ({ prompt: "Default rules", examples: "Default examples" })),
   setClassifierConfig: vi.fn(async () => {}),
   testLLMConnection: vi.fn(async (_provider: string): Promise<boolean> => true),
+  testClassifierModel: vi.fn(async (_config: unknown, _sentence: string, onEvent: (event: ModelTestEvent) => void): Promise<ModelTestResult> => {
+    onEvent({ kind: "token", text: "The reply" });
+    return { first_token_ms: null, total_ms: 400, category: "technical_knowledge" };
+  }),
   listModels: vi.fn(async (_provider: string) => [
     { id: "small", name: "small" },
     { id: "nomic-embed-text", name: "nomic-embed-text" },
@@ -16,6 +20,7 @@ vi.mock("@tauri-apps/plugin-store", () => ({
   load: async () => ({ set: async () => {}, get: async () => undefined, onKeyChange: async () => () => {} }),
 }));
 
+import type { ModelTestEvent, ModelTestResult } from "../lib/types";
 import { DEFAULT_CLASSIFIER_CONFIG } from "../lib/classifierConfig";
 import { useConfigStore } from "../stores/configStore";
 import { expectNoAxeViolations } from "../test/axe";
@@ -107,12 +112,30 @@ describe("ClassifierSettings", () => {
     else expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("tests the model with the settings on screen and never warns about the cost", async () => {
+    const user = userEvent.setup();
+    await open();
+    expect(screen.getByRole("button", { name: "Test Model" })).toBeDisabled();
+    const config = { ...DEFAULT_CLASSIFIER_CONFIG, model: "small", prompt: "My rules" };
+    act(() => useConfigStore.setState({ classifier: config }));
+    await user.click(screen.getByRole("button", { name: "Test Model" }));
+    expect(ipc.testClassifierModel).toHaveBeenCalledWith(config, expect.stringContaining("index"), expect.any(Function));
+    expect(screen.getByText("The reply")).toBeInTheDocument();
+    expect(screen.getByText("Category: technical_knowledge")).toBeInTheDocument();
+    expect(screen.queryByText(/Longer than the timeout/)).not.toBeInTheDocument();
+
+    ipc.testClassifierModel.mockResolvedValueOnce({ first_token_ms: null, total_ms: 2500, category: null });
+    await user.click(screen.getByRole("button", { name: "Test Model" }));
+    expect(screen.getByText(/Longer than the timeout \(2 s\)/)).toBeInTheDocument();
+    expect(screen.getByText(/can't read a category/)).toBeInTheDocument();
+  });
+
   it("saves only the user's own text and can reset it", async () => {
     const user = userEvent.setup();
     await open();
     const edit = async (text: string) => {
       await user.click(screen.getByRole("button", { name: "Edit Rules" }));
-      const box = screen.getByRole("textbox");
+      const box = screen.getByRole("textbox", { name: "Rules" });
       await user.clear(box);
       await user.type(box, text);
       await user.click(screen.getByRole("button", { name: "Save" }));

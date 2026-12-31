@@ -134,6 +134,27 @@
     },
     "none": "Ninguno"
   },
+  "modelTest": {
+    "label": "Probar modelo",
+    "description": "Mira qué responde el modelo y cuánto tarda",
+    "help": "Envía esta pregunta con tus prompts de Interview y Assist, como en una reunión, pero sin documentos ni transcripción.",
+    "question": "Pregunta de prueba",
+    "button": "Probar modelo",
+    "stop": "Detener",
+    "total": "Total {{total}}",
+    "firstAndTotal": "Primeras palabras {{first}} · total {{total}}",
+    "stoppedAfter": "Detenido tras {{total}}",
+    "answer": "Respuesta",
+    "noText": "El modelo terminó sin escribir texto.",
+    "request": "Solicitud",
+    "system": "Prompt del sistema",
+    "user": "Mensaje",
+    "paid": {
+      "title": "Esta prueba puede costar dinero",
+      "body": "Envía una solicitud a {{provider}} ({{model}}) y el proveedor puede cobrártela.",
+      "send": "Enviar"
+    }
+  },
   "toast": {
     "customApplyFailed": "No se pudo aplicar el punto de conexión personalizado: {{error}}",
     "keySaveFailed": "No se pudo guardar la clave de API",
@@ -270,6 +291,13 @@
         "description": "Frases de muestra con la respuesta esperada",
         "help": "Los modelos pequeños siguen los ejemplos al pie de la letra. Mantén su formato: CONTEXT, PREVIOUS, TARGET y una respuesta JSON."
       }
+    },
+    "test": {
+      "help": "Envía esta frase con tus reglas y ejemplos, como en una reunión. No hay conversación previa.",
+      "sentence": "Frase de prueba",
+      "category": "Categoría: {{category}}",
+      "unreadable": "NexQ no puede leer una categoría en esta respuesta. En una reunión, la frase se respondería de todos modos.",
+      "slow": "Más que el tiempo de espera ({{limit}}): en una reunión, la frase se respondería sin categoría. Si el modelo aún se estaba cargando, repite la prueba."
     }
   }
 }

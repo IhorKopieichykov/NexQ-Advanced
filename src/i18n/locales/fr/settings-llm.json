@@ -134,6 +134,27 @@
     },
     "none": "Aucun"
   },
+  "modelTest": {
+    "label": "Tester le modèle",
+    "description": "Voyez ce que répond le modèle et en combien de temps",
+    "help": "Envoie cette question avec vos prompts Interview et Assist, comme en réunion, mais sans documents ni transcription.",
+    "question": "Question de test",
+    "button": "Tester le modèle",
+    "stop": "Arrêter",
+    "total": "Total {{total}}",
+    "firstAndTotal": "Premiers mots {{first}} · total {{total}}",
+    "stoppedAfter": "Arrêté après {{total}}",
+    "answer": "Réponse",
+    "noText": "Le modèle a terminé sans écrire de texte.",
+    "request": "Requête",
+    "system": "Prompt système",
+    "user": "Message",
+    "paid": {
+      "title": "Ce test peut être payant",
+      "body": "Il envoie une requête à {{provider}} ({{model}}), que le fournisseur peut vous facturer.",
+      "send": "Envoyer"
+    }
+  },
   "toast": {
     "customApplyFailed": "Impossible d'appliquer le point de terminaison personnalisé : {{error}}",
     "keySaveFailed": "Échec de l'enregistrement de la clé d'API",
@@ -270,6 +291,13 @@
         "description": "Des phrases types avec la réponse attendue",
         "help": "Les petits modèles suivent les exemples de près. Gardez leur format : CONTEXT, PREVIOUS, TARGET et une réponse JSON."
       }
+    },
+    "test": {
+      "help": "Envoie cette phrase avec vos règles et vos exemples, comme en réunion. Aucune conversation ne la précède.",
+      "sentence": "Phrase de test",
+      "category": "Catégorie : {{category}}",
+      "unreadable": "NexQ ne peut pas lire de catégorie dans cette réponse. En réunion, la phrase recevrait quand même une réponse.",
+      "slow": "Plus long que le délai d'attente ({{limit}}) : en réunion, la phrase recevrait une réponse sans catégorie. Si le modèle était encore en chargement, refaites le test."
     }
   }
 }

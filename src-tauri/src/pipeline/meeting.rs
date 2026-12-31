@@ -9,7 +9,6 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use super::questions::classifier::{Dialogue, LocalClassifier, TIMEOUT, WINDOW};
-use super::questions::model::ModelConfig;
 use super::questions::queue::{ClassificationQueue, Classifier, Outbox};
 use super::questions::sentences::{normalized, Sentence, SentenceEvent, SentenceTracker};
 use super::questions::settings::ClassifierSettings;
@@ -52,19 +51,13 @@ impl ClassifierSetup {
             log::info!("The classifier is not set up: no model picked");
             None
         } else {
-            let config = ModelConfig {
-                provider: settings.provider.clone(),
-                base_url: None,
-                model: settings.model.clone(),
-            };
-            let (prompt, examples) = (settings.prompt.as_deref(), settings.examples.as_deref());
             log::info!(
                 "Classifier: {} in {:?}, {} s of talk as context, {} s per call, {} instructions, {} examples",
                 settings.model, settings.provider, settings.window_seconds, settings.timeout_seconds,
-                if prompt.is_some() { "the user's" } else { "default" },
-                if examples.is_some() { "the user's" } else { "default" },
+                if settings.prompt.is_some() { "the user's" } else { "default" },
+                if settings.examples.is_some() { "the user's" } else { "default" },
             );
-            match LocalClassifier::new(config, prompt, examples) {
+            match LocalClassifier::from_settings(settings) {
                 Ok(classifier) => Some(Arc::new(classifier) as Arc<dyn Classifier>),
                 Err(error) => {
                     log::warn!("The classifier can't be used: {error:?}");
