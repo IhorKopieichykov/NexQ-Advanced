@@ -74,8 +74,14 @@
     },
     "autoAnswer": {
       "label": "Auto-Answer",
-      "help": "Answers the questions found in the other side's speech on its own, one after another, in the order they were asked. An answer you ask for yourself goes first.",
+      "help": "Answers the questions found in the other side's speech on its own, in the order they were asked. An answer you ask for yourself goes first.",
       "disabledReason": "Turn on Question Detection to use this."
+    },
+    "parallelAnswers": {
+      "label": "Parallel answers",
+      "help": "How many answers are written at the same time. With 1, each answer waits until the one before it is finished. With more, questions asked close together are answered side by side, but each answer may come more slowly. Your AI server or provider has to take that many requests at once. A change applies at once, also during a meeting.",
+      "one": "One at a time",
+      "most": "Up to {{count}}"
     },
     "temperature": {
       "label": "Temperature",

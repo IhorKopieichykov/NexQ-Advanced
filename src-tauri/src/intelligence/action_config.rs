@@ -38,13 +38,23 @@ pub struct GlobalDefaults {
     pub temperature: f64,
     pub question_detection: bool,
     pub auto_trigger: bool,
+    /// As it was saved; see [`GlobalDefaults::answers_at_once`].
+    pub parallel_answers: usize,
 }
+
+/// The most answers of a meeting written at once.
+pub const MAX_PARALLEL_ANSWERS: usize = 5;
 
 impl GlobalDefaults {
     /// Whether the questions of a meeting are answered on their own: without
     /// Question Detection there are none.
     pub fn auto_answer(&self) -> bool {
         self.question_detection && self.auto_trigger
+    }
+
+    /// How many answers of a meeting may be written at once.
+    pub fn answers_at_once(&self) -> usize {
+        self.parallel_answers.clamp(1, MAX_PARALLEL_ANSWERS)
     }
 }
 
@@ -56,6 +66,7 @@ impl Default for GlobalDefaults {
             temperature: 0.3,
             question_detection: true,
             auto_trigger: true,
+            parallel_answers: 1,
         }
     }
 }
@@ -317,5 +328,15 @@ mod tests {
         let defaults: GlobalDefaults = serde_json::from_str(r#"{"autoTrigger":false}"#).unwrap();
         assert!(defaults.question_detection);
         assert!(!defaults.auto_trigger, "a saved choice stays");
+        assert_eq!(defaults.answers_at_once(), 1);
+    }
+
+    #[test]
+    fn the_number_of_answers_at_once_stays_in_its_bounds() {
+        let at_once = |saved: usize| GlobalDefaults { parallel_answers: saved, ..Default::default() }.answers_at_once();
+        assert_eq!([0, 1, 3, 5, 99].map(at_once), [1, 1, 3, MAX_PARALLEL_ANSWERS, MAX_PARALLEL_ANSWERS]);
+        // The window offers as many.
+        let window = include_str!("../../../src/stores/aiActionsStore.ts");
+        assert!(window.contains(&format!("MAX_PARALLEL_ANSWERS = {MAX_PARALLEL_ANSWERS};")));
     }
 }

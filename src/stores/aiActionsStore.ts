@@ -94,6 +94,9 @@ const DEFAULT_PROMPTS: Record<string, string> = {
     "the discussion or documents when possible.",
 };
 
+/** As `MAX_PARALLEL_ANSWERS` in action_config.rs, which has the last word. */
+export const MAX_PARALLEL_ANSWERS = 5;
+
 function createDefaultConfigs(): AllActionConfigs {
   return {
     globalDefaults: {
@@ -101,6 +104,7 @@ function createDefaultConfigs(): AllActionConfigs {
       temperature: 0.3,
       questionDetection: true,
       autoTrigger: true,
+      parallelAnswers: 1,
     },
     customInstructions: "",
     instructionPresets: { tone: null, format: null, length: null, opinion: null },

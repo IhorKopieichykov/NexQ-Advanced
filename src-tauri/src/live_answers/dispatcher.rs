@@ -15,7 +15,7 @@ use crate::pipeline::trace;
 use crate::state::AppState;
 use crate::user_error::UserError;
 
-use super::queue::MeetingQueue;
+use super::queue::{AnswerSettings, MeetingQueue};
 use super::run::Work;
 
 /// Told when the answer the user asked for ends; closed when it is taken back
@@ -31,19 +31,19 @@ pub(crate) struct LiveAnswers {
 
 impl LiveAnswers {
     /// The questions of a new meeting; its classifier's verdicts go to what this returns.
-    pub(crate) fn start_meeting(&self, id: &str, auto_answer: bool, app: &AppHandle) -> Arc<dyn Outbox> {
+    pub(crate) fn start_meeting(&self, id: &str, settings: AnswerSettings, app: &AppHandle) -> Arc<dyn Outbox> {
         if let Ok(mut meeting) = self.meeting.lock() {
-            *meeting = Some(MeetingQueue::new(id, auto_answer));
+            *meeting = Some(MeetingQueue::new(id, settings));
         }
         Arc::new(AnswerQueue { app: app.clone(), meeting_id: id.to_owned() })
     }
 
-    /// Auto-Answer was switched; without a meeting nothing happens. What was
-    /// asked while it was off is the user's to queue.
-    pub(crate) fn set_auto_answer(&self, on: bool, app: &AppHandle) {
+    /// The settings may have changed; without a meeting nothing happens. What was
+    /// asked while Auto-Answer was off is the user's to queue.
+    pub(crate) fn configure(&self, settings: AnswerSettings, app: &AppHandle) {
         if let Ok(mut meeting) = self.meeting.lock() {
             let Some(queue) = meeting.as_mut() else { return };
-            queue.enabled = on;
+            queue.configure(settings);
         }
         self.wake(app);
     }
@@ -57,7 +57,7 @@ impl LiveAnswers {
     pub(crate) fn end_meeting(&self, id: &str, state: &AppState, app: &AppHandle) {
         let ended = self.meeting.lock().ok().and_then(|mut meeting| meeting.take_if(|queue| queue.id == id));
         for request_id in ended.iter().flat_map(MeetingQueue::running) {
-            stop_generation(state, app, request_id);
+            stop_generation(state, app, request_id, "the meeting ended");
         }
     }
 
@@ -69,7 +69,7 @@ impl LiveAnswers {
     /// The user wants a question answered in its turn, also while Auto-Answer is off.
     pub(crate) fn queue_question(&self, meeting_id: &str, question_id: &str, app: &AppHandle) {
         self.with_meeting(meeting_id, |queue| {
-            queue.questions.queue(question_id);
+            queue.queue_question(question_id);
             queue.publish(app);
         });
         self.wake(app);
@@ -146,10 +146,8 @@ impl Outbox for AnswerQueue {
         state.live_answers.with_meeting(&self.meeting_id, |queue| {
             let (changed, outdated) = queue.take(classified);
             for request_id in outdated {
-                log::info!("The running answer is stopped: its question went on");
-                stop_generation(&state, &self.app, &request_id);
+                stop_generation(&state, &self.app, &request_id, "its question went on");
             }
-            trace::gauge("answer queue", queue.waiting().count());
             if changed {
                 queue.publish(&self.app);
             }

@@ -74,8 +74,14 @@
     },
     "autoAnswer": {
       "label": "Automatische Antwort",
-      "help": "Beantwortet die in den Äußerungen der anderen Seite erkannten Fragen von selbst, nacheinander in der Reihenfolge, in der sie gestellt wurden. Eine Antwort, die Sie selbst anfordern, hat Vorrang.",
+      "help": "Beantwortet die in den Äußerungen der anderen Seite erkannten Fragen von selbst, in der Reihenfolge, in der sie gestellt wurden. Eine Antwort, die Sie selbst anfordern, hat Vorrang.",
       "disabledReason": "Schalten Sie die Fragenerkennung ein, um dies zu nutzen."
+    },
+    "parallelAnswers": {
+      "label": "Parallele Antworten",
+      "help": "Wie viele Antworten gleichzeitig geschrieben werden. Bei 1 wartet jede Antwort, bis die vorherige fertig ist. Bei mehr werden kurz nacheinander gestellte Fragen nebeneinander beantwortet, dafür kann jede einzelne Antwort langsamer kommen. Ihr KI-Server oder Anbieter muss so viele Anfragen gleichzeitig annehmen. Eine Änderung gilt sofort, auch während eines Meetings.",
+      "one": "Eine nach der anderen",
+      "most": "Bis zu {{count}}"
     },
     "temperature": {
       "label": "Temperatur",

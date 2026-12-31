@@ -74,8 +74,14 @@
     },
     "autoAnswer": {
       "label": "Respuesta automática",
-      "help": "Responde por sí sola a las preguntas detectadas en lo que dice la otra parte, una tras otra, en el orden en que se hicieron. Una respuesta que pidas tú va primero.",
+      "help": "Responde por sí sola a las preguntas detectadas en lo que dice la otra parte, en el orden en que se hicieron. Una respuesta que pidas tú va primero.",
       "disabledReason": "Activa la Detección de preguntas para usar esto."
+    },
+    "parallelAnswers": {
+      "label": "Respuestas en paralelo",
+      "help": "Cuántas respuestas se escriben a la vez. Con 1, cada respuesta espera a que termine la anterior. Con más, las preguntas hechas muy seguidas se responden a la par, pero cada respuesta puede llegar más despacio. Tu servidor o proveedor de IA tiene que aceptar esa cantidad de solicitudes a la vez. El cambio se aplica enseguida, también durante una reunión.",
+      "one": "De una en una",
+      "most": "Hasta {{count}}"
     },
     "temperature": {
       "label": "Temperatura",

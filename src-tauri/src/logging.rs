@@ -56,7 +56,7 @@ impl Log for Logger {
             &chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f").to_string(),
             record.level(),
             record.target(),
-            &record.args().to_string(),
+            &of_answer(crate::pipeline::trace::answering().as_deref(), &record.args().to_string()),
         );
         send_line(text, record.level() == Level::Error);
     }
@@ -81,6 +81,11 @@ fn enabled(target: &str, level: Level, verbose: bool) -> bool {
 fn format_line(time: &str, level: Level, target: &str, message: &str) -> String {
     let target = target.strip_prefix("nexq_lib::").unwrap_or(target);
     format!("{time} {level:<5} [{target}] {message}\n")
+}
+
+/// Several answers may be on their way: a line says which one it is about.
+fn of_answer(name: Option<&str>, message: &str) -> String {
+    name.map_or_else(|| message.into(), |name| format!("<{name}> {message}"))
 }
 
 fn send_line(text: String, urgent: bool) {

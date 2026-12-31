@@ -10,6 +10,8 @@ use crate::intelligence::generations::Generation;
 use crate::intelligence::interview::{self, AnswerRules, Category};
 use crate::intelligence::{live_lines, selection};
 use crate::intelligence::{IntelligenceEngine, Written};
+use crate::live_answers::AnswerSettings;
+use crate::pipeline::trace;
 use crate::llm::cli_agent::context::Seg;
 use crate::llm::cli_agent::manager::{OnDelta, SessionKey, SessionScope};
 use crate::llm::cli_agent::session::{decode_activity, decode_tool_result, AgentError};
@@ -1736,9 +1738,10 @@ pub async fn cancel_generation(
     state: State<'_, AppState>,
 ) -> Result<(), UserError> {
     match request_id {
-        Some(id) => stop_generation(&state, &app_handle, &id),
+        Some(id) => stop_generation(&state, &app_handle, &id, "by the user"),
         None => {
             if let Some(id) = state.generations.stop_asked() {
+                log::info!("Answer {} is stopped: by the user", trace::short(&id));
                 emit_cancelled(&app_handle, id);
             }
         }
@@ -1747,16 +1750,17 @@ pub async fn cancel_generation(
 }
 
 /// Stops one answer and no other. Only sets the flag: the provider stops at the next
-/// chunk, and the generation is over when its stream is.
-pub(crate) fn stop_generation(state: &AppState, app: &AppHandle, request_id: &str) {
-    if state.generations.stop(request_id) {
+/// chunk, and the generation is over when its stream is. `why` is for the log.
+pub(crate) fn stop_generation(state: &AppState, app: &AppHandle, request_id: &str, why: &str) {
+    let running = state.generations.stop(request_id);
+    log::info!("Answer {} is {}: {why}", trace::short(request_id), if running { "stopped" } else { "over already, not stopped" });
+    if running {
         emit_cancelled(app, request_id.into());
     }
 }
 
 /// The end of a stopped answer, told at once so the windows settle immediately.
 fn emit_cancelled(app_handle: &AppHandle, request_id: String) {
-    log::info!("Generation {request_id} cancelled");
     let _ = app_handle.emit(
         "llm_stream_end",
         StreamEndPayload {
@@ -1832,11 +1836,11 @@ pub async fn update_action_configs(
     engine.set_context_window(configs.global_defaults.transcript_window_seconds);
 
     let detection = configs.global_defaults.question_detection;
-    let auto_answer = configs.global_defaults.auto_answer();
+    let answers = AnswerSettings::from(&configs.global_defaults);
     engine.set_action_configs(configs);
     drop(engine);
     state.live_pipeline.set_detection(detection);
-    state.live_answers.set_auto_answer(auto_answer, &app_handle);
+    state.live_answers.configure(answers, &app_handle);
 
     log::info!("Action configs updated from frontend");
     Ok(())

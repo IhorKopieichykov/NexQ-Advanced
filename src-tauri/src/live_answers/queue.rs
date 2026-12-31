@@ -14,16 +14,30 @@ use tauri::{AppHandle, Emitter};
 use tokio::sync::oneshot;
 
 use crate::commands::intelligence_commands::AssistInput;
+use crate::intelligence::action_config::GlobalDefaults;
 use crate::pipeline::questions::list::{question_id, Asking, Questions};
 use crate::pipeline::questions::queue::{Classified, Verdict};
+use crate::pipeline::trace;
 use crate::user_error::UserError;
 
-/// How many answers run at once.
-const ANSWERS_AT_ONCE: usize = 1;
 /// The most an automatic answer may write.
 const ANSWER_MAX_TOKENS: u64 = 512;
 
 pub(super) type Completion = oneshot::Sender<Result<(), UserError>>;
+
+/// What the user chose in Settings. A change applies at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct AnswerSettings {
+    /// New questions wait for an answer, and get it.
+    pub auto_answer: bool,
+    pub at_once: usize,
+}
+
+impl From<&GlobalDefaults> for AnswerSettings {
+    fn from(defaults: &GlobalDefaults) -> Self {
+        Self { auto_answer: defaults.auto_answer(), at_once: defaults.answers_at_once() }
+    }
+}
 
 /// What an answer is about, to tell the same request from another one.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,6 +81,12 @@ pub(super) struct ActiveAnswer {
     pub automatic: bool,
     #[serde(skip)]
     subject: Subject,
+    /// For the log, see [`trace::answer_name`].
+    #[serde(skip)]
+    pub name: String,
+    /// The most other answers that ran at the same time.
+    #[serde(skip)]
+    beside: usize,
 }
 
 /// What the user asked for and what has not started yet.
@@ -74,18 +94,17 @@ struct Asked {
     question_id: Option<String>,
     request_id: String,
     subject: Subject,
+    name: String,
     input: AssistInput,
     completion: Completion,
 }
 
 pub(super) struct MeetingQueue {
     pub id: String,
-    /// Auto-Answer is on: new questions wait for an answer, and get it.
-    pub enabled: bool,
+    settings: AnswerSettings,
     pub questions: Questions,
     asked: VecDeque<Asked>,
     active: Vec<ActiveAnswer>,
-    at_once: usize,
     /// The classifier is not answering: every sentence counts as a question.
     pub classifier_down: bool,
 }
@@ -103,13 +122,9 @@ struct ShownQuestion<'a> {
 pub(super) struct Waiting<'a> {
     question_id: Option<&'a str>,
     request_id: Option<&'a str>,
-}
-
-impl<'a> Waiting<'a> {
-    /// What to call it in the log.
-    pub fn name(&self) -> &'a str {
-        self.question_id.or(self.request_id).unwrap_or_default()
-    }
+    /// For the log.
+    #[serde(skip)]
+    name: &'a str,
 }
 
 /// Everything about the questions, so a window that opens late or misses one
@@ -137,16 +152,31 @@ pub(super) struct Next {
 }
 
 impl MeetingQueue {
-    pub fn new(id: &str, enabled: bool) -> Self {
+    pub fn new(id: &str, settings: AnswerSettings) -> Self {
         Self {
             id: id.into(),
-            enabled,
+            settings,
             questions: Questions::default(),
             asked: VecDeque::new(),
             active: Vec::new(),
-            at_once: ANSWERS_AT_ONCE,
             classifier_down: false,
         }
+    }
+
+    /// Answers that run already go on, also when fewer may from now on.
+    pub fn configure(&mut self, settings: AnswerSettings) {
+        if self.settings == settings {
+            return;
+        }
+        log::info!("Answers from now on: {settings:?} (before: {:?}), {}", self.settings, self.standing());
+        self.settings = settings;
+    }
+
+    /// What runs and what waits, for the log.
+    fn standing(&self) -> String {
+        let running: Vec<&str> = self.active.iter().map(|active| active.name.as_str()).collect();
+        let waiting: Vec<&str> = self.waiting().map(|waiting| waiting.name).collect();
+        format!("running {running:?}, waiting {waiting:?}")
     }
 
     fn snapshot(&self) -> QueueSnapshot<'_> {
@@ -164,7 +194,10 @@ impl MeetingQueue {
         }
     }
 
+    /// Tells the windows, and the log's summary how long the queue is.
     pub fn publish(&self, app: &AppHandle) {
+        trace::gauge("answer queue", self.waiting().count());
+        trace::gauge("answers at once", self.active.len());
         let _ = app.emit("live_question_queue", self.snapshot());
     }
 
@@ -173,21 +206,24 @@ impl MeetingQueue {
         let asked = self.asked.iter().map(|asked| Waiting {
             question_id: asked.question_id.as_deref(),
             request_id: Some(&asked.request_id),
+            name: &asked.name,
         });
-        asked.chain(self.questions.waiting().map(|id| Waiting { question_id: Some(id), request_id: None }))
+        asked.chain(self.questions.waiting().map(|id| Waiting { question_id: Some(id), request_id: None, name: id }))
     }
 
     /// Whether another answer may start now.
     pub fn has_room(&self) -> bool {
-        self.active.len() < self.at_once
+        self.active.len() < self.settings.at_once
     }
 
     /// The user asks for an answer. False: it is on its way already.
     pub fn ask(&mut self, question_id: Option<String>, mut input: AssistInput, completion: Completion) -> bool {
         let request_id = input.request_id.get_or_insert_with(|| uuid::Uuid::new_v4().to_string()).clone();
         let subject = Subject::of(question_id.as_deref(), &request_id, &input);
+        let name = trace::answer_name(question_id.as_deref().unwrap_or(&input.mode), &request_id);
         let mut on_their_way = self.active.iter().map(|active| &active.subject).chain(self.asked.iter().map(|asked| &asked.subject));
         if on_their_way.any(|other| *other == subject) {
+            log::info!("{name}, asked for by the user, is on its way already and not added: {}", self.standing());
             return false;
         }
         if let Some(id) = &question_id {
@@ -196,7 +232,8 @@ impl MeetingQueue {
             input.heard_question = self.questions.asking(id).or(clicked);
             self.questions.unqueue(id);
         }
-        self.asked.push_back(Asked { question_id, request_id, subject, input, completion });
+        self.asked.push_back(Asked { question_id, request_id, subject, name: name.clone(), input, completion });
+        log::info!("{name}, asked for by the user, is queued before the questions: {}", self.standing());
         true
     }
 
@@ -207,6 +244,13 @@ impl MeetingQueue {
         } else if let Some(id) = question_id {
             self.questions.unqueue(id);
         }
+        log::info!("{} taken out of the queue by the user: {}", request_id.map(trace::short).or(question_id).unwrap_or("Nothing"), self.standing());
+    }
+
+    /// The user wants a question answered in its turn, after the others.
+    pub fn queue_question(&mut self, id: &str) {
+        self.questions.queue(id);
+        log::info!("Question {id} queued by the user: {}", self.standing());
     }
 
     /// What starts now, if anything may.
@@ -214,19 +258,29 @@ impl MeetingQueue {
         if !self.has_room() {
             return None;
         }
-        let next = self.next_asked().or_else(|| self.next_question())?;
+        let mut next = self.next_asked().or_else(|| self.next_question())?;
+        let others = self.active.len();
+        next.active.beside = others;
+        for active in &mut self.active {
+            active.beside = active.beside.max(others);
+        }
         self.active.push(next.active.clone());
+        log::info!(
+            "{} starts ({}), {} of {} places taken: {}",
+            next.active.name, if next.active.automatic { "automatic" } else { "asked for by the user" },
+            self.active.len(), self.settings.at_once, self.standing()
+        );
         Some(next)
     }
 
     fn next_asked(&mut self) -> Option<Next> {
-        let Asked { question_id, request_id, subject, mut input, completion } = self.asked.pop_front()?;
+        let Asked { question_id, request_id, subject, name, mut input, completion } = self.asked.pop_front()?;
         // The sentence may have gone on since the click.
         if let Some(question) = question_id.as_deref().and_then(|id| self.questions.start(id, &request_id)) {
             input.heard_question = self.questions.asking(&question.id);
         }
         Some(Next {
-            active: ActiveAnswer { question_id, request_id, automatic: false, subject },
+            active: ActiveAnswer { question_id, request_id, automatic: false, subject, name, beside: 0 },
             input,
             completion: Some(completion),
             by_hand: true,
@@ -234,7 +288,7 @@ impl MeetingQueue {
     }
 
     fn next_question(&mut self) -> Option<Next> {
-        if !self.enabled {
+        if !self.settings.auto_answer {
             return None;
         }
         let request_id = uuid::Uuid::new_v4().to_string();
@@ -249,6 +303,8 @@ impl MeetingQueue {
             },
             active: ActiveAnswer {
                 subject: Subject::Question(question.id.clone()),
+                name: trace::answer_name(&question.id, &request_id),
+                beside: 0,
                 question_id: Some(question.id),
                 request_id,
                 automatic: true,
@@ -264,7 +320,7 @@ impl MeetingQueue {
     pub fn take(&mut self, classified: Classified) -> (bool, Vec<String>) {
         let id = question_id(classified.sentence.id);
         let yes = matches!(classified.verdict, Verdict::Answer(_));
-        let changed = self.questions.take(classified, self.enabled);
+        let changed = self.questions.take(classified, self.settings.auto_answer);
         let outdated = self.active.iter().filter(|active| {
             yes && changed && active.automatic && active.question_id.as_deref() == Some(id.as_str())
         });
@@ -275,6 +331,12 @@ impl MeetingQueue {
     pub fn finish(&mut self, request_id: &str, answer: Option<String>) {
         self.active.retain(|active| active.request_id != request_id);
         self.questions.finish(request_id, answer);
+    }
+
+    /// The most other answers that ran beside this one; `None` where only one may run.
+    pub fn beside(&self, request_id: &str) -> Option<usize> {
+        let active = self.active.iter().find(|active| active.request_id == request_id)?;
+        (self.settings.at_once > 1 || active.beside > 0).then_some(active.beside)
     }
 
     /// The requests of the answers on their way.
@@ -309,12 +371,16 @@ pub(super) mod tests {
 
     /// The classifier says "yes" to a sentence; its question goes by `s<id>`.
     pub fn hear(queue: &mut MeetingQueue, id: u64, text: &str) {
-        assert!(queue.questions.take(judged(id, text, Verdict::Answer(None)), queue.enabled));
+        assert!(queue.questions.take(judged(id, text, Verdict::Answer(None)), queue.settings.auto_answer));
+    }
+
+    fn settings(auto_answer: bool, at_once: usize) -> AnswerSettings {
+        AnswerSettings { auto_answer, at_once }
     }
 
     /// Answers `at_once` questions at a time.
     pub fn auto_queue(at_once: usize) -> MeetingQueue {
-        MeetingQueue { at_once, ..MeetingQueue::new("m1", true) }
+        MeetingQueue::new("m1", settings(true, at_once))
     }
 
     fn input(mode: &str, request_id: &str) -> AssistInput {
@@ -339,7 +405,7 @@ pub(super) mod tests {
     }
 
     fn waiting(queue: &MeetingQueue) -> Vec<&str> {
-        queue.waiting().map(|waiting| waiting.name()).collect()
+        queue.waiting().map(|waiting| waiting.question_id.or(waiting.request_id).unwrap()).collect()
     }
 
     #[test]
@@ -367,24 +433,24 @@ pub(super) mod tests {
 
     #[test]
     fn with_auto_answer_off_questions_are_shown_and_not_answered() {
-        let mut queue = MeetingQueue::new("m1", false);
+        let mut queue = MeetingQueue::new("m1", settings(false, 1));
         hear(&mut queue, 1, "Off?");
         assert!(queue.next().is_none());
         assert_eq!(queue.snapshot().questions.len(), 1);
 
         // On again: only what is asked from now on, and what the user queues.
-        queue.enabled = true;
+        queue.configure(settings(true, 1));
         assert!(queue.next().is_none());
         hear(&mut queue, 2, "On?");
         queue.questions.queue("s1");
-        queue.enabled = false;
+        queue.configure(settings(false, 1));
         assert!(queue.next().is_none());
         assert_eq!(waiting(&queue), ["s2", "s1"]);
         // What the user asks for is answered all the same.
         assert!(press(&mut queue, "s1", "mine"));
         assert_eq!(answer_next(&mut queue).as_deref(), Some("s1"));
         assert!(queue.next().is_none());
-        queue.enabled = true;
+        queue.configure(settings(true, 1));
         assert_eq!(answer_next(&mut queue).as_deref(), Some("s2"));
     }
 
@@ -402,6 +468,46 @@ pub(super) mod tests {
         assert_eq!(queue.next().unwrap().active.question_id.as_deref(), Some("s3"));
         assert!(queue.next().is_none());
         assert!(queue.running().any(|id| id == first.request_id));
+    }
+
+    #[test]
+    fn another_number_of_answers_applies_at_once_and_stops_none() {
+        let mut queue = auto_queue(1);
+        for id in 1..=5 {
+            hear(&mut queue, id, "Why?");
+        }
+        let first = queue.next().unwrap().active;
+        assert!(queue.next().is_none());
+        queue.configure(settings(true, 3));
+        let second = queue.next().unwrap().active;
+        assert!(queue.next().is_some() && queue.next().is_none());
+
+        queue.configure(settings(true, 1));
+        assert_eq!(queue.running().count(), 3);
+        queue.finish(&first.request_id, None);
+        queue.finish(&second.request_id, None);
+        assert!(queue.next().is_none(), "one still runs");
+    }
+
+    #[test]
+    fn an_answer_knows_how_many_ran_beside_it() {
+        let mut queue = auto_queue(3);
+        for id in 1..=4 {
+            hear(&mut queue, id, "Why?");
+        }
+        let [a, b] = [(); 2].map(|_| queue.next().unwrap().active);
+        assert_eq!([&a, &b].map(|active| queue.beside(&active.request_id)), [Some(1), Some(1)]);
+        queue.finish(&a.request_id, None);
+        let c = queue.next().unwrap().active;
+        assert_eq!(queue.beside(&b.request_id), Some(1), "never more than one at a time");
+        queue.next().unwrap();
+        assert_eq!([&b, &c].map(|active| queue.beside(&active.request_id)), [Some(2), Some(2)]);
+
+        let mut single = auto_queue(1);
+        hear(&mut single, 1, "Why?");
+        let alone = single.next().unwrap().active;
+        assert_eq!(single.beside(&alone.request_id), None);
+        assert_eq!(alone.name, format!("s1/{}", &alone.request_id[..8]));
     }
 
     #[test]

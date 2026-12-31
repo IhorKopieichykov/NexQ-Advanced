@@ -9,5 +9,8 @@
 mod dispatcher;
 mod queue;
 mod run;
+#[cfg(all(test, not(target_os = "macos")))]
+mod real_tests;
 
 pub(crate) use dispatcher::LiveAnswers;
+pub(crate) use queue::AnswerSettings;

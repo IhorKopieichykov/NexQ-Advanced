@@ -750,7 +750,7 @@ fn log_setup(state: &AppState, switches: &GlobalDefaults) {
     if let Some(rag) = state.rag.as_ref().and_then(|rag| rag.lock().ok()) {
         log::info!("Documents: {:?}", rag.config());
     }
-    log::info!("Question detection {}, Auto-Answer {}", switches.question_detection, switches.auto_answer());
+    log::info!("Question detection {}, Auto-Answer {}, up to {} answers at once", switches.question_detection, switches.auto_answer(), switches.answers_at_once());
 }
 
 /// Makes `meeting` the running one, with everything that lives as long as it
@@ -763,7 +763,7 @@ fn open_live_meeting(state: &AppState, app: &AppHandle, meeting: LiveMeeting, pl
         state.live_answers.end_meeting(&previous.id, state, app);
     }
     crate::pipeline::trace::start(&meeting.id);
-    let outbox = state.live_answers.start_meeting(&meeting.id, switches.auto_answer(), app);
+    let outbox = state.live_answers.start_meeting(&meeting.id, switches.into(), app);
     state.live_pipeline.start(&meeting.id, setup, switches.question_detection, outbox);
     let transcript = state.live_transcript.start(&meeting.id, place, to_windows(app));
     tauri::async_runtime::spawn(tend(Arc::downgrade(&transcript), state.database.clone()));

@@ -103,6 +103,17 @@ describe("AI Actions settings: help on every control", () => {
     expect(screen.getAllByText(/^Not used with/).map((el) => el.textContent)).toEqual(Array(3).fill(`Not used with ${name} CLI`));
   });
 
+  it("sets how many answers are written at once, one unless chosen otherwise", () => {
+    // It is about every answer, so nothing else turns it off.
+    useConfigStore.setState({ llmProvider: "claude_cli" });
+    useAIActionsStore.getState().updateGlobalDefaults({ autoTrigger: false });
+    render(<AIActionsSettings />);
+    const slider = screen.getByRole("slider", { name: "Parallel answers" }) as HTMLInputElement;
+    expect([slider.min, slider.max, slider.value, slider.disabled]).toEqual(["1", "5", "1", false]);
+    fireEvent.change(slider, { target: { value: "3" } });
+    expect(useAIActionsStore.getState().configs.globalDefaults.parallelAnswers).toBe(3);
+  });
+
   it("has no axe violations", async () => {
     const { container } = render(<AIActionsSettings />);
     await expectNoAxeViolations(container);

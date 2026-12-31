@@ -50,25 +50,22 @@ pub(super) struct Work {
 
 impl Work {
     pub async fn run(self, app: AppHandle) {
+        let trace = trace::Answer::begin(self.next.active.name.clone());
+        trace.run(self.answer(app, trace.clone())).await;
+    }
+
+    /// Every line it logs carries the name of the answer.
+    async fn answer(self, app: AppHandle, trace: Arc<trace::Answer>) {
         let Work { meeting_id, next: Next { active, input, completion, by_hand }, generation } = self;
         let state = app.state::<AppState>();
         let service = &state.live_answers;
         let token = generation.cancel_token();
         // Only what Assist answers is an answer to the question.
         let assists = input.mode == "Assist";
-        let trace = trace::Answer::begin();
-        let question = active.question_id.as_deref().unwrap_or("(none)");
-        let times = question.strip_prefix('s').and_then(|id| id.parse().ok()).map(trace::sentence);
+        let times = active.question_id.as_deref().and_then(|id| id.strip_prefix('s')?.parse().ok()).map(trace::sentence);
         let words = follow(&app, &active, trace.clone());
-        let waiting = service.with_meeting(&meeting_id, |queue| queue.waiting().map(|waiting| waiting.name().to_owned()).collect::<Vec<_>>());
-        let waiting = waiting.unwrap_or_default();
-        trace::gauge("answer queue", waiting.len());
-        log::info!(
-            "Question {question}: its answer starts ({}, {}), {} more waiting {waiting:?}",
-            input.mode, if active.automatic { "automatic" } else { "by hand" }, waiting.len()
-        );
         if let Some(heard) = &input.heard_question {
-            log::debug!("Question {question} asks: {} | category {:?}, {} earlier answers go along", heard.text, heard.category, heard.earlier.len());
+            log::debug!("Asks: {} | category {:?}, {} earlier answers go along", heard.text, heard.category, heard.earlier.len());
         }
         let answer = run_assist(
             input,
@@ -78,21 +75,21 @@ impl Work {
         );
         let limit = active.automatic.then_some(ANSWER_TIME_LIMIT);
         let mut out_of_time = false;
-        let result = run_limited(limit, trace.run(answer), || {
+        let result = run_limited(limit, answer, || {
             out_of_time = true;
-            log::warn!("Question {question}: its answer is stopped at the time limit of {} s, while: {}", ANSWER_TIME_LIMIT.as_secs(), trace.current_stage());
-            stop_generation(&state, &app, &active.request_id);
+            log::warn!("Out of time after {} s, while: {}", ANSWER_TIME_LIMIT.as_secs(), trace.current_stage());
+            stop_generation(&state, &app, &active.request_id, "the time limit");
         })
         .await
         .unwrap_or(Ok(None));
         app.unlisten(words);
         let truncated = matches!(&result, Ok(Some(written)) if written.truncated);
         if truncated {
-            log::warn!("Question {question}: its answer was cut at the output limit");
+            log::warn!("Cut at the output limit");
         }
         let status = outcome(token.is_cancelled(), &result);
         if let (AnswerStatus::Failed, Err(error)) = (status, &result) {
-            log::warn!("Question {question}: its answer failed: {error:?}");
+            log::warn!("Failed: {error:?}");
         }
         let ending = match status {
             AnswerStatus::Answered => Ending::Answered,
@@ -101,7 +98,8 @@ impl Work {
             AnswerStatus::Cancelled if truncated => Ending::LengthLimit,
             AnswerStatus::Cancelled => Ending::Stopped,
         };
-        trace.finish(question, ending, times.filter(|_| !by_hand), assists && active.question_id.is_some());
+        let beside = service.with_meeting(&meeting_id, |queue| queue.beside(&active.request_id)).flatten();
+        trace.finish(ending, times.filter(|_| !by_hand), assists && active.question_id.is_some(), beside);
         let answer = result.as_ref().ok().and_then(Option::as_ref);
         let answer = answer.filter(|_| assists && status == AnswerStatus::Answered);
         let answer = answer.and_then(|written| kept_answer(&written.text));

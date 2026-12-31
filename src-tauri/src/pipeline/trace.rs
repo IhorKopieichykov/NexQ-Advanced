@@ -53,8 +53,8 @@ struct State {
     words: HashMap<TurnKey, Vec<(usize, u64)>>,
     sentences: HashMap<u64, SentenceTimes>,
     samples: BTreeMap<String, Vec<u64>>,
-    /// Tokens per second of each finished answer.
-    speeds: Vec<u64>,
+    /// Tokens per second of each finished answer: of all, and by the company it had.
+    speeds: BTreeMap<String, Vec<u64>>,
     /// The last value and the highest one.
     gauges: BTreeMap<&'static str, (usize, usize)>,
     counts: BTreeMap<String, u64>,
@@ -105,7 +105,7 @@ pub fn finish(meeting_id: &str) {
 
 impl State {
     /// The lines that sum up a meeting of `lasted` ms.
-    fn summary(mut self, lasted: u64) -> Vec<String> {
+    fn summary(self, lasted: u64) -> Vec<String> {
         fn at(sorted: &[u64], share: f64) -> u64 {
             sorted[((sorted.len() - 1) as f64 * share).round() as usize]
         }
@@ -118,10 +118,9 @@ impl State {
                 values.len(), at(0.5), at(0.9), at(1.0), sum * 100 / lasted
             )
         });
-        self.speeds.sort_unstable();
-        let speeds = (!self.speeds.is_empty()).then(|| {
-            let (speeds, count) = (&self.speeds, self.speeds.len());
-            format!("answer: tokens per second: {count} times, median {}, slowest {}, fastest {}", at(speeds, 0.5), at(speeds, 0.0), at(speeds, 1.0))
+        let speeds = self.speeds.into_iter().map(|(name, mut speeds)| {
+            speeds.sort_unstable();
+            format!("{name}: {} times, median {}, slowest {}, fastest {}", speeds.len(), at(&speeds, 0.5), at(&speeds, 0.0), at(&speeds, 1.0))
         });
         let gauges = self.gauges.into_iter().map(|(name, (_, most))| format!("{name}: at most {most}"));
         let counts = self.counts.into_iter().map(|(name, count)| format!("{name}: {count}"));
@@ -285,9 +284,25 @@ struct Report {
     clock_moved: bool,
 }
 
+/// What an answer goes by in the log: what it is to, and the start of its request id.
+pub fn answer_name(what: &str, request_id: &str) -> String {
+    format!("{what}/{}", short(request_id))
+}
+
+/// Enough of a request id to find its answer in the log.
+pub fn short(request_id: &str) -> &str {
+    request_id.get(..8).unwrap_or(request_id)
+}
+
+/// The name of the answer this task works on, if any. The logger puts it on every line.
+pub fn answering() -> Option<String> {
+    ANSWER.try_with(|answer| answer.name.clone()).ok()
+}
+
 /// One answer on its way, from the queue to its last word. Everything since it
 /// began is timed by the steady clock, whatever happens to the system's.
 pub struct Answer {
+    name: String,
     /// The same moment on both clocks.
     started_ms: u64,
     began: Instant,
@@ -317,16 +332,17 @@ pub fn tokens(usage: StreamUsage) {
 }
 
 impl Answer {
-    pub fn begin() -> Arc<Self> {
-        Arc::new(Self::starting(epoch_ms(), Instant::now()))
+    /// `name`: see [`answer_name`].
+    pub fn begin(name: String) -> Arc<Self> {
+        Arc::new(Self::starting(name, epoch_ms(), Instant::now()))
     }
 
-    fn starting(started_ms: u64, began: Instant) -> Self {
+    fn starting(name: String, started_ms: u64, began: Instant) -> Self {
         let progress = Progress { stages: vec![("preparing", began)], text: String::new(), first_word: None, first_useful: None, last_word: None, pieces: 0, thought: false, usage: None };
-        Self { started_ms, began, run: RUN.load(Ordering::SeqCst), progress: Mutex::new(progress) }
+        Self { name, started_ms, began, run: RUN.load(Ordering::SeqCst), progress: Mutex::new(progress) }
     }
 
-    /// Runs `work` as this answer, so that [`stage`] finds it.
+    /// Runs `work` as this answer, so that [`stage`] and the logger find it.
     pub fn run<F: Future>(self: &Arc<Self>, work: F) -> impl Future<Output = F::Output> {
         ANSWER.scope(self.clone(), work)
     }
@@ -369,22 +385,35 @@ impl Answer {
     /// Logs how the answer ended and where all the time went. `asked` has the
     /// moments of its question, unless the user asked for the answer: how long
     /// ago the question was heard says nothing then. `summed_up`: it answers a
-    /// question of the meeting, and counts in the meeting's summary.
-    pub fn finish(&self, question: &str, ending: Ending, asked: Option<SentenceTimes>, summed_up: bool) {
+    /// question of the meeting, and counts in the meeting's summary. `beside`:
+    /// the most other answers that ran at the same time, where several may.
+    pub fn finish(&self, ending: Ending, asked: Option<SentenceTimes>, summed_up: bool, beside: Option<usize>) {
         let Report { line, samples, tokens_per_second, clock_moved } = self.report(ending, asked, Instant::now(), clock_lead());
-        log::info!("Question {question} {} | {line}", ending.label());
+        let company = beside.map(company);
+        log::info!("{} | {line}{}", ending.label(), company.as_ref().map_or(String::new(), |company| format!(" | {company}")));
         if let Some(SentenceTimes { judge_waited: Some(waited), judge_took: Some(took), .. }) = asked {
-            log::info!("Question {question}: its last classification waited {waited} ms and took {took} ms");
+            log::info!("The last classification of its question waited {waited} ms and took {took} ms");
         }
-        log::debug!("Question {question} answer text:\n{}", self.text());
+        log::debug!("Answer text:\n{}", self.text());
         // One that outlives its meeting says nothing about the next one.
         if !summed_up || self.run != RUN.load(Ordering::SeqCst) {
             return;
         }
         for (name, ms) in samples {
+            if let Some(company) = company.as_ref().filter(|_| SLOWED_BY_OTHERS.contains(&name.as_str())) {
+                sample(format!("{name}, {company}"), ms);
+            }
             sample(name, ms);
         }
-        state().get().speeds.extend(tokens_per_second);
+        if let Some(speed) = tokens_per_second {
+            const SPEED: &str = "answer: tokens per second";
+            let mut locked = state();
+            let speeds = &mut locked.get().speeds;
+            speeds.entry(SPEED.into()).or_default().push(speed);
+            if let Some(company) = company {
+                speeds.entry(format!("{SPEED}, {company}")).or_default().push(speed);
+            }
+        }
         if clock_moved {
             count("questions left out, the system clock moved");
         }
@@ -455,6 +484,17 @@ impl Answer {
         }
         let tokens_per_second = progress.tokens_per_second().filter(|_| ending == Ending::Answered);
         Report { line, samples, tokens_per_second, clock_moved: clock_moved.is_some() }
+    }
+}
+
+/// What the summary also tells by the company an answer had.
+const SLOWED_BY_OTHERS: [&str; 3] = ["answer: model: until the first word", "answer: model writing", "question: speech end to first word"];
+
+fn company(others: usize) -> String {
+    match others {
+        0 => "alone".into(),
+        1 => "beside 1 other".into(),
+        others => format!("beside up to {others} others"),
     }
 }
 
@@ -664,7 +704,7 @@ mod tests {
         state.samples.insert("call".into(), vec![300, 100, 200]);
         state.gauges.insert("queue", (0, 2));
         state.counts.insert("failures".into(), 4);
-        state.speeds = vec![70, 90, 80];
+        state.speeds.insert("answer: tokens per second".into(), vec![70, 90, 80]);
         assert_eq!(
             state.summary(1_000),
             [
@@ -684,7 +724,7 @@ mod tests {
     fn answer() -> (Answer, Instant) {
         let began = Instant::now();
         let at = |us: u64| began + Duration::from_micros(us);
-        let answer = Answer::starting(2_000, began);
+        let answer = Answer::starting("s1/a".into(), 2_000, began);
         // Fractions of a ms, which must not get lost in the sum.
         answer.progress().stages.extend([("rag: search", at(700)), ("model: until the first word", at(60_900))]);
         answer.wrote_at("[From your documents]", at(560_800));
@@ -761,7 +801,7 @@ mod tests {
             let report = answer.report(ending, Some(ASKED), end, 0);
             assert_eq!(report.samples, [("question, answer not finished: speech end to first word".to_string(), 1_560)]);
         }
-        let silent = Answer::starting(2_000, end);
+        let silent = Answer::starting("s1/a".into(), 2_000, end);
         assert!(silent.report(Ending::Failed, Some(ASKED), end, 0).samples.is_empty());
     }
 
@@ -808,12 +848,13 @@ mod tests {
     async fn two_answers_at_once_keep_their_own_stages_and_words() {
         let both = Arc::new(tokio::sync::Barrier::new(2));
         let run = |name: &'static str, word: &'static str| {
-            let (answer, both) = (Answer::begin(), both.clone());
+            let (answer, both) = (Answer::begin(name.into()), both.clone());
             async move {
                 let work = async {
                     both.wait().await;
                     stage(name);
                     both.wait().await;
+                    assert_eq!(answering().as_deref(), Some(name));
                     answer.wrote(word);
                     tokens(StreamUsage { output_tokens: word.len() as u64 * 100, ..Default::default() });
                     both.wait().await;
@@ -828,6 +869,14 @@ mod tests {
         let (first, second) = tokio::join!(tokio::spawn(run("prompt", "one")), tokio::spawn(run("rag: search", "three")));
         assert_eq!(first.unwrap(), (vec!["preparing", "prompt", "model writing"], "one".to_string(), Some(300)));
         assert_eq!(second.unwrap(), (vec!["preparing", "rag: search", "model writing"], "three".to_string(), Some(500)));
+    }
+
+    #[test]
+    fn an_answer_is_named_by_what_it_is_to_and_its_request() {
+        assert_eq!(answer_name("s3", "1f2e3d4c-aaaa-bbbb"), "s3/1f2e3d4c");
+        assert_eq!(answer_name("Recap", "mine"), "Recap/mine");
+        assert!(answering().is_none(), "no answer runs here");
+        assert_eq!([0, 1, 3].map(company), ["alone", "beside 1 other", "beside up to 3 others"]);
     }
 
     #[test]

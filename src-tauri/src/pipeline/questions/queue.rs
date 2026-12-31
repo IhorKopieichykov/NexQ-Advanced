@@ -496,13 +496,16 @@ async fn answers_again(classifier: &dyn Classifier, timeout: Duration) {
 
 /// The summary's name for a call: what ran beside it on this machine may have
 /// slowed it down.
-fn sampled_as(result: &Result<Judgement, ClassifyError>, beside: &[(Asker, String)]) -> &'static str {
-    let any = |asker| beside.iter().any(|(who, _)| *who == asker);
+fn sampled_as(result: &Result<Judgement, ClassifyError>, beside: &[(Asker, String)]) -> String {
+    let count = |asker| beside.iter().filter(|(who, _)| *who == asker).count();
     match result {
-        Err(_) => "classifier: failed calls",
-        Ok(_) if any(Asker::Background) => "classifier: calls beside a background request",
-        Ok(_) if any(Asker::Answer) => "classifier: calls beside an answer",
-        Ok(_) => "classifier: calls alone",
+        Err(_) => "classifier: failed calls".into(),
+        Ok(_) if count(Asker::Background) > 0 => "classifier: calls beside a background request".into(),
+        Ok(_) => match count(Asker::Answer) {
+            0 => "classifier: calls alone".into(),
+            1 => "classifier: calls beside an answer".into(),
+            answers => format!("classifier: calls beside {answers} answers"),
+        },
     }
 }
 
@@ -667,6 +670,7 @@ mod tests {
         let beside = |askers: &[Asker]| askers.iter().map(|asker| (*asker, String::new())).collect::<Vec<_>>();
         assert_eq!(sampled_as(&YES, &[]), "classifier: calls alone");
         assert_eq!(sampled_as(&YES, &beside(&[Asker::Answer])), "classifier: calls beside an answer");
+        assert_eq!(sampled_as(&YES, &beside(&[Asker::Answer; 2])), "classifier: calls beside 2 answers");
         assert_eq!(sampled_as(&NO, &beside(&[Asker::Answer, Asker::Background])), "classifier: calls beside a background request");
         assert_eq!(sampled_as(&Err(ClassifyError::Timeout), &beside(&[Asker::Answer])), "classifier: failed calls");
     }

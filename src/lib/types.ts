@@ -1462,6 +1462,8 @@ export interface GlobalDefaults {
   temperature: number;
   questionDetection: boolean;
   autoTrigger: boolean;
+  /** How many answers of a meeting are written at once, 1 to `MAX_PARALLEL_ANSWERS`. */
+  parallelAnswers: number;
 }
 
 export interface InstructionPresets {

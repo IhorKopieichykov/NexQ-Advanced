@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { useAIActionsStore } from "../stores/aiActionsStore";
+import { MAX_PARALLEL_ANSWERS, useAIActionsStore } from "../stores/aiActionsStore";
 import { useConfigStore } from "../stores/configStore";
 import type { ActionConfig, InstructionPresets } from "../lib/types";
 import { ChevronDown, ChevronRight, RotateCcw, Trash2, Plus } from "lucide-react";
@@ -296,6 +296,19 @@ export function AIActionsSettings() {
                 aria-label={t("behavior.autoAnswer.label")}
               />
             </SettingRow>
+
+            <RangeRow
+              label={t("behavior.parallelAnswers.label")}
+              help={{ body: t("behavior.parallelAnswers.help"), defaultValue: "1" }}
+              min={1}
+              max={MAX_PARALLEL_ANSWERS}
+              step={1}
+              value={configs.globalDefaults.parallelAnswers}
+              display={String(configs.globalDefaults.parallelAnswers)}
+              low={t("behavior.parallelAnswers.one")}
+              high={t("behavior.parallelAnswers.most", { count: MAX_PARALLEL_ANSWERS })}
+              onChange={(v) => handleGlobalDefaultChange("parallelAnswers", v)}
+            />
 
             <RangeRow
               label={t("behavior.temperature.label")}

@@ -87,7 +87,7 @@ impl Generations {
             generations: self.clone(),
             cancel_token,
             _live: live,
-            _running: log_request(asker, what),
+            _running: log_request(asker, &format!("{what} {}", trace::short(request_id))),
         }
     }
 
