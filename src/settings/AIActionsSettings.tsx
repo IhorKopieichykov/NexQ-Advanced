@@ -6,7 +6,7 @@ import { ChevronDown, ChevronRight, RotateCcw, Trash2, Plus } from "lucide-react
 import { cliAgentName, isCliAgent } from "../lib/cliAgents";
 import { useT } from "../i18n";
 import { actionDisplayName } from "../lib/actionNames";
-import { Button, IconButton, Segmented, Select, SettingRow, Switch, Tooltip } from "../ui";
+import { Button, IconButton, Segmented, Select, SettingRow, Switch, Tooltip, type HelpContent } from "../ui";
 import { SettingsSection } from "./SettingsSection";
 
 // ─── Constants ───────────────────────────────────────────
@@ -34,6 +34,50 @@ function minToSecs(min: number): number {
 
 const RANGE = "min-w-0 flex-1 cursor-pointer accent-primary disabled:cursor-not-allowed disabled:opacity-50";
 
+/** One slider with its value beside it. A reason not to use it turns it off. */
+function RangeRow({ label, help, disabledReason, min, max, step, value, display, low, high, onChange }: {
+  label: string;
+  help: HelpContent;
+  disabledReason?: string;
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  display: string;
+  /** What the ends of the scale mean. */
+  low: string;
+  high: string;
+  onChange: (value: number) => void;
+}) {
+  const disabled = disabledReason !== undefined;
+  return (
+    <SettingRow label={label} help={help} disabled={disabled} disabledReason={disabledReason} layout="stacked">
+      {({ controlId }) => (
+        <div>
+          <div className="flex items-center gap-3">
+            <input
+              id={controlId}
+              type="range"
+              min={min}
+              max={max}
+              step={step}
+              value={value}
+              disabled={disabled}
+              onChange={(e) => onChange(Number(e.target.value))}
+              className={RANGE}
+            />
+            <span className="rounded-md bg-secondary/50 px-2 py-0.5 text-xs font-medium tabular-nums text-foreground">{display}</span>
+          </div>
+          <div className="mt-1 flex justify-between text-meta text-muted-foreground/70">
+            <span>{low}</span>
+            <span>{high}</span>
+          </div>
+        </div>
+      )}
+    </SettingRow>
+  );
+}
+
 // ─── Main Component ──────────────────────────────────────
 
 export function AIActionsSettings() {
@@ -50,7 +94,6 @@ export function AIActionsSettings() {
   // CLI agent sessions get the transcript as deltas and run without
   // temperature or tools, so those controls don't apply.
   const agentName = useConfigStore((s) => (isCliAgent(s.llmProvider) ? cliAgentName(s.llmProvider) : null));
-  const cliActive = agentName !== null;
 
   const [expandedActions, setExpandedActions] = useState<Record<string, boolean>>({});
   const [expandedOverrides, setExpandedOverrides] = useState<Record<string, boolean>>({});
@@ -254,73 +297,35 @@ export function AIActionsSettings() {
               />
             </SettingRow>
 
-            <SettingRow
+            <RangeRow
               label={t("behavior.temperature.label")}
               help={{ body: t("behavior.temperature.help"), defaultValue: "0.3" }}
-              disabled={cliActive}
               disabledReason={unusedWithCli}
-              layout="stacked"
-            >
-              {({ controlId }) => (
-                <div>
-                  <div className="flex items-center gap-3">
-                    <input
-                      id={controlId}
-                      type="range"
-                      min={0}
-                      max={1}
-                      step={0.1}
-                      value={configs.globalDefaults.temperature}
-                      disabled={cliActive}
-                      onChange={(e) => handleGlobalDefaultChange("temperature", Number(e.target.value))}
-                      className={RANGE}
-                    />
-                    <span className="rounded-md bg-secondary/50 px-2 py-0.5 text-xs font-medium tabular-nums text-foreground">
-                      {configs.globalDefaults.temperature.toFixed(1)}
-                    </span>
-                  </div>
-                  <div className="mt-1 flex justify-between text-meta text-muted-foreground/70">
-                    <span>{t("behavior.temperature.precise")}</span>
-                    <span>{t("behavior.temperature.creative")}</span>
-                  </div>
-                </div>
-              )}
-            </SettingRow>
+              min={0}
+              max={1}
+              step={0.1}
+              value={configs.globalDefaults.temperature}
+              display={configs.globalDefaults.temperature.toFixed(1)}
+              low={t("behavior.temperature.precise")}
+              high={t("behavior.temperature.creative")}
+              onChange={(v) => handleGlobalDefaultChange("temperature", v)}
+            />
           </SettingsSection>
 
           <SettingsSection title={t("context.title")} description={t("context.description")}>
-            <SettingRow
+            <RangeRow
               label={t("context.transcriptWindow.label")}
               help={{ body: t("context.transcriptWindow.help"), defaultValue: t("context.transcriptWindow.value", { n: 5 }) }}
-              disabled={cliActive}
               disabledReason={unusedWithCli}
-              layout="stacked"
-            >
-              {({ controlId }) => (
-                <div>
-                  <div className="flex items-center gap-3">
-                    <input
-                      id={controlId}
-                      type="range"
-                      min={1}
-                      max={30}
-                      step={1}
-                      value={globalWindowMin}
-                      disabled={cliActive}
-                      onChange={(e) => handleGlobalDefaultChange("transcriptWindowSeconds", minToSecs(Number(e.target.value)))}
-                      className={RANGE}
-                    />
-                    <span className="rounded-md bg-secondary/50 px-2 py-0.5 text-xs font-medium tabular-nums text-foreground">
-                      {t("context.transcriptWindow.value", { n: globalWindowMin })}
-                    </span>
-                  </div>
-                  <div className="mt-1 flex justify-between text-meta text-muted-foreground/70">
-                    <span>{t("context.transcriptWindow.scaleMin")}</span>
-                    <span>{t("context.transcriptWindow.scaleMax")}</span>
-                  </div>
-                </div>
-              )}
-            </SettingRow>
+              min={1}
+              max={30}
+              step={1}
+              value={globalWindowMin}
+              display={t("context.transcriptWindow.value", { n: globalWindowMin })}
+              low={t("context.transcriptWindow.scaleMin")}
+              high={t("context.transcriptWindow.scaleMax")}
+              onChange={(v) => handleGlobalDefaultChange("transcriptWindowSeconds", minToSecs(v))}
+            />
 
             <SettingRow
               label={t("context.ragChunks.label")}
