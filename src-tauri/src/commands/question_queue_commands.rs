@@ -12,10 +12,10 @@ use tokio::sync::{oneshot, Notify};
 
 use crate::intelligence::interview::kept_answer;
 use crate::intelligence::{GenerationGuard, IntelligenceEngine, Written};
-use crate::pipeline::questions::list::{question_id, Asking, Growth, HeardQuestion, Questions};
+use crate::pipeline::questions::list::{question_id, Asking, Growth, Questions};
 use crate::pipeline::questions::queue::{Classified, Outbox, Verdict};
 use crate::pipeline::questions::sentences::Sentence;
-use crate::pipeline::trace;
+use crate::pipeline::trace::{self, Ending};
 use crate::state::AppState;
 use crate::user_error::UserError;
 
@@ -91,30 +91,13 @@ struct QueueSnapshot<'a> {
     active: Option<&'a ActiveAnswer>,
 }
 
-/// The moments of a question the time to its answer is counted from (epoch ms).
-#[derive(Debug, Clone, Copy)]
-struct AskedAt {
-    /// Its speech ended, if the recognizer tells it.
-    spoken_ms: Option<u64>,
-    /// Its sentence was ready.
-    ready_ms: u64,
-    /// The user asked for the answer: how long ago the question was heard says
-    /// nothing then.
-    by_hand: bool,
-}
-
-impl AskedAt {
-    fn new(question: &HeardQuestion, by_hand: bool) -> Self {
-        Self { spoken_ms: question.spoken_ms, ready_ms: question.asked_ms, by_hand }
-    }
-}
-
-/// What `next` starts: `asked` is there for a question heard in the meeting.
+/// What `next` starts.
 struct Next {
     active: ActiveAnswer,
     input: AssistInput,
     completion: Option<Completion>,
-    asked: Option<AskedAt>,
+    /// The user asked for the answer, not the classifier.
+    by_hand: bool,
 }
 
 impl MeetingQueue {
@@ -138,9 +121,8 @@ impl MeetingQueue {
 
     fn next(&mut self) -> Option<Next> {
         if let Some(mut manual) = self.manual.take() {
-            let started = manual.question_id.as_deref().and_then(|id| self.questions.start(id));
             // The sentence may have gone on since the click.
-            if let Some(question) = &started {
+            if let Some(question) = manual.question_id.as_deref().and_then(|id| self.questions.start(id)) {
                 manual.input.heard_question = self.questions.asking(&question.id);
             }
             return Some(Next {
@@ -151,7 +133,7 @@ impl MeetingQueue {
                 },
                 input: manual.input,
                 completion: Some(manual.completion),
-                asked: started.map(|question| AskedAt::new(&question, true)),
+                by_hand: true,
             });
         }
         if !self.enabled {
@@ -159,7 +141,6 @@ impl MeetingQueue {
         }
         let question = self.questions.start_next()?;
         let request_id = uuid::Uuid::new_v4().to_string();
-        let asked = AskedAt::new(&question, question.by_user);
         Some(Next {
             input: AssistInput {
                 mode: "Assist".into(),
@@ -174,7 +155,7 @@ impl MeetingQueue {
                 automatic: true,
             },
             completion: None,
-            asked: Some(asked),
+            by_hand: question.by_user,
         })
     }
 
@@ -203,7 +184,7 @@ impl MeetingQueue {
         if engine.is_generating() {
             return None;
         }
-        let Next { active, input, completion, asked } = self.next()?;
+        let Next { active, input, completion, by_hand } = self.next()?;
         let guard = engine
             .begin_generation(&active.request_id)
             .expect("foreground slot under engine lock");
@@ -213,7 +194,7 @@ impl MeetingQueue {
             active,
             input,
             completion,
-            asked,
+            by_hand,
             guard,
         })
     }
@@ -337,7 +318,7 @@ struct Work {
     active: ActiveAnswer,
     input: AssistInput,
     completion: Option<Completion>,
-    asked: Option<AskedAt>,
+    by_hand: bool,
     guard: GenerationGuard,
 }
 
@@ -365,9 +346,8 @@ async fn drive(app: AppHandle) {
         let assists = work.input.mode == "Assist";
         let trace = trace::Answer::begin();
         let question = work.active.question_id.as_deref().unwrap_or("(none)");
-        let times = question.strip_prefix('s').and_then(|id| id.parse().ok()).map(trace::sentence).unwrap_or_default();
-        let asked = work.asked.map(|asked| AskedAt { spoken_ms: asked.spoken_ms.or(times.spoken), ..asked });
-        let first_word = log_times(&app, &work.active, asked, trace.clone());
+        let times = question.strip_prefix('s').and_then(|id| id.parse().ok()).map(trace::sentence);
+        let words = follow(&app, &work.active, trace.clone());
         let waiting = service.with_meeting(&work.meeting_id, |queue| queue.questions.waiting().map(str::to_owned).collect::<Vec<_>>());
         let waiting = waiting.unwrap_or_default();
         trace::gauge("answer queue", waiting.len());
@@ -385,28 +365,31 @@ async fn drive(app: AppHandle) {
             Some((&work.meeting_id, work.guard)),
         );
         let limit = work.active.automatic.then_some(ANSWER_TIME_LIMIT);
+        let mut out_of_time = false;
         let result = run_limited(limit, trace.run(answer), || {
+            out_of_time = true;
             log::warn!("Question {question}: its answer is stopped at the time limit of {} s, while: {}", ANSWER_TIME_LIMIT.as_secs(), trace.current_stage());
-            trace::count("answers over the time limit");
             cancel(&state, &app, &work.active.request_id);
         })
         .await
         .unwrap_or(Ok(None));
-        app.unlisten(first_word);
-        if matches!(&result, Ok(Some(written)) if written.truncated) {
+        app.unlisten(words);
+        let truncated = matches!(&result, Ok(Some(written)) if written.truncated);
+        if truncated {
             log::warn!("Question {question}: its answer was cut at the output limit");
         }
         let status = outcome(token.is_cancelled(), &result);
         if let (AnswerStatus::Failed, Err(error)) = (status, &result) {
             log::warn!("Question {question}: its answer failed: {error:?}");
         }
-        let how = match status {
-            AnswerStatus::Answered => "ANSWERED",
-            AnswerStatus::Failed => "FAILED",
-            AnswerStatus::Cancelled => "STOPPED",
+        let ending = match status {
+            AnswerStatus::Answered => Ending::Answered,
+            AnswerStatus::Failed => Ending::Failed,
+            AnswerStatus::Cancelled if out_of_time => Ending::TimeLimit,
+            AnswerStatus::Cancelled if truncated => Ending::LengthLimit,
+            AnswerStatus::Cancelled => Ending::Stopped,
         };
-        let from_speech = asked.filter(|asked| !asked.by_hand);
-        trace.finish(question, how, from_speech.map(|asked| (asked.ready_ms, trace::SentenceTimes { spoken: asked.spoken_ms, ..times })));
+        trace.finish(question, ending, times.filter(|_| !work.by_hand), assists && work.active.question_id.is_some());
         let answer = result.as_ref().ok().and_then(Option::as_ref);
         let answer = answer.filter(|_| assists && status == AnswerStatus::Answered);
         let answer = answer.and_then(|written| kept_answer(&written.text));
@@ -456,44 +439,18 @@ fn outcome(stopped: bool, result: &Result<Option<Written>, UserError>) -> Answer
     }
 }
 
-/// Follows what the answer writes and logs how long its first word took. The
-/// listener is there until it is taken off.
-fn log_times(app: &AppHandle, active: &ActiveAnswer, asked: Option<AskedAt>, trace: Arc<trace::Answer>) -> tauri::EventId {
-    let now_ms = || chrono::Utc::now().timestamp_millis() as u64;
-    let started_ms = now_ms();
-    let question = active.question_id.clone().unwrap_or_default();
+/// Tells `trace` what the answer writes. The listener is there until it is taken off.
+fn follow(app: &AppHandle, active: &ActiveAnswer, trace: Arc<trace::Answer>) -> tauri::EventId {
     let request_id = active.request_id.clone();
     app.listen_any("llm_stream_token", move |event| {
         // Another stream may run beside this one; the id is unique in any text.
         if !event.payload().contains(&request_id) {
             return;
         }
-        let payload: Option<crate::llm::provider::StreamTokenPayload> = serde_json::from_str(event.payload()).ok();
-        let first = payload.is_some_and(|payload| trace.wrote(&payload.token));
-        if let Some(asked) = asked.filter(|_| first) {
-            log::info!("Question {question}: first word {}", first_word_times(asked, started_ms, now_ms()));
+        if let Ok(payload) = serde_json::from_str::<crate::llm::provider::StreamTokenPayload>(event.payload()) {
+            trace.wrote(&payload.token);
         }
     })
-}
-
-/// The time to the first word and the stages it is made of, which add up to it.
-fn first_word_times(asked: AskedAt, started_ms: u64, word_ms: u64) -> String {
-    let model = word_ms.saturating_sub(started_ms);
-    if asked.by_hand {
-        return format!("{model} ms after its answer started (asked by hand)");
-    }
-    let queue = started_ms.saturating_sub(asked.ready_ms);
-    match asked.spoken_ms {
-        Some(spoken_ms) => {
-            let recognition = asked.ready_ms.saturating_sub(spoken_ms);
-            let total = recognition + queue + model;
-            format!("{total} ms after its speech ended: until its sentence was ready {recognition}, classifier and queue {queue}, documents, prompt and model {model}")
-        }
-        None => {
-            let total = queue + model;
-            format!("{total} ms after its sentence was ready: classifier and queue {queue}, documents, prompt and model {model} (end of speech unknown)")
-        }
-    }
 }
 
 fn cancel(state: &AppState, app: &AppHandle, id: &str) {
@@ -836,30 +793,13 @@ mod tests {
     }
 
     #[test]
-    fn the_first_word_is_timed_from_the_end_of_the_speech() {
-        let asked = AskedAt { spoken_ms: Some(1_000), ready_ms: 3_500, by_hand: false };
-        assert_eq!(
-            first_word_times(asked, 3_900, 4_400),
-            "3400 ms after its speech ended: until its sentence was ready 2500, classifier and queue 400, documents, prompt and model 500"
-        );
-        assert_eq!(
-            first_word_times(AskedAt { spoken_ms: None, ..asked }, 3_900, 4_400),
-            "900 ms after its sentence was ready: classifier and queue 400, documents, prompt and model 500 (end of speech unknown)"
-        );
-        assert_eq!(
-            first_word_times(AskedAt { by_hand: true, ..asked }, 60_000, 60_500),
-            "500 ms after its answer started (asked by hand)"
-        );
-    }
-
-    #[test]
     fn a_question_the_user_queued_is_not_timed_from_its_speech() {
         let mut queue = auto_queue();
         ask(&mut queue, 1, "First?");
-        assert!(!queue.next().unwrap().asked.unwrap().by_hand);
+        assert!(!queue.next().unwrap().by_hand);
         queue.questions.finish("s1", None);
         queue.questions.queue("s1");
-        assert!(queue.next().unwrap().asked.unwrap().by_hand);
+        assert!(queue.next().unwrap().by_hand);
     }
 
     #[test]

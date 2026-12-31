@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::stt::time::epoch_ms;
@@ -13,7 +13,20 @@ use crate::stt::time::epoch_ms;
 /// How often the load of the machine is logged.
 const LOAD_EVERY: Duration = Duration::from_secs(5);
 
-/// The moments of one sentence (epoch ms) and what its classification took.
+/// Further apart than this, the system clock was set or the machine slept.
+const CLOCK_MOVED_BY: i64 = 100;
+
+/// How far (ms) the system clock has run ahead of the steady one since the
+/// first call. It says nothing by itself: a change means that times taken from
+/// the system clock before and after it can't be compared.
+fn clock_lead() -> i64 {
+    static FIRST: OnceLock<(u64, Instant)> = OnceLock::new();
+    let (first_ms, first) = FIRST.get_or_init(|| (epoch_ms(), Instant::now()));
+    epoch_ms() as i64 - *first_ms as i64 - first.elapsed().as_millis() as i64
+}
+
+/// The moments of one sentence as it reads by now (epoch ms) and what its
+/// classification took.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct SentenceTimes {
     pub spoken: Option<u64>,
@@ -22,6 +35,8 @@ pub struct SentenceTimes {
     pub judge_waited: Option<u64>,
     pub judge_took: Option<u64>,
     pub verdict: Option<u64>,
+    /// [`clock_lead`] when its turn began: the audio is dated from there.
+    pub clock_lead: Option<i64>,
 }
 
 /// A side's open turn, by the side and the time it started.
@@ -31,7 +46,8 @@ type TurnKey = (String, u64);
 struct State {
     /// The running meeting and when it started.
     meeting: Option<(String, Instant)>,
-    turn_ids: HashMap<TurnKey, u64>,
+    /// The id of a turn, and [`clock_lead`] when it began.
+    turns: HashMap<TurnKey, (u64, i64)>,
     /// Where each word of the turn's text ends (bytes) and when it was said.
     words: HashMap<TurnKey, Vec<(usize, u64)>>,
     sentences: HashMap<u64, SentenceTimes>,
@@ -120,11 +136,28 @@ pub fn count(name: &'static str) {
 
 /// The turn that `side` started at `start_ms` goes by `id` from now on.
 pub fn turn_started(side: &str, start_ms: u64, id: u64) {
-    state().get().turn_ids.insert((side.into(), start_ms), id);
+    let lead = clock_lead();
+    state().get().turns.insert((side.into(), start_ms), (id, lead));
 }
 
 pub fn turn_id(side: &str, start_ms: u64) -> Option<u64> {
-    state().get().turn_ids.get(&(side.to_string(), start_ms)).copied()
+    state().get().turns.get(&(side.to_string(), start_ms)).map(|(id, _)| *id)
+}
+
+/// Whether the system clock was set, or the machine slept, since this turn
+/// began: times of its speech can't be compared with the present then.
+pub fn clock_moved(side: &str, start_ms: u64) -> bool {
+    let began = state().get().turns.get(&(side.to_string(), start_ms)).map(|(_, lead)| *lead);
+    began.is_some_and(|began| (clock_lead() - began).abs() > CLOCK_MOVED_BY)
+}
+
+/// The sentence of this turn was handed on as it reads now.
+pub fn ready(sentence: u64, side: &str, turn_start_ms: u64, spoken: Option<u64>, now_ms: u64) {
+    let mut locked = state();
+    let state = locked.get();
+    let clock_lead = state.turns.get(&(side.to_string(), turn_start_ms)).map(|(_, lead)| *lead);
+    let times = state.sentences.entry(sentence).or_default();
+    (times.spoken, times.ready, times.clock_lead) = (spoken, Some(now_ms), clock_lead);
 }
 
 /// Where each word of the turn's current text ends, and when it was said (epoch ms).
@@ -153,12 +186,47 @@ pub fn sentence(id: u64) -> SentenceTimes {
 
 // ── What an answer is busy with ─────────────────────────────────────────
 
+/// How an answer ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ending {
+    Answered,
+    Failed,
+    /// It ran into the time an automatic answer gets.
+    TimeLimit,
+    /// The model wrote as much as it may.
+    LengthLimit,
+    /// By the user, or because its question went on.
+    Stopped,
+}
+
+impl Ending {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Answered => "ANSWERED",
+            Self::Failed => "FAILED",
+            Self::TimeLimit => "STOPPED at the time limit",
+            Self::LengthLimit => "CUT at the length limit",
+            Self::Stopped => "STOPPED",
+        }
+    }
+
+    fn counted_as(self) -> &'static str {
+        match self {
+            Self::Answered => "answers finished",
+            Self::Failed => "answers failed",
+            Self::TimeLimit => "answers stopped at the time limit",
+            Self::LengthLimit => "answers cut at the length limit",
+            Self::Stopped => "answers stopped",
+        }
+    }
+}
+
 struct Progress {
     /// Each stage and when it began.
     stages: Vec<(&'static str, Instant)>,
     text: String,
-    first_word: Option<u64>,
-    first_useful: Option<u64>,
+    first_word: Option<Instant>,
+    first_useful: Option<Instant>,
 }
 
 /// How an answer went.
@@ -167,11 +235,17 @@ struct Report {
     line: String,
     /// For the meeting's summary.
     samples: Vec<(String, u64)>,
+    clock_moved: bool,
 }
 
-/// One answer on its way, from the queue to its last word.
+/// One answer on its way, from the queue to its last word. Everything since it
+/// began is timed by the steady clock, whatever happens to the system's.
 pub struct Answer {
+    /// The same moment on both clocks.
     started_ms: u64,
+    began: Instant,
+    /// The meeting it belongs to, see [`RUN`].
+    run: u64,
     progress: Mutex<Progress>,
 }
 
@@ -187,13 +261,12 @@ pub fn stage(name: &'static str) {
 
 impl Answer {
     pub fn begin() -> Arc<Self> {
-        let progress = Progress {
-            stages: vec![("preparing", Instant::now())],
-            text: String::new(),
-            first_word: None,
-            first_useful: None,
-        };
-        Arc::new(Self { started_ms: epoch_ms(), progress: Mutex::new(progress) })
+        Arc::new(Self::starting(epoch_ms(), Instant::now()))
+    }
+
+    fn starting(started_ms: u64, began: Instant) -> Self {
+        let progress = Progress { stages: vec![("preparing", began)], text: String::new(), first_word: None, first_useful: None };
+        Self { started_ms, began, run: RUN.load(Ordering::SeqCst), progress: Mutex::new(progress) }
     }
 
     /// Runs `work` as this answer, so that [`stage`] finds it.
@@ -209,20 +282,21 @@ impl Answer {
         self.progress().stages.push((name, Instant::now()));
     }
 
-    /// The model wrote `token`; whether it is the first one.
-    pub fn wrote(&self, token: &str) -> bool {
-        let now = epoch_ms();
+    /// The model wrote `token`.
+    pub fn wrote(&self, token: &str) {
+        self.wrote_at(token, Instant::now());
+    }
+
+    fn wrote_at(&self, token: &str, now: Instant) {
         let mut progress = self.progress();
-        let first = progress.first_word.is_none();
-        if first {
+        if progress.first_word.is_none() {
             progress.first_word = Some(now);
-            progress.stages.push(("model writing", Instant::now()));
+            progress.stages.push(("model writing", now));
         }
         progress.text.push_str(token);
         if progress.first_useful.is_none() && has_more_than_marker(&progress.text) {
             progress.first_useful = Some(now);
         }
-        first
     }
 
     pub fn current_stage(&self) -> &'static str {
@@ -233,74 +307,117 @@ impl Answer {
         self.progress().text.clone()
     }
 
-    /// Logs how the answer ended and where all the time went.
-    pub fn finish(&self, question: &str, how: &str, asked: Option<(u64, SentenceTimes)>) {
-        let Report { line, samples } = self.report(asked, Instant::now(), epoch_ms());
-        log::info!("Question {question} {how} | {line}");
-        for (name, ms) in samples {
-            sample(name, ms);
-        }
-        if let Some((_, SentenceTimes { judge_waited: Some(waited), judge_took: Some(took), .. })) = asked {
+    /// Logs how the answer ended and where all the time went. `asked` has the
+    /// moments of its question, unless the user asked for the answer: how long
+    /// ago the question was heard says nothing then. `summed_up`: it answers a
+    /// question of the meeting, and counts in the meeting's summary.
+    pub fn finish(&self, question: &str, ending: Ending, asked: Option<SentenceTimes>, summed_up: bool) {
+        let Report { line, samples, clock_moved } = self.report(ending, asked, Instant::now(), clock_lead());
+        log::info!("Question {question} {} | {line}", ending.label());
+        if let Some(SentenceTimes { judge_waited: Some(waited), judge_took: Some(took), .. }) = asked {
             log::info!("Question {question}: its last classification waited {waited} ms and took {took} ms");
         }
         log::debug!("Question {question} answer text:\n{}", self.text());
-        count(match how {
-            "ANSWERED" => "answers finished",
-            "FAILED" => "answers failed",
-            _ => "answers stopped",
-        });
+        // One that outlives its meeting says nothing about the next one.
+        if !summed_up || self.run != RUN.load(Ordering::SeqCst) {
+            return;
+        }
+        for (name, ms) in samples {
+            sample(name, ms);
+        }
+        if clock_moved {
+            count("questions left out, the system clock moved");
+        }
+        count(ending.counted_as());
     }
 
-    fn report(&self, asked: Option<(u64, SentenceTimes)>, now: Instant, now_ms: u64) -> Report {
-        let (stages, first_word, first_useful) = {
-            let progress = self.progress();
-            (progress.stages.clone(), progress.first_word, progress.first_useful)
-        };
+    fn report(&self, ending: Ending, asked: Option<SentenceTimes>, now: Instant, clock_lead: i64) -> Report {
+        // Whole ms since the start: the stages between them add up to the total.
+        let ms = |at: Instant| at.saturating_duration_since(self.began).as_millis() as u64;
+        let progress = self.progress();
         let mut samples = Vec::new();
+
         let mut parts: Vec<(&'static str, u64)> = Vec::new();
-        for (index, (name, from)) in stages.iter().enumerate() {
-            let until = stages.get(index + 1).map_or(now, |(_, at)| *at);
-            let took = until.duration_since(*from).as_millis() as u64;
+        for (index, (name, from)) in progress.stages.iter().enumerate() {
+            let until = progress.stages.get(index + 1).map_or(now, |(_, at)| *at);
+            let took = ms(until).saturating_sub(ms(*from));
             match parts.iter_mut().find(|(known, _)| known == name) {
                 Some((_, sum)) => *sum += took,
                 None => parts.push((name, took)),
             }
         }
-        for (name, took) in &parts {
-            samples.push((format!("answer: {name}"), *took));
+        if ending == Ending::Answered {
+            samples.extend(parts.iter().map(|(name, took)| (format!("answer: {name}"), *took)));
         }
-        let mut before: Vec<(&'static str, Option<u64>)> = Vec::new();
-        let mut from = self.started_ms;
-        if let Some((ready_ms, times)) = asked {
-            let gap = |to: Option<u64>, from: Option<u64>| Some(to?.saturating_sub(from?));
-            before = vec![
-                ("speech end to ready", gap(Some(ready_ms), times.spoken)),
-                ("ready to verdict", gap(times.verdict, Some(ready_ms))),
-                ("waiting for its turn", gap(Some(self.started_ms), times.verdict)),
-            ];
-            from = times.spoken.unwrap_or(ready_ms);
-            for (name, took) in &before {
-                if let Some(took) = took {
-                    samples.push((format!("question: {name}"), *took));
+
+        let path = asked.and_then(|times| Path::of(times, self.started_ms));
+        let lead = path.as_ref().map_or(0, Path::total);
+        let after = |at: Option<Instant>| at.map_or("unknown".to_string(), |at| (lead + ms(at)).to_string());
+        let clock_moved = asked.and_then(|times| Some(clock_lead - times.clock_lead?)).filter(|moved| moved.abs() > CLOCK_MOVED_BY);
+        let mut line = String::new();
+        if let Some(path) = &path {
+            line = match path.speech_to_ready {
+                Some(took) => format!("speech end to ready {took} + "),
+                None => "speech end to ready unknown + ".into(),
+            };
+            line += &format!("ready to verdict {} + waiting for its turn {} + ", path.ready_to_verdict, path.waiting);
+            if clock_moved.is_none() {
+                let to_first_word = match path.speech_to_ready {
+                    Some(_) => "speech end to first word",
+                    None => "ready to first word (ESTIMATE, speech end unknown)",
+                };
+                let first_word = progress.first_word.map(|at| lead + ms(at));
+                if ending == Ending::Answered {
+                    samples.extend(path.speech_to_ready.map(|took| ("question: speech end to ready".into(), took)));
+                    samples.push(("question: ready to verdict".into(), path.ready_to_verdict));
+                    samples.push(("question: waiting for its turn".into(), path.waiting));
+                    samples.extend(first_word.map(|took| (format!("question: {to_first_word}"), took)));
+                } else {
+                    samples.extend(first_word.map(|took| (format!("question, answer not finished: {to_first_word}"), took)));
                 }
             }
-            if let Some(first) = first_word {
-                samples.push(("question: speech end to first word".into(), first.saturating_sub(from)));
-            }
         }
-        let shown = |ms: Option<u64>| ms.map_or("unknown".to_string(), |ms| ms.to_string());
-        let before = before.iter().map(|(name, ms)| format!("{name} {}", shown(*ms)));
-        let during = parts.iter().map(|(name, ms)| format!("{name} {ms}"));
-        let line = before.chain(during).collect::<Vec<_>>().join(" + ");
-        let since = |at: Option<u64>| shown(at.map(|at| at.saturating_sub(from)));
-        let line = format!(
-            "total {} ms = {line} | first word after {}, first useful word after {} (counted from {})",
-            now_ms.saturating_sub(from),
-            since(first_word),
-            since(first_useful),
-            if from == self.started_ms { "the answer's start" } else { "the speech end, or the ready sentence without one" },
+        line += &parts.iter().map(|(name, took)| format!("{name} {took}")).collect::<Vec<_>>().join(" + ");
+        let from = match &path {
+            Some(Path { speech_to_ready: Some(_), .. }) => "the speech end",
+            Some(_) => "the ready sentence, ESTIMATE: the speech end is unknown",
+            None => "the answer's start",
+        };
+        let mut line = format!(
+            "total {} ms = {line} | first word after {}, first useful word after {} (counted from {from})",
+            lead + ms(now),
+            after(progress.first_word),
+            after(progress.first_useful),
         );
-        Report { line, samples }
+        if let Some(moved) = clock_moved {
+            line += &format!(" | CLOCK MOVED by {moved} ms on the way: the times before \"preparing\", the total and the words are wrong");
+        }
+        Report { line, samples, clock_moved: clock_moved.is_some() }
+    }
+}
+
+/// The way of a question to its answer's start, in ms.
+struct Path {
+    /// `None` when the recognizer doesn't tell when the speech ended.
+    speech_to_ready: Option<u64>,
+    ready_to_verdict: u64,
+    waiting: u64,
+}
+
+impl Path {
+    fn of(times: SentenceTimes, started: u64) -> Option<Self> {
+        let ready = times.ready?;
+        // A question takes words that come after its verdict: judged already then.
+        let verdict = times.verdict.unwrap_or(ready).max(ready);
+        Some(Self {
+            speech_to_ready: times.spoken.and_then(|spoken| ready.checked_sub(spoken)),
+            ready_to_verdict: verdict - ready,
+            waiting: started.saturating_sub(verdict),
+        })
+    }
+
+    fn total(&self) -> u64 {
+        self.speech_to_ready.unwrap_or(0) + self.ready_to_verdict + self.waiting
     }
 }
 
@@ -432,5 +549,131 @@ mod tests {
             state.summary(1_000),
             ["call: 3 times, median 200 ms, p90 300 ms, max 300 ms, 600 ms in all (60% of the meeting)", "queue: at most 2", "failures: 4"]
         );
+    }
+
+    const ASKED: SentenceTimes =
+        SentenceTimes { spoken: Some(1_000), ready: Some(1_300), verdict: Some(1_700), judge_waited: None, judge_took: None, clock_lead: Some(0) };
+
+    /// An answer that began at 2,000 ms, searched for 60 ms, waited 500 ms for
+    /// the model and wrote for 1,000 ms; and when that was over.
+    fn answer() -> (Answer, Instant) {
+        let began = Instant::now();
+        let at = |us: u64| began + Duration::from_micros(us);
+        let answer = Answer::starting(2_000, began);
+        // Fractions of a ms, which must not get lost in the sum.
+        answer.progress().stages.extend([("rag: search", at(700)), ("model: until the first word", at(60_900))]);
+        answer.wrote_at("[From your documents]", at(560_800));
+        answer.wrote_at(" Yes", at(600_100));
+        (answer, at(1_560_900))
+    }
+
+    fn sampled(report: &Report, name: &str) -> Option<u64> {
+        report.samples.iter().find(|(known, _)| known == name).map(|(_, ms)| *ms)
+    }
+
+    /// The total of the line, and the sum of its stages.
+    fn sums(line: &str) -> (u64, u64) {
+        let (total, stages) = line.split(" | ").next().unwrap().split_once(" ms = ").unwrap();
+        let stages = stages.split(" + ").filter_map(|stage| stage.rsplit(' ').next()?.parse::<u64>().ok()).sum();
+        (total.trim_start_matches("total ").parse().unwrap(), stages)
+    }
+
+    #[test]
+    fn the_stages_add_up_to_the_time_since_the_speech_ended() {
+        let (answer, end) = answer();
+        let report = answer.report(Ending::Answered, Some(ASKED), end, 0);
+        assert_eq!(
+            report.line,
+            "total 2560 ms = speech end to ready 300 + ready to verdict 400 + waiting for its turn 300 + preparing 0 + rag: search 60 \
+             + model: until the first word 500 + model writing 1000 | first word after 1560, first useful word after 1600 (counted from the speech end)"
+        );
+        assert_eq!(sums(&report.line), (2_560, 2_560));
+        assert_eq!(sampled(&report, "question: speech end to first word"), Some(1_560));
+        assert_eq!(sampled(&report, "answer: model writing"), Some(1_000));
+    }
+
+    #[test]
+    fn without_the_speech_end_the_time_is_an_estimate_with_a_name_of_its_own() {
+        let (answer, end) = answer();
+        let report = answer.report(Ending::Answered, Some(SentenceTimes { spoken: None, ..ASKED }), end, 0);
+        assert!(report.line.contains("speech end to ready unknown") && report.line.contains("ESTIMATE"), "{}", report.line);
+        assert_eq!(sums(&report.line), (2_260, 2_260));
+        assert_eq!(sampled(&report, "question: speech end to first word"), None);
+        assert_eq!(sampled(&report, "question: ready to first word (ESTIMATE, speech end unknown)"), Some(1_260));
+    }
+
+    #[test]
+    fn words_taken_after_the_verdict_move_the_start_and_the_sum_holds() {
+        let (answer, end) = answer();
+        let grown = SentenceTimes { spoken: Some(1_600), ready: Some(1_900), ..ASKED };
+        let report = answer.report(Ending::Answered, Some(grown), end, 0);
+        assert!(report.line.contains("speech end to ready 300 + ready to verdict 0 + waiting for its turn 100 +"), "{}", report.line);
+        assert_eq!(sums(&report.line), (1_960, 1_960));
+    }
+
+    #[test]
+    fn an_answer_the_user_asked_for_is_timed_from_its_start() {
+        let (answer, end) = answer();
+        let report = answer.report(Ending::Answered, None, end, 0);
+        assert_eq!(sums(&report.line), (1_560, 1_560));
+        assert!(report.line.ends_with("(counted from the answer's start)"));
+        assert!(report.samples.iter().all(|(name, _)| name.starts_with("answer: ")));
+    }
+
+    #[test]
+    fn a_moved_clock_is_told_and_keeps_the_question_out_of_the_summary() {
+        let (answer, end) = answer();
+        let report = answer.report(Ending::Answered, Some(ASKED), end, -3_000);
+        assert!(report.clock_moved && report.line.contains("CLOCK MOVED by -3000 ms"), "{}", report.line);
+        assert!(report.samples.iter().all(|(name, _)| name.starts_with("answer: ")));
+        assert!(!answer.report(Ending::Answered, Some(ASKED), end, 20).clock_moved, "a clock being corrected bit by bit");
+    }
+
+    #[test]
+    fn an_unfinished_answer_has_only_its_first_word_in_the_summary() {
+        let (answer, end) = answer();
+        for ending in [Ending::Stopped, Ending::TimeLimit, Ending::LengthLimit, Ending::Failed] {
+            let report = answer.report(ending, Some(ASKED), end, 0);
+            assert_eq!(report.samples, [("question, answer not finished: speech end to first word".to_string(), 1_560)]);
+        }
+        let silent = Answer::starting(2_000, end);
+        assert!(silent.report(Ending::Failed, Some(ASKED), end, 0).samples.is_empty());
+    }
+
+    #[tokio::test]
+    async fn two_answers_at_once_keep_their_own_stages_and_words() {
+        let both = Arc::new(tokio::sync::Barrier::new(2));
+        let run = |name: &'static str, word: &'static str| {
+            let (answer, both) = (Answer::begin(), both.clone());
+            async move {
+                let work = async {
+                    both.wait().await;
+                    stage(name);
+                    both.wait().await;
+                    answer.wrote(word);
+                    both.wait().await;
+                };
+                answer.run(work).await;
+                let stages: Vec<_> = answer.progress().stages.iter().map(|(name, _)| *name).collect();
+                (stages, answer.text())
+            }
+        };
+        let (first, second) = tokio::join!(tokio::spawn(run("prompt", "one")), tokio::spawn(run("rag: search", "two")));
+        assert_eq!(first.unwrap(), (vec!["preparing", "prompt", "model writing"], "one".to_string()));
+        assert_eq!(second.unwrap(), (vec!["preparing", "rag: search", "model writing"], "two".to_string()));
+    }
+
+    #[test]
+    fn a_sentence_that_went_on_is_timed_by_its_new_end() {
+        turn_started("grown", 5, 77);
+        ready(9_000_001, "grown", 5, Some(100), 200);
+        let running = sentence(9_000_001);
+        ready(9_000_001, "grown", 5, Some(900), 950);
+        let times = sentence(9_000_001);
+        assert_eq!((times.spoken, times.ready, times.clock_lead.is_some()), (Some(900), Some(950), true));
+        assert_eq!(running.spoken, Some(100), "the answer already running has its own copy");
+        assert!(!clock_moved("grown", 5));
+        state().get().turns.insert(("grown".into(), 5), (77, clock_lead() - 60_000));
+        assert!(clock_moved("grown", 5));
     }
 }

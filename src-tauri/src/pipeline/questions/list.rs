@@ -46,8 +46,6 @@ pub struct HeardQuestion {
     pub text: String,
     /// When the sentence was ready (epoch ms).
     pub asked_ms: u64,
-    /// When its speech ended (epoch ms), if known.
-    pub spoken_ms: Option<u64>,
     /// The user put it in the queue, not the classifier.
     pub by_user: bool,
     /// `None` when the classifier could not tell.
@@ -127,7 +125,7 @@ impl Questions {
             Verdict::Failed(_) => (None, true),
             Verdict::Skip => return self.withdraw(&id),
         };
-        let (asked_ms, spoken_ms) = (sentence.ready_at_ms, sentence.spoken_ms);
+        let asked_ms = sentence.ready_at_ms;
         let known = self.all.iter().position(|question| question.id == id);
         let part_of_another = || {
             let holds = |piece: &Piece| piece.sentence == sentence.id;
@@ -146,7 +144,6 @@ impl Questions {
             id: id.clone(),
             text: String::new(),
             asked_ms,
-            spoken_ms,
             by_user: false,
             category,
             pieces: pieces.collect(),

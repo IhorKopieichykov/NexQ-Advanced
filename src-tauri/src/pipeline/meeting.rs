@@ -258,12 +258,17 @@ fn log_sentence(kind: &str, sentence: &Sentence, context: &str, now_ms: u64) {
 
 /// When the sentence was said, first read as it does now, and was handed on.
 fn log_times(kind: &str, sentence: &Sentence, versions: Option<&Vec<(u64, String)>>, now_ms: u64) {
-    let spoken = trace::spoken_at(sentence.party.label(), sentence.turn_start_ms, sentence.span.end).or(sentence.spoken_ms);
+    let side = sentence.party.label();
+    // What the provider told is about the text as it was first ready.
+    let told = sentence.spoken_ms.filter(|_| kind == "ready");
+    let spoken = trace::spoken_at(side, sentence.turn_start_ms, sentence.span.end).or(told);
     let words: Vec<String> = normalized(&sentence.text).collect();
     let whole = |text: &str| split(text).into_iter().any(|span| normalized(&text[span]).eq(words.iter().cloned()));
     let seen = versions.into_iter().flatten().find(|(_, text)| whole(text)).map_or(now_ms, |(at, _)| *at);
-    if kind == "ready" {
-        trace::note(sentence.id, |times| (times.spoken, times.ready) = (spoken, Some(now_ms)));
+    if kind != "revised" {
+        trace::ready(sentence.id, side, sentence.turn_start_ms, spoken, now_ms);
+    }
+    if kind == "ready" && !trace::clock_moved(side, sentence.turn_start_ms) {
         if let Some(spoken) = spoken {
             trace::sample("sentence: speech end to whole text", seen.saturating_sub(spoken));
             trace::sample("sentence: speech end to ready", now_ms.saturating_sub(spoken));
