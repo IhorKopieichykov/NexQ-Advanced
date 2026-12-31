@@ -1,15 +1,10 @@
-// Discord-style updates: a single owner (the launcher window) checks 10 s after
-// launch and every 4 h, downloads silently when automatic updates are on, and
-// the footer pill opens the "what's new" dialog that installs it. Rust installs
-// a downloaded update on quit (see updater_commands::on_exit_requested).
+// This fork never looks for updates by itself: the releases belong to the
+// original NexQ (naxhq/NexQ), and installing one would replace the fork. Nothing
+// calls checkForUpdates, so no update is ever found, offered or installed.
 //
-// The checks continue after a download, and opening the dialog checks again, so
-// a newer release replaces the waiting one and people land on the latest version
-// in one step instead of going through each release.
-//
-// The action functions below work from any window (Settings -> About can open
-// in the overlay); only the check loop is launcher-only. Preference changes are
-// broadcast so every window's store stays in sync.
+// The rest of the updater is kept as it is in the original. An update that was
+// downloaded is installed by Rust on quit (updater_commands::on_exit_requested),
+// and preference changes are broadcast so every window's store stays in sync.
 
 import { useEffect } from "react";
 import { load } from "@tauri-apps/plugin-store";
@@ -43,9 +38,6 @@ import {
 const STORE_NAME = "nexq-settings.json";
 const SKIPPED_VERSION_KEY = "skipped_version";
 const AUTO_UPDATE_KEY = "auto_update";
-
-const STARTUP_DELAY_MS = 10_000;
-const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000; // 4 hours
 
 /** Windows that each run endMeetingFlow and hold part of the meeting's data. */
 const MEETING_WINDOWS = ["launcher", "overlay"];
@@ -336,7 +328,7 @@ export async function skipVersion(version: string): Promise<void> {
   await broadcastPrefs();
 }
 
-/** Runs the update loop. Mount once at the app root; active only in the launcher window. */
+/** Follows the updater's events and preferences. Mount once at the app root. */
 export function useUpdater(): void {
   useEffect(() => {
     let label = "";
@@ -354,7 +346,7 @@ export function useUpdater(): void {
       else unlisteners.push(fn);
     };
 
-    // Every window: keep preferences in sync (About can open in either window).
+    // Every window: keep preferences in sync (they are shared by all windows).
     onUpdaterPrefsChanged((prefs) => {
       const updater = useUpdaterStore.getState();
       updater.setAutoUpdate(prefs.autoUpdate);
@@ -386,14 +378,9 @@ export function useUpdater(): void {
       }
     }).then(keep);
 
-    const startupTimer = setTimeout(() => checkForUpdates(), STARTUP_DELAY_MS);
-    const intervalId = setInterval(() => checkForUpdates(), CHECK_INTERVAL_MS);
-
     return () => {
       disposed = true;
       unlisteners.forEach((fn) => fn());
-      clearTimeout(startupTimer);
-      clearInterval(intervalId);
     };
   }, []);
 }

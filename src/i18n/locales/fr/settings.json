@@ -462,48 +462,6 @@
       "license": "Licence",
       "licenseValue": "MIT"
     },
-    "updates": {
-      "title": "Mises à jour",
-      "help": "Indique si cette copie de NexQ est la plus récente et vous laisse vérifier manuellement. Les mises à jour sont téléchargées depuis GitHub et vérifiées avec la signature de NexQ avant leur installation.",
-      "justNow": "à l'instant",
-      "lastChecked": "Dernière vérification : {{when}}",
-      "notChecked": "Pas encore vérifié",
-      "upToDate": "Vous êtes à jour",
-      "checking": "Recherche de mises à jour…",
-      "connecting": "Connexion à GitHub",
-      "downloading": "Téléchargement de la mise à jour",
-      "downloadingVersion": "Téléchargement de v{{version}}",
-      "inBackground": "En arrière-plan",
-      "ready": "v{{version}} prête à installer",
-      "installsOnQuit": "S'installe quand vous quittez NexQ",
-      "openToInstall": "Ouvrez-la pour l'installer",
-      "downloadFailed": "Échec du téléchargement",
-      "checkFailed": "Échec de la recherche de mises à jour",
-      "unknownError": "Erreur inconnue",
-      "available": "v{{version}} disponible",
-      "autoOff": "Les mises à jour automatiques sont désactivées",
-      "check": "Rechercher des mises à jour",
-      "checkHelp": "Demande à GitHub s'il existe une version plus récente. Rien n'est installé tant que vous ne le décidez pas, ou tant que vous ne quittez pas avec les mises à jour automatiques activées.",
-      "whatsNew": "Nouveautés",
-      "whatsNewHelp": "Affiche ce qui a changé dans la nouvelle version, avec le bouton pour l'installer.",
-      "retry": "Réessayer",
-      "retryHelp": "Relance le téléchargement.",
-      "download": "Télécharger",
-      "downloadHelp": "Télécharge la nouvelle version maintenant. Elle s'installe quand vous quittez NexQ, ou depuis la fenêtre Nouveautés.",
-      "packageInstall": "Installez le nouveau .deb ou .rpm pour mettre à jour",
-      "openRelease": "Ouvrir la version",
-      "openReleaseHelp": "Ouvre la page de la version sur GitHub, avec le nouveau .deb et .rpm.",
-      "skip": {
-        "label": "Ignorer cette version",
-        "action": "Ignorer cette version",
-        "help": "Cesse de proposer cette version. Vous serez prévenu quand une version plus récente sortira."
-      },
-      "auto": {
-        "label": "Mises à jour automatiques",
-        "description": "Télécharger en arrière-plan et installer à la fermeture",
-        "help": "Télécharge discrètement les nouvelles versions et les installe quand vous quittez NexQ, jamais en pleine réunion. Désactivez pour ne mettre à jour que quand vous le décidez."
-      }
-    },
     "diagnostics": {
       "title": "Diagnostics",
       "description": "NexQ conserve un journal sur cet ordinateur pour aider à diagnostiquer les problèmes. Les clés d'API sont retirées automatiquement ; joignez-le quand vous signalez un problème.",

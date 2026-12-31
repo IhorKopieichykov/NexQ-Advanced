@@ -462,48 +462,6 @@
       "license": "ライセンス",
       "licenseValue": "MIT"
     },
-    "updates": {
-      "title": "更新",
-      "help": "このNexQが最新かどうかを表示し、手動で確認できます。更新はGitHubからダウンロードされ、インストールの前に、NexQの署名と照合されます。",
-      "justNow": "たった今",
-      "lastChecked": "最終確認：{{when}}",
-      "notChecked": "まだ確認されていません",
-      "upToDate": "最新の状態です",
-      "checking": "更新を確認しています…",
-      "connecting": "GitHubに接続しています",
-      "downloading": "更新をダウンロードしています",
-      "downloadingVersion": "v{{version}}をダウンロードしています",
-      "inBackground": "バックグラウンド",
-      "ready": "v{{version}}のインストール準備ができました",
-      "installsOnQuit": "NexQの終了時にインストールされます",
-      "openToInstall": "開いてインストール",
-      "downloadFailed": "ダウンロードに失敗しました",
-      "checkFailed": "更新の確認に失敗しました",
-      "unknownError": "不明なエラー",
-      "available": "v{{version}}が利用可能です",
-      "autoOff": "自動更新はオフです",
-      "check": "更新を確認",
-      "checkHelp": "より新しいバージョンがあるかを、GitHubに問い合わせます。自分で指示するまで、または自動更新がオンの状態で終了するまで、何もインストールされません。",
-      "whatsNew": "新機能",
-      "whatsNewHelp": "新しいバージョンの変更内容を、インストールするボタンとともに表示します。",
-      "retry": "再試行",
-      "retryHelp": "ダウンロードを再試行します。",
-      "download": "ダウンロード",
-      "downloadHelp": "新しいバージョンを今すぐダウンロードします。NexQの終了時、または「新機能」ウィンドウからインストールされます。",
-      "packageInstall": "更新するには、新しい.debまたは.rpmをインストールしてください",
-      "openRelease": "リリースを開く",
-      "openReleaseHelp": "GitHubのリリースページを開きます。新しい.debと.rpmがあります。",
-      "skip": {
-        "label": "このバージョンをスキップ",
-        "action": "このバージョンをスキップ",
-        "help": "このバージョンの提案を止めます。より新しいバージョンが公開されると、再び通知されます。"
-      },
-      "auto": {
-        "label": "自動更新",
-        "description": "バックグラウンドでダウンロードし、終了時にインストールします",
-        "help": "新しいバージョンを静かにダウンロードし、NexQの終了時に、会議の最中を避けてインストールします。自分で選んだときだけ更新するには、オフにします。"
-      }
-    },
     "diagnostics": {
       "title": "診断",
       "description": "NexQは、問題の診断に役立てるため、このPCにログを保持します。APIキーは自動的に取り除かれます。問題を報告するときに添付してください。",

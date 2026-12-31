@@ -462,48 +462,6 @@
       "license": "Licença",
       "licenseValue": "MIT"
     },
-    "updates": {
-      "title": "Atualizações",
-      "help": "Mostra se esta cópia do NexQ é a mais recente e permite verificar manualmente. As atualizações são baixadas do GitHub e conferidas com a assinatura do NexQ antes de serem instaladas.",
-      "justNow": "agora mesmo",
-      "lastChecked": "Última verificação {{when}}",
-      "notChecked": "Ainda não verificado",
-      "upToDate": "Tudo atualizado",
-      "checking": "Verificando atualizações…",
-      "connecting": "Conectando ao GitHub",
-      "downloading": "Baixando a atualização",
-      "downloadingVersion": "Baixando a v{{version}}",
-      "inBackground": "Em segundo plano",
-      "ready": "v{{version}} pronta para instalar",
-      "installsOnQuit": "Instala quando você sair do NexQ",
-      "openToInstall": "Abra para instalar",
-      "downloadFailed": "Falha no download",
-      "checkFailed": "Falha na verificação de atualização",
-      "unknownError": "Erro desconhecido",
-      "available": "v{{version}} disponível",
-      "autoOff": "As atualizações automáticas estão desativadas",
-      "check": "Verificar atualizações",
-      "checkHelp": "Pergunta ao GitHub se existe uma versão mais nova. Nada é instalado até você mandar, ou até você sair com as atualizações automáticas ativadas.",
-      "whatsNew": "Novidades",
-      "whatsNewHelp": "Mostra o que mudou na nova versão, com o botão para instalá-la.",
-      "retry": "Tentar novamente",
-      "retryHelp": "Tenta o download de novo.",
-      "download": "Baixar",
-      "downloadHelp": "Baixa a nova versão agora. Ela é instalada quando você sai do NexQ ou pela janela Novidades.",
-      "packageInstall": "Instale o novo .deb ou .rpm para atualizar",
-      "openRelease": "Abrir versão",
-      "openReleaseHelp": "Abre a página da versão no GitHub, com o novo .deb e .rpm.",
-      "skip": {
-        "label": "Ignorar esta versão",
-        "action": "Ignorar esta versão",
-        "help": "Para de oferecer esta versão. Você receberá um aviso de novo quando sair uma mais nova."
-      },
-      "auto": {
-        "label": "Atualizações automáticas",
-        "description": "Baixar em segundo plano e instalar quando você sair",
-        "help": "Baixa as versões novas em silêncio e as instala quando você sai do NexQ, nunca no meio de uma reunião. Desative para atualizar só quando você escolher."
-      }
-    },
     "diagnostics": {
       "title": "Diagnóstico",
       "description": "O NexQ guarda um log neste computador para ajudar a diagnosticar problemas. As chaves de API são removidas automaticamente; anexe-o ao relatar um problema.",

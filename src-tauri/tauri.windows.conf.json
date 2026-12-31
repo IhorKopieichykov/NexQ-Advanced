@@ -1,7 +1,6 @@
 {
   "bundle": {
     "targets": ["nsis"],
-    "createUpdaterArtifacts": true,
     "resources": {
       "ort/onnxruntime.dll": "onnxruntime.dll",
       "ort/msvcp140.dll": "msvcp140.dll",

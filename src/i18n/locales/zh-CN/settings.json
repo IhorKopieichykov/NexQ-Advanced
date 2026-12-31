@@ -462,48 +462,6 @@
       "license": "许可证",
       "licenseValue": "MIT"
     },
-    "updates": {
-      "title": "更新",
-      "help": "显示此 NexQ 副本是否为最新版本，并让你手动检查。更新从 GitHub 下载，并在安装前用 NexQ 的签名验证。",
-      "justNow": "刚刚",
-      "lastChecked": "上次检查：{{when}}",
-      "notChecked": "尚未检查",
-      "upToDate": "你使用的已是最新版本",
-      "checking": "正在检查更新…",
-      "connecting": "正在连接 GitHub",
-      "downloading": "正在下载更新",
-      "downloadingVersion": "正在下载 v{{version}}",
-      "inBackground": "在后台进行",
-      "ready": "v{{version}} 已可安装",
-      "installsOnQuit": "退出 NexQ 时安装",
-      "openToInstall": "打开即可安装",
-      "downloadFailed": "下载失败",
-      "checkFailed": "检查更新失败",
-      "unknownError": "未知错误",
-      "available": "v{{version}} 可用",
-      "autoOff": "自动更新已关闭",
-      "check": "检查更新",
-      "checkHelp": "向 GitHub 询问是否有更新的版本。在你同意之前，或在开启自动更新时退出之前，不会安装任何内容。",
-      "whatsNew": "新增内容",
-      "whatsNewHelp": "显示新版本中的更改，并附带安装它的按钮。",
-      "retry": "重试",
-      "retryHelp": "再次尝试下载。",
-      "download": "下载",
-      "downloadHelp": "立即下载新版本。它会在你退出 NexQ 时安装，或从“新增内容”窗口安装。",
-      "packageInstall": "安装新的 .deb 或 .rpm 进行更新",
-      "openRelease": "打开发布页",
-      "openReleaseHelp": "打开 GitHub 上的发布页面，其中有新的 .deb 和 .rpm。",
-      "skip": {
-        "label": "跳过此版本",
-        "action": "跳过此版本",
-        "help": "不再提示此版本。有更新的版本发布时会再次通知你。"
-      },
-      "auto": {
-        "label": "自动更新",
-        "description": "在后台下载，并在你退出时安装",
-        "help": "在后台悄悄下载新版本，并在你退出 NexQ 时安装，绝不会在会议进行中安装。关闭后，只有在你选择时才会更新。"
-      }
-    },
     "diagnostics": {
       "title": "诊断",
       "description": "NexQ 会在此电脑上保留一份日志，帮助诊断问题。API 密钥会被自动移除；报告问题时请附上它。",

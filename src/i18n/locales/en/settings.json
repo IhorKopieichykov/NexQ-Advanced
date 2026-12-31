@@ -462,48 +462,6 @@
       "license": "License",
       "licenseValue": "MIT"
     },
-    "updates": {
-      "title": "Updates",
-      "help": "Shows whether this copy of NexQ is the newest and lets you check by hand. Updates are downloaded from GitHub and checked against NexQ's signature before they install.",
-      "justNow": "just now",
-      "lastChecked": "Last checked {{when}}",
-      "notChecked": "Not checked yet",
-      "upToDate": "You're up to date",
-      "checking": "Checking for updates…",
-      "connecting": "Connecting to GitHub",
-      "downloading": "Downloading update",
-      "downloadingVersion": "Downloading v{{version}}",
-      "inBackground": "In the background",
-      "ready": "v{{version}} ready to install",
-      "installsOnQuit": "Installs when you quit NexQ",
-      "openToInstall": "Open it to install",
-      "downloadFailed": "Download failed",
-      "checkFailed": "Update check failed",
-      "unknownError": "Unknown error",
-      "available": "v{{version}} available",
-      "autoOff": "Automatic updates are off",
-      "check": "Check for updates",
-      "checkHelp": "Asks GitHub whether a newer version exists. Nothing is installed until you say so, or until you quit with automatic updates on.",
-      "whatsNew": "What's new",
-      "whatsNewHelp": "Shows what changed in the new version, with the button to install it.",
-      "retry": "Retry",
-      "retryHelp": "Tries the download again.",
-      "download": "Download",
-      "downloadHelp": "Downloads the new version now. It installs when you quit NexQ, or from the What's new window.",
-      "packageInstall": "Install the new .deb or .rpm to update",
-      "openRelease": "Open release",
-      "openReleaseHelp": "Opens the release page on GitHub, with the new .deb and .rpm.",
-      "skip": {
-        "label": "Skip this version",
-        "action": "Skip this version",
-        "help": "Stops offering this version. You will be told again when a newer one comes out."
-      },
-      "auto": {
-        "label": "Automatic updates",
-        "description": "Download in the background and install when you quit",
-        "help": "Downloads new versions quietly and installs them when you quit NexQ, never in the middle of a meeting. Turn it off to update only when you choose."
-      }
-    },
     "diagnostics": {
       "title": "Diagnostics",
       "description": "NexQ keeps a log on this computer to help diagnose problems. API keys are removed automatically; attach it when you report an issue.",

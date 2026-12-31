@@ -462,48 +462,6 @@
       "license": "Lizenz",
       "licenseValue": "MIT"
     },
-    "updates": {
-      "title": "Updates",
-      "help": "Zeigt, ob diese Kopie von NexQ die neueste ist, und lässt Sie von Hand prüfen. Updates werden von GitHub heruntergeladen und vor der Installation anhand der Signatur von NexQ geprüft.",
-      "justNow": "gerade eben",
-      "lastChecked": "Zuletzt geprüft: {{when}}",
-      "notChecked": "Noch nicht geprüft",
-      "upToDate": "Sie sind auf dem neuesten Stand",
-      "checking": "Suche nach Updates…",
-      "connecting": "Verbindung zu GitHub wird hergestellt",
-      "downloading": "Update wird heruntergeladen",
-      "downloadingVersion": "v{{version}} wird heruntergeladen",
-      "inBackground": "Im Hintergrund",
-      "ready": "v{{version}} bereit zur Installation",
-      "installsOnQuit": "Wird beim Beenden von NexQ installiert",
-      "openToInstall": "Öffnen Sie es zum Installieren",
-      "downloadFailed": "Download fehlgeschlagen",
-      "checkFailed": "Updateprüfung fehlgeschlagen",
-      "unknownError": "Unbekannter Fehler",
-      "available": "v{{version}} verfügbar",
-      "autoOff": "Automatische Updates sind aus",
-      "check": "Nach Updates suchen",
-      "checkHelp": "Fragt GitHub, ob eine neuere Version existiert. Es wird nichts installiert, bevor Sie es veranlassen oder NexQ bei eingeschalteten automatischen Updates beenden.",
-      "whatsNew": "Neuigkeiten",
-      "whatsNewHelp": "Zeigt, was sich in der neuen Version geändert hat, mit der Schaltfläche zum Installieren.",
-      "retry": "Erneut versuchen",
-      "retryHelp": "Versucht den Download noch einmal.",
-      "download": "Herunterladen",
-      "downloadHelp": "Lädt die neue Version jetzt herunter. Sie wird beim Beenden von NexQ oder über das Fenster Neuigkeiten installiert.",
-      "packageInstall": "Installieren Sie das neue .deb- oder .rpm-Paket, um zu aktualisieren",
-      "openRelease": "Release öffnen",
-      "openReleaseHelp": "Öffnet die Release-Seite auf GitHub mit dem neuen .deb- und .rpm-Paket.",
-      "skip": {
-        "label": "Diese Version überspringen",
-        "action": "Diese Version überspringen",
-        "help": "Bietet diese Version nicht mehr an. Sie werden wieder informiert, wenn eine neuere erscheint."
-      },
-      "auto": {
-        "label": "Automatische Updates",
-        "description": "Im Hintergrund herunterladen und beim Beenden installieren",
-        "help": "Lädt neue Versionen unauffällig herunter und installiert sie beim Beenden von NexQ, nie mitten in einem Meeting. Schalten Sie es aus, um nur dann zu aktualisieren, wenn Sie es wählen."
-      }
-    },
     "diagnostics": {
       "title": "Diagnose",
       "description": "NexQ führt auf diesem Computer ein Protokoll, um Probleme zu diagnostizieren. API-Schlüssel werden automatisch entfernt. Hängen Sie es an, wenn Sie ein Problem melden.",

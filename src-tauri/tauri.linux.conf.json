@@ -39,7 +39,6 @@
       "appimage": {
         "bundleMediaFramework": true
       }
-    },
-    "createUpdaterArtifacts": true
+    }
   }
 }
