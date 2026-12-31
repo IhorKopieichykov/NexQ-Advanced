@@ -23,8 +23,7 @@ export const SLOW_AFTER_MS = 30_000;
 const SLOW_CODE = "ai.meetingCheckSlow";
 
 /** Is there an AI to check? A model is picked (or the provider is a CLI agent, which picks its own). */
-export function aiIsSetUp(): boolean {
-  const { llmProvider, llmModel } = useConfigStore.getState();
+export function aiIsSetUp({ llmProvider, llmModel }: Pick<ReturnType<typeof useConfigStore.getState>, "llmProvider" | "llmModel">): boolean {
   return !!llmProvider && (llmModel.trim() !== "" || isCliAgent(llmProvider));
 }
 
@@ -33,7 +32,7 @@ export function aiIsSetUp(): boolean {
  * that meeting is still the running one: a result that arrives after it ended is dropped silently.
  */
 export async function runMeetingAiCheck(meetingId: string, isOpen: () => boolean): Promise<void> {
-  if (!aiIsSetUp()) return;
+  if (!aiIsSetUp(useConfigStore.getState())) return;
   const publish = (event: Omit<MeetingAiCheckEvent, "meetingId">) => {
     if (isOpen()) void emitMeetingAiCheck({ meetingId, ...event }).catch(() => {});
   };

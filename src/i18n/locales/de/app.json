@@ -306,6 +306,11 @@
     "aiSlowToLoad": "Die KI lädt langsam. Ihre erste Antwort kann etwas länger dauern.",
     "openAiSettings": "KI-Einstellungen öffnen",
     "openSttSettings": "STT-Einstellungen öffnen",
+    "notSetUpClassifier": "Der Klassifikator ist nicht eingerichtet, daher werden Fragen weder erkannt noch automatisch beantwortet.",
+    "notSetUpAi": "Das Haupt-LLM ist nicht eingerichtet, daher gibt es keine Antworten.",
+    "notSetUpBoth": "Der Klassifikator und das Haupt-LLM sind nicht eingerichtet, daher gibt es keine Antworten.",
+    "classifierDown": "Der Klassifikator antwortet nicht, daher gilt jeder Satz als Frage. Prüfen Sie, ob {{provider}} läuft.",
+    "openClassifierSettings": "Klassifikator-Einstellungen öffnen",
     "captureFailed": "Audioaufnahme fehlgeschlagen: {{error}}",
     "noAudioSetup": "Die Audioeinstellungen konnten nicht geladen werden. Starten Sie NexQ neu.",
     "closeFailed": "Das Meeting konnte in der Datenbank nicht geschlossen werden. Es ist noch offen. Drücken Sie erneut auf „Beenden“."

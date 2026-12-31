@@ -301,6 +301,11 @@
     "aiSlowToLoad": "AIの読み込みに時間がかかっています。最初の回答が少し遅れることがあります。",
     "openAiSettings": "AI設定を開く",
     "openSttSettings": "STT設定を開く",
+    "notSetUpClassifier": "分類器が設定されていないため、質問の検出も自動回答も行われません。",
+    "notSetUpAi": "メインLLMが設定されていないため、回答は表示されません。",
+    "notSetUpBoth": "分類器とメインLLMが設定されていないため、回答は表示されません。",
+    "classifierDown": "分類器が応答していないため、すべての発言が質問として扱われます。{{provider}}が起動しているか確認してください。",
+    "openClassifierSettings": "分類器の設定を開く",
     "captureFailed": "音声のキャプチャに失敗しました：{{error}}",
     "noAudioSetup": "音声の設定を読み込めませんでした。NexQを再起動してください。",
     "closeFailed": "データベースで会議を閉じることができませんでした。会議はまだ開いています。もう一度「終了」を押してください。"

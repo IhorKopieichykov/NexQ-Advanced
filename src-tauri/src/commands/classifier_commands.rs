@@ -22,6 +22,11 @@ pub fn set_classifier_config(
     config: ClassifierSettings,
     state: State<'_, AppState>,
 ) -> Result<(), UserError> {
+    // Starting to classify needs the runtime. The command stays a plain one, so
+    // that quick changes are applied in the order they were made.
+    let runtime = tauri::async_runtime::handle();
+    let _entered = runtime.inner().enter();
+    state.live_pipeline.set_up(&config);
     *state
         .classifier_settings
         .lock()

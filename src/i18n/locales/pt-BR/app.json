@@ -311,6 +311,11 @@
     "aiSlowToLoad": "A IA está demorando para carregar. Sua primeira resposta pode levar um pouco mais de tempo.",
     "openAiSettings": "Abrir as configurações de IA",
     "openSttSettings": "Abrir as configurações de STT",
+    "notSetUpClassifier": "O classificador não está configurado, então as perguntas não serão detectadas nem respondidas automaticamente.",
+    "notSetUpAi": "O LLM principal não está configurado, então não haverá respostas.",
+    "notSetUpBoth": "O classificador e o LLM principal não estão configurados, então não haverá respostas.",
+    "classifierDown": "O classificador não está respondendo, então cada frase é tratada como pergunta. Verifique se o {{provider}} está em execução.",
+    "openClassifierSettings": "Abrir as configurações do classificador",
     "captureFailed": "Falha na captura de áudio: {{error}}",
     "noAudioSetup": "Não foi possível carregar a configuração de áudio. Reinicie o NexQ.",
     "closeFailed": "Não foi possível fechar a reunião no banco de dados. Ela continua aberta. Pressione Encerrar de novo."

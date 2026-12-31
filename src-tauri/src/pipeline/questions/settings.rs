@@ -1,5 +1,6 @@
 //! What the user chose for the classifier in Settings. The frontend owns it
-//! and pushes it at start and on every change; a meeting reads it when it starts.
+//! and pushes it at start and on every change; a meeting reads it when it starts,
+//! and one that started without a classifier takes the first one picked.
 
 use serde::{Deserialize, Serialize};
 

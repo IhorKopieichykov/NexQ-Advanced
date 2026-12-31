@@ -211,6 +211,10 @@ impl Dialogue {
         }
     }
 
+    pub fn set_window(&mut self, window: Duration) {
+        self.window = window;
+    }
+
     pub fn apply(&mut self, event: &TurnEvent, now_ms: u64) {
         // An update without words says nothing about what was heard before.
         if event.text.is_empty() {

@@ -1095,6 +1095,8 @@ export interface LiveQuestionQueue {
   /** Ids waiting for an automatic answer, the next one first. */
   waiting: string[];
   active: LiveAnswerRef | null;
+  /** The classifier is not answering: every sentence counts as a question. */
+  classifier_down: boolean;
 }
 
 export interface LiveAnswerEvent extends LiveAnswerRef {

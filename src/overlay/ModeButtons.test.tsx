@@ -42,7 +42,7 @@ const button = (name: RegExp) => screen.getByRole("button", { name }) as HTMLBut
 function automaticAnswerRunning() {
   useStreamStore.getState().startStream("Assist", "m", "p", { requestId: "auto-1" });
   useQuestionStore.getState().setQueue({
-    meeting_id: "meeting", questions: [], waiting: [],
+    meeting_id: "meeting", classifier_down: false, questions: [], waiting: [],
     active: { request_id: "auto-1", question_id: "line", automatic: true },
   });
   vi.mocked(cancelGeneration).mockImplementation(async () => useStreamStore.getState().endStream(0));

@@ -17,15 +17,23 @@ fn side(live: &LivePipeline, party: Party) -> SideOutput {
 
 /// The meeting's questions as the app keeps them, with Auto-Answer on.
 #[derive(Default)]
-struct Answers(Mutex<Questions>);
+struct Answers {
+    questions: Mutex<Questions>,
+    /// Every report about the classifier, in order.
+    down: Mutex<Vec<bool>>,
+}
 
 impl Outbox for Answers {
     fn deliver(&self, classified: Classified) {
-        self.0.lock().unwrap().take(classified, true);
+        self.questions.lock().unwrap().take(classified, true);
     }
 
     fn revise(&self, sentence: &Sentence) -> bool {
-        self.0.lock().unwrap().revise(sentence).judge_again
+        self.questions.lock().unwrap().revise(sentence).judge_again
+    }
+
+    fn classifier_down(&self, down: bool) {
+        self.down.lock().unwrap().push(down);
     }
 }
 
@@ -407,6 +415,57 @@ async fn a_meeting_without_a_classifier_takes_detection_in_its_stride() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn turning_detection_off_ends_the_report_of_an_outage() {
+    let answers = Arc::<Answers>::default();
+    let (live, mut them, mut model) = answered(true, answers.clone());
+    model.warmed_up().await;
+    for text in ["One.", "Two."] {
+        them.report(ended(text));
+        model.call(text).await.reply.send(Err(ClassifyError::Timeout)).ok();
+    }
+    model.assert_idle().await;
+    assert_eq!(*answers.down.lock().unwrap(), [true]);
+    live.set_detection(false);
+    assert_eq!(*answers.down.lock().unwrap(), [true, false]);
+}
+
+fn picked(model: &str) -> ClassifierSettings {
+    ClassifierSettings { model: model.into(), timeout_seconds: 7, ..Default::default() }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_classifier_set_up_during_the_meeting_starts_at_once() {
+    let live = LivePipeline::default();
+    live.set_up(&picked("small"));
+    start(&live, "m1");
+    live.set_up(&ClassifierSettings::default());
+    assert!(running(&live).state().queue.is_none());
+
+    live.set_up(&picked("small"));
+    assert!(running(&live).state().queue.is_some());
+    assert_eq!(running(&live).state().timeout, Duration::from_secs(7));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_classifier_set_up_with_detection_off_waits_for_it() {
+    let live = LivePipeline::default();
+    live.start("m1", ClassifierSetup::default(), false, Arc::<Answers>::default());
+    live.set_up(&picked("small"));
+    assert!(running(&live).state().queue.is_none());
+    live.set_detection(true);
+    assert!(running(&live).state().queue.is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_meeting_keeps_the_classifier_it_has() {
+    let (live, mut them, mut model) = classified(true);
+    model.warmed_up().await;
+    live.set_up(&picked("other"));
+    them.report(ended("Why?"));
+    model.call("Why?").await;
+}
+
+#[tokio::test(start_paused = true)]
 async fn what_the_classifier_picks_waits_for_an_answer_whole() {
     let answers = Arc::<Answers>::default();
     let (_live, mut them, mut model) = answered(true, answers.clone());
@@ -426,7 +485,7 @@ async fn what_the_classifier_picks_waits_for_an_answer_whole() {
     call.reply.send(Err(ClassifyError::Timeout)).ok();
     model.assert_idle().await;
 
-    let mut questions = answers.0.lock().unwrap();
+    let mut questions = answers.questions.lock().unwrap();
     let mut next = || questions.start_next().map(|question| question.text);
     assert_eq!(next().as_deref(), Some("How would you test A service?"));
     assert_eq!(next().as_deref(), Some("Why Rust?"), "a failure is not a no");
@@ -447,6 +506,6 @@ async fn a_question_that_went_on_while_it_waited_is_answered_whole() {
     them.report(ended("Would you store the initial price and the final offer?"));
     model.assert_idle().await;
 
-    let next = answers.0.lock().unwrap().start_next().unwrap();
+    let next = answers.questions.lock().unwrap().start_next().unwrap();
     assert_eq!(next.text, "Would you store the initial price and the final offer?");
 }

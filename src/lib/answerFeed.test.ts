@@ -42,7 +42,7 @@ describe("buildFeed", () => {
     const cards = feed({
       questions: [question("a", 1), question("b", 2)],
       queue: {
-        meeting_id: "m",
+        meeting_id: "m", classifier_down: false,
         active: null,
         questions: [question("a", 1), question("b", 2)],
         waiting: ["b", "a"],
@@ -54,7 +54,7 @@ describe("buildFeed", () => {
   it("puts the queue's active request on its question before the stream starts", () => {
     const [card] = feed({
       questions: [question("a", 1)],
-      queue: { meeting_id: "m", questions: [question("a", 1)], waiting: [], active: { question_id: "a", request_id: "r1", automatic: true } },
+      queue: { meeting_id: "m", classifier_down: false, questions: [question("a", 1)], waiting: [], active: { question_id: "a", request_id: "r1", automatic: true } },
     });
     expect(card.status).toBe("Generating");
     expect(card.attempts).toHaveLength(1);

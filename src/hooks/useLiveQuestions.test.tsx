@@ -46,7 +46,7 @@ function Panel({ meetingId = "m" as string | null }) {
 }
 
 const snapshot = (change: Partial<LiveQuestionQueue> = {}): LiveQuestionQueue => ({
-  meeting_id: "m", questions: [{ id: "s1", text: "Why Rust?", asked_ms: 1 }], waiting: [], active: null, ...change,
+  meeting_id: "m", questions: [{ id: "s1", text: "Why Rust?", asked_ms: 1 }], waiting: [], active: null, classifier_down: false, ...change,
 });
 
 /** Opens the window and has the backend send `queue`. */

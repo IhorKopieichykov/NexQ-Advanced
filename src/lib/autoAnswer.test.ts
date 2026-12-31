@@ -19,7 +19,7 @@ describe("manual Assist", () => {
 
   it("uses the latest visible question and keeps its id for another attempt", async () => {
     useQuestionStore.getState().setQueue({
-      meeting_id: "m", waiting: [], active: null,
+      meeting_id: "m", classifier_down: false, waiting: [], active: null,
       questions: [{ id: "s1", text: "First?", asked_ms: 1 }, { id: "s2", text: "Second?", asked_ms: 2 }],
     });
     await runYourAction("Assist");

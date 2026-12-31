@@ -301,6 +301,11 @@
     "aiSlowToLoad": "AI 加载较慢，第一个回答可能需要多等一会儿。",
     "openAiSettings": "打开 AI 设置",
     "openSttSettings": "打开 STT 设置",
+    "notSetUpClassifier": "分类器尚未设置，因此不会检测问题，也不会自动回答。",
+    "notSetUpAi": "主 LLM 尚未设置，因此不会有回答。",
+    "notSetUpBoth": "分类器和主 LLM 尚未设置，因此不会有回答。",
+    "classifierDown": "分类器没有响应，因此每句话都会被当作问题。请确认 {{provider}} 正在运行。",
+    "openClassifierSettings": "打开分类器设置",
     "captureFailed": "音频采集失败：{{error}}",
     "noAudioSetup": "无法加载音频设置。请重启 NexQ。",
     "closeFailed": "无法在数据库中关闭此会议。它仍处于打开状态。请再按一次“结束”。"

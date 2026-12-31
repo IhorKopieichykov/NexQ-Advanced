@@ -10,6 +10,9 @@
 //! Nothing is judged before the classifier is warm, so the first sentences don't
 //! spend their timeout on a model still loading.
 //!
+//! The outbox is told when the classifier stops answering and when it is back.
+//! While it is away and nothing waits, it is tried from time to time.
+//!
 //! Dropping the queue ends the session: the running call is cancelled, what
 //! waits is discarded.
 
@@ -35,6 +38,13 @@ const KEPT: usize = 256;
 
 /// How long the sentences wait for the classifier to warm up.
 const WARM_UP_LIMIT: Duration = Duration::from_secs(60);
+
+/// Failed calls in a row that mean the classifier is down: a single one may only
+/// have been slow.
+const DOWN_AFTER: usize = 2;
+
+/// How long a classifier that is down is left alone before it is tried again.
+const RETRY_AFTER: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClassifyError {
@@ -89,6 +99,8 @@ pub trait Outbox: Send + Sync {
     /// verdict can carry the new text. Whether an answer started without words
     /// the sentence has now, so that it needs another look.
     fn revise(&self, sentence: &Sentence) -> bool;
+    /// The classifier stopped answering, or answers again.
+    fn classifier_down(&self, down: bool);
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -342,8 +354,11 @@ impl ClassificationQueue {
         let mut state = self.shared.state();
         state.push(event, context, late);
         trace::gauge("classifier queue", state.waiting.len());
+        let waits = !state.waiting.is_empty();
         drop(state);
-        self.shared.changed.notify_one();
+        if waits {
+            self.shared.changed.notify_one();
+        }
     }
 }
 
@@ -359,12 +374,19 @@ async fn work(
     timeout: Duration,
     outbox: Arc<dyn Outbox>,
 ) {
-    warm_up(classifier.as_ref()).await;
+    let mut health = Health { outbox: outbox.clone(), failures: 0, down: false };
+    if !warm_up(classifier.as_ref()).await {
+        health.set_down(true);
+    }
     let mut first = true;
     loop {
         let next = shared.state().start();
         let Some(job) = next else {
-            shared.changed.notified().await;
+            tokio::select! {
+                biased;
+                _ = shared.changed.notified() => {}
+                _ = answers_again(classifier.as_ref(), timeout), if health.down => health.set_down(false),
+            }
             continue;
         };
         let id = job.id;
@@ -418,10 +440,56 @@ async fn work(
                 log::debug!("Sentence {id} error: {error:?}");
             }
         }
+        health.called(result.is_ok());
         let classified = shared.state().finish(&job, result);
         if let Some(classified) = classified {
             log_verdict(&classified);
             outbox.deliver(classified);
+        }
+    }
+}
+
+/// Whether the classifier answers, as far as its calls tell.
+struct Health {
+    outbox: Arc<dyn Outbox>,
+    /// Failed calls in a row.
+    failures: usize,
+    down: bool,
+}
+
+impl Health {
+    fn called(&mut self, answered: bool) {
+        self.failures = if answered { 0 } else { self.failures + 1 };
+        if answered || self.failures >= DOWN_AFTER {
+            self.set_down(!answered);
+        }
+    }
+
+    fn set_down(&mut self, down: bool) {
+        if self.down == down {
+            return;
+        }
+        (self.down, self.failures) = (down, 0);
+        if down {
+            trace::count("classifier outages");
+            log::warn!("The classifier is not answering: every sentence counts as a question until it is back");
+        } else {
+            log::info!("The classifier answers again");
+        }
+        self.outbox.classifier_down(down);
+    }
+}
+
+/// Ends once the classifier gives a verdict in time: a server that is back may
+/// still have to load the model, or be too slow with it.
+async fn answers_again(classifier: &dyn Classifier, timeout: Duration) {
+    loop {
+        tokio::time::sleep(RETRY_AFTER).await;
+        if !matches!(tokio::time::timeout(WARM_UP_LIMIT, classifier.warm_up()).await, Ok(Ok(()))) {
+            continue;
+        }
+        if matches!(tokio::time::timeout(timeout, classifier.classify("Hello.", "", None)).await, Ok(Ok(_))) {
+            return;
         }
     }
 }
@@ -456,14 +524,14 @@ fn log_verdict(classified: &Classified) {
 }
 
 /// A classifier that fails or takes too long gets the sentences anyway, each to
-/// its own verdict.
-async fn warm_up(classifier: &dyn Classifier) {
+/// its own verdict. Whether it answered.
+async fn warm_up(classifier: &dyn Classifier) -> bool {
     let started = Instant::now();
     let result = tokio::time::timeout(WARM_UP_LIMIT, classifier.warm_up())
         .await
         .unwrap_or(Err(ClassifyError::Timeout));
     let took = started.elapsed().as_millis() as u64;
-    match result {
+    match &result {
         Ok(()) => {
             trace::sample("classifier: warm-up", took);
             log::info!("Classifier warm-up took {took} ms");
@@ -477,6 +545,7 @@ async fn warm_up(classifier: &dyn Classifier) {
             log::debug!("Classifier warm-up error: {error:?}");
         }
     }
+    result.is_ok()
 }
 
 #[cfg(test)]
@@ -490,15 +559,23 @@ mod tests {
     const NO: Reply = Ok(Judgement { category: Category::SmallTalk, continues: false });
     const ANSWER: Verdict = Verdict::Answer(Some(Category::SystemDesign));
 
-    struct Results(mpsc::UnboundedSender<Classified>);
+    struct Results {
+        verdicts: mpsc::UnboundedSender<Classified>,
+        /// Every report about the classifier, in order.
+        down: Arc<Mutex<Vec<bool>>>,
+    }
 
     impl Outbox for Results {
         fn deliver(&self, classified: Classified) {
-            let _ = self.0.send(classified);
+            let _ = self.verdicts.send(classified);
         }
 
         fn revise(&self, _: &Sentence) -> bool {
             false
+        }
+
+        fn classifier_down(&self, down: bool) {
+            self.down.lock().unwrap().push(down);
         }
     }
 
@@ -533,6 +610,7 @@ mod tests {
         queue: ClassificationQueue,
         results: mpsc::UnboundedReceiver<Classified>,
         calls: mpsc::UnboundedReceiver<Call>,
+        down: Arc<Mutex<Vec<bool>>>,
     }
 
     /// Warms up as long as it is told to, then as it is told to.
@@ -556,22 +634,15 @@ mod tests {
 
     fn cold_rig(warm_up: Duration, outcome: Result<(), ClassifyError>) -> Rig {
         let (calls_tx, calls) = mpsc::unbounded_channel();
-        let (results_tx, results) = mpsc::unbounded_channel();
-        let classifier = Cold {
-            warm_up,
-            outcome,
-            inner: Fake(calls_tx),
-        };
-        let queue = ClassificationQueue::start(
-            Arc::new(classifier),
-            Duration::from_secs(5),
-            Arc::new(Results(results_tx)),
-        );
-        Rig {
-            queue,
-            results,
-            calls,
-        }
+        rig_of(Cold { warm_up, outcome, inner: Fake(calls_tx) }, calls)
+    }
+
+    fn rig_of(classifier: impl Classifier + 'static, calls: mpsc::UnboundedReceiver<Call>) -> Rig {
+        let (verdicts, results) = mpsc::unbounded_channel();
+        let down = Arc::default();
+        let outbox = Results { verdicts, down: Arc::clone(&down) };
+        let queue = ClassificationQueue::start(Arc::new(classifier), Duration::from_secs(5), Arc::new(outbox));
+        Rig { queue, results, calls, down }
     }
 
     /// The first call for `sentence`, and how long after `since` it was made.
@@ -621,17 +692,7 @@ mod tests {
 
     fn rig() -> Rig {
         let (calls_tx, calls) = mpsc::unbounded_channel();
-        let (results_tx, results) = mpsc::unbounded_channel();
-        let queue = ClassificationQueue::start(
-            Arc::new(Fake(calls_tx)),
-            Duration::from_secs(5),
-            Arc::new(Results(results_tx)),
-        );
-        Rig {
-            queue,
-            results,
-            calls,
-        }
+        rig_of(Fake(calls_tx), calls)
     }
 
     impl Rig {
@@ -668,6 +729,11 @@ mod tests {
         async fn result(&mut self) -> (u64, String, Verdict) {
             let result = self.results.recv().await.unwrap();
             (result.sentence.id, result.sentence.text, result.verdict)
+        }
+
+        /// What was told about the classifier so far.
+        fn reports(&self) -> Vec<bool> {
+            self.down.lock().unwrap().clone()
         }
 
         /// Nothing left to judge or to report.
@@ -858,6 +924,59 @@ mod tests {
         );
         rig.answer("three", YES).await;
         assert_eq!(rig.result().await.0, 3);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_outage_is_told_once_after_two_failures_in_a_row() {
+        let mut rig = rig();
+        let replies = [(Err(ClassifyError::Timeout), vec![]), (YES, vec![]), (Err(ClassifyError::Timeout), vec![]),
+            (Err(ClassifyError::Timeout), vec![true]), (Err(ClassifyError::Timeout), vec![true]), (NO, vec![true, false])];
+        for (id, (reply, told)) in (1..).zip(replies) {
+            rig.ready(id, "x");
+            rig.answer("x", reply).await;
+            rig.result().await;
+            assert_eq!(rig.reports(), told, "after call {id}");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_classifier_that_is_down_is_tried_until_it_gives_a_verdict() {
+        let mut rig = rig();
+        for id in 1..=2 {
+            rig.ready(id, "x");
+            rig.answer("x", Err(ClassifyError::Timeout)).await;
+            rig.result().await;
+        }
+        let since = Instant::now();
+        let (call, waited) = called_after(&mut rig, "Hello.", since).await;
+        assert_eq!(waited, RETRY_AFTER);
+        // The user's own words don't disturb the try, and a bad reply is no recovery.
+        let own = Sentence { party: Party::You, ..sentence(3, "mine") };
+        rig.queue.push(SentenceEvent::Ready(own), String::new(), false);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert!(!call.reply.is_closed());
+        call.reply.send(Err(ClassifyError::InvalidReply)).unwrap();
+        rig.answer("Hello.", NO).await;
+        rig.assert_idle().await;
+        assert_eq!(rig.reports(), [true, false]);
+        // It is not tried any more, and the tries gave no verdicts.
+        tokio::time::sleep(RETRY_AFTER * 3).await;
+        rig.assert_idle().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_sentence_does_not_wait_for_the_try_of_a_classifier_that_is_down() {
+        let mut rig = cold_rig(Duration::from_secs(30), Err(ClassifyError::Timeout));
+        // The warm-up fails after 30 s, the first try starts 10 s later.
+        tokio::time::sleep(Duration::from_secs(45)).await;
+        assert_eq!(rig.reports(), [true]);
+        let since = Instant::now();
+        rig.ready(1, "one");
+        let (call, waited) = called_after(&mut rig, "one", since).await;
+        assert_eq!(waited, Duration::ZERO);
+        call.reply.send(YES).unwrap();
+        rig.result().await;
+        assert_eq!(rig.reports(), [true, false]);
     }
 
     #[tokio::test(start_paused = true)]

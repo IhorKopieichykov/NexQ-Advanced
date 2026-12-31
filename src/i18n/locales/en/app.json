@@ -306,6 +306,11 @@
     "aiSlowToLoad": "The AI is slow to load. Your first answer may take a little longer.",
     "openAiSettings": "Open AI settings",
     "openSttSettings": "Open STT settings",
+    "notSetUpClassifier": "The classifier isn't set up, so questions won't be found or answered automatically.",
+    "notSetUpAi": "The Main LLM isn't set up, so there will be no answers.",
+    "notSetUpBoth": "The classifier and the Main LLM aren't set up, so there will be no answers.",
+    "classifierDown": "The classifier isn't answering, so every phrase is taken for a question. Check that {{provider}} is running.",
+    "openClassifierSettings": "Open classifier settings",
     "captureFailed": "Audio capture failed: {{error}}",
     "noAudioSetup": "Audio setup couldn't be loaded. Restart NexQ.",
     "closeFailed": "The meeting could not be closed in the database. It is still open. Press End again."

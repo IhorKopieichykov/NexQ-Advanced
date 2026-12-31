@@ -15,6 +15,7 @@ import { useStreamBuffer } from "../hooks/useStreamBuffer";
 import { useCallLogCapture } from "../hooks/useCallLogCapture";
 import { useSTTStatus } from "../hooks/useSTTStatus";
 import { useLiveQuestions } from "../hooks/useLiveQuestions";
+import { useMeetingModelNotices } from "../hooks/useMeetingModelNotices";
 import { useDevLog } from "../hooks/useDevLog";
 
 export function ActiveMeetingProvider({ isLauncherWindow = true }: { isLauncherWindow?: boolean }) {
@@ -35,6 +36,7 @@ function OverlayMeetingHooks({ meetingId }: { meetingId: string | null }) {
   useTranscript();    // the backend's transcript → local store
   useStreamBuffer();  // AI streaming events → local store
   useLiveQuestions(meetingId);
+  useMeetingModelNotices(meetingId);
   useSTTStatus();     // STT connection status
   useDevLog();        // debug log entries
   return null;

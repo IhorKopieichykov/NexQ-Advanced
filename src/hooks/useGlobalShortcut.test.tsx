@@ -144,7 +144,7 @@ it("the Assist key sends the visible question to the live scheduler", async () =
   const { useQuestionStore } = await import("../stores/questionStore");
   useStreamStore.getState().startStream("Assist", "m", "p", { requestId: "auto-1" });
   useQuestionStore.getState().setQueue({
-    meeting_id: "m", questions: [{ id: "s1", text: "Why?", asked_ms: 1 }], waiting: [], active: null,
+    meeting_id: "m", classifier_down: false, questions: [{ id: "s1", text: "Why?", asked_ms: 1 }], waiting: [], active: null,
   });
 
   await act(async () => {

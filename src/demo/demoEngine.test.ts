@@ -8,7 +8,7 @@ import { useDemoStore } from "./demoStore";
 
 /** The backend's list of a real meeting's questions. */
 const showQuestion = (text: string) => useQuestionStore.getState().setQueue({
-  meeting_id: "m", questions: [{ id: "s1", text, asked_ms: 1 }], waiting: [], active: null,
+  meeting_id: "m", classifier_down: false, questions: [{ id: "s1", text, asked_ms: 1 }], waiting: [], active: null,
 });
 
 afterEach(() => {

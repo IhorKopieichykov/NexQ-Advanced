@@ -36,7 +36,7 @@ function answer(mode: string, text: string, about?: { segmentIds: string[]; coun
 
 /** The backend's list of questions, all found in the same moment. */
 const ask = (...texts: string[]) => useQuestionStore.getState().setQueue({
-  meeting_id: "m", waiting: [], active: null,
+  meeting_id: "m", classifier_down: false, waiting: [], active: null,
   questions: texts.map((text, i) => ({ id: `s${i + 1}`, text, asked_ms: 1 })),
 });
 
@@ -237,7 +237,7 @@ describe("AIResponsePanel", () => {
     answer("Assist", "long one");
     act(() => {
       useQuestionStore.getState().setQueue({
-        meeting_id: "m", questions: [{ id: "s1", text: "Next?", asked_ms: Date.now() }], waiting: [],
+        meeting_id: "m", classifier_down: false, questions: [{ id: "s1", text: "Next?", asked_ms: Date.now() }], waiting: [],
         active: { question_id: "s1", request_id: "q1", automatic: true },
       });
       s().startStream("Assist", "m", "p", { requestId: "q1" });

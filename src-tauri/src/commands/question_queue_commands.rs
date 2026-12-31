@@ -70,6 +70,8 @@ struct MeetingQueue {
     questions: Questions,
     manual: Option<ManualAnswer>,
     active: Option<ActiveAnswer>,
+    /// The classifier is not answering: every sentence counts as a question.
+    classifier_down: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -89,6 +91,7 @@ struct QueueSnapshot<'a> {
     /// Ids waiting for an automatic answer, the next one first.
     waiting: Vec<&'a str>,
     active: Option<&'a ActiveAnswer>,
+    classifier_down: bool,
 }
 
 /// What `next` starts.
@@ -112,6 +115,7 @@ impl MeetingQueue {
             questions: shown.collect(),
             waiting: self.questions.waiting().collect(),
             active: self.active.as_ref(),
+            classifier_down: self.classifier_down,
         }
     }
 
@@ -311,6 +315,14 @@ impl Outbox for AnswerQueue {
             revision.judge_again
         })
         .unwrap_or(false)
+    }
+
+    fn classifier_down(&self, down: bool) {
+        let state = self.app.state::<AppState>();
+        state.live_questions.with_meeting(&self.meeting_id, |queue| {
+            queue.classifier_down = down;
+            queue.publish(&self.app);
+        });
     }
 }
 
@@ -821,6 +833,7 @@ mod tests {
                 ],
                 "waiting": ["s2"],
                 "active": { "question_id": "s1", "request_id": work.active.request_id, "automatic": true },
+                "classifier_down": false,
             })
         );
     }

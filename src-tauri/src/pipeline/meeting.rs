@@ -98,14 +98,18 @@ struct State {
     versions: HashMap<u64, Vec<(u64, String)>>,
     /// The finished turns, for the log.
     finals: Vec<(u64, Party, String)>,
+    /// Question Detection is on.
+    detection: bool,
+    /// `None` until the user sets the classifier up.
+    classifier: Option<Arc<dyn Classifier>>,
+    /// Time one call gets.
+    timeout: Duration,
     /// There while question detection is on and the classifier is set up.
     queue: Option<ClassificationQueue>,
 }
 
 pub struct MeetingPipeline {
     meeting_id: String,
-    classifier: Option<Arc<dyn Classifier>>,
-    timeout: Duration,
     /// Where the verdicts go.
     outbox: Arc<dyn Outbox>,
     /// The two sides report from their own tasks.
@@ -116,8 +120,6 @@ impl MeetingPipeline {
     fn new(meeting_id: &str, setup: ClassifierSetup, outbox: Arc<dyn Outbox>) -> Self {
         Self {
             meeting_id: meeting_id.to_string(),
-            classifier: setup.classifier,
-            timeout: setup.timeout,
             outbox,
             state: Mutex::new(State {
                 sentences: SentenceTracker::default(),
@@ -126,6 +128,9 @@ impl MeetingPipeline {
                 waiting: Default::default(),
                 versions: HashMap::new(),
                 finals: Vec::new(),
+                detection: false,
+                classifier: setup.classifier,
+                timeout: setup.timeout,
                 queue: None,
             }),
         }
@@ -141,22 +146,36 @@ impl MeetingPipeline {
     /// a tokio runtime.
     fn set_detection(&self, on: bool) {
         let mut state = self.state();
-        if !on {
-            if state.queue.take().is_some() {
-                log::info!("Meeting {}: classification stopped", self.meeting_id);
-            }
+        state.detection = on;
+        if on {
+            self.classify(&mut state);
+        } else if state.queue.take().is_some() {
+            log::info!("Meeting {}: classification stopped", self.meeting_id);
+            self.outbox.classifier_down(false);
+        }
+    }
+
+    /// The user set the classifier up. A meeting that already has one keeps it.
+    /// Needs a tokio runtime.
+    fn set_up(&self, settings: &ClassifierSettings) {
+        let mut state = self.state();
+        if state.classifier.is_some() {
             return;
         }
-        let Some(classifier) = self.classifier.clone() else {
+        let setup = ClassifierSetup::from_settings(settings);
+        state.dialogue.set_window(setup.window);
+        (state.classifier, state.timeout) = (setup.classifier, setup.timeout);
+        self.classify(&mut state);
+    }
+
+    /// Start classifying if it is wanted, possible and not running yet.
+    fn classify(&self, state: &mut State) {
+        if !state.detection || state.queue.is_some() {
             return;
-        };
-        if state.queue.is_none() {
+        }
+        if let Some(classifier) = state.classifier.clone() {
             log::info!("Meeting {}: classification started", self.meeting_id);
-            state.queue = Some(ClassificationQueue::start(
-                classifier,
-                self.timeout,
-                self.outbox.clone(),
-            ));
+            state.queue = Some(ClassificationQueue::start(classifier, state.timeout, self.outbox.clone()));
         }
     }
 
@@ -352,6 +371,14 @@ impl LivePipeline {
     pub fn set_detection(&self, on: bool) {
         if let Some(pipeline) = self.slot().as_ref() {
             pipeline.set_detection(on);
+        }
+    }
+
+    /// The classifier's settings changed: a meeting without one takes it now,
+    /// any other from the next meeting. Needs a tokio runtime.
+    pub fn set_up(&self, settings: &ClassifierSettings) {
+        if let Some(pipeline) = self.slot().as_ref() {
+            pipeline.set_up(settings);
         }
     }
 
