@@ -118,12 +118,12 @@
       "help": "Qué modelo de Deepgram te transcribe. Ambos detectan cuándo termina de hablar alguien.",
       "default": "Flux Multilingual",
       "desc": {
-        "flux-general-en": "Sabe cuándo termina de hablar alguien, así que la Respuesta automática responde al instante (inglés)",
+        "flux-general-en": "Sabe cuándo termina de hablar alguien (inglés)",
         "flux-general-multi": "Detección de turnos en 55 idiomas"
       }
     },
     "flux": {
-      "main": "Flux avisa a NexQ de cuándo ha terminado cada hablante, así que la Respuesta automática responde de inmediato en lugar de esperar 1.5 s, y puede empezar ante un final probable.",
+      "main": "Flux avisa a NexQ de cuándo un hablante ha terminado, o probablemente ha terminado, así que la última frase se comprueba al instante por si es una pregunta.",
       "caveat": "NexQ le envía silencio en streaming, así que el tiempo en silencio cuenta para el uso de Deepgram. El tiempo silenciado no: silenciar cierra el flujo."
     },
     "numerals": {

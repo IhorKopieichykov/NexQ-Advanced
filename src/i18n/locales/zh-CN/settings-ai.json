@@ -74,7 +74,7 @@
     },
     "autoAnswer": {
       "label": "自动回答",
-      "help": "对方停顿后，自动回答最新检测到的问题（使用 Cartesia 或 Deepgram Flux 时立即回答）。你自己提出任何请求即可接管。",
+      "help": "按提问的先后顺序，逐一自动回答从对方讲话中检测到的问题。你自己请求的回答会优先处理。",
       "disabledReason": "请先开启“问题检测”才能使用。"
     },
     "temperature": {

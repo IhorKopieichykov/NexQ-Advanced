@@ -118,12 +118,12 @@
       "help": "Qual modelo do Deepgram transcreve você. Os dois percebem quando alguém terminou de falar.",
       "default": "Flux Multilingual",
       "desc": {
-        "flux-general-en": "Sabe quando alguém terminou de falar, então a Resposta automática responde na hora (inglês)",
+        "flux-general-en": "Sabe quando alguém terminou de falar (inglês)",
         "flux-general-multi": "Detecção de turno em 55 idiomas"
       }
     },
     "flux": {
-      "main": "O Flux avisa o NexQ quando cada pessoa terminou de falar, então a Resposta automática responde na hora em vez de esperar 1,5 s, e pode começar quando a fala provavelmente terminou.",
+      "main": "O Flux avisa o NexQ quando alguém terminou, ou provavelmente terminou, de falar, então a última frase é verificada na hora para saber se é uma pergunta.",
       "caveat": "O NexQ envia silêncio a ele, então o tempo em silêncio conta no uso do Deepgram. O tempo silenciado não conta: silenciar fecha o stream."
     },
     "numerals": {

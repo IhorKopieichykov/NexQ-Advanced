@@ -117,12 +117,12 @@
       "help": "Welches Deepgram-Modell Sie transkribiert. Beide bemerken, wenn jemand fertig gesprochen hat.",
       "default": "Flux Multilingual",
       "desc": {
-        "flux-general-en": "Erkennt, wann jemand fertig ist, sodass die Automatische Antwort sofort reagiert (Englisch)",
+        "flux-general-en": "Erkennt, wann jemand fertig ist (Englisch)",
         "flux-general-multi": "Redeende-Erkennung in 55 Sprachen"
       }
     },
     "flux": {
-      "main": "Flux sagt NexQ, wann jeder Sprecher fertig ist, sodass die Automatische Antwort sofort reagiert, statt 1,5 s zu warten, und bei einem wahrscheinlichen Ende schon beginnen kann.",
+      "main": "Flux sagt NexQ, wann ein Sprecher fertig oder wahrscheinlich fertig ist, sodass der letzte Satz sofort auf eine Frage geprüft wird.",
       "caveat": "NexQ streamt Stille dorthin, daher zählen auch Pausen zur Deepgram-Nutzung. Stummgeschaltete Zeit nicht: Stummschalten schließt den Stream."
     },
     "numerals": {

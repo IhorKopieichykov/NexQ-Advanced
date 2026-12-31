@@ -118,12 +118,12 @@
       "help": "Le modèle Deepgram qui vous transcrit. Les deux repèrent quand un intervenant a fini.",
       "default": "Flux Multilingual",
       "desc": {
-        "flux-general-en": "Repère la fin de parole d'un intervenant, la réponse automatique répond donc aussitôt (anglais)",
+        "flux-general-en": "Repère la fin de parole d'un intervenant (anglais)",
         "flux-general-multi": "Détection des tours de parole dans 55 langues"
       }
     },
     "flux": {
-      "main": "Flux indique à NexQ quand chaque intervenant a fini, la réponse automatique répond donc tout de suite au lieu d'attendre 1,5 s, et peut démarrer sur une fin probable.",
+      "main": "Flux indique à NexQ quand un intervenant a fini, ou a probablement fini, la dernière phrase est donc aussitôt analysée pour savoir si c'est une question.",
       "caveat": "NexQ lui envoie le silence en continu, les temps calmes comptent donc dans l'utilisation de Deepgram. Pas le temps en sourdine : couper le son ferme le flux."
     },
     "numerals": {

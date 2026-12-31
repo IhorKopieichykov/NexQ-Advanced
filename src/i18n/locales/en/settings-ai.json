@@ -74,7 +74,7 @@
     },
     "autoAnswer": {
       "label": "Auto-Answer",
-      "help": "Answers the newest detected question on its own once the other side pauses (right away with Cartesia or Deepgram Flux). Ask for anything yourself to take over.",
+      "help": "Answers the questions found in the other side's speech on its own, one after another, in the order they were asked. An answer you ask for yourself goes first.",
       "disabledReason": "Turn on Question Detection to use this."
     },
     "temperature": {

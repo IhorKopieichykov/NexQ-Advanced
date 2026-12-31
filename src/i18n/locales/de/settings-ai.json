@@ -74,7 +74,7 @@
     },
     "autoAnswer": {
       "label": "Automatische Antwort",
-      "help": "Beantwortet die neueste erkannte Frage von selbst, sobald die andere Seite pausiert (sofort mit Cartesia oder Deepgram Flux). Fragen Sie selbst etwas, um zu übernehmen.",
+      "help": "Beantwortet die in den Äußerungen der anderen Seite erkannten Fragen von selbst, nacheinander in der Reihenfolge, in der sie gestellt wurden. Eine Antwort, die Sie selbst anfordern, hat Vorrang.",
       "disabledReason": "Schalten Sie die Fragenerkennung ein, um dies zu nutzen."
     },
     "temperature": {

@@ -116,12 +116,12 @@
       "help": "用哪个 Deepgram 模型转录你的声音。两者都能察觉说话人何时说完。",
       "default": "Flux Multilingual",
       "desc": {
-        "flux-general-en": "能判断说话人何时说完，因此“自动回答”会立即回复（英语）",
+        "flux-general-en": "能判断说话人何时说完（英语）",
         "flux-general-multi": "支持 55 种语言的话轮检测"
       }
     },
     "flux": {
-      "main": "Flux 会告知 NexQ 每位说话人何时说完，所以“自动回答”无需等待 1.5 秒，会立即回复，甚至可以在对方很可能说完时就开始。",
+      "main": "Flux 会告知 NexQ 说话人何时已经说完或很可能已经说完，因此会立即判断最后一句话是不是问题。",
       "caveat": "NexQ 会把静默的音频也流式传输给它，所以安静的时间也会计入 Deepgram 用量。静音状态下的时间不计入：静音会关闭数据流。"
     },
     "numerals": {

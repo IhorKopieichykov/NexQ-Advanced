@@ -117,12 +117,12 @@
       "help": "Which Deepgram model transcribes you. Both notice when a speaker is done.",
       "default": "Flux Multilingual",
       "desc": {
-        "flux-general-en": "Knows when a speaker is done, so Auto-Answer replies at once (English)",
+        "flux-general-en": "Knows when a speaker is done (English)",
         "flux-general-multi": "Turn detection in 55 languages"
       }
     },
     "flux": {
-      "main": "Flux tells NexQ when each speaker has finished, so Auto-Answer replies right away instead of waiting 1.5 s, and can start on a likely finish.",
+      "main": "Flux tells NexQ when a speaker has finished, or probably finished, so the last phrase is checked for a question right away.",
       "caveat": "NexQ streams silence to it, so quiet time counts toward Deepgram usage. Muted time doesn't: muting closes the stream."
     },
     "numerals": {

@@ -74,7 +74,7 @@
     },
     "autoAnswer": {
       "label": "Réponse automatique",
-      "help": "Répond seule à la dernière question détectée dès que l'autre partie fait une pause (aussitôt avec Cartesia ou Deepgram Flux). Demandez quoi que ce soit vous-même pour reprendre la main.",
+      "help": "Répond seule aux questions détectées dans les propos de l'autre partie, l'une après l'autre, dans l'ordre où elles ont été posées. Une réponse que vous demandez vous-même passe en premier.",
       "disabledReason": "Activez la détection des questions pour l'utiliser."
     },
     "temperature": {
