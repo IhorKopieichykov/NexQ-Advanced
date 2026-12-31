@@ -286,12 +286,11 @@ pub fn create_provider(config: &ProviderConfig) -> Result<Box<dyn LLMProvider>, 
     Ok(provider)
 }
 
-/// Routes to active LLM provider, supports hot-switching and cancellation.
+/// Routes to active LLM provider, supports hot-switching.
 pub struct LLMRouter {
     active_provider: Option<Arc<TokioMutex<Box<dyn LLMProvider>>>>,
     active_model: String,
     active_provider_type: Option<ProviderType>,
-    cancel_token: Arc<TokioMutex<bool>>,
 }
 
 impl Default for LLMRouter {
@@ -306,7 +305,6 @@ impl LLMRouter {
             active_provider: None,
             active_model: String::new(),
             active_provider_type: None,
-            cancel_token: Arc::new(TokioMutex::new(false)),
         }
     }
 
@@ -343,22 +341,6 @@ impl LLMRouter {
     /// Get the active provider type.
     pub fn active_provider_type(&self) -> Option<&ProviderType> {
         self.active_provider_type.as_ref()
-    }
-
-    /// Request cancellation of the current stream.
-    pub async fn cancel(&self) {
-        let mut cancel = self.cancel_token.lock().await;
-        *cancel = true;
-    }
-
-    /// Check if cancellation was requested and reset the flag.
-    pub async fn check_cancelled(&self) -> bool {
-        let mut cancel = self.cancel_token.lock().await;
-        let was_cancelled = *cancel;
-        if was_cancelled {
-            *cancel = false;
-        }
-        was_cancelled
     }
 
     /// Get information about all available providers.
