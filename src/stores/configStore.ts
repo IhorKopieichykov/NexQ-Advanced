@@ -479,7 +479,6 @@ interface ConfigState {
   pauseThresholdMs: number;
 
   // Intelligence
-  autoTrigger: boolean;
   autoSummary: boolean;
   /** Short AI titles for meetings (default on). */
   aiTitles: boolean;
@@ -492,7 +491,6 @@ interface ConfigState {
   autoExport: AutoExportConfig;
   /** How long recordings and transcripts are kept (default: forever, also for configs saved before this existed). */
   retention: RetentionConfig;
-  contextWindowSeconds: number;
 
   // System
   startOnLogin: boolean;
@@ -680,7 +678,6 @@ interface ConfigState {
   getActiveModelForEngine: (engineId: string) => string | null;
   setDeepgramConfig: (config: DeepgramConfig) => void;
   setPauseThresholdMs: (ms: number) => void;
-  setAutoTrigger: (enabled: boolean) => void;
   setAutoSummary: (enabled: boolean) => void;
   setAiTitles: (enabled: boolean) => void;
   /** The upgrade notice about Auto-Summary and AI titles has been shown: never show it again. */
@@ -694,7 +691,6 @@ interface ConfigState {
   /** Native folder picker; the backend checks and keeps the folder. */
   pickExportFolder: () => Promise<void>;
   clearExportFolder: () => Promise<void>;
-  setContextWindowSeconds: (seconds: number) => void;
   setStartOnLogin: (enabled: boolean) => void;
   setDataDirectory: (dir: string) => void;
   setFirstRunCompleted: (completed: boolean) => void;
@@ -811,13 +807,11 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
   verifiedCloudProviders: [],
   deepgramConfig: DEFAULT_DEEPGRAM_CONFIG,
   pauseThresholdMs: 3000,
-  autoTrigger: true,
   autoSummary: true,
   aiTitles: true,
   postMeetingNoticePending: false,
   autoExport: DEFAULT_AUTO_EXPORT,
   retention: DEFAULT_RETENTION,
-  contextWindowSeconds: 120,
   startOnLogin: false,
   dataDirectory: "",
   firstRunCompleted: false,
@@ -1119,10 +1113,6 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         .catch((e) => console.warn("[configStore] Failed to update pause threshold:", e))
     );
   },
-  setAutoTrigger: (enabled) => {
-    set({ autoTrigger: enabled });
-    persistValue("autoTrigger", enabled);
-  },
   setAutoSummary: (enabled) => {
     set({ autoSummary: enabled });
     persistValue("autoSummary", enabled);
@@ -1175,10 +1165,6 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       console.error("Failed to clear the export folder:", err);
     }
     await useConfigStore.getState().refreshExportFolder();
-  },
-  setContextWindowSeconds: (seconds) => {
-    set({ contextWindowSeconds: seconds });
-    persistValue("contextWindowSeconds", seconds);
   },
   setStartOnLogin: (enabled) => {
     set({ startOnLogin: enabled });
@@ -1523,12 +1509,10 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       const systemDeviceId = await store.get<string | null>("systemDeviceId");
       const recordingEnabled = await store.get<boolean>("recordingEnabled");
       const meetingAudioConfig = await store.get<MeetingAudioConfig>("meetingAudioConfig");
-      const autoTrigger = await store.get<boolean>("autoTrigger");
       const autoSummary = await store.get<boolean>("autoSummary");
       const aiTitles = await store.get<boolean>("aiTitles");
       const autoExport = await store.get<unknown>("autoExport");
       const retention = await store.get<unknown>("retention");
-      const contextWindowSeconds = await store.get<number>("contextWindowSeconds");
       const startOnLogin = await store.get<boolean>("startOnLogin");
       const dataDirectory = await store.get<string>("dataDirectory");
       const firstRunCompleted = await store.get<boolean>("firstRunCompleted");
@@ -1771,13 +1755,11 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         ...(systemDeviceId !== undefined && { systemDeviceId }),
         ...(recordingEnabled != null && { recordingEnabled }),
         ...(resolvedMeetingConfig != null && { meetingAudioConfig: resolvedMeetingConfig }),
-        ...(autoTrigger != null && { autoTrigger }),
         ...(autoSummary != null && { autoSummary }),
         ...(aiTitles != null && { aiTitles }),
         ...(postMeetingNoticePending && { postMeetingNoticePending: true }),
         ...(autoExport != null && { autoExport: { ...normalizeAutoExport(autoExport), folder: state.autoExport.folder } }),
         ...(retention != null && { retention: normalizeRetention(retention) }),
-        ...(contextWindowSeconds != null && { contextWindowSeconds }),
         ...(startOnLogin != null && { startOnLogin }),
         ...(dataDirectory != null && { dataDirectory }),
         ...(firstRunCompleted != null && { firstRunCompleted }),

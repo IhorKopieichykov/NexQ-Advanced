@@ -449,14 +449,6 @@ export async function cancelGeneration(requestId?: string): Promise<void> {
   return invoke("cancel_generation", requestId ? { requestId } : {});
 }
 
-export async function setAutoTrigger(enabled: boolean): Promise<void> {
-  return invoke("set_auto_trigger", { enabled });
-}
-
-export async function setContextWindowSeconds(seconds: number): Promise<void> {
-  return invoke("set_context_window_seconds", { seconds });
-}
-
 // == IPC: Action Configs ==
 
 export async function updateActionConfigs(configs: AllActionConfigs): Promise<void> {

@@ -603,13 +603,13 @@ describe("configStore: AI titles and automatic export", () => {
   });
 
   it("an old saved config without the keys loads with the documented defaults", async () => {
-    saved.set("autoTrigger", false); // a config from before these settings
+    saved.set("recordingEnabled", false); // a config from before these settings
     const store = await freshStore();
     await store.getState().loadConfig();
     expect(store.getState().autoSummary).toBe(true);
     expect(store.getState().aiTitles).toBe(true);
     expect(store.getState().autoExport).toEqual({ enabled: false, folder: "", formats: ["markdown"] });
-    expect(store.getState().autoTrigger).toBe(false);
+    expect(store.getState().recordingEnabled).toBe(false);
   });
 
   it("an old saved config without the autoSummary key reads as ON, and leaves the other settings as saved", async () => {
@@ -633,7 +633,7 @@ describe("configStore: AI titles and automatic export", () => {
   });
 
   it("an old saved config keeps everything forever: no retention key reads as Forever for both", async () => {
-    saved.set("autoTrigger", false); // a config from before retention existed
+    saved.set("recordingEnabled", false); // a config from before retention existed
     const store = await freshStore();
     expect(store.getState().retention).toEqual({ audio: "forever", transcripts: "forever", deleteMeeting: false });
     await store.getState().loadConfig();
@@ -1027,7 +1027,7 @@ describe("configStore: speakers and the voice model on this PC", () => {
     invoke.mock.calls.filter(([cmd]) => cmd === "set_local_diarization").map(([, args]) => (args as { enabled: boolean }).enabled);
 
   it("is off by default, and an old saved config without the key keeps it off in the backend too", async () => {
-    saved.set("autoTrigger", false); // a config from before this setting
+    saved.set("recordingEnabled", false); // a config from before this setting
     const store = await freshStore();
     expect(store.getState().speakers.enabled).toBe(false);
     await store.getState().loadConfig();
