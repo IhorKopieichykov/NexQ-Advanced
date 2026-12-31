@@ -173,7 +173,7 @@ pub struct AppState {
     pub meeting_sessions: Arc<MeetingSessions>,
     /// The running meeting (set by `start_meeting`, cleared by `end_meeting`).
     pub live_meeting: Arc<Mutex<Option<LiveMeeting>>>,
-    pub(crate) live_questions: crate::commands::question_queue_commands::LiveQuestionQueue,
+    pub(crate) live_answers: crate::live_answers::LiveAnswers,
     /// The running meeting's transcript and speakers.
     pub(crate) live_transcript: crate::transcript::live::LiveTranscript,
     /// What the pipeline keeps for the running meeting.
@@ -282,7 +282,7 @@ impl AppState {
             claude_health: Arc::new(HealthTracker::default()),
             meeting_sessions: Arc::new(MeetingSessions::default()),
             live_meeting: Arc::new(Mutex::new(None)),
-            live_questions: Default::default(),
+            live_answers: Default::default(),
             live_transcript: Default::default(),
             live_pipeline: Default::default(),
             claude_fallback: Arc::new(Mutex::new(None)),

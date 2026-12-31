@@ -760,10 +760,10 @@ fn open_live_meeting(state: &AppState, app: &AppHandle, meeting: LiveMeeting, pl
     let Ok(mut live) = state.live_meeting.lock() else { return };
     if let Some(previous) = live.as_ref() {
         crate::pipeline::trace::finish(&previous.id);
-        state.live_questions.end_meeting(&previous.id, state, app);
+        state.live_answers.end_meeting(&previous.id, state, app);
     }
     crate::pipeline::trace::start(&meeting.id);
-    let outbox = state.live_questions.start_meeting(&meeting.id, switches.auto_answer(), app);
+    let outbox = state.live_answers.start_meeting(&meeting.id, switches.auto_answer(), app);
     state.live_pipeline.start(&meeting.id, setup, switches.question_detection, outbox);
     let transcript = state.live_transcript.start(&meeting.id, place, to_windows(app));
     tauri::async_runtime::spawn(tend(Arc::downgrade(&transcript), state.database.clone()));
@@ -774,7 +774,7 @@ fn open_live_meeting(state: &AppState, app: &AppHandle, meeting: LiveMeeting, pl
 fn close_live_meeting(state: &AppState, app: &AppHandle, meeting_id: &str) {
     let Ok(mut live) = state.live_meeting.lock() else { return };
     if live.as_ref().is_some_and(|m| m.id == meeting_id) {
-        state.live_questions.end_meeting(meeting_id, state, app);
+        state.live_answers.end_meeting(meeting_id, state, app);
         state.live_pipeline.end(meeting_id);
         crate::pipeline::trace::finish(meeting_id);
         state.live_transcript.end(meeting_id);

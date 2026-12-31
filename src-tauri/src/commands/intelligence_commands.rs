@@ -1271,7 +1271,7 @@ pub(crate) async fn run_assist(
     // Read before the engine is locked: the answer queue takes the two locks the other way round.
     let latest_question = live_id
         .filter(|_| live_question_allowed(&mode, past_meeting_id.as_deref()))
-        .and_then(|id| state.live_questions.latest(id));
+        .and_then(|id| state.live_answers.latest(id));
     // The summary prompt of the scenario the meeting was held with (a summary only, see `scenario_summary_prompt`).
     // An action config of the user's own for the summary comes before it.
     let scenario_summary = crate::intelligence::prompt_templates::scenario_summary_prompt(&mode, summary_prompt.as_deref());
@@ -1851,7 +1851,7 @@ pub async fn update_action_configs(
     engine.set_action_configs(configs);
     drop(engine);
     state.live_pipeline.set_detection(detection);
-    state.live_questions.set_auto_answer(auto_answer, &app_handle);
+    state.live_answers.set_auto_answer(auto_answer, &app_handle);
 
     log::info!("Action configs updated from frontend");
     Ok(())
