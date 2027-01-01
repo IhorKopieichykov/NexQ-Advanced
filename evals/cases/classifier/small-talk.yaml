@@ -48,3 +48,48 @@
     - { who: you, ago: 3, text: "I would use a queue." }
   target: "Okay, that makes sense."
   expect: { category: [small_talk] }
+
+- id: small-talk-bye-en
+  set: work
+  lang: en
+  tags: [short]
+  talk:
+    - { who: them, ago: 8, text: "Thank you for your time today." }
+    - { who: you, ago: 4, text: "Thank you too." }
+  previous: "Thank you for your time today."
+  target: "Bye."
+  expect: { category: [small_talk] }
+
+- id: small-talk-great-uk
+  set: control
+  lang: uk
+  tags: [short]
+  talk:
+    - { who: them, ago: 18, text: "Як ви шукаєте помилки в коді?" }
+    - { who: you, ago: 7, text: "Читаю логи і пишу тест." }
+  previous: "Як ви шукаєте помилки в коді?"
+  target: "Чудово, дякую."
+  expect: { category: [small_talk] }
+
+- id: small-talk-got-it-ru
+  set: control
+  lang: ru
+  tags: [short]
+  talk:
+    - { who: them, ago: 18, text: "Какой проект вам запомнился?" }
+    - { who: you, ago: 7, text: "Сервис для заказа билетов." }
+  previous: "Какой проект вам запомнился?"
+  target: "Ага, понял вас."
+  expect: { category: [small_talk] }
+
+- id: small-talk-winter-uk
+  set: control
+  lang: uk
+  target: "У нас сьогодні справжня зима, а у вас?"
+  expect: { category: [small_talk] }
+
+- id: small-talk-nice-to-meet-en
+  set: work
+  lang: en
+  target: "Nice to meet you, thanks for joining."
+  expect: { category: [small_talk] }

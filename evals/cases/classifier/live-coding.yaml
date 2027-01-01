@@ -75,3 +75,92 @@
   previous: "Look at this function, it returns the wrong result."
   target: "How would you fix it?"
   expect: { category: [live_coding] }
+
+- id: join-duplicates-uk
+  set: control
+  lang: uk
+  tags: [cut, follow-up]
+  talk:
+    - { who: them, ago: 30, text: "Напишіть функцію, яка шукає дублікати в масиві." }
+    - { who: you, ago: 14, text: "Я використаю множину." }
+    - { who: them, ago: 4, text: "А як би ви це зробили." }
+  previous: "А як би ви це зробили."
+  target: "Без додаткової пам'яті?"
+  expect: { category: [live_coding], continues: true }
+
+- id: followup-without-split-en
+  set: work
+  lang: en
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 50, text: "Write a function that reverses the words in a sentence." }
+    - { who: you, ago: 20, text: "I split it and join it back." }
+  previous: "Write a function that reverses the words in a sentence."
+  target: "And without split?"
+  expect: { category: [live_coding] }
+
+- id: followup-empty-string-uk
+  set: control
+  lang: uk
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 50, text: "Знайдіть найдовший підрядок без повторів." }
+    - { who: you, ago: 15, text: "Я рухаю два вказівники." }
+  previous: "Знайдіть найдовший підрядок без повторів."
+  target: "А якщо рядок порожній?"
+  expect: { category: [live_coding] }
+
+- id: followup-memory-ru
+  set: control
+  lang: ru
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 45, text: "Напишите функцию, которая проверяет скобки." }
+    - { who: you, ago: 12, text: "Я использую стек." }
+  previous: "Напишите функцию, которая проверяет скобки."
+  target: "А по памяти?"
+  expect: { category: [live_coding] }
+
+- id: long-people-to-coding-ru
+  set: work
+  lang: ru
+  tags: [long-talk, topic-change, request]
+  talk:
+    - { who: them, ago: 140, text: "Почему вы ищете новую работу?" }
+    - { who: you, ago: 120, text: "Хочу больше отвечать за архитектуру." }
+    - { who: them, ago: 90, text: "Что для вас важно в команде?" }
+    - { who: you, ago: 75, text: "Честность и спокойные обсуждения." }
+    - { who: them, ago: 50, text: "Понятно." }
+    - { who: them, ago: 40, text: "Какую зарплату вы ожидаете?" }
+    - { who: you, ago: 28, text: "Мы можем обсудить её позже." }
+  previous: "Какую зарплату вы ожидаете?"
+  target: "Откройте редактор и напишите функцию, которая переворачивает список."
+  expect: { category: [live_coding] }
+
+- id: coding-same-number-en
+  set: control
+  lang: en
+  tags: [follow-up]
+  talk:
+    - { who: them, ago: 8, text: "Look at this code, it prints the same number three times." }
+  previous: "Look at this code, it prints the same number three times."
+  target: "Why does it happen?"
+  expect: { category: [live_coding] }
+
+- id: coding-second-salary-uk
+  set: control
+  lang: uk
+  tags: [request]
+  target: "Напишіть запит, який поверне другу найбільшу зарплату."
+  expect: { category: [live_coding] }
+
+- id: coding-anagrams-faster-en
+  set: work
+  lang: en
+  tags: [follow-up]
+  talk:
+    - { who: them, ago: 40, text: "Write a function that checks if two words are anagrams." }
+    - { who: you, ago: 12, text: "I sort both and compare them." }
+  previous: "Write a function that checks if two words are anagrams."
+  target: "Can you make it faster?"
+  expect: { category: [live_coding] }

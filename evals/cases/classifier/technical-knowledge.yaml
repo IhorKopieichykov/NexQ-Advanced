@@ -121,3 +121,129 @@
   previous: "What is a closure?"
   target: "And what is hoisting?"
   expect: { category: [technical_knowledge] }
+
+- id: cut-process-and-uk
+  set: work
+  lang: uk
+  tags: [cut]
+  target: "Яка різниця між процесом і..."
+  expect: { category: [technical_knowledge] }
+
+- id: join-index-en
+  set: control
+  lang: en
+  tags: [cut]
+  talk:
+    - { who: them, ago: 4, text: "When would you add an index." }
+  previous: "When would you add an index."
+  target: "To a table with many writes?"
+  expect: { category: [technical_knowledge], continues: true }
+
+- id: not-joined-roll-back-en
+  set: work
+  lang: en
+  tags: [follow-up]
+  talk:
+    - { who: them, ago: 5, text: "What is a transaction?" }
+  previous: "What is a transaction?"
+  target: "And when does it roll back?"
+  expect: { category: [technical_knowledge] }
+
+- id: followup-why-hash-map-en
+  set: control
+  lang: en
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 25, text: "Is a hash map always faster than a tree map?" }
+    - { who: you, ago: 10, text: "No, not always." }
+  previous: "Is a hash map always faster than a tree map?"
+  target: "Why?"
+  expect: { category: [technical_knowledge] }
+
+- id: followup-index-kinds-uk
+  set: control
+  lang: uk
+  tags: [follow-up]
+  talk:
+    - { who: them, ago: 20, text: "Що таке індекс?" }
+    - { who: you, ago: 8, text: "Структура для швидкого пошуку." }
+  previous: "Що таке індекс?"
+  target: "А які вони бувають?"
+  expect: { category: [technical_knowledge] }
+
+- id: several-polymorphism-uk
+  set: work
+  lang: uk
+  tags: [several-questions, topic-change]
+  talk:
+    - { who: them, ago: 7, text: "Чому ви шукаєте роботу? Скільки хочете отримувати?" }
+  previous: "Скільки хочете отримувати?"
+  target: "Що таке поліморфізм?"
+  expect: { category: [technical_knowledge] }
+
+- id: long-design-to-theory-en
+  set: control
+  lang: en
+  tags: [long-talk, topic-change]
+  talk:
+    - { who: them, ago: 150, text: "Imagine an online library. Readers borrow books and return them." }
+    - { who: them, ago: 130, text: "How would you store the books?" }
+    - { who: you, ago: 110, text: "In one table with the author and the number of copies." }
+    - { who: them, ago: 90, text: "And the loans?" }
+    - { who: you, ago: 70, text: "In another table with the dates." }
+    - { who: them, ago: 50, text: "Good. If a reader is late, we send a reminder." }
+    - { who: you, ago: 40, text: "A daily job can do it." }
+  previous: "If a reader is late, we send a reminder."
+  target: "Let's switch, what is the difference between a process and a thread?"
+  expect: { category: [technical_knowledge] }
+
+- id: long-people-to-theory-ru
+  set: control
+  lang: ru
+  tags: [long-talk, topic-change]
+  talk:
+    - { who: them, ago: 140, text: "Почему вы ищете новую работу?" }
+    - { who: you, ago: 120, text: "Хочу больше отвечать за архитектуру." }
+    - { who: them, ago: 90, text: "Что для вас важно в команде?" }
+    - { who: you, ago: 75, text: "Честность и спокойные обсуждения." }
+    - { who: them, ago: 50, text: "Понятно." }
+    - { who: them, ago: 40, text: "Какую зарплату вы ожидаете?" }
+    - { who: you, ago: 28, text: "Мы можем обсудить её позже." }
+  previous: "Какую зарплату вы ожидаете?"
+  target: "Что происходит при сборке мусора?"
+  expect: { category: [technical_knowledge] }
+
+- id: misheard-kubernetes-en
+  set: work
+  lang: en
+  tags: [misheard]
+  target: "How does cooper netties restart a failed pod?"
+  expect: { category: [technical_knowledge] }
+
+- id: misheard-react-uk
+  set: work
+  lang: uk
+  tags: [misheard]
+  target: "Чим ріакт хуки відрізняються від класів?"
+  expect: { category: [technical_knowledge] }
+
+- id: misheard-nest-express-en
+  set: control
+  lang: en
+  tags: [misheard]
+  target: "What is the difference between Nest JS and Express Jazz?"
+  expect: { category: [technical_knowledge] }
+
+- id: misheard-graphql-uk
+  set: control
+  lang: uk
+  tags: [misheard]
+  target: "Навіщо потрібен граф кю ель?"
+  expect: { category: [technical_knowledge] }
+
+- id: misheard-virtual-machine-ru
+  set: work
+  lang: ru
+  tags: [misheard]
+  target: "Чем докер контейнер отличается от виртуальной мышины?"
+  expect: { category: [technical_knowledge] }

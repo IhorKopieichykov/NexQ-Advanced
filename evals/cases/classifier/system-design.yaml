@@ -82,3 +82,109 @@
   previous: "Which services would you split it into?"
   target: "Why not one service?"
   expect: { category: [system_design] }
+
+- id: cut-concert-seats-en
+  set: work
+  lang: en
+  tags: [cut, system-description]
+  talk:
+    - { who: them, ago: 10, text: "Imagine a ticket shop for concerts." }
+  previous: "Imagine a ticket shop for concerts."
+  target: "How would you store the seats when..."
+  expect: { category: [system_design] }
+
+- id: join-same-seat-en
+  set: control
+  lang: en
+  tags: [cut, system-description]
+  talk:
+    - { who: them, ago: 14, text: "Imagine a ticket shop for concerts." }
+    - { who: them, ago: 4, text: "How would you make sure." }
+  previous: "How would you make sure."
+  target: "That two people do not buy the same seat?"
+  expect: { category: [system_design], continues: true }
+
+- id: followup-why-delivery-uk
+  set: control
+  lang: uk
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 40, text: "Уявіть сервіс доставки їжі. Як би ви зберігали замовлення?" }
+    - { who: you, ago: 20, text: "Я взяв би PostgreSQL." }
+  previous: "Як би ви зберігали замовлення?"
+  target: "Чому?"
+  expect: { category: [system_design] }
+
+- id: followup-more-requests-uk
+  set: work
+  lang: uk
+  tags: [follow-up]
+  talk:
+    - { who: them, ago: 30, text: "Спроєктуйте сервіс коротких посилань." }
+    - { who: you, ago: 10, text: "Одна база і кеш." }
+  previous: "Спроєктуйте сервіс коротких посилань."
+  target: "А якщо запитів стане в сто разів більше?"
+  expect: { category: [system_design] }
+
+- id: long-design-and-back-en
+  set: work
+  lang: en
+  tags: [long-talk, topic-change]
+  talk:
+    - { who: them, ago: 150, text: "Imagine an online library. Readers borrow books and return them." }
+    - { who: them, ago: 130, text: "How would you store the books?" }
+    - { who: you, ago: 110, text: "In one table with the author and the number of copies." }
+    - { who: them, ago: 90, text: "And the loans?" }
+    - { who: you, ago: 70, text: "In another table with the dates." }
+    - { who: them, ago: 50, text: "Good. If a reader is late, we send a reminder." }
+    - { who: you, ago: 40, text: "A daily job can do it." }
+    - { who: them, ago: 25, text: "What is eventual consistency?" }
+    - { who: you, ago: 12, text: "The copies become equal after some time." }
+  previous: "What is eventual consistency?"
+  target: "Back to the library, how would you find the late readers?"
+  expect: { category: [system_design] }
+
+- id: long-coding-to-chat-uk
+  set: work
+  lang: uk
+  tags: [long-talk, topic-change]
+  talk:
+    - { who: them, ago: 120, text: "Напишіть функцію, яка рахує слова в тексті." }
+    - { who: you, ago: 95, text: "Я розіб'ю рядок і порахую їх у словнику." }
+    - { who: them, ago: 70, text: "Яка тут складність?" }
+    - { who: you, ago: 55, text: "Лінійна." }
+    - { who: them, ago: 40, text: "Добре, дякую за рішення." }
+    - { who: you, ago: 30, text: "Дякую." }
+  previous: "Добре, дякую за рішення."
+  target: "А тепер уявімо чат на мільйон користувачів, як би ви зберігали повідомлення?"
+  expect: { category: [system_design] }
+
+- id: monologue-cloud-bill-en
+  set: control
+  lang: en
+  tags: [monologue]
+  talk:
+    - { who: them, ago: 14, text: "We are a small team and we build software for dentists. We moved to the cloud last year, and now we pay too much for it." }
+  previous: "We moved to the cloud last year, and now we pay too much for it."
+  target: "So how would you lower the bill, for example?"
+  expect: { category: [system_design, technical_knowledge] }
+
+- id: monologue-morning-load-en
+  set: control
+  lang: en
+  tags: [monologue, request]
+  talk:
+    - { who: them, ago: 14, text: "We are a small team and we build software for dentists. We moved to the cloud last year, and now we pay too much for it." }
+  previous: "We moved to the cloud last year, and now we pay too much for it."
+  target: "Our clinics open at eight, everyone logs in at the same minute, the database gets slow, and I want to know how you would deal with that."
+  expect: { category: [system_design, technical_knowledge] }
+
+- id: misheard-mysql-mongo-en
+  set: work
+  lang: en
+  tags: [misheard, system-description]
+  talk:
+    - { who: them, ago: 10, text: "Imagine a booking site for a hotel." }
+  previous: "Imagine a booking site for a hotel."
+  target: "Would you take My Sequel or Mongo Debate here?"
+  expect: { category: [system_design] }

@@ -124,3 +124,181 @@
   lang: ru
   target: "У нас команда из восьми человек, работаем по скраму."
   expect: { category: [statement] }
+
+- id: cut-could-you-en
+  set: control
+  lang: en
+  tags: [cut, short]
+  target: "So, could you, um..."
+  expect: { category: [statement, logistics, small_talk, noise] }
+
+- id: cut-what-about-the-en
+  set: work
+  lang: en
+  tags: [cut, short]
+  talk:
+    - { who: them, ago: 15, text: "Have you worked with Docker?" }
+    - { who: you, ago: 5, text: "Yes, every day." }
+  previous: "Have you worked with Docker?"
+  target: "And what about the..."
+  expect: { category: [statement, logistics, small_talk, noise] }
+
+- id: cut-and-if-uk
+  set: control
+  lang: uk
+  tags: [cut, short]
+  talk:
+    - { who: them, ago: 15, text: "Ви працювали з Docker?" }
+    - { who: you, ago: 5, text: "Так, щодня." }
+  previous: "Ви працювали з Docker?"
+  target: "А якщо, е-е..."
+  expect: { category: [statement, logistics, small_talk, noise] }
+
+- id: cut-maybe-you-ru
+  set: work
+  lang: ru
+  tags: [cut, short]
+  target: "Может быть, вы..."
+  expect: { category: [statement, logistics, small_talk, noise] }
+
+- id: join-team-duties-uk
+  set: control
+  lang: uk
+  tags: [cut]
+  talk:
+    - { who: them, ago: 5, text: "Наша команда відповідає." }
+  previous: "Наша команда відповідає."
+  target: "За платежі та звіти."
+  expect: { category: [statement], continues: true }
+
+- id: taken-back-never-mind-en
+  set: work
+  lang: en
+  tags: [taken-back, short]
+  talk:
+    - { who: them, ago: 5, text: "What is a closure?" }
+  previous: "What is a closure?"
+  target: "Actually, never mind."
+  expect: { category: [statement, logistics, small_talk, noise] }
+
+- id: taken-back-forget-it-en
+  set: control
+  lang: en
+  tags: [taken-back]
+  talk:
+    - { who: them, ago: 6, text: "How would you, well." }
+  previous: "How would you, well."
+  target: "Forget it, let's go on."
+  expect: { category: [statement, logistics, small_talk, noise] }
+
+- id: taken-back-not-important-uk
+  set: control
+  lang: uk
+  tags: [taken-back]
+  talk:
+    - { who: them, ago: 6, text: "Які бібліотеки ви використовували?" }
+  previous: "Які бібліотеки ви використовували?"
+  target: "Ні, це не важливо, йдемо далі."
+  expect: { category: [statement, logistics, small_talk, noise] }
+
+- id: taken-back-skip-ru
+  set: control
+  lang: ru
+  tags: [taken-back]
+  talk:
+    - { who: them, ago: 6, text: "Как работает планировщик потоков?" }
+  previous: "Как работает планировщик потоков?"
+  target: "Хотя нет, этот вопрос пропустим."
+  expect: { category: [statement, logistics, small_talk, noise] }
+
+- id: taken-back-wrong-question-en
+  set: work
+  lang: en
+  tags: [taken-back, short]
+  talk:
+    - { who: them, ago: 5, text: "Have you worked with Angular?" }
+  previous: "Have you worked with Angular?"
+  target: "Sorry, wrong question."
+  expect: { category: [statement, logistics, small_talk, noise] }
+
+- id: taken-back-forget-uk
+  set: work
+  lang: uk
+  tags: [taken-back, short]
+  talk:
+    - { who: them, ago: 5, text: "Скільки людей було у вашій команді?" }
+  previous: "Скільки людей було у вашій команді?"
+  target: "Хоча ні, забудьте."
+  expect: { category: [statement, logistics, small_talk, noise] }
+
+- id: long-coding-to-company-uk
+  set: control
+  lang: uk
+  tags: [long-talk, topic-change]
+  talk:
+    - { who: them, ago: 120, text: "Напишіть функцію, яка рахує слова в тексті." }
+    - { who: you, ago: 95, text: "Я розіб'ю рядок і порахую їх у словнику." }
+    - { who: them, ago: 70, text: "Яка тут складність?" }
+    - { who: you, ago: 55, text: "Лінійна." }
+    - { who: them, ago: 40, text: "Добре, дякую за рішення." }
+    - { who: you, ago: 30, text: "Дякую." }
+  previous: "Добре, дякую за рішення."
+  target: "Далі поговоримо про нашу компанію, ми робимо застосунки для лікарень."
+  expect: { category: [statement] }
+
+- id: monologue-servers-at-night-en
+  set: work
+  lang: en
+  tags: [monologue]
+  talk:
+    - { who: them, ago: 14, text: "We are a small team and we build software for dentists. We moved to the cloud last year, and now we pay too much for it." }
+  previous: "We moved to the cloud last year, and now we pay too much for it."
+  target: "We also tried to switch off the servers at night, but it broke the reports."
+  expect: { category: [statement] }
+
+- id: monologue-plan-en
+  set: work
+  lang: en
+  tags: [monologue]
+  target: "First I will tell you about the project, and then we will talk about your experience."
+  expect: { category: [statement, logistics] }
+
+- id: monologue-reports-uk
+  set: control
+  lang: uk
+  tags: [monologue]
+  talk:
+    - { who: them, ago: 10, text: "У нас багато старого коду, і ми переписуємо його частинами." }
+  previous: "У нас багато старого коду, і ми переписуємо його частинами."
+  target: "Минулого місяця ми перенесли звіти в окремий сервіс."
+  expect: { category: [statement] }
+
+- id: monologue-no-hurry-uk
+  set: control
+  lang: uk
+  tags: [monologue]
+  talk:
+    - { who: them, ago: 10, text: "У нас багато старого коду, і ми переписуємо його частинами." }
+  previous: "У нас багато старого коду, і ми переписуємо його частинами."
+  target: "Ми не знаємо, скільки це триватиме, але поспішати не будемо."
+  expect: { category: [statement] }
+
+- id: monologue-fridays-ru
+  set: work
+  lang: ru
+  tags: [monologue]
+  talk:
+    - { who: them, ago: 12, text: "У нас два офиса, но почти все работают из дома." }
+  previous: "У нас два офиса, но почти все работают из дома."
+  target: "По пятницам мы показываем друг другу, что сделали за неделю."
+  expect: { category: [statement] }
+
+- id: monologue-order-twice-en
+  set: control
+  lang: en
+  tags: [monologue]
+  talk:
+    - { who: them, ago: 10, text: "Now a small task. You have a list of orders with prices." }
+  previous: "You have a list of orders with prices."
+  target: "Each order may appear twice."
+  expect: { category: [statement] }

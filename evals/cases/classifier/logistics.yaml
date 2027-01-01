@@ -35,3 +35,61 @@
   lang: en
   target: "Alright, let's move on to the next part."
   expect: { category: [logistics, statement, small_talk] }
+
+- id: several-screen-uk
+  set: control
+  lang: uk
+  tags: [topic-change]
+  talk:
+    - { who: them, ago: 6, text: "Розкажіть про себе." }
+  previous: "Розкажіть про себе."
+  target: "До речі, ви бачите мій екран?"
+  expect: { category: [logistics] }
+
+- id: long-design-to-screen-en
+  set: control
+  lang: en
+  tags: [long-talk, topic-change]
+  talk:
+    - { who: them, ago: 150, text: "Imagine an online library. Readers borrow books and return them." }
+    - { who: them, ago: 130, text: "How would you store the books?" }
+    - { who: you, ago: 110, text: "In one table with the author and the number of copies." }
+    - { who: them, ago: 90, text: "And the loans?" }
+    - { who: you, ago: 70, text: "In another table with the dates." }
+    - { who: them, ago: 50, text: "Good. If a reader is late, we send a reminder." }
+    - { who: you, ago: 40, text: "A daily job can do it." }
+  previous: "If a reader is late, we send a reminder."
+  target: "I'm going to share my screen now, do you see it?"
+  expect: { category: [logistics] }
+
+- id: logistics-microphone-uk
+  set: control
+  lang: uk
+  target: "Здається, у вас вимкнений мікрофон."
+  expect: { category: [logistics] }
+
+- id: logistics-break-en
+  set: control
+  lang: en
+  target: "Shall we take a five minute break?"
+  expect: { category: [logistics] }
+
+- id: logistics-echo-en
+  set: work
+  lang: en
+  tags: [request]
+  target: "There is an echo, could you put on your headphones?"
+  expect: { category: [logistics] }
+
+- id: logistics-recording-uk
+  set: work
+  lang: uk
+  target: "Ви не проти, якщо ми запишемо цю розмову?"
+  expect: { category: [logistics] }
+
+- id: logistics-link-ru
+  set: control
+  lang: ru
+  tags: [request]
+  target: "Я пришлю ссылку в чат, откройте её, пожалуйста."
+  expect: { category: [logistics] }

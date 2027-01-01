@@ -170,3 +170,263 @@
   lang: ru
   target: "С какими базами данных вы работали?"
   expect: { category: [technical_experience] }
+
+- id: cut-kafka-for-en
+  set: control
+  lang: en
+  tags: [cut]
+  target: "Have you ever used Kafka for..."
+  expect: { category: [technical_experience] }
+
+- id: join-monolith-en
+  set: control
+  lang: en
+  tags: [cut]
+  talk:
+    - { who: them, ago: 4, text: "Why did your team move." }
+  previous: "Why did your team move."
+  target: "From the monolith to separate services?"
+  expect: { category: [technical_experience], continues: true }
+
+- id: followup-which-ones-en
+  set: control
+  lang: en
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 30, text: "Did you use indexes in that project?" }
+    - { who: you, ago: 18, text: "Yes, a few of them." }
+  previous: "Did you use indexes in that project?"
+  target: "Which ones?"
+  expect: { category: [technical_experience] }
+
+- id: followup-why-after-experience-en
+  set: work
+  lang: en
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 45, text: "Did you use indexes in your last project?" }
+    - { who: you, ago: 35, text: "Yes, mostly composite ones." }
+    - { who: them, ago: 28, text: "Mhmm." }
+    - { who: them, ago: 20, text: "Okay." }
+    - { who: them, ago: 14, text: "Uh..." }
+  previous: "Uh..."
+  target: "Why?"
+  expect: { category: [technical_experience] }
+
+- id: followup-how-ci-uk
+  set: control
+  lang: uk
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 25, text: "Ви налаштовували CI у своєму проєкті?" }
+    - { who: you, ago: 10, text: "Так, я все робив сам." }
+  previous: "Ви налаштовували CI у своєму проєкті?"
+  target: "А як саме?"
+  expect: { category: [technical_experience] }
+
+- id: followup-how-long-ru
+  set: work
+  lang: ru
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 20, text: "Вы работали с Kubernetes?" }
+    - { who: you, ago: 8, text: "Да, на прошлом проекте." }
+  previous: "Вы работали с Kubernetes?"
+  target: "Как долго?"
+  expect: { category: [technical_experience] }
+
+- id: followup-what-else-en
+  set: control
+  lang: en
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 25, text: "What did you do in your last job?" }
+    - { who: you, ago: 8, text: "I wrote the payment service." }
+  previous: "What did you do in your last job?"
+  target: "What else?"
+  expect: { category: [technical_experience] }
+
+- id: followup-anything-else-en
+  set: control
+  lang: en
+  tags: [follow-up]
+  talk:
+    - { who: them, ago: 40, text: "Have you used Redis in production?" }
+    - { who: you, ago: 30, text: "Yes, for sessions." }
+    - { who: them, ago: 20, text: "3." }
+    - { who: them, ago: 10, text: "Okay, okay." }
+  previous: "Okay, okay."
+  target: "And for anything else?"
+  expect: { category: [technical_experience] }
+
+- id: followup-which-project-en
+  set: work
+  lang: en
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 20, text: "Have you worked with Rust?" }
+    - { who: you, ago: 6, text: "Yes, for two years." }
+  previous: "Have you worked with Rust?"
+  target: "In which project?"
+  expect: { category: [technical_experience] }
+
+- id: followup-last-word-ru
+  set: control
+  lang: ru
+  tags: [follow-up]
+  talk:
+    - { who: them, ago: 25, text: "Кто в вашем проекте принимал архитектурные решения?" }
+    - { who: you, ago: 10, text: "Мы обсуждали их вместе." }
+  previous: "Кто в вашем проекте принимал архитектурные решения?"
+  target: "А последнее слово за кем было?"
+  expect: { category: [technical_experience] }
+
+- id: two-parts-search-en
+  set: work
+  lang: en
+  tags: [two-parts, in-prompt]
+  talk:
+    - { who: them, ago: 5, text: "We need a search for our shop." }
+  previous: "We need a search for our shop."
+  target: "How would you build it, and did you do that before?"
+  expect: { category: [technical_experience] }
+
+- id: two-parts-message-queue-en
+  set: control
+  lang: en
+  tags: [two-parts]
+  target: "What is a message queue, and have you used one?"
+  expect: { category: [technical_experience] }
+
+- id: two-parts-cache-uk
+  set: control
+  lang: uk
+  tags: [two-parts]
+  target: "Як працює кешування і чи робили ви його у своїх проєктах?"
+  expect: { category: [technical_experience] }
+
+- id: two-parts-start-docker-ru
+  set: control
+  lang: ru
+  tags: [two-parts]
+  target: "Когда вы можете выйти и есть ли у вас опыт с Docker?"
+  expect: { category: [technical_experience] }
+
+- id: two-parts-notifications-uk
+  set: work
+  lang: uk
+  tags: [two-parts]
+  talk:
+    - { who: them, ago: 8, text: "Нам потрібен сервіс сповіщень." }
+  previous: "Нам потрібен сервіс сповіщень."
+  target: "Як би ви його побудували і чи робили щось схоже?"
+  expect: { category: [technical_experience] }
+
+- id: several-rust-sap-en
+  set: control
+  lang: en
+  tags: [several-questions, topic-change]
+  talk:
+    - { who: them, ago: 7, text: "Do you like working in a team? What are your strengths?" }
+  previous: "What are your strengths?"
+  target: "Did you work with Rust and SAP?"
+  expect: { category: [technical_experience] }
+
+- id: long-design-to-experience-en
+  set: work
+  lang: en
+  tags: [long-talk, topic-change]
+  talk:
+    - { who: them, ago: 150, text: "Imagine an online library. Readers borrow books and return them." }
+    - { who: them, ago: 130, text: "How would you store the books?" }
+    - { who: you, ago: 110, text: "In one table with the author and the number of copies." }
+    - { who: them, ago: 90, text: "And the loans?" }
+    - { who: you, ago: 70, text: "In another table with the dates." }
+    - { who: them, ago: 50, text: "Good. If a reader is late, we send a reminder." }
+    - { who: you, ago: 40, text: "A daily job can do it." }
+  previous: "If a reader is late, we send a reminder."
+  target: "Have you done anything like this at work?"
+  expect: { category: [technical_experience] }
+
+- id: long-coding-to-clouds-uk
+  set: control
+  lang: uk
+  tags: [long-talk, topic-change]
+  talk:
+    - { who: them, ago: 120, text: "Напишіть функцію, яка рахує слова в тексті." }
+    - { who: you, ago: 95, text: "Я розіб'ю рядок і порахую їх у словнику." }
+    - { who: them, ago: 70, text: "Яка тут складність?" }
+    - { who: you, ago: 55, text: "Лінійна." }
+    - { who: them, ago: 40, text: "Добре, дякую за рішення." }
+    - { who: you, ago: 30, text: "Дякую." }
+  previous: "Добре, дякую за рішення."
+  target: "З якими хмарами ви працювали?"
+  expect: { category: [technical_experience] }
+
+- id: long-people-to-hardest-task-ru
+  set: control
+  lang: ru
+  tags: [long-talk, topic-change]
+  talk:
+    - { who: them, ago: 140, text: "Почему вы ищете новую работу?" }
+    - { who: you, ago: 120, text: "Хочу больше отвечать за архитектуру." }
+    - { who: them, ago: 90, text: "Что для вас важно в команде?" }
+    - { who: you, ago: 75, text: "Честность и спокойные обсуждения." }
+    - { who: them, ago: 50, text: "Понятно." }
+    - { who: them, ago: 40, text: "Какую зарплату вы ожидаете?" }
+    - { who: you, ago: 28, text: "Мы можем обсудить её позже." }
+  previous: "Какую зарплату вы ожидаете?"
+  target: "Какая задача на прошлой работе была самой сложной?"
+  expect: { category: [technical_experience] }
+
+- id: monologue-seen-this-en
+  set: control
+  lang: en
+  tags: [monologue, request]
+  talk:
+    - { who: them, ago: 14, text: "We are a small team and we build software for dentists. We moved to the cloud last year, and now we pay too much for it." }
+  previous: "We moved to the cloud last year, and now we pay too much for it."
+  target: "I wonder if you have seen something like this in your work."
+  expect: { category: [technical_experience] }
+
+- id: monologue-old-code-uk
+  set: control
+  lang: uk
+  tags: [monologue, request]
+  talk:
+    - { who: them, ago: 10, text: "У нас багато старого коду, і ми переписуємо його частинами." }
+  previous: "У нас багато старого коду, і ми переписуємо його частинами."
+  target: "Мені цікаво, чи доводилося вам переписувати старий код."
+  expect: { category: [technical_experience] }
+
+- id: misheard-postgres-en
+  set: control
+  lang: en
+  tags: [misheard]
+  target: "Have you worked with Post Grease?"
+  expect: { category: [technical_experience] }
+
+- id: misheard-rabbitmq-en
+  set: control
+  lang: en
+  tags: [misheard]
+  talk:
+    - { who: them, ago: 20, text: "Tell me about your last project." }
+    - { who: you, ago: 6, text: "It was a service that sends emails." }
+  previous: "Tell me about your last project."
+  target: "What did you use Rapid MQ for?"
+  expect: { category: [technical_experience] }
+
+- id: misheard-go-uk
+  set: control
+  lang: uk
+  tags: [misheard]
+  target: "Ви писали щось на мові го лайн?"
+  expect: { category: [technical_experience] }
+
+- id: misheard-n-plus-one-uk
+  set: control
+  lang: uk
+  tags: [misheard]
+  target: "Як ви виправляли проблему ен плюс один у своєму проєкті?"
+  expect: { category: [technical_experience] }

@@ -129,3 +129,125 @@
   previous: "What are your strengths?"
   target: "Так."
   expect: { category: [noise, small_talk] }
+
+- id: noise-um-en
+  set: control
+  lang: en
+  tags: [short]
+  talk:
+    - { who: them, ago: 20, text: "How do you test your services?" }
+    - { who: you, ago: 6, text: "Mostly with integration tests." }
+  previous: "How do you test your services?"
+  target: "Um..."
+  expect: { category: [noise] }
+
+- id: noise-uh-mm-en
+  set: work
+  lang: en
+  tags: [short]
+  talk:
+    - { who: them, ago: 20, text: "How do you test your services?" }
+    - { who: you, ago: 6, text: "Mostly with integration tests." }
+  previous: "How do you test your services?"
+  target: "Uh, mm."
+  expect: { category: [noise] }
+
+- id: noise-okay-so-en
+  set: control
+  lang: en
+  tags: [short]
+  talk:
+    - { who: them, ago: 20, text: "How do you test your services?" }
+    - { who: you, ago: 6, text: "Mostly with integration tests." }
+  previous: "How do you test your services?"
+  target: "Okay, so..."
+  expect: { category: [noise, small_talk] }
+
+- id: noise-letters-en
+  set: work
+  lang: en
+  tags: [short]
+  talk:
+    - { who: them, ago: 20, text: "How do you test your services?" }
+    - { who: you, ago: 6, text: "Mostly with integration tests." }
+  previous: "How do you test your services?"
+  target: "A, B, C."
+  expect: { category: [noise] }
+
+- id: noise-banana-en
+  set: work
+  lang: en
+  tags: [short]
+  talk:
+    - { who: them, ago: 20, text: "How do you test your services?" }
+    - { who: you, ago: 6, text: "Mostly with integration tests." }
+  previous: "How do you test your services?"
+  target: "Banana."
+  expect: { category: [noise] }
+
+- id: noise-two-hundred-en
+  set: control
+  lang: en
+  tags: [short, number]
+  talk:
+    - { who: them, ago: 20, text: "How do you test your services?" }
+    - { who: you, ago: 6, text: "Mostly with integration tests." }
+  previous: "How do you test your services?"
+  target: "200."
+  expect: { category: [noise] }
+
+- id: noise-ee-uk
+  set: control
+  lang: uk
+  tags: [short]
+  talk:
+    - { who: them, ago: 18, text: "Як ви шукаєте помилки в коді?" }
+    - { who: you, ago: 7, text: "Читаю логи і пишу тест." }
+  previous: "Як ви шукаєте помилки в коді?"
+  target: "Е-е..."
+  expect: { category: [noise] }
+
+- id: noise-nu-ru
+  set: control
+  lang: ru
+  tags: [short]
+  talk:
+    - { who: them, ago: 18, text: "Какой проект вам запомнился?" }
+    - { who: you, ago: 7, text: "Сервис для заказа билетов." }
+  previous: "Какой проект вам запомнился?"
+  target: "Ну..."
+  expect: { category: [noise] }
+
+- id: noise-hm-uk
+  set: work
+  lang: uk
+  tags: [short]
+  talk:
+    - { who: them, ago: 18, text: "Як ви шукаєте помилки в коді?" }
+    - { who: you, ago: 7, text: "Читаю логи і пишу тест." }
+  previous: "Як ви шукаєте помилки в коді?"
+  target: "Гм."
+  expect: { category: [noise] }
+
+- id: noise-laugh-uk
+  set: control
+  lang: uk
+  tags: [short]
+  talk:
+    - { who: them, ago: 18, text: "Як ви шукаєте помилки в коді?" }
+    - { who: you, ago: 7, text: "Читаю логи і пишу тест." }
+  previous: "Як ви шукаєте помилки в коді?"
+  target: "Ха-ха."
+  expect: { category: [noise] }
+
+- id: noise-number-seventh-uk
+  set: work
+  lang: uk
+  tags: [short, number]
+  talk:
+    - { who: them, ago: 18, text: "Як ви шукаєте помилки в коді?" }
+    - { who: you, ago: 7, text: "Читаю логи і пишу тест." }
+    - { who: them, ago: 3, text: "Шостий." }
+  previous: "Шостий."
+  target: "Сьомий."
+  expect: { category: [noise] }

@@ -168,3 +168,134 @@
   lang: uk
   target: "Як ви вирішуєте конфлікти в команді?"
   expect: { category: [hr_behavioral] }
+
+- id: cut-salary-ru
+  set: control
+  lang: ru
+  tags: [cut]
+  target: "А по зарплате вы рассчитываете на..."
+  expect: { category: [hr_behavioral] }
+
+- id: join-conflict-uk
+  set: work
+  lang: uk
+  tags: [cut]
+  talk:
+    - { who: them, ago: 4, text: "Розкажіть про конфлікт." }
+  previous: "Розкажіть про конфлікт."
+  target: "З колегою або менеджером?"
+  expect: { category: [hr_behavioral], continues: true }
+
+- id: join-office-ru
+  set: work
+  lang: ru
+  tags: [cut]
+  talk:
+    - { who: them, ago: 4, text: "Вам удобно приезжать." }
+  previous: "Вам удобно приезжать."
+  target: "В офис два раза в неделю?"
+  expect: { category: [hr_behavioral], continues: true }
+
+- id: followup-why-so-soon-en
+  set: control
+  lang: en
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 20, text: "Would you like to change your job soon?" }
+    - { who: you, ago: 8, text: "Yes, within a month." }
+  previous: "Would you like to change your job soon?"
+  target: "Why so soon?"
+  expect: { category: [hr_behavioral] }
+
+- id: followup-for-example-uk
+  set: work
+  lang: uk
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 20, text: "Ви колись сперечалися з менеджером?" }
+    - { who: you, ago: 8, text: "Так, кілька разів." }
+  previous: "Ви колись сперечалися з менеджером?"
+  target: "Наприклад?"
+  expect: { category: [hr_behavioral] }
+
+- id: followup-office-en
+  set: control
+  lang: en
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 25, text: "How do you feel about remote work?" }
+    - { who: you, ago: 8, text: "I like it." }
+  previous: "How do you feel about remote work?"
+  target: "And the office?"
+  expect: { category: [hr_behavioral] }
+
+- id: several-why-apply-en
+  set: control
+  lang: en
+  tags: [several-questions, topic-change]
+  talk:
+    - { who: them, ago: 6, text: "What is a mutex? Have you used it? And what about semaphores?" }
+  previous: "And what about semaphores?"
+  target: "Why did you apply for this position?"
+  expect: { category: [hr_behavioral] }
+
+- id: several-notice-period-en
+  set: work
+  lang: en
+  tags: [several-questions, topic-change]
+  talk:
+    - { who: them, ago: 6, text: "What does CORS mean? How do you handle it?" }
+  previous: "How do you handle it?"
+  target: "And what is your notice period?"
+  expect: { category: [hr_behavioral] }
+
+- id: long-design-to-leaving-en
+  set: control
+  lang: en
+  tags: [long-talk, topic-change]
+  talk:
+    - { who: them, ago: 150, text: "Imagine an online library. Readers borrow books and return them." }
+    - { who: them, ago: 130, text: "How would you store the books?" }
+    - { who: you, ago: 110, text: "In one table with the author and the number of copies." }
+    - { who: them, ago: 90, text: "And the loans?" }
+    - { who: you, ago: 70, text: "In another table with the dates." }
+    - { who: them, ago: 50, text: "Good. If a reader is late, we send a reminder." }
+    - { who: you, ago: 40, text: "A daily job can do it." }
+  previous: "If a reader is late, we send a reminder."
+  target: "Now tell me, why do you want to leave your job?"
+  expect: { category: [hr_behavioral] }
+
+- id: long-coding-to-schedule-uk
+  set: control
+  lang: uk
+  tags: [long-talk, topic-change]
+  talk:
+    - { who: them, ago: 120, text: "Напишіть функцію, яка рахує слова в тексті." }
+    - { who: you, ago: 95, text: "Я розіб'ю рядок і порахую їх у словнику." }
+    - { who: them, ago: 70, text: "Яка тут складність?" }
+    - { who: you, ago: 55, text: "Лінійна." }
+    - { who: them, ago: 40, text: "Добре, дякую за рішення." }
+    - { who: you, ago: 30, text: "Дякую." }
+  previous: "Добре, дякую за рішення."
+  target: "Який графік роботи вам підходить?"
+  expect: { category: [hr_behavioral] }
+
+- id: monologue-overtime-uk
+  set: work
+  lang: uk
+  tags: [monologue, request, topic-change]
+  talk:
+    - { who: them, ago: 10, text: "У нас багато старого коду, і ми переписуємо його частинами." }
+  previous: "У нас багато старого коду, і ми переписуємо його частинами."
+  target: "Я б хотів почути, як ви ставитеся до понаднормової роботи."
+  expect: { category: [hr_behavioral] }
+
+- id: monologue-work-format-ru
+  set: control
+  lang: ru
+  tags: [monologue, request]
+  talk:
+    - { who: them, ago: 12, text: "У нас два офиса, но почти все работают из дома." }
+  previous: "У нас два офиса, но почти все работают из дома."
+  target: "Хотелось бы узнать, какой формат работы удобен вам."
+  expect: { category: [hr_behavioral] }
