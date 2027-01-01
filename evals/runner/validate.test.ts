@@ -1,7 +1,10 @@
 import type { ClassifierCase } from "./cases.ts";
 import { findProblems } from "./validate.ts";
 
-const CATEGORIES = ["noise", "statement"];
+const CATEGORIES = [
+  { name: "noise", needs_answer: false },
+  { name: "system_design", needs_answer: true },
+];
 
 const good: ClassifierCase = {
   id: "a",
@@ -29,6 +32,11 @@ describe("findProblems", () => {
   it("finds a category the app does not have", () => {
     expect(problems({ expect: { category: ["weather"], continues: false } })).toEqual(["a: unknown category weather"]);
     expect(problems({ expect: { continues: false } })).toEqual(["a: expect.category must be a list of categories"]);
+  });
+
+  it("finds categories that disagree on whether to answer", () => {
+    const expected = { category: ["noise", "system_design"], continues: false };
+    expect(problems({ expect: expected })).toEqual(["a: expect.category has both categories with an answer and without one"]);
   });
 
   it("finds a field with a typo", () => {

@@ -1,4 +1,7 @@
+import type { AppInfo } from "./bridge.ts";
 import type { ClassifierCase } from "./cases.ts";
+
+type Categories = AppInfo["categories"];
 
 const FIELDS = ["id", "set", "lang", "tags", "talk", "previous", "target", "expect"];
 const EXPECT_FIELDS = ["category", "continues"];
@@ -8,7 +11,7 @@ const LANGUAGES = ["en", "ru", "uk"];
 const unknownFields = (value: object | undefined, known: string[]) => Object.keys(value ?? {}).filter((field) => !known.includes(field));
 const isText = (value: unknown): boolean => typeof value === "string" && value.trim() !== "";
 
-function problemsOf(one: ClassifierCase, categories: string[]): string[] {
+function problemsOf(one: ClassifierCase, categories: Categories): string[] {
   const problems: string[] = [];
   const check = (holds: boolean, problem: string) => {
     if (!holds) problems.push(problem);
@@ -35,7 +38,10 @@ function problemsOf(one: ClassifierCase, categories: string[]): string[] {
     check(false, "talk must be a list");
   }
   if (Array.isArray(expected) && expected.length > 0) {
-    for (const name of expected) check(categories.includes(name), `unknown category ${name}`);
+    const found = expected.map((name) => categories.find((category) => category.name === name));
+    found.forEach((category, index) => check(category !== undefined, `unknown category ${expected[index]}`));
+    const answers = new Set(found.flatMap((category) => category?.needs_answer ?? []));
+    check(answers.size < 2, "expect.category has both categories with an answer and without one");
   } else {
     check(false, "expect.category must be a list of categories");
   }
@@ -45,7 +51,7 @@ function problemsOf(one: ClassifierCase, categories: string[]): string[] {
 }
 
 /** What is wrong with the cases, one line for each problem. `categories` are the app's. */
-export function findProblems(cases: ClassifierCase[], categories: string[]): string[] {
+export function findProblems(cases: ClassifierCase[], categories: Categories): string[] {
   const seen = new Set<string>();
   const questions = new Map<string, string>();
   return cases.flatMap((one, index) => {

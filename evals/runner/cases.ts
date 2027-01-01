@@ -1,7 +1,7 @@
 import { globSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parse } from "yaml";
-import type { Options } from "./options.ts";
+import type { RunOptions } from "./options.ts";
 
 /** Something said before the judged sentence, `ago` seconds earlier. */
 export interface Line {
@@ -35,7 +35,7 @@ export function readCases(folder: string): ClassifierCase[] {
   return written.map((one) => ({ tags: [], talk: [], previous: null, ...one, expect: { continues: false, ...one.expect } }));
 }
 
-export function pick(cases: ClassifierCase[], options: Options): ClassifierCase[] {
+export function pick(cases: ClassifierCase[], options: RunOptions): ClassifierCase[] {
   return cases.filter(
     (one) =>
       (!options.set || one.set === options.set) &&

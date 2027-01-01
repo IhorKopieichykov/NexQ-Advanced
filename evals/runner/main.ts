@@ -1,62 +1,52 @@
 import path from "node:path";
-import { checkCategory } from "../checks/category.ts";
+import { makeBaseline, readBaseline, saveBaseline } from "./baseline.ts";
 import { Bridge } from "./bridge.ts";
-import { pick, readCases } from "./cases.ts";
-import { readModel, type Model } from "./models.ts";
-import { readOptions, type Options } from "./options.ts";
-import { evaluate } from "./promptfoo.ts";
-import { saveRun } from "./report.ts";
-import { findProblems } from "./validate.ts";
+import { runClassifier } from "./classifier.ts";
+import { describeComparison } from "./compare.ts";
+import { readCommand, type RunOptions } from "./options.ts";
+import { lastRuns, saveRun } from "./run.ts";
+import { summarize } from "./summary.ts";
 
 const EVALS = path.join(import.meta.dirname, "..");
 const REPOSITORY = path.join(EVALS, "..");
+const RESULTS = path.join(EVALS, "results");
+const BASELINES = path.join(EVALS, "baselines");
 
-/** Finds a model that is missing or off before the cases, and has it loaded. */
-async function getReady(bridge: Bridge, model: Model): Promise<void> {
-  const called = `The model ${model.model} (${model.provider})`;
-  const noAnswer = (error: Error) => {
-    throw new Error(`${called} does not answer: ${error.message}`);
-  };
-  const models = await bridge.models(model).catch(noAnswer);
-  // LM Studio answers for a model it does not have with the one that is loaded.
-  if (!models.includes(model.model)) throw new Error(`${called} is not on its server. It has: ${models.join(", ")}`);
-  await bridge.classify(model, { talk: [], previous: null, target: "Hello." }).catch(noAnswer);
-}
+const shown = (file: string) => path.relative(REPOSITORY, file);
 
-/** Whether every case was answered, rightly or not. */
-async function runClassifier(bridge: Bridge, options: Options): Promise<boolean> {
-  const model = readModel(path.join(EVALS, "models.yaml"), options.block, options.model);
-  const all = readCases(path.join(EVALS, "cases", options.block));
-  const { categories } = await bridge.info();
-  const problems = findProblems(all, categories.map(({ name }) => name));
-  if (problems.length > 0) throw new Error(`The cases need fixing:\n${problems.join("\n")}`);
-  const cases = pick(all, options);
-  if (cases.length === 0) throw new Error("No case fits these options");
-
-  await getReady(bridge, model.model);
-  const startedAt = new Date();
-  const outcomes = await evaluate({
-    cases,
-    ask: (one) => bridge.classify(model.model, one),
-    checks: { category: (one, reply) => checkCategory(one.expect.category, reply.category) },
-    repeat: options.repeat,
-  });
-  const { folder, summary } = saveRun(REPOSITORY, { startedAt, options, model, cases, outcomes });
-  console.log(`\n${summary}\nSaved to ${path.relative(REPOSITORY, folder)}`);
-  return outcomes.every((outcome) => outcome.error === null);
-}
-
-async function main(): Promise<void> {
-  const options = readOptions(process.argv.slice(2));
+async function ask(options: RunOptions): Promise<void> {
   const bridge = Bridge.start(REPOSITORY);
   try {
-    if (!(await runClassifier(bridge, options))) process.exitCode = 1;
+    const run = await runClassifier(EVALS, bridge, options);
+    const summary = summarize(run);
+    const folder = saveRun(RESULTS, run, summary);
+    console.log(`\n${summary}\nSaved to ${shown(folder)}`);
+    if (run.results.some(({ error }) => error !== null)) process.exitCode = 1;
   } finally {
     await bridge.close();
   }
 }
 
-// A wrong answer of the model is a result; the exit code is for a run that did not work.
+function keepBaseline(count: number): void {
+  const baseline = makeBaseline(lastRuns(RESULTS, count));
+  const file = saveBaseline(BASELINES, baseline);
+  console.log(`Saved ${shown(file)} from the runs of ${baseline.runs.join(", ")}`);
+}
+
+function compareLast(model?: string): void {
+  const [run] = lastRuns(RESULTS, 1);
+  if (run.options.check) throw new Error("The last run has only some of the checks");
+  console.log(describeComparison(readBaseline(BASELINES, run.options.block, model ?? run.model.name), run));
+}
+
+async function main(): Promise<void> {
+  const command = readCommand(process.argv.slice(2));
+  if (command.name === "run") await ask(command.options);
+  else if (command.name === "baseline") keepBaseline(command.runs);
+  else compareLast(command.model);
+}
+
+// A wrong answer of the model is a result; the exit code is for a command that did not work.
 main().catch((error: Error) => {
   console.error(`\n${error.message}`);
   process.exitCode = 1;

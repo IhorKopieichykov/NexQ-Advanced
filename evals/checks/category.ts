@@ -1,7 +1,4 @@
-export interface CheckResult {
-  pass: boolean;
-  reason: string;
-}
+import type { CheckResult } from "./result.ts";
 
 /** Whether the classifier named one of the categories that fit. `null`: its reply could not be read. */
 export function checkCategory(expected: string[], actual: string | null): CheckResult {

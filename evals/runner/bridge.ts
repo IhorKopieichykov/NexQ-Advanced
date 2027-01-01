@@ -18,7 +18,10 @@ export interface Classification {
   /** `null` when the reply could not be read. */
   category: string | null;
   continues: boolean | null;
+  /** Whether a meeting would answer the sentence. */
+  answers: boolean;
   took_ms: number;
+  tokens: { input: number; output: number };
 }
 
 interface Waiting {

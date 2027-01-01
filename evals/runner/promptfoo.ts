@@ -3,7 +3,7 @@
 
 import path from "node:path";
 import type { AssertionValueFunctionContext } from "promptfoo";
-import type { CheckResult } from "../checks/category.ts";
+import type { CheckResult } from "../checks/result.ts";
 
 /** One question to the model and what the checks made of the reply. */
 export interface Outcome<Reply> {
@@ -18,10 +18,14 @@ export interface Outcome<Reply> {
   checks: Record<string, CheckResult>;
 }
 
+/** By the name of the check. */
+export type Checks<Reply> = Record<string, (reply: Reply) => CheckResult>;
+
 interface Plan<Case, Reply> {
   cases: Case[];
   ask: (one: Case) => Promise<Reply>;
-  checks: Record<string, (one: Case, reply: Reply) => CheckResult>;
+  /** The checks that fit a case. */
+  checksOf: (one: Case) => Checks<Reply>;
   repeat: number;
 }
 
@@ -34,7 +38,7 @@ async function loadPromptfoo() {
 }
 
 export async function evaluate<Case extends { id: string }, Reply extends object>(
-  { cases, ask, checks, repeat }: Plan<Case, Reply>,
+  { cases, ask, checksOf, repeat }: Plan<Case, Reply>,
 ): Promise<Outcome<Reply>[]> {
   const promptfoo = await loadPromptfoo();
   const byId = new Map(cases.map((one) => [one.id, one]));
@@ -48,11 +52,11 @@ export async function evaluate<Case extends { id: string }, Reply extends object
     }
   };
   const assertions = (one: Case) =>
-    Object.entries(checks).map(([name, check]) => ({
+    Object.entries(checksOf(one)).map(([name, check]) => ({
       type: "javascript" as const,
       metric: name,
       value: (_text: string, context: AssertionValueFunctionContext) => {
-        const { pass, reason } = check(one, context.providerResponse?.output as Reply);
+        const { pass, reason } = check(context.providerResponse?.output as Reply);
         return { pass, reason, score: pass ? 1 : 0 };
       },
     }));
