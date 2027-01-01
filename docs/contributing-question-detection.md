@@ -18,11 +18,15 @@ The word lists in `src-tauri/resources/question-packs/` belong to the previous d
 
 You can try new rules and examples without building anything: edit them in **Settings > Classifier LLM Providers** and click **Test Model**.
 
-Keep the rules short and general. A small model gets worse when a prompt is fitted to single sentences. Then check the defaults against a real model, loaded in LM Studio (`qwen3.5-4b`, or the one named in the `CLASSIFIER_MODEL` variable):
+Keep the rules short and general. A small model gets worse when a prompt is fitted to single sentences. Then check the defaults against a real model, loaded in LM Studio (`qwen3.5-4b`, or another one of `evals/models.yaml`):
 
 ```bash
-cd src-tauri && cargo test --lib classifier -- --ignored --nocapture
+npm --prefix evals ci              # once
+npm run evals -- classifier
+npm run evals -- compare           # what got better or worse since the baseline
 ```
+
+[evals/README.md](../evals/README.md) tells how to read the result and add a case.
 
 ## Adding a category
 

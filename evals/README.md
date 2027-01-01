@@ -2,26 +2,66 @@
 
 They measure how well the models do their work with NexQ's own prompts. They need a running model and are separate from `npm test` and `cargo test`.
 
-Covered so far: the category the classifier gives to a sentence.
+Covered so far: what the classifier says about a sentence, its category and whether it continues the one before.
 
 ## Running
 
-You need Node 22.22.2+, 24.15+ or 26+, Rust, and the model of `models.yaml` loaded in its server (by default `qwen3.5-4b` in LM Studio).
+You need Node 22.22.2+, 24.15+ or 26+, Rust, and the model of `models.yaml` loaded in its server (by default `qwen3.5-4b` in LM Studio). The server may run on another computer: give its `base_url` in `models.yaml`. A meeting never uses such a server for the classifier.
 
 ```bash
 npm --prefix evals ci                            # once
 npm run evals -- classifier                      # every case
 npm run evals -- classifier --tag short          # only some: --set, --tag, --case
+npm run evals -- classifier --check category     # only one check: format, category or continues
 npm run evals -- classifier --repeat 3           # ask each case three times
 npm run evals -- classifier --model qwen-local   # a model of models.yaml
+npm run evals -- compare                         # the last run against the baseline
 ```
 
 The summary is printed and saved to `evals/results/<time>-classifier/`:
 
-- `summary.md`: how many replies were right, and which were wrong
+- `summary.md`: what to read first
 - `run.json`: for every case the message sent, the reply, the checks and the time, and also the code version, the model and the prompt
 
 A wrong reply is a result, so the command still ends with code 0. Code 1 means that the run did not work, for example because the model could not be reached.
+
+## Reading the result
+
+Three checks compare each reply with its case:
+
+| Check | Passes when |
+| --- | --- |
+| `format` | the model's first reply is the JSON it was asked for. The app asks once more after a bad one, the evals do not |
+| `category` | it is one of the expected categories |
+| `continues` | it is as expected. Checked for questions only |
+
+A mistake in the category weighs as much as it does in a meeting, the worst first:
+
+| Severity | What happens |
+| --- | --- |
+| `missed` | a question gets no answer |
+| `extra` | something that is not a question gets an answer |
+| `wrong_instruction` | a question is answered by the rules of another category, maybe without the documents |
+| `harmless` | the category is wrong, but there is no answer either way |
+
+Whether there is an answer is decided by the app's own code. It answers a `statement` that ends with a question mark, for example.
+
+The `control` cases are only counted, here and in a comparison. Tune prompts on the `work` cases: when these get better and the control ones do not, the prompt was fitted to the cases. The replies to the control cases are in `run.json`; do not look at them while you tune.
+
+## Comparing with the baseline
+
+`baselines/<block>-<model>.json` holds the replies of three runs of one version. `compare` sets the last run against it, case by case: what was fixed, what broke, and what is wrong in another way. A case that was right in only some of the runs is listed as unstable and proves nothing. An edited case is left out.
+
+`compare --model <name>` takes the baseline of another model, to see what a change of the model brings.
+
+To make a new baseline, commit everything, run the whole block three times and save:
+
+```bash
+npm run evals -- classifier    # three times
+npm run evals -- baseline
+```
+
+Use separate runs, not `--repeat 3`: the replies can differ from run to run even at temperature 0, and repeats within a run may not show it.
 
 ## Adding a case
 
@@ -42,7 +82,7 @@ Add it to a file in `cases/classifier/`. No code is needed.
     continues: false            # optional: true when the target is the rest of `previous`, cut in two
 ```
 
-Put it in the file of its first category. The two `talk-*.yaml` files are the exception: each holds one interview, sentence by sentence. `continues` is kept with the cases, but not checked yet.
+Put it in the file of its first category. The two `talk-*.yaml` files are the exception: each holds one interview, sentence by sentence.
 
 What to expect when it is not obvious:
 
@@ -92,7 +132,7 @@ The repository is public: use made-up people, companies and projects only.
 ```text
 cases/*.yaml -> runner -> promptfoo -> bridge -> NexQ's code -> model
                              |
-                          checks -> results/
+                          checks -> results/ -> compare <- baselines/
 ```
 
 - The **bridge** (`src-tauri/examples/eval_bridge.rs`) builds the prompt with the app's own code, so a changed prompt is tested as it is. It is rebuilt before every run and does not read your app settings.
