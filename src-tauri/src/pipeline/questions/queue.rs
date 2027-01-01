@@ -75,6 +75,18 @@ pub struct Judgement {
     pub continues: bool,
 }
 
+impl Judgement {
+    /// Whether `sentence`, judged so, gets an answer.
+    pub fn verdict(self, sentence: &str) -> Verdict {
+        match self.category {
+            category if category.needs_answer() => Verdict::Answer(Some(category)),
+            // The two contradict each other, and a missed question is the worse mistake.
+            Category::Statement if sentence.ends_with('?') => Verdict::Answer(None),
+            _ => Verdict::Skip,
+        }
+    }
+}
+
 #[async_trait]
 pub trait Classifier: Send + Sync {
     /// Get ready for the first sentence, e.g. load the model.
@@ -258,18 +270,10 @@ impl State {
         let grown = entry.status == Status::Running { grown: true };
         let continues = result.as_ref().is_ok_and(|judgement| judgement.continues);
         entry.continues = job.previous.as_ref().map(|(id, _)| *id).filter(|_| continues);
-        let verdict = match result {
-            Ok(Judgement { category, .. }) if category.needs_answer() => {
-                Verdict::Answer(Some(category))
-            }
-            // The two contradict each other, and a missed question is the worse mistake.
-            Ok(Judgement { category: Category::Statement, .. }) if job.text.ends_with('?') => {
-                log::info!("Sentence {}: \"statement\" is overruled, a sentence with a question mark is a question", job.id);
-                Verdict::Answer(None)
-            }
-            Ok(_) => Verdict::Skip,
-            Err(error) => Verdict::Failed(error),
-        };
+        let verdict = result.map_or_else(Verdict::Failed, |judgement| judgement.verdict(&job.text));
+        if verdict == Verdict::Answer(None) {
+            log::info!("Sentence {}: \"statement\" is overruled, a sentence with a question mark is a question", job.id);
+        }
         // Grown meanwhile: a "yes" is for all of it.
         if matches!(verdict, Verdict::Answer(_)) {
             entry.status = Status::Answered;
