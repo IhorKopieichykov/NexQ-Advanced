@@ -80,10 +80,10 @@ async fn run_classifier(
     let user = message(sentence, "", None);
     tell(TestEvent::Request { system: classifier.system().to_owned(), user: user.clone() });
     let started = Instant::now();
-    let (reply, judgement) = ask(provider, CLASSIFIER_LIMIT, stop, classifier.try_out(&user)).await?;
+    let trial = ask(provider, CLASSIFIER_LIMIT, stop, classifier.try_out(&user)).await?;
     let total_ms = started.elapsed().as_millis() as u64;
-    tell(TestEvent::Token { text: reply });
-    Ok(TestResult { first_token_ms: None, total_ms, category: judgement.map(|judged| judged.category) })
+    tell(TestEvent::Token { text: trial.reply });
+    Ok(TestResult { first_token_ms: None, total_ms, category: trial.judgement.map(|judged| judged.category) })
 }
 
 /// Ask the classifier's model about one sentence, with nothing said before it.

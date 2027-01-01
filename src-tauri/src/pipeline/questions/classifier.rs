@@ -10,7 +10,7 @@ use async_trait::async_trait;
 use serde_json::{json, Value};
 
 use crate::intelligence::interview::Category;
-use crate::llm::provider::LLMError;
+use crate::llm::provider::{CompletionStats, LLMError};
 use crate::pipeline::side::turns::TurnEvent;
 use crate::pipeline::side::Party;
 
@@ -126,6 +126,15 @@ fn schema() -> Value {
     })
 }
 
+/// What the model said to one [`message`].
+pub struct Trial {
+    /// As it is.
+    pub reply: String,
+    /// When there is one in the reply.
+    pub judgement: Option<Judgement>,
+    pub stats: CompletionStats,
+}
+
 pub struct LlmClassifier {
     model: ClassifierModel,
     system: String,
@@ -171,12 +180,10 @@ impl LlmClassifier {
         &self.system
     }
 
-    /// What the model says to one [`message`], for the test in Settings: the
-    /// reply as it is, and the verdict when there is one in it.
-    pub async fn try_out(&self, message: &str) -> Result<(String, Option<Judgement>), LLMError> {
-        let reply = self.model.reply(&self.system, message).await?;
-        let judgement = read(&reply).ok();
-        Ok((reply, judgement))
+    /// Asks about one [`message`] once, for the test in Settings and the evals.
+    pub async fn try_out(&self, message: &str) -> Result<Trial, LLMError> {
+        let turn = self.model.reply(&self.system, message).await?;
+        Ok(Trial { judgement: read(&turn.text).ok(), reply: turn.text, stats: turn.stats })
     }
 }
 

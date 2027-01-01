@@ -22,6 +22,7 @@ use nexq_lib::intelligence::interview::Category;
 use nexq_lib::llm::ProviderType;
 use nexq_lib::pipeline::questions::classifier::{message, Dialogue, LlmClassifier};
 use nexq_lib::pipeline::questions::model::{ClassifierModel, ModelConfig};
+use nexq_lib::pipeline::questions::queue::Verdict;
 use nexq_lib::pipeline::questions::sentences::Sentence;
 use nexq_lib::pipeline::questions::settings::ClassifierSettings;
 use nexq_lib::pipeline::side::turns::{TurnEvent, TurnKind};
@@ -140,14 +141,18 @@ async fn classify(model: Model, case: ClassifierCase) -> Result<Value, Box<dyn E
         LlmClassifier::new(model.into(), None, None).map_err(|error| format!("{error:?}"))?;
     let user = message(&case.target, &context(&case), case.previous.as_deref());
     let started = Instant::now();
-    let (reply, judgement) = classifier.try_out(&user).await?;
+    let trial = classifier.try_out(&user).await?;
+    let took_ms = started.elapsed().as_millis() as u64;
+    let verdict = trial.judgement.map(|judged| judged.verdict(&case.target));
     Ok(json!({
         "system": classifier.system(),
         "user": user,
-        "reply": reply,
-        "category": judgement.map(|judged| judged.category),
-        "continues": judgement.map(|judged| judged.continues),
-        "took_ms": started.elapsed().as_millis() as u64,
+        "reply": trial.reply,
+        "category": trial.judgement.map(|judged| judged.category),
+        "continues": trial.judgement.map(|judged| judged.continues),
+        "answers": matches!(verdict, Some(Verdict::Answer(_))),
+        "took_ms": took_ms,
+        "tokens": { "input": trial.stats.prompt_tokens, "output": trial.stats.completion_tokens },
     }))
 }
 

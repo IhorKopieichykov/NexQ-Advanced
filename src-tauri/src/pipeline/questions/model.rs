@@ -14,7 +14,7 @@ use crate::llm::provider::{LLMError, LLMMessage, LLMProvider, ModelInfo};
 use crate::llm::thinking::{
     apply_prompt_hint, rejects_thinking_param, RequestOptions, ThinkingSetting,
 };
-use crate::llm::tool_calls::{ToolMsg, ToolRequest};
+use crate::llm::tool_calls::{ToolMsg, ToolRequest, ToolTurn};
 use crate::llm::ProviderType;
 
 use super::queue::ClassifyError;
@@ -137,7 +137,7 @@ impl ClassifierModel {
     /// The model's reply. No time limit of its own: the caller's ends the
     /// request by dropping it.
     pub async fn complete(&self, system: &str, user: &str) -> Result<String, ClassifyError> {
-        let reply = self.reply(system, user).await.map_err(classify_error)?;
+        let reply = self.reply(system, user).await.map_err(classify_error)?.text;
         if reply.trim().is_empty() {
             return Err(ClassifyError::InvalidReply);
         }
@@ -145,7 +145,7 @@ impl ClassifierModel {
     }
 
     /// The model's reply as it is, empty or not, and the server's own error.
-    pub async fn reply(&self, system: &str, user: &str) -> Result<String, LLMError> {
+    pub async fn reply(&self, system: &str, user: &str) -> Result<ToolTurn, LLMError> {
         self.send(system, user, MAX_TOKENS).await
     }
 
@@ -157,7 +157,7 @@ impl ClassifierModel {
             .map_err(classify_error)
     }
 
-    async fn send(&self, system: &str, user: &str, max_tokens: u64) -> Result<String, LLMError> {
+    async fn send(&self, system: &str, user: &str, max_tokens: u64) -> Result<ToolTurn, LLMError> {
         let mut system = [LLMMessage {
             role: "system".into(),
             content: system.into(),
@@ -187,13 +187,10 @@ impl ClassifierModel {
                 {
                     self.rejects_no_thinking.store(true, Ordering::Relaxed);
                 }
-                result => return result.map(|turn| turn.text),
+                result => return result,
             }
         }
-        self.plain
-            .tool_completion(&request)
-            .await
-            .map(|turn| turn.text)
+        self.plain.tool_completion(&request).await
     }
 }
 
