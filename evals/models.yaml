@@ -1,0 +1,13 @@
+# The models the evals can use. Keys never go here.
+#
+# provider: as the app names it (lm_studio, ollama)
+# base_url: only when the server is not at its usual address
+
+# The model of each block, unless --model names another one.
+use:
+  classifier: qwen-local
+
+models:
+  qwen-local:
+    provider: lm_studio
+    model: qwen3.5-4b
