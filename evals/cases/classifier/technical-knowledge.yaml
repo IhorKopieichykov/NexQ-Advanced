@@ -13,7 +13,7 @@
     - { who: you, ago: 3, text: "In Redis." }
   previous: "How do you cache sessions?"
   target: "And if it dies?"
-  expect: { category: [technical_knowledge, technical_experience, system_design] }
+  expect: { category: [technical_knowledge, technical_experience] }
 
 - id: knowledge-url-cut-en
   set: work

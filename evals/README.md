@@ -49,7 +49,7 @@ What to expect when it is not obvious:
 - A short follow-up has the category of the question it follows: "Why?" after a question about the candidate's work is `technical_experience`.
 - A question with two parts, one of them about the candidate's own work, is `technical_experience`.
 - A question that was dropped before its topic was named ("So, could you, um...") needs no answer: name all four categories without one. With a topic ("Have you ever used Kafka for...") it has the category of that topic.
-- Name two categories only when both really fit. A loose expectation hides mistakes.
+- Name two categories only when both really fit, as for "How do you run migrations?": the candidate's own work or general knowledge. A loose expectation hides mistakes.
 
 | Tag | Meaning | Cases |
 | --- | --- | --- |
