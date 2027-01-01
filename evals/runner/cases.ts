@@ -20,15 +20,19 @@ export interface ClassifierCase {
   /** The last sentence of the other side before the target. */
   previous: string | null;
   target: string;
-  /** Every category that fits. */
-  expect: { category: string[] };
+  expect: {
+    /** Every category that fits. */
+    category: string[];
+    /** Whether the target is the rest of `previous`, which the speech recognizer cut in two. */
+    continues: boolean;
+  };
 }
 
 /** The cases of a folder as they are written, with the optional fields filled in. */
 export function readCases(folder: string): ClassifierCase[] {
   const files = globSync("**/*.yaml", { cwd: folder }).sort();
   const written = files.flatMap((file) => parse(readFileSync(path.join(folder, file), "utf8")) ?? []);
-  return written.map((one) => ({ tags: [], talk: [], previous: null, ...one }));
+  return written.map((one) => ({ tags: [], talk: [], previous: null, ...one, expect: { continues: false, ...one.expect } }));
 }
 
 export function pick(cases: ClassifierCase[], options: Options): ClassifierCase[] {
