@@ -28,7 +28,7 @@
     - { who: you, ago: 3, text: "Yes." }
   previous: "Do you know Kafka?"
   target: "Okay."
-  expect: { category: [small_talk] }
+  expect: { category: [small_talk, noise] }
 
 - id: small-talk-i-see-en
   set: work

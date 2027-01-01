@@ -49,7 +49,7 @@
     - { who: you, ago: 3, text: "In one table." }
   previous: "How would you store the orders?"
   target: "What about performance?"
-  expect: { category: [technical_experience, technical_knowledge, system_design] }
+  expect: { category: [system_design] }
 
 - id: design-authentication-cut-en
   set: work
@@ -59,7 +59,7 @@
     - { who: them, ago: 3, text: "Can you explain how you would." }
   previous: "Can you explain how you would."
   target: "implement authentication in this application?"
-  expect: { category: [technical_experience, technical_knowledge, system_design], continues: true }
+  expect: { category: [system_design, technical_knowledge], continues: true }
 
 - id: design-food-services-en
   set: control

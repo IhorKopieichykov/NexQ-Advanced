@@ -9,7 +9,7 @@
     - { who: them, ago: 3, text: "Why are you currently looking for a new job?" }
   previous: "Why are you currently looking for a new job?"
   target: "3."
-  expect: { category: [small_talk] }
+  expect: { category: [noise] }
 
 - id: noise-number-4-en
   set: work
@@ -21,7 +21,7 @@
     - { who: them, ago: 3, text: "3. What is your biggest professional achievement?" }
   previous: "What is your biggest professional achievement?"
   target: "4."
-  expect: { category: [small_talk] }
+  expect: { category: [noise] }
 
 - id: noise-question-number-en
   set: work
@@ -33,7 +33,7 @@
     - { who: them, ago: 3, text: "3. What is your biggest professional achievement? 4. How do you handle negative feedback?" }
   previous: "How do you handle negative feedback?"
   target: "5."
-  expect: { category: [small_talk] }
+  expect: { category: [noise] }
 
 - id: noise-number-6-en
   set: work
@@ -46,7 +46,7 @@
     - { who: them, ago: 3, text: "How soon would you be able to start working with us?" }
   previous: "How soon would you be able to start working with us?"
   target: "6."
-  expect: { category: [small_talk] }
+  expect: { category: [noise] }
 
 - id: noise-number-7-en
   set: work
@@ -60,7 +60,7 @@
     - { who: them, ago: 3, text: "6. How did you improve the speed of your search service?" }
   previous: "How did you improve the speed of your search service?"
   target: "7."
-  expect: { category: [small_talk] }
+  expect: { category: [noise] }
 
 - id: noise-number-eight-en
   set: work
@@ -74,7 +74,7 @@
     - { who: them, ago: 3, text: "6. How did you improve the speed of your search service? 7. What did you use RabbitMQ for?" }
   previous: "What did you use RabbitMQ for?"
   target: "Eight."
-  expect: { category: [small_talk] }
+  expect: { category: [noise] }
 
 - id: noise-number-9-en
   set: work
@@ -89,7 +89,7 @@
     - { who: them, ago: 3, text: "Eight. How did you optimize PostgreSQL queries in your hotel booking project?" }
   previous: "How did you optimize PostgreSQL queries in your hotel booking project?"
   target: "9."
-  expect: { category: [small_talk] }
+  expect: { category: [noise] }
 
 - id: noise-number-10-en
   set: work
@@ -104,7 +104,7 @@
     - { who: them, ago: 3, text: "What were your responsibilities at Bright Leaf?" }
   previous: "What were your responsibilities at Bright Leaf?"
   target: "10."
-  expect: { category: [small_talk] }
+  expect: { category: [noise] }
 
 - id: noise-number-11-en
   set: work
@@ -118,7 +118,7 @@
     - { who: them, ago: 3, text: "What were your responsibilities at Bright Leaf? 10. Which projects did you use PostgresQL in?" }
   previous: "Which projects did you use PostgresQL in?"
   target: "11."
-  expect: { category: [small_talk] }
+  expect: { category: [noise] }
 
 - id: noise-number-twelve-en
   set: work
@@ -133,7 +133,7 @@
     - { who: them, ago: 3, text: "11. Have you ever worked with SAP?" }
   previous: "Have you ever worked with SAP?"
   target: "twelve."
-  expect: { category: [small_talk] }
+  expect: { category: [noise] }
 
 - id: noise-number-13-en
   set: work
@@ -148,7 +148,7 @@
     - { who: them, ago: 3, text: "twelve. What is your experience with developing applications in Rust?" }
   previous: "What is your experience with developing applications in Rust?"
   target: "13."
-  expect: { category: [small_talk] }
+  expect: { category: [noise] }
 
 - id: noise-number-14-en
   set: work
@@ -163,7 +163,7 @@
     - { who: them, ago: 3, text: "twelve. What is your experience with developing applications in Rust? 13. Have you ever worked in the banking industry?" }
   previous: "Have you ever worked in the banking industry?"
   target: "14."
-  expect: { category: [small_talk] }
+  expect: { category: [noise] }
 
 - id: noise-number-15-en
   set: work
@@ -178,7 +178,7 @@
     - { who: them, ago: 3, text: "14. How many years of commercial experience do you have with Apache Kafka?" }
   previous: "How many years of commercial experience do you have with Apache Kafka?"
   target: "15."
-  expect: { category: [small_talk] }
+  expect: { category: [noise] }
 
 - id: noise-number-16-en
   set: work
@@ -190,7 +190,7 @@
     - { who: them, ago: 3, text: "14. How many years of commercial experience do you have with Apache Kafka? 15. What is your experience with developing native iOS applications?" }
   previous: "What is your experience with developing native iOS applications?"
   target: "16."
-  expect: { category: [small_talk] }
+  expect: { category: [noise] }
 
 - id: noise-number-17-en
   set: work
@@ -203,7 +203,7 @@
     - { who: them, ago: 3, text: "16." }
   previous: "16."
   target: "17."
-  expect: { category: [small_talk] }
+  expect: { category: [noise] }
 
 - id: noise-number-18-en
   set: work
@@ -216,7 +216,7 @@
     - { who: them, ago: 3, text: "16. 17. Яким був ваш найбільший професійний успіх?" }
   previous: "Яким був ваш найбільший професійний успіх?"
   target: "18."
-  expect: { category: [small_talk] }
+  expect: { category: [noise] }
 
 - id: noise-number-19-en
   set: work
@@ -229,7 +229,7 @@
     - { who: them, ago: 3, text: "18. Як ви оптимізували швидкість роботи бази даних." }
   previous: "Як ви оптимізували швидкість роботи бази даних."
   target: "19."
-  expect: { category: [small_talk] }
+  expect: { category: [noise] }
 
 - id: noise-number-twenty-uk
   set: work
@@ -241,4 +241,4 @@
     - { who: them, ago: 3, text: "18. Як ви оптимізували швидкість роботи бази даних. 19. Чи працювали ви з мовою програмування ГУ?" }
   previous: "Чи працювали ви з мовою програмування ГУ?"
   target: "Двадцять."
-  expect: { category: [small_talk] }
+  expect: { category: [noise] }

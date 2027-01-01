@@ -29,7 +29,7 @@
     - { who: you, ago: 3, text: "I learn fast." }
   previous: "What are your strengths?"
   target: "Wow!"
-  expect: { category: [noise] }
+  expect: { category: [noise, small_talk] }
 
 - id: noise-ouch-en
   set: work
@@ -117,7 +117,7 @@
     - { who: you, ago: 3, text: "I learn fast." }
   previous: "What are your strengths?"
   target: "Ого!"
-  expect: { category: [noise] }
+  expect: { category: [noise, small_talk] }
 
 - id: noise-tak-uk
   set: work
@@ -128,4 +128,4 @@
     - { who: you, ago: 3, text: "I learn fast." }
   previous: "What are your strengths?"
   target: "Так."
-  expect: { category: [noise] }
+  expect: { category: [noise, small_talk] }

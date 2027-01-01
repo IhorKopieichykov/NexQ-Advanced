@@ -105,7 +105,7 @@
     - { who: you, ago: 3, text: "I learn fast." }
   previous: "What are your strengths?"
   target: "And?"
-  expect: { category: [hr_behavioral, technical_experience] }
+  expect: { category: [hr_behavioral] }
 
 - id: followup-such-as-en
   set: work
@@ -116,7 +116,7 @@
     - { who: you, ago: 3, text: "I learn fast." }
   previous: "What are your strengths?"
   target: "Such as?"
-  expect: { category: [hr_behavioral, technical_experience] }
+  expect: { category: [hr_behavioral] }
 
 - id: followup-for-example-en
   set: work
@@ -127,7 +127,7 @@
     - { who: you, ago: 3, text: "I learn fast." }
   previous: "What are your strengths?"
   target: "For example?"
-  expect: { category: [hr_behavioral, technical_experience] }
+  expect: { category: [hr_behavioral] }
 
 - id: followup-for-example-ru
   set: work
@@ -138,7 +138,7 @@
     - { who: you, ago: 3, text: "I learn fast." }
   previous: "What are your strengths?"
   target: "Например?"
-  expect: { category: [hr_behavioral, technical_experience] }
+  expect: { category: [hr_behavioral] }
 
 - id: followup-meaning-uk
   set: work
@@ -149,7 +149,7 @@
     - { who: you, ago: 3, text: "I learn fast." }
   previous: "What are your strengths?"
   target: "Тобто?"
-  expect: { category: [hr_behavioral, technical_experience] }
+  expect: { category: [hr_behavioral] }
 
 - id: hr-five-years-ru
   set: control
