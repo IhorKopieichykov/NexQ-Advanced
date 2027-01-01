@@ -95,7 +95,7 @@ Question cards and [Auto-Answer](interview-copilot.md#how-questions-are-found-an
 
 If the classifier and the answers use the same local server, they can slow each other down:
 
-- **Ollama, one model for both**: requests wait for each other. Set `OLLAMA_NUM_PARALLEL=2` and restart Ollama.
+- **Ollama, one model for both**: requests wait for each other. Set `OLLAMA_NUM_PARALLEL` to one more than [Parallel answers](configuration.md#ai-actions), so `2` by default, and restart Ollama.
 - **LM Studio, two models**: it may unload one to load the other. If answers are slow, turn off Auto-Evict in LM Studio's settings.
 
 ### Choosing a model for chat, notes and the brief
