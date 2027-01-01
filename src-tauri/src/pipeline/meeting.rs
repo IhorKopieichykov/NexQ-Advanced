@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
-use super::questions::classifier::{Dialogue, LocalClassifier, TIMEOUT, WINDOW};
+use super::questions::classifier::{Dialogue, LlmClassifier, TIMEOUT, WINDOW};
 use super::questions::queue::{ClassificationQueue, Classifier, Outbox};
 use super::questions::sentences::{normalized, Sentence, SentenceEvent, SentenceTracker};
 use super::questions::settings::ClassifierSettings;
@@ -57,7 +57,7 @@ impl ClassifierSetup {
                 if settings.prompt.is_some() { "the user's" } else { "default" },
                 if settings.examples.is_some() { "the user's" } else { "default" },
             );
-            match LocalClassifier::from_settings(settings) {
+            match LlmClassifier::from_settings(settings) {
                 Ok(classifier) => Some(Arc::new(classifier) as Arc<dyn Classifier>),
                 Err(error) => {
                     log::warn!("The classifier can't be used: {error:?}");

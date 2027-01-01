@@ -1,4 +1,4 @@
-//! The classifier's own model on this machine, in Ollama or LM Studio. It goes
+//! The classifier's own model, in Ollama or LM Studio. It goes
 //! through the clients the answers use, with its own settings: nothing here
 //! reads or changes the main model's. What to ask and how to read the reply is
 //! the caller's: this takes two texts and a JSON schema and returns the reply.
@@ -29,15 +29,38 @@ const SERVER_TIMEOUT: Duration = Duration::from_secs(5);
 pub struct ModelConfig {
     /// `Ollama` or `LmStudio`.
     pub provider: ProviderType,
-    /// The provider's usual address when empty. Must be this machine.
+    /// The provider's usual address when empty.
     pub base_url: Option<String>,
     pub model: String,
+}
+
+impl ModelConfig {
+    /// Whether the texts stay on this computer.
+    pub fn is_on_this_machine(&self) -> bool {
+        let own = self.base_url.as_deref().map(str::trim).filter(|url| !url.is_empty());
+        is_this_machine(own.unwrap_or(self.provider.default_base_url()))
+    }
+}
+
+fn is_this_machine(url: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(url) else {
+        return false;
+    };
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    let host = host.trim_matches(|c| c == '[' || c == ']');
+    host == "localhost"
+        || host.ends_with(".localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SetupError {
     UnsupportedProvider,
-    /// The transcript never leaves this machine for classification.
+    /// A meeting's transcript never leaves this machine for classification.
     RemoteAddress,
 }
 
@@ -69,9 +92,6 @@ impl ClassifierModel {
             .as_deref()
             .map(|url| url.trim().trim_end_matches('/'))
             .filter(|url| !url.is_empty());
-        if base.is_some_and(|url| !is_this_machine(url)) {
-            return Err(SetupError::RemoteAddress);
-        }
         let client = |fields: &[(&str, Value)]| -> Box<dyn LLMProvider> {
             let extra: serde_json::Map<String, Value> = fields
                 .iter()
@@ -175,21 +195,6 @@ impl ClassifierModel {
             .await
             .map(|turn| turn.text)
     }
-}
-
-fn is_this_machine(url: &str) -> bool {
-    let Ok(url) = reqwest::Url::parse(url) else {
-        return false;
-    };
-    let Some(host) = url.host_str() else {
-        return false;
-    };
-    let host = host.trim_matches(|c| c == '[' || c == ']');
-    host == "localhost"
-        || host.ends_with(".localhost")
-        || host
-            .parse::<std::net::IpAddr>()
-            .is_ok_and(|ip| ip.is_loopback())
 }
 
 fn classify_error(error: LLMError) -> ClassifyError {
@@ -315,14 +320,14 @@ mod tests {
     }
 
     #[test]
-    fn only_local_providers_on_this_machine_are_accepted() {
-        let new = |provider, url: &str| {
+    fn an_address_on_this_machine_is_told_from_others() {
+        let local = |url: &str| {
             let config = ModelConfig {
-                provider,
+                provider: ProviderType::Ollama,
                 base_url: Some(url.into()),
                 model: "m".into(),
             };
-            ClassifierModel::new(config, &schema()).map(drop)
+            config.is_on_this_machine()
         };
         for url in [
             "",
@@ -330,7 +335,7 @@ mod tests {
             "http://127.0.0.1:1",
             "http://[::1]:1",
         ] {
-            assert_eq!(new(ProviderType::Ollama, url), Ok(()), "{url}");
+            assert!(local(url), "{url}");
         }
         for url in [
             "http://192.168.1.5:11434",
@@ -338,15 +343,18 @@ mod tests {
             "http://127.example.com",
             "nonsense",
         ] {
-            assert_eq!(
-                new(ProviderType::LmStudio, url),
-                Err(SetupError::RemoteAddress),
-                "{url}"
-            );
+            assert!(!local(url), "{url}");
         }
-        assert_eq!(
-            new(ProviderType::Openai, ""),
-            Err(SetupError::UnsupportedProvider)
-        );
+    }
+
+    #[test]
+    fn only_ollama_and_lm_studio_are_supported() {
+        let config = ModelConfig {
+            provider: ProviderType::Openai,
+            base_url: None,
+            model: "m".into(),
+        };
+        let refused = ClassifierModel::new(config, &schema()).map(drop);
+        assert_eq!(refused, Err(SetupError::UnsupportedProvider));
     }
 }

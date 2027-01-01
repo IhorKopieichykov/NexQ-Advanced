@@ -43,7 +43,7 @@ async fn the_fixed_part_comes_first_and_the_sentence_last() {
         )
     })
     .await;
-    let classifier = LocalClassifier::new(
+    let classifier = LlmClassifier::new(
         config(Some(server.base.clone()), "small"),
         Some("MY RULES"),
         Some("MY EXAMPLES"),
@@ -66,6 +66,14 @@ async fn the_fixed_part_comes_first_and_the_sentence_last() {
         sent(1)["messages"][1]["content"],
         "CONTEXT:\n(none)\n\nPREVIOUS: (none)\n\nTARGET: Hello."
     );
+}
+
+#[test]
+fn a_meeting_is_refused_a_server_on_another_machine() {
+    let meeting = |base: &str| LlmClassifier::for_a_meeting(config(Some(base.into()), "m"), None, None).map(drop);
+    assert_eq!(meeting("http://localhost:1234/v1"), Ok(()));
+    assert_eq!(meeting("http://192.168.1.5:1234/v1"), Err(SetupError::RemoteAddress));
+    assert!(LlmClassifier::new(config(Some("http://192.168.1.5:1234/v1".into()), "m"), None, None).is_ok());
 }
 
 #[test]
@@ -299,7 +307,7 @@ const HELD_OUT: &[Case] = &[
 #[ignore]
 async fn evaluate_with_a_real_model() {
     let model = std::env::var("CLASSIFIER_MODEL").unwrap_or_else(|_| "qwen3.5-4b".into());
-    let classifier = LocalClassifier::new(config(None, &model), None, None).unwrap();
+    let classifier = LlmClassifier::new(config(None, &model), None, None).unwrap();
     classifier.warm_up().await.unwrap();
 
     let mut times = Vec::new();

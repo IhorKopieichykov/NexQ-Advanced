@@ -20,7 +20,7 @@ use serde_json::{json, Value};
 
 use nexq_lib::intelligence::interview::Category;
 use nexq_lib::llm::ProviderType;
-use nexq_lib::pipeline::questions::classifier::{message, Dialogue, LocalClassifier};
+use nexq_lib::pipeline::questions::classifier::{message, Dialogue, LlmClassifier};
 use nexq_lib::pipeline::questions::model::{ClassifierModel, ModelConfig};
 use nexq_lib::pipeline::questions::sentences::Sentence;
 use nexq_lib::pipeline::questions::settings::ClassifierSettings;
@@ -137,7 +137,7 @@ async fn models(model: Model) -> Result<Value, Box<dyn Error>> {
 
 async fn classify(model: Model, case: ClassifierCase) -> Result<Value, Box<dyn Error>> {
     let classifier =
-        LocalClassifier::new(model.into(), None, None).map_err(|error| format!("{error:?}"))?;
+        LlmClassifier::new(model.into(), None, None).map_err(|error| format!("{error:?}"))?;
     let user = message(&case.target, &context(&case), case.previous.as_deref());
     let started = Instant::now();
     let (reply, judgement) = classifier.try_out(&user).await?;

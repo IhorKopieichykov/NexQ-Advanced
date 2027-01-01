@@ -15,7 +15,7 @@ use crate::intelligence::context_builder::ContextBuilder;
 use crate::intelligence::interview::{Category, SCENARIO_ID};
 use crate::llm::provider::{CancelToken, GenerationParams, LLMError, LLMMessage, TokenSink};
 use crate::llm::{create_provider, ProviderConfig, ProviderType};
-use crate::pipeline::questions::classifier::{message, LocalClassifier};
+use crate::pipeline::questions::classifier::{message, LlmClassifier};
 use crate::pipeline::questions::settings::ClassifierSettings;
 use crate::state::AppState;
 use crate::user_error::UserError;
@@ -71,7 +71,7 @@ fn log_end(what: &str, model: &str, started: Instant, result: &Result<TestResult
 }
 
 async fn run_classifier(
-    classifier: &LocalClassifier,
+    classifier: &LlmClassifier,
     provider: &ProviderType,
     sentence: &str,
     stop: &CancelToken,
@@ -95,7 +95,7 @@ pub async fn test_classifier_model(
     state: State<'_, AppState>,
 ) -> Result<TestResult, UserError> {
     let stop = state.model_test.begin();
-    let classifier = LocalClassifier::from_settings(&config).map_err(|error| UserError::internal(format!("{error:?}")))?;
+    let classifier = LlmClassifier::from_settings(&config).map_err(|error| UserError::internal(format!("{error:?}")))?;
     let started = Instant::now();
     let result = run_classifier(&classifier, &config.provider, sentence.trim(), &stop, |event| {
         let _ = on_event.send(event);
@@ -189,9 +189,9 @@ mod tests {
     use crate::pipeline::questions::model::ModelConfig;
     use crate::pipeline::questions::queue::Classifier;
 
-    fn classifier(base: &str) -> LocalClassifier {
+    fn classifier(base: &str) -> LlmClassifier {
         let config = ModelConfig { provider: ProviderType::LmStudio, base_url: Some(base.into()), model: "small".into() };
-        LocalClassifier::new(config, Some("MY RULES"), None).unwrap()
+        LlmClassifier::new(config, Some("MY RULES"), None).unwrap()
     }
 
     async fn run(base: &str, stop: &CancelToken) -> (Result<TestResult, UserError>, Vec<TestEvent>) {
@@ -281,7 +281,7 @@ mod tests {
     async fn a_real_classifier_answers() {
         let model = std::env::var("CLASSIFIER_MODEL").unwrap_or_else(|_| "qwen3.5-4b".into());
         let settings = ClassifierSettings { model, ..Default::default() };
-        let classifier = LocalClassifier::from_settings(&settings).unwrap();
+        let classifier = LlmClassifier::from_settings(&settings).unwrap();
         let sentence = "Can you explain how an index speeds up a query?";
         let result = run_classifier(&classifier, &settings.provider, sentence, &CancelToken::new(), |event| {
             if let TestEvent::Token { text } = event {

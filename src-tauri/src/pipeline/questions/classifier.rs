@@ -126,12 +126,12 @@ fn schema() -> Value {
     })
 }
 
-pub struct LocalClassifier {
+pub struct LlmClassifier {
     model: ClassifierModel,
     system: String,
 }
 
-impl LocalClassifier {
+impl LlmClassifier {
     /// `prompt` and `examples` are the user's own texts; the default without one.
     pub fn new(
         config: ModelConfig,
@@ -146,14 +146,24 @@ impl LocalClassifier {
         Ok(Self { model: ClassifierModel::new(config, &schema())?, system })
     }
 
-    /// As the user set it up.
+    /// As the user set it up, for a meeting: its transcript stays on this machine.
     pub fn from_settings(settings: &ClassifierSettings) -> Result<Self, SetupError> {
         let config = ModelConfig {
             provider: settings.provider.clone(),
             base_url: None,
             model: settings.model.clone(),
         };
-        Self::new(config, settings.prompt.as_deref(), settings.examples.as_deref())
+        Self::for_a_meeting(config, settings.prompt.as_deref(), settings.examples.as_deref())
+    }
+
+    fn for_a_meeting(
+        config: ModelConfig,
+        prompt: Option<&str>,
+        examples: Option<&str>,
+    ) -> Result<Self, SetupError> {
+        let on_this_machine = config.is_on_this_machine();
+        let classifier = Self::new(config, prompt, examples)?;
+        if on_this_machine { Ok(classifier) } else { Err(SetupError::RemoteAddress) }
     }
 
     /// The instructions, the same for every sentence.
@@ -171,7 +181,7 @@ impl LocalClassifier {
 }
 
 #[async_trait]
-impl Classifier for LocalClassifier {
+impl Classifier for LlmClassifier {
     /// Load the model and have it read the instructions before the first sentence.
     async fn warm_up(&self) -> Result<(), ClassifyError> {
         self.model
