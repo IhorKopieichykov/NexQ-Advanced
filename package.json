@@ -16,7 +16,8 @@
     "i18n:status": "node scripts/i18n-status.mjs",
     "i18n:missing": "node scripts/i18n-status.mjs --missing",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "evals": "npm --silent --prefix evals start --"
   },
   "dependencies": {
     "@tanstack/react-virtual": "^3.15.3",

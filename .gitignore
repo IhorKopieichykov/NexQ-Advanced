@@ -66,3 +66,7 @@ npm-debug.log*
 yarn.lock
 pnpm-lock.yaml
 bun.lockb
+
+# Model evals: runs, and promptfoo's own files
+evals/results/
+evals/.promptfoo/
