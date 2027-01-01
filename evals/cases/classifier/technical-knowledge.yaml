@@ -1,0 +1,123 @@
+- id: knowledge-tcp-udp-en
+  set: work
+  lang: en
+  target: "What is the difference between TCP and UDP?"
+  expect: { category: [technical_knowledge] }
+
+- id: followup-session-cache-dies-en
+  set: work
+  lang: en
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 5, text: "How do you cache sessions?" }
+    - { who: you, ago: 3, text: "In Redis." }
+  previous: "How do you cache sessions?"
+  target: "And if it dies?"
+  expect: { category: [technical_knowledge, technical_experience, system_design] }
+
+- id: knowledge-url-cut-en
+  set: work
+  lang: en
+  tags: [cut]
+  talk:
+    - { who: them, ago: 3, text: "What happens when you type a URL." }
+  previous: "What happens when you type a URL."
+  target: "Into the browser and press enter?"
+  expect: { category: [technical_knowledge], continues: true }
+
+- id: knowledge-garbage-collection-en
+  set: work
+  lang: en
+  tags: [topic-change]
+  talk:
+    - { who: them, ago: 3, text: "What is a mutex?" }
+  previous: "What is a mutex?"
+  target: "How does garbage collection work?"
+  expect: { category: [technical_knowledge] }
+
+- id: knowledge-process-thread-ru
+  set: work
+  lang: ru
+  target: "Чем процесс отличается от потока?"
+  expect: { category: [technical_knowledge] }
+
+- id: knowledge-locks-cut-ru
+  set: work
+  lang: ru
+  tags: [cut]
+  talk:
+    - { who: them, ago: 5, text: "Объясните разницу." }
+    - { who: them, ago: 3, text: "Между оптимистичной." }
+  previous: "Между оптимистичной."
+  target: "И пессимистичной блокировкой."
+  expect: { category: [technical_knowledge], continues: true }
+
+- id: knowledge-garbage-collector-uk
+  set: work
+  lang: uk
+  target: "Як працює збирач сміття в Java?"
+  expect: { category: [technical_knowledge] }
+
+- id: knowledge-distributed-errors-cut-en
+  set: work
+  lang: en
+  tags: [cut]
+  talk:
+    - { who: them, ago: 3, text: "How do you handle errors." }
+  previous: "How do you handle errors."
+  target: "In a distributed transaction?"
+  expect: { category: [technical_knowledge], continues: true }
+
+- id: knowledge-rest-grpc-cut-ru
+  set: work
+  lang: ru
+  tags: [cut]
+  talk:
+    - { who: them, ago: 3, text: "Чем отличается REST." }
+  previous: "Чем отличается REST."
+  target: "От gRPC на практике?"
+  expect: { category: [technical_knowledge], continues: true }
+
+- id: knowledge-slow-query-en
+  set: work
+  lang: en
+  target: "How would you speed up a slow SQL query?"
+  expect: { category: [technical_knowledge] }
+
+- id: knowledge-react-render-cut-en
+  set: control
+  lang: en
+  tags: [cut]
+  talk:
+    - { who: them, ago: 3, text: "How does React decide." }
+  previous: "How does React decide."
+  target: "When to re-render a component?"
+  expect: { category: [technical_knowledge], continues: true }
+
+- id: knowledge-isolation-levels-ru
+  set: control
+  lang: ru
+  target: "Какие уровни изоляции транзакций вы знаете?"
+  expect: { category: [technical_knowledge] }
+
+- id: knowledge-solid-en
+  set: control
+  lang: en
+  target: "Can you explain the SOLID principles?"
+  expect: { category: [technical_knowledge] }
+
+- id: knowledge-files-in-database-en
+  set: control
+  lang: en
+  target: "Is it a good idea to store files in a database?"
+  expect: { category: [technical_knowledge] }
+
+- id: knowledge-hoisting-en
+  set: control
+  lang: en
+  tags: [follow-up]
+  talk:
+    - { who: them, ago: 3, text: "What is a closure?" }
+  previous: "What is a closure?"
+  target: "And what is hoisting?"
+  expect: { category: [technical_knowledge] }

@@ -1,0 +1,37 @@
+- id: logistics-ready-en
+  set: work
+  lang: en
+  tags: [short, in-prompt]
+  target: "Are you ready?"
+  expect: { category: [logistics] }
+
+- id: logistics-recorded-en
+  set: work
+  lang: en
+  target: "By the way, our meeting is going to be recorded, if you don't mind."
+  expect: { category: [logistics, statement] }
+
+- id: logistics-hear-me-en
+  set: work
+  lang: en
+  target: "Can you hear me okay?"
+  expect: { category: [logistics] }
+
+- id: logistics-screen-ru
+  set: work
+  lang: ru
+  target: "Вам видно мой экран?"
+  expect: { category: [logistics] }
+
+- id: logistics-hear-me-uk
+  set: work
+  lang: uk
+  tags: [short]
+  target: "Мене добре чути?"
+  expect: { category: [logistics] }
+
+- id: logistics-next-part-en
+  set: control
+  lang: en
+  target: "Alright, let's move on to the next part."
+  expect: { category: [logistics, statement, small_talk] }

@@ -1,0 +1,308 @@
+# One interview question told in many sentences, judged one after another.
+
+- id: shop-idea-en
+  set: work
+  lang: en
+  tags: [system-description]
+  target: "Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops."
+  expect: { category: [statement] }
+
+- id: shop-sell-request-en
+  set: work
+  lang: en
+  tags: [system-description]
+  talk:
+    - { who: them, ago: 3, text: "Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops." }
+  previous: "Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops."
+  target: "The idea is that customers can visit our website and submit a request to sell their old device."
+  expect: { category: [statement] }
+
+- id: shop-device-details-en
+  set: work
+  lang: en
+  tags: [system-description]
+  talk:
+    - { who: them, ago: 11, text: "Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops." }
+    - { who: them, ago: 3, text: "The idea is that customers can visit our website and submit a request to sell their old device." }
+  previous: "The idea is that customers can visit our website and submit a request to sell their old device."
+  target: "They need to provide information about the manufacturer, model, storage capacity, physical condition."
+  expect: { category: [statement] }
+
+- id: shop-known-defects-en
+  set: work
+  lang: en
+  tags: [system-description, short, cut]
+  talk:
+    - { who: them, ago: 16, text: "Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops." }
+    - { who: them, ago: 3, text: "The idea is that customers can visit our website and submit a request to sell their old device. They need to provide information about the manufacturer, model, storage capacity, physical condition." }
+  previous: "They need to provide information about the manufacturer, model, storage capacity, physical condition."
+  target: "And any known defects."
+  expect: { category: [statement] }
+
+- id: shop-photographs-en
+  set: work
+  lang: en
+  tags: [system-description]
+  talk:
+    - { who: them, ago: 19, text: "Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops." }
+    - { who: them, ago: 6, text: "The idea is that customers can visit our website and submit a request to sell their old device. They need to provide information about the manufacturer, model, storage capacity, physical condition." }
+    - { who: them, ago: 3, text: "And any known defects." }
+  previous: "And any known defects."
+  target: "They can also upload photographs of the device."
+  expect: { category: [statement] }
+
+- id: shop-represent-information-en
+  set: work
+  lang: en
+  talk:
+    - { who: them, ago: 23, text: "Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops." }
+    - { who: them, ago: 10, text: "The idea is that customers can visit our website and submit a request to sell their old device. They need to provide information about the manufacturer, model, storage capacity, physical condition." }
+    - { who: them, ago: 7, text: "And any known defects." }
+    - { who: them, ago: 3, text: "They can also upload photographs of the device." }
+  previous: "They can also upload photographs of the device."
+  target: "How would you represent this information?"
+  expect: { category: [system_design] }
+
+- id: shop-once-submitted-en
+  set: work
+  lang: en
+  tags: [system-description, cut]
+  talk:
+    - { who: them, ago: 28, text: "Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops." }
+    - { who: them, ago: 15, text: "The idea is that customers can visit our website and submit a request to sell their old device. They need to provide information about the manufacturer, model, storage capacity, physical condition." }
+    - { who: them, ago: 12, text: "And any known defects." }
+    - { who: them, ago: 8, text: "They can also upload photographs of the device." }
+    - { who: them, ago: 3, text: "How would you represent this information in a relational database?" }
+  previous: "How would you represent this information in a relational database?"
+  target: "Once the request is submitted."
+  expect: { category: [statement] }
+
+- id: shop-estimated-price-en
+  set: work
+  lang: en
+  tags: [system-description]
+  talk:
+    - { who: them, ago: 30, text: "Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops." }
+    - { who: them, ago: 17, text: "The idea is that customers can visit our website and submit a request to sell their old device. They need to provide information about the manufacturer, model, storage capacity, physical condition." }
+    - { who: them, ago: 14, text: "And any known defects." }
+    - { who: them, ago: 10, text: "They can also upload photographs of the device." }
+    - { who: them, ago: 3, text: "How would you represent this information in a relational database? Once the request is submitted." }
+  previous: "Once the request is submitted."
+  target: "Our company reviews it and provides an estimated price."
+  expect: { category: [statement] }
+
+- id: shop-shipping-label-en
+  set: work
+  lang: en
+  tags: [system-description]
+  talk:
+    - { who: them, ago: 35, text: "Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops." }
+    - { who: them, ago: 21, text: "The idea is that customers can visit our website and submit a request to sell their old device. They need to provide information about the manufacturer, model, storage capacity, physical condition." }
+    - { who: them, ago: 19, text: "And any known defects." }
+    - { who: them, ago: 15, text: "They can also upload photographs of the device." }
+    - { who: them, ago: 8, text: "How would you represent this information in a relational database? Once the request is submitted." }
+    - { who: them, ago: 3, text: "Our company reviews it and provides an estimated price." }
+  previous: "Our company reviews it and provides an estimated price."
+  target: "If the customer agrees, we generate a shipping label, and the customer sends the device to our warehouse."
+  expect: { category: [statement] }
+
+- id: shop-inspection-en
+  set: work
+  lang: en
+  tags: [system-description]
+  talk:
+    - { who: them, ago: 42, text: "Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops." }
+    - { who: them, ago: 29, text: "The idea is that customers can visit our website and submit a request to sell their old device. They need to provide information about the manufacturer, model, storage capacity, physical condition." }
+    - { who: them, ago: 26, text: "And any known defects." }
+    - { who: them, ago: 22, text: "They can also upload photographs of the device." }
+    - { who: them, ago: 15, text: "How would you represent this information in a relational database? Once the request is submitted." }
+    - { who: them, ago: 3, text: "Our company reviews it and provides an estimated price. If the customer agrees, we generate a shipping label, and the customer sends the device to our warehouse." }
+  previous: "If the customer agrees, we generate a shipping label, and the customer sends the device to our warehouse."
+  target: "When the device arrives, one of our technicians performs a detailed inspection."
+  expect: { category: [statement] }
+
+- id: shop-condition-differs-en
+  set: work
+  lang: en
+  tags: [system-description]
+  talk:
+    - { who: them, ago: 48, text: "Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops." }
+    - { who: them, ago: 34, text: "The idea is that customers can visit our website and submit a request to sell their old device. They need to provide information about the manufacturer, model, storage capacity, physical condition." }
+    - { who: them, ago: 32, text: "And any known defects." }
+    - { who: them, ago: 28, text: "They can also upload photographs of the device." }
+    - { who: them, ago: 21, text: "How would you represent this information in a relational database? Once the request is submitted." }
+    - { who: them, ago: 9, text: "Our company reviews it and provides an estimated price. If the customer agrees, we generate a shipping label, and the customer sends the device to our warehouse." }
+    - { who: them, ago: 3, text: "When the device arrives, one of our technicians performs a detailed inspection." }
+  previous: "When the device arrives, one of our technicians performs a detailed inspection."
+  target: "The actual condition may differ from what the customer originally described, so the final price may also be different."
+  expect: { category: [statement] }
+
+- id: shop-store-inquiry-en
+  set: work
+  lang: en
+  tags: [cut]
+  talk:
+    - { who: them, ago: 55, text: "Let's imagine we're building an e-commerce platform that specialises in buying, repairing, and rezelling used electronic devices, primarily smartphones, tablets, and laptops." }
+    - { who: them, ago: 42, text: "The idea is that customers can visit our website and submit a request to sell their old device. They need to provide information about the manufacturer, model, storage capacity, physical condition." }
+    - { who: them, ago: 39, text: "And any known defects." }
+    - { who: them, ago: 35, text: "They can also upload photographs of the device." }
+    - { who: them, ago: 28, text: "How would you represent this information in a relational database? Once the request is submitted." }
+    - { who: them, ago: 16, text: "Our company reviews it and provides an estimated price. If the customer agrees, we generate a shipping label, and the customer sends the device to our warehouse." }
+    - { who: them, ago: 3, text: "When the device arrives, one of our technicians performs a detailed inspection. The actual condition may differ from what the customer originally described, so the final price may also be different." }
+  previous: "The actual condition may differ from what the customer originally described, so the final price may also be different."
+  target: "Would you store the inquiry?"
+  expect: { category: [system_design] }
+
+- id: shop-accept-or-reject-en
+  set: work
+  lang: en
+  tags: [system-description]
+  talk:
+    - { who: them, ago: 51, text: "The idea is that customers can visit our website and submit a request to sell their old device. They need to provide information about the manufacturer, model, storage capacity, physical condition." }
+    - { who: them, ago: 48, text: "And any known defects." }
+    - { who: them, ago: 44, text: "They can also upload photographs of the device." }
+    - { who: them, ago: 37, text: "How would you represent this information in a relational database? Once the request is submitted." }
+    - { who: them, ago: 25, text: "Our company reviews it and provides an estimated price. If the customer agrees, we generate a shipping label, and the customer sends the device to our warehouse." }
+    - { who: them, ago: 12, text: "When the device arrives, one of our technicians performs a detailed inspection. The actual condition may differ from what the customer originally described, so the final price may also be different." }
+    - { who: them, ago: 3, text: "Would you store the initial estimated price and the final offer in the same entity, or would you separate them?" }
+  previous: "Would you store the initial estimated price and the final offer in the same entity, or would you separate them?"
+  target: "The customer can either accept or reject the final offer."
+  expect: { category: [statement] }
+
+- id: shop-money-transfer-en
+  set: work
+  lang: en
+  tags: [system-description]
+  talk:
+    - { who: them, ago: 55, text: "The idea is that customers can visit our website and submit a request to sell their old device. They need to provide information about the manufacturer, model, storage capacity, physical condition." }
+    - { who: them, ago: 52, text: "And any known defects." }
+    - { who: them, ago: 48, text: "They can also upload photographs of the device." }
+    - { who: them, ago: 41, text: "How would you represent this information in a relational database? Once the request is submitted." }
+    - { who: them, ago: 29, text: "Our company reviews it and provides an estimated price. If the customer agrees, we generate a shipping label, and the customer sends the device to our warehouse." }
+    - { who: them, ago: 16, text: "When the device arrives, one of our technicians performs a detailed inspection. The actual condition may differ from what the customer originally described, so the final price may also be different." }
+    - { who: them, ago: 3, text: "Would you store the initial estimated price and the final offer in the same entity, or would you separate them? The customer can either accept or reject the final offer." }
+  previous: "The customer can either accept or reject the final offer."
+  target: "If they accept it, we transfer the money to their bank account."
+  expect: { category: [statement] }
+
+- id: shop-return-device-en
+  set: work
+  lang: en
+  tags: [system-description]
+  talk:
+    - { who: them, ago: 55, text: "The idea is that customers can visit our website and submit a request to sell their old device. They need to provide information about the manufacturer, model, storage capacity, physical condition." }
+    - { who: them, ago: 53, text: "And any known defects." }
+    - { who: them, ago: 49, text: "They can also upload photographs of the device." }
+    - { who: them, ago: 43, text: "How would you represent this information in a relational database? Once the request is submitted." }
+    - { who: them, ago: 32, text: "Our company reviews it and provides an estimated price. If the customer agrees, we generate a shipping label, and the customer sends the device to our warehouse." }
+    - { who: them, ago: 20, text: "When the device arrives, one of our technicians performs a detailed inspection. The actual condition may differ from what the customer originally described, so the final price may also be different." }
+    - { who: them, ago: 8, text: "Would you store the initial estimated price and the final offer in the same entity, or would you separate them? The customer can either accept or reject the final offer." }
+    - { who: them, ago: 3, text: "If they accept it, we transfer the money to their bank account." }
+  previous: "If they accept it, we transfer the money to their bank account."
+  target: "If they reject it, we return the device."
+  expect: { category: [statement] }
+
+- id: shop-status-history-en
+  set: work
+  lang: en
+  tags: [system-description]
+  talk:
+    - { who: them, ago: 50, text: "How would you represent this information in a relational database? Once the request is submitted." }
+    - { who: them, ago: 38, text: "Our company reviews it and provides an estimated price. If the customer agrees, we generate a shipping label, and the customer sends the device to our warehouse." }
+    - { who: them, ago: 25, text: "When the device arrives, one of our technicians performs a detailed inspection. The actual condition may differ from what the customer originally described, so the final price may also be different." }
+    - { who: them, ago: 12, text: "Would you store the initial estimated price and the final offer in the same entity, or would you separate them? The customer can either accept or reject the final offer." }
+    - { who: them, ago: 3, text: "If they accept it, we transfer the money to their bank account. If they reject it, we return the device." }
+  previous: "If they reject it, we return the device."
+  target: "We also need to track the status of each request throughout the entire process and maintain a history of all status changes."
+  expect: { category: [statement] }
+
+- id: shop-many-devices-en
+  set: work
+  lang: en
+  tags: [system-description]
+  talk:
+    - { who: them, ago: 48, text: "Our company reviews it and provides an estimated price. If the customer agrees, we generate a shipping label, and the customer sends the device to our warehouse." }
+    - { who: them, ago: 35, text: "When the device arrives, one of our technicians performs a detailed inspection. The actual condition may differ from what the customer originally described, so the final price may also be different." }
+    - { who: them, ago: 22, text: "Would you store the initial estimated price and the final offer in the same entity, or would you separate them? The customer can either accept or reject the final offer." }
+    - { who: them, ago: 13, text: "If they accept it, we transfer the money to their bank account. If they reject it, we return the device." }
+    - { who: them, ago: 3, text: "We also need to track the status of each request throughout the entire process and maintain a history of all status changes." }
+  previous: "We also need to track the status of each request throughout the entire process and maintain a history of all status changes."
+  target: "Additionally, one customer can submit multiple devices, and each device can go through multiple inspections and receive several revised offers."
+  expect: { category: [statement] }
+
+- id: shop-postgresql-design-en
+  set: work
+  lang: en
+  tags: [monologue]
+  talk:
+    - { who: them, ago: 55, text: "Our company reviews it and provides an estimated price. If the customer agrees, we generate a shipping label, and the customer sends the device to our warehouse." }
+    - { who: them, ago: 42, text: "When the device arrives, one of our technicians performs a detailed inspection. The actual condition may differ from what the customer originally described, so the final price may also be different." }
+    - { who: them, ago: 30, text: "Would you store the initial estimated price and the final offer in the same entity, or would you separate them? The customer can either accept or reject the final offer." }
+    - { who: them, ago: 21, text: "If they accept it, we transfer the money to their bank account. If they reject it, we return the device." }
+    - { who: them, ago: 12, text: "We also need to track the status of each request throughout the entire process and maintain a history of all status changes." }
+    - { who: them, ago: 3, text: "Additionally, one customer can submit multiple devices, and each device can go through multiple inspections and receive several revised offers." }
+  previous: "Additionally, one customer can submit multiple devices, and each device can go through multiple inspections and receive several revised offers."
+  target: "Now, assuming we're using PostgreSQL, how would you design the database?"
+  expect: { category: [system_design] }
+
+- id: shop-entities-en
+  set: work
+  lang: en
+  tags: [follow-up]
+  talk:
+    - { who: them, ago: 51, text: "When the device arrives, one of our technicians performs a detailed inspection. The actual condition may differ from what the customer originally described, so the final price may also be different." }
+    - { who: them, ago: 38, text: "Would you store the initial estimated price and the final offer in the same entity, or would you separate them? The customer can either accept or reject the final offer." }
+    - { who: them, ago: 29, text: "If they accept it, we transfer the money to their bank account. If they reject it, we return the device." }
+    - { who: them, ago: 19, text: "We also need to track the status of each request throughout the entire process and maintain a history of all status changes." }
+    - { who: them, ago: 10, text: "Additionally, one customer can submit multiple devices, and each device can go through multiple inspections and receive several revised offers." }
+    - { who: them, ago: 3, text: "Now, assuming we're using PostgreSQL, how would you design the database schema for this system?" }
+  previous: "Now, assuming we're using PostgreSQL, how would you design the database schema for this system?"
+  target: "What entities would you create?"
+  expect: { category: [system_design] }
+
+- id: shop-relationship-en
+  set: work
+  lang: en
+  tags: [follow-up, short, cut]
+  talk:
+    - { who: them, ago: 53, text: "When the device arrives, one of our technicians performs a detailed inspection. The actual condition may differ from what the customer originally described, so the final price may also be different." }
+    - { who: them, ago: 40, text: "Would you store the initial estimated price and the final offer in the same entity, or would you separate them? The customer can either accept or reject the final offer." }
+    - { who: them, ago: 31, text: "If they accept it, we transfer the money to their bank account. If they reject it, we return the device." }
+    - { who: them, ago: 21, text: "We also need to track the status of each request throughout the entire process and maintain a history of all status changes." }
+    - { who: them, ago: 12, text: "Additionally, one customer can submit multiple devices, and each device can go through multiple inspections and receive several revised offers." }
+    - { who: them, ago: 3, text: "Now, assuming we're using PostgreSQL, how would you design the database schema for this system? What entities would you create?" }
+  previous: "What entities would you create?"
+  target: "What relationship?"
+  expect: { category: [system_design] }
+
+- id: shop-data-integrity-en
+  set: work
+  lang: en
+  tags: [several-questions]
+  talk:
+    - { who: them, ago: 55, text: "When the device arrives, one of our technicians performs a detailed inspection. The actual condition may differ from what the customer originally described, so the final price may also be different." }
+    - { who: them, ago: 42, text: "Would you store the initial estimated price and the final offer in the same entity, or would you separate them? The customer can either accept or reject the final offer." }
+    - { who: them, ago: 33, text: "If they accept it, we transfer the money to their bank account. If they reject it, we return the device." }
+    - { who: them, ago: 24, text: "We also need to track the status of each request throughout the entire process and maintain a history of all status changes." }
+    - { who: them, ago: 15, text: "Additionally, one customer can submit multiple devices, and each device can go through multiple inspections and receive several revised offers." }
+    - { who: them, ago: 6, text: "Now, assuming we're using PostgreSQL, how would you design the database schema for this system? What entities would you create?" }
+    - { who: them, ago: 3, text: "What relationships would exist between them?" }
+  previous: "What relationships would exist between them?"
+  target: "How would you ensure data integrity?"
+  expect: { category: [system_design] }
+
+- id: shop-duplicate-payments-en
+  set: work
+  lang: en
+  tags: [several-questions]
+  talk:
+    - { who: them, ago: 55, text: "When the device arrives, one of our technicians performs a detailed inspection. The actual condition may differ from what the customer originally described, so the final price may also be different." }
+    - { who: them, ago: 43, text: "Would you store the initial estimated price and the final offer in the same entity, or would you separate them? The customer can either accept or reject the final offer." }
+    - { who: them, ago: 34, text: "If they accept it, we transfer the money to their bank account. If they reject it, we return the device." }
+    - { who: them, ago: 25, text: "We also need to track the status of each request throughout the entire process and maintain a history of all status changes." }
+    - { who: them, ago: 17, text: "Additionally, one customer can submit multiple devices, and each device can go through multiple inspections and receive several revised offers." }
+    - { who: them, ago: 8, text: "Now, assuming we're using PostgreSQL, how would you design the database schema for this system? What entities would you create?" }
+    - { who: them, ago: 3, text: "What relationships would exist between them? How would you ensure data integrity?" }
+  previous: "How would you ensure data integrity?"
+  target: "And how would you prevent duplicate payments?"
+  expect: { category: [system_design] }

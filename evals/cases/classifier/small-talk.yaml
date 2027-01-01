@@ -1,0 +1,50 @@
+- id: small-talk-weekend-en
+  set: work
+  lang: en
+  target: "How was your weekend?"
+  expect: { category: [small_talk] }
+
+- id: small-talk-understood-ru
+  set: work
+  lang: ru
+  tags: [short]
+  talk:
+    - { who: you, ago: 3, text: "Мы перешли на микросервисы." }
+  target: "Отлично, понятно."
+  expect: { category: [small_talk] }
+
+- id: small-talk-thanks-ru
+  set: work
+  lang: ru
+  target: "Спасибо, очень интересный ответ."
+  expect: { category: [small_talk] }
+
+- id: small-talk-okay-en
+  set: work
+  lang: en
+  tags: [short]
+  talk:
+    - { who: them, ago: 4, text: "Do you know Kafka?" }
+    - { who: you, ago: 3, text: "Yes." }
+  previous: "Do you know Kafka?"
+  target: "Okay."
+  expect: { category: [small_talk] }
+
+- id: small-talk-i-see-en
+  set: work
+  lang: en
+  tags: [short, in-prompt]
+  talk:
+    - { who: them, ago: 5, text: "How would you store the orders?" }
+    - { who: you, ago: 3, text: "In one table." }
+  previous: "How would you store the orders?"
+  target: "I see."
+  expect: { category: [small_talk] }
+
+- id: small-talk-makes-sense-en
+  set: control
+  lang: en
+  talk:
+    - { who: you, ago: 3, text: "I would use a queue." }
+  target: "Okay, that makes sense."
+  expect: { category: [small_talk] }

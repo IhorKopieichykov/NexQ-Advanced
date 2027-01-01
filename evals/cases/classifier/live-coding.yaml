@@ -1,0 +1,77 @@
+- id: coding-reverse-linked-list-en
+  set: work
+  lang: en
+  tags: [request]
+  target: "Write a function that reverses a linked list."
+  expect: { category: [live_coding] }
+
+- id: coding-two-numbers-en
+  set: work
+  lang: en
+  tags: [request]
+  talk:
+    - { who: them, ago: 3, text: "You get an array of numbers and a target." }
+  previous: "You get an array of numbers and a target."
+  target: "Return the indexes of the two numbers that add up to it."
+  expect: { category: [live_coding] }
+
+- id: coding-time-complexity-en
+  set: work
+  lang: en
+  tags: [follow-up]
+  talk:
+    - { who: them, ago: 6, text: "Write a function that finds duplicates in a list." }
+    - { who: you, ago: 3, text: "I will use a set." }
+  previous: "Write a function that finds duplicates in a list."
+  target: "What is the time complexity?"
+  expect: { category: [live_coding] }
+
+- id: coding-improve-en
+  set: work
+  lang: en
+  tags: [follow-up]
+  talk:
+    - { who: them, ago: 8, text: "Please read the task on the screen and start." }
+    - { who: you, ago: 3, text: "Okay, I will use two loops and check every pair." }
+  previous: "Please read the task on the screen and start."
+  target: "How would you improve it?"
+  expect: { category: [live_coding] }
+
+- id: coding-second-loop-en
+  set: work
+  lang: en
+  tags: [follow-up]
+  talk:
+    - { who: them, ago: 8, text: "Please read the task on the screen and start." }
+    - { who: you, ago: 3, text: "Okay, I will use two loops and check every pair." }
+  previous: "Please read the task on the screen and start."
+  target: "Why did you start the second loop from i plus one?"
+  expect: { category: [live_coding] }
+
+- id: coding-memory-ru
+  set: work
+  lang: ru
+  tags: [follow-up]
+  talk:
+    - { who: them, ago: 8, text: "Please read the task on the screen and start." }
+    - { who: you, ago: 3, text: "Okay, I will use two loops and check every pair." }
+  previous: "Please read the task on the screen and start."
+  target: "А какая сложность по памяти?"
+  expect: { category: [live_coding] }
+
+- id: coding-palindrome-uk
+  set: control
+  lang: uk
+  tags: [request]
+  target: "Напишіть функцію, яка перевіряє, чи є рядок паліндромом."
+  expect: { category: [live_coding] }
+
+- id: coding-wrong-result-en
+  set: control
+  lang: en
+  tags: [follow-up]
+  talk:
+    - { who: them, ago: 3, text: "Look at this function, it returns the wrong result." }
+  previous: "Look at this function, it returns the wrong result."
+  target: "How would you fix it?"
+  expect: { category: [live_coding] }

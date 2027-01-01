@@ -1,0 +1,84 @@
+- id: design-short-links-cut-ru
+  set: work
+  lang: ru
+  tags: [cut, short]
+  talk:
+    - { who: them, ago: 3, text: "Как бы вы спроектировали сервис." }
+  previous: "Как бы вы спроектировали сервис."
+  target: "Коротких ссылок?"
+  expect: { category: [system_design], continues: true }
+
+- id: design-nearest-driver-en
+  set: work
+  lang: en
+  tags: [system-description]
+  talk:
+    - { who: them, ago: 8, text: "Imagine a taxi application for a big city. Drivers send their position every three seconds." }
+    - { who: them, ago: 3, text: "If a driver goes offline, the ride goes to another driver." }
+  previous: "If a driver goes offline, the ride goes to another driver."
+  target: "How would you find the nearest driver?"
+  expect: { category: [system_design] }
+
+- id: design-index-memory-en
+  set: work
+  lang: en
+  tags: [follow-up]
+  talk:
+    - { who: them, ago: 6, text: "How would you find the nearest driver?" }
+    - { who: you, ago: 3, text: "I would use a geo index." }
+  previous: "How would you find the nearest driver?"
+  target: "And what if this index does not fit in memory?"
+  expect: { category: [system_design] }
+
+- id: design-shop-tables-ru
+  set: work
+  lang: ru
+  tags: [system-description]
+  talk:
+    - { who: them, ago: 3, text: "Представьте интернет-магазин с миллионом товаров. Нужно хранить историю изменения цен." }
+  previous: "Нужно хранить историю изменения цен."
+  target: "Какие таблицы вы бы создали?"
+  expect: { category: [system_design] }
+
+- id: followup-performance-en
+  set: work
+  lang: en
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 5, text: "How would you store the orders?" }
+    - { who: you, ago: 3, text: "In one table." }
+  previous: "How would you store the orders?"
+  target: "What about performance?"
+  expect: { category: [technical_experience, technical_knowledge, system_design] }
+
+- id: design-authentication-cut-en
+  set: work
+  lang: en
+  tags: [cut]
+  talk:
+    - { who: them, ago: 3, text: "Can you explain how you would." }
+  previous: "Can you explain how you would."
+  target: "implement authentication in this application?"
+  expect: { category: [technical_experience, technical_knowledge, system_design], continues: true }
+
+- id: design-food-services-en
+  set: control
+  lang: en
+  tags: [system-description]
+  talk:
+    - { who: them, ago: 8, text: "Let's design a food delivery service." }
+    - { who: them, ago: 3, text: "When the courier is late, the customer gets a discount." }
+  previous: "When the courier is late, the customer gets a discount."
+  target: "Which services would you split it into?"
+  expect: { category: [system_design] }
+
+- id: design-why-not-one-service-en
+  set: control
+  lang: en
+  tags: [follow-up]
+  talk:
+    - { who: them, ago: 6, text: "Which services would you split it into?" }
+    - { who: you, ago: 3, text: "Orders, couriers and payments." }
+  previous: "Which services would you split it into?"
+  target: "Why not one service?"
+  expect: { category: [system_design] }

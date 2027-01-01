@@ -1,0 +1,170 @@
+- id: hr-salary-after-design-en
+  set: work
+  lang: en
+  tags: [topic-change]
+  talk:
+    - { who: them, ago: 3, text: "How would you ensure data integrity? And how would you prevent duplicate payments if the payment service retries a request?" }
+  previous: "And how would you prevent duplicate payments if the payment service retries a request?"
+  target: "And what is your salary expectations after all?"
+  expect: { category: [hr_behavioral] }
+
+- id: hr-relocation-en
+  set: work
+  lang: en
+  target: "Would you consider relocating to Berlin?"
+  expect: { category: [hr_behavioral] }
+
+- id: hr-leaving-last-company-en
+  set: work
+  lang: en
+  target: "Why did you leave your last company?"
+  expect: { category: [hr_behavioral] }
+
+- id: hr-questions-for-us-en
+  set: work
+  lang: en
+  tags: [in-prompt]
+  target: "Do you have any questions for us?"
+  expect: { category: [hr_behavioral] }
+
+- id: hr-salary-en
+  set: work
+  lang: en
+  target: "What are your salary expectations?"
+  expect: { category: [hr_behavioral] }
+
+- id: hr-start-date-en
+  set: work
+  lang: en
+  target: "When would you be able to start?"
+  expect: { category: [hr_behavioral] }
+
+- id: hr-why-us-ru
+  set: work
+  lang: ru
+  target: "Почему вы хотите работать именно у нас?"
+  expect: { category: [hr_behavioral] }
+
+- id: hr-salary-ru
+  set: work
+  lang: ru
+  target: "Какие у вас зарплатные ожидания?"
+  expect: { category: [hr_behavioral] }
+
+- id: hr-salary-uk
+  set: work
+  lang: uk
+  target: "Які у вас очікування щодо зарплати?"
+  expect: { category: [hr_behavioral] }
+
+- id: hr-disagreed-with-manager-en
+  set: work
+  lang: en
+  tags: [request]
+  target: "Tell me about a time you disagreed with your manager."
+  expect: { category: [hr_behavioral] }
+
+- id: hr-office-three-days-en
+  set: work
+  lang: en
+  target: "Are you fine working from the office three days a week?"
+  expect: { category: [hr_behavioral] }
+
+- id: hr-weak-sides-ru
+  set: work
+  lang: ru
+  tags: [request]
+  target: "Назовите ваши слабые стороны."
+  expect: { category: [hr_behavioral] }
+
+- id: hr-about-company-uk
+  set: work
+  lang: uk
+  target: "Що ви знаєте про нашу компанію?"
+  expect: { category: [hr_behavioral] }
+
+- id: hr-start-date-uk
+  set: work
+  lang: uk
+  target: "Коли ви зможете вийти на роботу?"
+  expect: { category: [hr_behavioral] }
+
+- id: hr-about-yourself-en
+  set: work
+  lang: en
+  tags: [request]
+  target: "So, tell me a little bit about yourself."
+  expect: { category: [hr_behavioral] }
+
+- id: followup-and-en
+  set: work
+  lang: en
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 5, text: "What are your strengths?" }
+    - { who: you, ago: 3, text: "I learn fast." }
+  previous: "What are your strengths?"
+  target: "And?"
+  expect: { category: [hr_behavioral, technical_experience] }
+
+- id: followup-such-as-en
+  set: work
+  lang: en
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 5, text: "What are your strengths?" }
+    - { who: you, ago: 3, text: "I learn fast." }
+  previous: "What are your strengths?"
+  target: "Such as?"
+  expect: { category: [hr_behavioral, technical_experience] }
+
+- id: followup-for-example-en
+  set: work
+  lang: en
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 5, text: "What are your strengths?" }
+    - { who: you, ago: 3, text: "I learn fast." }
+  previous: "What are your strengths?"
+  target: "For example?"
+  expect: { category: [hr_behavioral, technical_experience] }
+
+- id: followup-for-example-ru
+  set: work
+  lang: ru
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 5, text: "What are your strengths?" }
+    - { who: you, ago: 3, text: "I learn fast." }
+  previous: "What are your strengths?"
+  target: "Например?"
+  expect: { category: [hr_behavioral, technical_experience] }
+
+- id: followup-meaning-uk
+  set: work
+  lang: uk
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 5, text: "What are your strengths?" }
+    - { who: you, ago: 3, text: "I learn fast." }
+  previous: "What are your strengths?"
+  target: "Тобто?"
+  expect: { category: [hr_behavioral, technical_experience] }
+
+- id: hr-five-years-ru
+  set: control
+  lang: ru
+  target: "Где вы видите себя через пять лет?"
+  expect: { category: [hr_behavioral] }
+
+- id: hr-remote-time-zone-ru
+  set: control
+  lang: ru
+  target: "Вы готовы работать удалённо из другого часового пояса?"
+  expect: { category: [hr_behavioral] }
+
+- id: hr-team-conflicts-uk
+  set: control
+  lang: uk
+  target: "Як ви вирішуєте конфлікти в команді?"
+  expect: { category: [hr_behavioral] }

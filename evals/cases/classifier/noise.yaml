@@ -1,0 +1,131 @@
+- id: noise-uh-huh-en
+  set: work
+  lang: en
+  tags: [short]
+  talk:
+    - { who: them, ago: 5, text: "What are your strengths?" }
+    - { who: you, ago: 3, text: "I learn fast." }
+  previous: "What are your strengths?"
+  target: "Uh-huh."
+  expect: { category: [noise] }
+
+- id: noise-ah-en
+  set: work
+  lang: en
+  tags: [short]
+  talk:
+    - { who: them, ago: 5, text: "What are your strengths?" }
+    - { who: you, ago: 3, text: "I learn fast." }
+  previous: "What are your strengths?"
+  target: "Ah."
+  expect: { category: [noise] }
+
+- id: noise-wow-en
+  set: work
+  lang: en
+  tags: [short]
+  talk:
+    - { who: them, ago: 5, text: "What are your strengths?" }
+    - { who: you, ago: 3, text: "I learn fast." }
+  previous: "What are your strengths?"
+  target: "Wow!"
+  expect: { category: [noise] }
+
+- id: noise-ouch-en
+  set: work
+  lang: en
+  tags: [short]
+  talk:
+    - { who: them, ago: 5, text: "What are your strengths?" }
+    - { who: you, ago: 3, text: "I learn fast." }
+  previous: "What are your strengths?"
+  target: "Ouch."
+  expect: { category: [noise] }
+
+- id: noise-hehe-en
+  set: work
+  lang: en
+  tags: [short]
+  talk:
+    - { who: them, ago: 5, text: "What are your strengths?" }
+    - { who: you, ago: 3, text: "I learn fast." }
+  previous: "What are your strengths?"
+  target: "Hehe."
+  expect: { category: [noise] }
+
+- id: noise-second-en
+  set: work
+  lang: en
+  tags: [short, number]
+  talk:
+    - { who: them, ago: 5, text: "What are your strengths?" }
+    - { who: you, ago: 3, text: "I learn fast." }
+  previous: "What are your strengths?"
+  target: "Second."
+  expect: { category: [noise] }
+
+- id: noise-letter-b-en
+  set: work
+  lang: en
+  tags: [short]
+  talk:
+    - { who: them, ago: 5, text: "What are your strengths?" }
+    - { who: you, ago: 3, text: "I learn fast." }
+  previous: "What are your strengths?"
+  target: "B."
+  expect: { category: [noise] }
+
+- id: noise-aga-ru
+  set: work
+  lang: ru
+  tags: [short]
+  talk:
+    - { who: them, ago: 5, text: "What are your strengths?" }
+    - { who: you, ago: 3, text: "I learn fast." }
+  previous: "What are your strengths?"
+  target: "Ага."
+  expect: { category: [noise] }
+
+- id: noise-hesitation-ru
+  set: work
+  lang: ru
+  tags: [short]
+  talk:
+    - { who: them, ago: 5, text: "What are your strengths?" }
+    - { who: you, ago: 3, text: "I learn fast." }
+  previous: "What are your strengths?"
+  target: "Эм..."
+  expect: { category: [noise] }
+
+- id: noise-mmm-ru
+  set: work
+  lang: ru
+  tags: [short]
+  talk:
+    - { who: them, ago: 5, text: "What are your strengths?" }
+    - { who: you, ago: 3, text: "I learn fast." }
+  previous: "What are your strengths?"
+  target: "Ммм."
+  expect: { category: [noise] }
+
+- id: noise-ogo-ru
+  set: work
+  lang: ru
+  tags: [short]
+  talk:
+    - { who: them, ago: 5, text: "What are your strengths?" }
+    - { who: you, ago: 3, text: "I learn fast." }
+  previous: "What are your strengths?"
+  target: "Ого!"
+  expect: { category: [noise] }
+
+- id: noise-tak-uk
+  set: work
+  lang: uk
+  tags: [short]
+  talk:
+    - { who: them, ago: 5, text: "What are your strengths?" }
+    - { who: you, ago: 3, text: "I learn fast." }
+  previous: "What are your strengths?"
+  target: "Так."
+  expect: { category: [noise] }

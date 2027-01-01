@@ -1,0 +1,172 @@
+- id: experience-hardest-bug-en
+  set: work
+  lang: en
+  tags: [request]
+  target: "I'd love to hear about the hardest bug you fixed."
+  expect: { category: [technical_experience] }
+
+- id: experience-go-and-salary-en
+  set: work
+  lang: en
+  tags: [two-parts]
+  target: "What salary do you expect, and how well do you know Go?"
+  expect: { category: [technical_experience] }
+
+- id: experience-last-project-ru
+  set: work
+  lang: ru
+  tags: [request]
+  target: "Расскажите о вашем последнем проекте."
+  expect: { category: [technical_experience] }
+
+- id: followup-kafka-compared-ru
+  set: work
+  lang: ru
+  tags: [follow-up]
+  talk:
+    - { who: them, ago: 5, text: "Вы работали с Kafka?" }
+    - { who: you, ago: 3, text: "Да, два года." }
+  previous: "Вы работали с Kafka?"
+  target: "А с чем сравнивали?"
+  expect: { category: [technical_experience] }
+
+- id: experience-docker-ru
+  set: work
+  lang: ru
+  tags: [topic-change]
+  talk:
+    - { who: them, ago: 3, text: "Что такое индекс в базе данных?" }
+  previous: "Что такое индекс в базе данных?"
+  target: "Какой у вас опыт с Docker?"
+  expect: { category: [technical_experience] }
+
+- id: experience-previous-job-uk
+  set: work
+  lang: uk
+  tags: [request]
+  target: "Розкажіть, чим ви займалися на попередній роботі."
+  expect: { category: [technical_experience] }
+
+- id: experience-patterns-cut-uk
+  set: work
+  lang: uk
+  tags: [cut]
+  talk:
+    - { who: them, ago: 3, text: "Які патерни ви використовували." }
+  previous: "Які патерни ви використовували."
+  target: "У своєму останньому проєкті?"
+  expect: { category: [technical_experience], continues: true }
+
+- id: experience-queries-cut-uk
+  set: work
+  lang: uk
+  tags: [cut]
+  talk:
+    - { who: them, ago: 3, text: "Як ви оптимізували запити." }
+  previous: "Як ви оптимізували запити."
+  target: "До бази даних під навантаженням?"
+  expect: { category: [technical_experience, technical_knowledge], continues: true }
+
+- id: experience-kafka-en
+  set: work
+  lang: en
+  target: "Have you worked with Kafka?"
+  expect: { category: [technical_experience] }
+
+- id: experience-proud-project-ru
+  set: work
+  lang: ru
+  target: "Каким проектом вы больше всего гордитесь и почему?"
+  expect: { category: [technical_experience] }
+
+- id: followup-why-databases-en
+  set: work
+  lang: en
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 6, text: "Have you worked with databases?" }
+    - { who: you, ago: 3, text: "Yes, I prefer PostgreSQL to MongoDB." }
+  previous: "Have you worked with databases?"
+  target: "Why?"
+  expect: { category: [technical_experience, technical_knowledge, system_design] }
+
+- id: followup-how-kafka-en
+  set: work
+  lang: en
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 7, text: "Do you know Kafka?" }
+    - { who: you, ago: 3, text: "Yes, I used it for two years." }
+  previous: "Do you know Kafka?"
+  target: "How?"
+  expect: { category: [technical_experience, technical_knowledge, system_design] }
+
+- id: followup-and-postgresql-en
+  set: work
+  lang: en
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 6, text: "Have you worked with MySQL?" }
+    - { who: you, ago: 3, text: "Yes, for three years." }
+  previous: "Have you worked with MySQL?"
+  target: "And PostgreSQL?"
+  expect: { category: [technical_experience, technical_knowledge, system_design] }
+
+- id: followup-in-production-en
+  set: work
+  lang: en
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 6, text: "How do you run migrations?" }
+    - { who: you, ago: 3, text: "Locally with a script." }
+  previous: "How do you run migrations?"
+  target: "And in production?"
+  expect: { category: [technical_experience, technical_knowledge, system_design] }
+
+- id: followup-why-rabbitmq-uk
+  set: work
+  lang: uk
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 6, text: "Ви працювали з Kafka?" }
+    - { who: you, ago: 3, text: "Так, але ми перейшли на RabbitMQ." }
+  previous: "Ви працювали з Kafka?"
+  target: "А чому?"
+  expect: { category: [technical_experience, technical_knowledge, system_design] }
+
+- id: followup-how-optimized-uk
+  set: work
+  lang: uk
+  tags: [follow-up, short]
+  talk:
+    - { who: them, ago: 6, text: "Чи оптимізували ви базу даних?" }
+    - { who: you, ago: 3, text: "Так, запити стали швидшими." }
+  previous: "Чи оптимізували ви базу даних?"
+  target: "Як саме?"
+  expect: { category: [technical_experience, technical_knowledge, system_design] }
+
+- id: experience-under-pressure-cut-en
+  set: control
+  lang: en
+  tags: [cut]
+  talk:
+    - { who: them, ago: 3, text: "Could you tell me about a project." }
+  previous: "Could you tell me about a project."
+  target: "Where you had to work under pressure?"
+  expect: { category: [technical_experience, hr_behavioral], continues: true }
+
+- id: experience-dependencies-cut-ru
+  set: control
+  lang: ru
+  tags: [cut]
+  talk:
+    - { who: them, ago: 3, text: "Расскажите, как вы тестировали." }
+  previous: "Расскажите, как вы тестировали."
+  target: "Сервисы с внешними зависимостями?"
+  expect: { category: [technical_experience, technical_knowledge], continues: true }
+
+- id: experience-databases-ru
+  set: control
+  lang: ru
+  target: "С какими базами данных вы работали?"
+  expect: { category: [technical_experience] }

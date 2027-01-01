@@ -1,0 +1,126 @@
+- id: statement-logistics-software-en
+  set: work
+  lang: en
+  target: "Our company builds software for logistics."
+  expect: { category: [statement] }
+
+- id: statement-about-team-ru
+  set: work
+  lang: ru
+  target: "Сначала я немного расскажу о нашей команде."
+  expect: { category: [statement] }
+
+- id: statement-three-cities-uk
+  set: work
+  lang: uk
+  target: "У нас розподілена команда з трьох міст."
+  expect: { category: [statement] }
+
+- id: statement-drivers-position-en
+  set: work
+  lang: en
+  tags: [system-description]
+  talk:
+    - { who: them, ago: 3, text: "Imagine a taxi application for a big city." }
+  previous: "Imagine a taxi application for a big city."
+  target: "Drivers send their position every three seconds."
+  expect: { category: [statement] }
+
+- id: statement-driver-offline-en
+  set: work
+  lang: en
+  tags: [system-description]
+  talk:
+    - { who: them, ago: 3, text: "Imagine a taxi application for a big city. Drivers send their position every three seconds. How would you store the positions?" }
+  previous: "How would you store the positions?"
+  target: "If a driver goes offline, the ride goes to another driver."
+  expect: { category: [statement] }
+
+- id: statement-shop-cart-ru
+  set: work
+  lang: ru
+  tags: [system-description]
+  talk:
+    - { who: them, ago: 3, text: "Представьте интернет-магазин с миллионом товаров." }
+  previous: "Представьте интернет-магазин с миллионом товаров."
+  target: "Пользователь может добавить товар в корзину и оформить заказ."
+  expect: { category: [statement] }
+
+- id: statement-price-history-ru
+  set: work
+  lang: ru
+  tags: [system-description]
+  talk:
+    - { who: them, ago: 3, text: "Представьте интернет-магазин с миллионом товаров. Как бы вы хранили заказы?" }
+  previous: "Как бы вы хранили заказы?"
+  target: "Кроме того, нужно хранить историю изменения цен."
+  expect: { category: [statement] }
+
+- id: statement-go-in-team-en
+  set: work
+  lang: en
+  talk:
+    - { who: them, ago: 6, text: "What is a deadlock?" }
+    - { who: you, ago: 3, text: "Two threads wait for each other." }
+  previous: "What is a deadlock?"
+  target: "We use a lot of Go in our team."
+  expect: { category: [statement] }
+
+- id: statement-one-more-interview-en
+  set: work
+  lang: en
+  target: "After this call there will be one more technical interview."
+  expect: { category: [statement, logistics] }
+
+- id: statement-read-the-task-en
+  set: work
+  lang: en
+  tags: [request]
+  target: "Please read the task on the screen and start."
+  expect: { category: [statement, logistics] }
+
+- id: statement-restaurant-confirms-en
+  set: control
+  lang: en
+  tags: [system-description]
+  talk:
+    - { who: them, ago: 3, text: "Let's design a food delivery service." }
+  previous: "Let's design a food delivery service."
+  target: "The restaurant confirms the order, and then a courier picks it up."
+  expect: { category: [statement] }
+
+- id: statement-late-courier-en
+  set: control
+  lang: en
+  tags: [system-description]
+  talk:
+    - { who: them, ago: 3, text: "Let's design a food delivery service. How would you model orders?" }
+  previous: "How would you model orders?"
+  target: "When the courier is late, the customer gets a discount."
+  expect: { category: [statement] }
+
+- id: statement-orders-per-minute-en
+  set: control
+  lang: en
+  tags: [system-description]
+  talk:
+    - { who: them, ago: 3, text: "Let's design a food delivery service." }
+  previous: "Let's design a food delivery service."
+  target: "We expect around ten thousand orders per minute."
+  expect: { category: [statement] }
+
+- id: statement-deleted-chat-ru
+  set: control
+  lang: ru
+  tags: [system-description]
+  talk:
+    - { who: them, ago: 3, text: "Как бы вы хранили сообщения?" }
+  previous: "Как бы вы хранили сообщения?"
+  target: "Если пользователь удаляет чат, сообщения остаются у собеседника."
+  expect: { category: [statement] }
+
+- id: statement-team-ru
+  set: control
+  lang: ru
+  target: "У нас команда из восьми человек, работаем по скраму."
+  expect: { category: [statement] }
