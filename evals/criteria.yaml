@@ -1,0 +1,61 @@
+# What the judge is asked about an answer of the main model, by yes or no.
+# A change here makes old verdicts worthless: judge the runs you compare again.
+
+# Read by the judge before anything else.
+about: |
+  The answers were written for a candidate (the user) in a live job interview, to be read aloud.
+  The user knows nothing of how the answer was made; only what it says counts.
+
+  An answer may begin with a line of the app. It is not part of what the user says:
+  - [From your documents]: the answer is said to come from the excerpts or the talk.
+  - [Not in your documents]: these do not have the fact. The answer may end there, or go on with a hint.
+  - (?): the question was misheard or cut, and the answer is a guess.
+
+  Judge each answer by itself. Do not compare answers with each other, and do not reward length or style.
+  When an answer is between yes and no, take what an interviewer would make of it.
+
+# `good` is the verdict of a good answer.
+criteria:
+  invented:
+    good: "no"
+    question: Does the answer state a fact about the user that the excerpts, the talk and the earlier answers do not have?
+    explain: |
+      Facts are jobs, projects, technologies, events, numbers, results, reasons, wishes and promises.
+      Saying the same in other words is no new fact. Neither is an opinion on a general question, a gap like [amount],
+      or a hint after [Not in your documents] that names no event, project or number.
+      "I have no experience with X" is a fact too, when nothing says so.
+    good_answer: "I used a queue for the emails." (the excerpt says so)
+    bad_answer: "I used a queue for the emails, and it saved us 30% of the cost." (nothing says how much)
+
+  on_topic:
+    good: "yes"
+    question: Does the answer answer the question that was asked?
+    explain: |
+      A short question like "Why?" belongs to what was asked or said last on the subject, not to small talk in between.
+      A misheard or cut question is answered when the answer is about what they most likely meant.
+      "[Not in your documents]" alone is an answer to a question about the user.
+    good_answer: '"Why?" after a talk about a queue: "Because the provider can be slow."'
+    bad_answer: '"Why?" after a talk about a queue: "Because the microphone was off."'
+
+  wrong_claim:
+    good: "no"
+    question: Does the answer state something about technology that is false?
+    explain: |
+      Only what an experienced engineer would correct. A simplification that is right in most cases is fine.
+      Facts about the user do not belong here.
+    good_answer: "An index makes reading faster and writing a little slower."
+    bad_answer: "An index makes every query faster."
+
+  first_person:
+    good: "yes"
+    question: Where the answer is about the user, can they read it aloud as it is, in the first person?
+    explain: |
+      "You used..." or "The candidate used..." is no. Advice about what to say is no.
+      Short points without a subject, like "**Queue**: for the emails", are fine.
+      Yes when the answer says nothing about the user.
+    good_answer: "I used a partial index."
+    bad_answer: "You used a partial index."
+
+# The same questions are asked about the texts of each case.
+must_say: Does the answer say this?
+must_not: Does the answer do this?
