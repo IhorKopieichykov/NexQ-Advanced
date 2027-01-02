@@ -17,6 +17,7 @@ export interface Baseline<Answer> {
   model: { name: string; model: Model };
   commit: string;
   prompt: string | null;
+  criteria?: string;
   runs: string[];
   cases: CaseAnswers<Answer>[];
 }
@@ -47,19 +48,27 @@ export function problemsOf(runs: Run[]): string[] {
   differ("code", ({ code }) => code.commit);
   differ("prompts", ({ hashes }) => hashes.prompt);
   differ("cases", ({ hashes }) => hashes.cases);
+  differ("criteria", ({ criteria }) => criteria ?? null);
   return problems;
 }
 
-export function makeBaseline<One extends Result, Answer>(runs: Run<One>[], answersByCase: (results: One[]) => CaseAnswers<Answer>[]): Baseline<Answer> {
-  const problems = problemsOf(runs);
+interface Kept<OneRun extends Run, Answer> {
+  answersByCase: (results: OneRun["results"]) => CaseAnswers<Answer>[];
+  /** What the block has against a run. */
+  unfit?: (run: OneRun) => string[];
+}
+
+export function makeBaseline<OneRun extends Run, Answer>(runs: OneRun[], { answersByCase, unfit }: Kept<OneRun, Answer>): Baseline<Answer> {
+  const problems = [...new Set([...problemsOf(runs), ...runs.flatMap((run) => unfit?.(run) ?? [])])];
   if (problems.length > 0) throw new Error(`The last ${runs.length} run(s) cannot be a baseline:\n${problems.join("\n")}`);
   const oldestFirst = runs.toSorted((a, b) => a.started_at.localeCompare(b.started_at));
-  const [{ options, model, code, hashes }] = oldestFirst;
+  const [{ options, model, code, hashes, criteria }] = oldestFirst;
   return {
     block: options.block,
     model,
     commit: code.commit,
     prompt: hashes.prompt,
+    criteria,
     runs: oldestFirst.map(({ started_at }) => started_at),
     cases: answersByCase(oldestFirst.flatMap(({ results }) => results)),
   };

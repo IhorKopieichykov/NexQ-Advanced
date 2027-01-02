@@ -13,5 +13,9 @@ export interface Block<OneRun extends Run, Answer> {
   /** What a baseline keeps of the replies. */
   answersByCase: (results: OneRun["results"]) => CaseAnswers<Answer>[];
   describeComparison: (baseline: Baseline<Answer>, run: OneRun) => string;
+  /** What keeps a run from being a baseline. */
+  unfit?: (run: OneRun) => string[];
   runsInBaseline: number;
+  /** How often every case is asked unless the command says so. */
+  repeat: number;
 }

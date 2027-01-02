@@ -6,6 +6,7 @@
 # The model of each block, unless --model names another one.
 use:
   classifier: qwen-local
+  answers: qwen-local
 
 models:
   qwen-local:

@@ -39,7 +39,7 @@ describe("compare", () => {
 describe("describeComparison", () => {
   it("names the work cases and only counts the control ones", () => {
     const secret = { id: "hidden-case", set: "control", target: "Hidden words?" } as const;
-    const baseline = makeBaseline([aRun({ results: [aResult(), aResult(secret)] })], answersByCase);
+    const baseline = makeBaseline([aRun({ results: [aResult(), aResult(secret)] })], { answersByCase });
     const text = describeComparison(baseline, aRun({ results: [aResult(missed), aResult({ ...secret, ...missed })] }));
     expect(text).toContain('- a, "How?": right -> missed (statement, continues: false)');
     expect(text).toContain("| Broken | 1 | 1 |");

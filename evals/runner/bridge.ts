@@ -1,6 +1,9 @@
 import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import type { Markers } from "../checks/marker.ts";
+import type { AnswerCase, Excerpt } from "./answers/cases.ts";
+import type { Answered } from "./answers/run.ts";
 import type { ClassifierCase } from "./classifier/cases.ts";
 import type { Model } from "./models.ts";
 
@@ -16,6 +19,7 @@ export interface AppInfo {
   /** For a question the classifier said nothing about. */
   no_category: AnswerRules;
   classifier: { window_seconds: number; timeout_seconds: number };
+  answers: { max_tokens: number; time_limit_ms: number; markers: Markers };
 }
 
 export interface Classification {
@@ -89,6 +93,11 @@ export class Bridge {
   classify(model: Model, one: Pick<ClassifierCase, "talk" | "previous" | "target">): Promise<Classification> {
     const { talk, previous, target } = one;
     return this.#ask("classify", { model, case: { talk, previous, target } }) as Promise<Classification>;
+  }
+
+  answer(model: Model, one: Omit<AnswerCase, "excerpts"> & { excerpts: Excerpt[] }): Promise<Answered> {
+    const { category, talk, question, excerpts, earlier_answers } = one;
+    return this.#ask("answer", { model, case: { category, talk, question, excerpts, earlier_answers } }) as Promise<Answered>;
   }
 
   async close(): Promise<void> {

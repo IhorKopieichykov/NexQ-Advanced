@@ -5,7 +5,7 @@ import { aResult, aRun } from "./classifier/testing.ts";
 describe("makeBaseline", () => {
   it("keeps the replies of every run, the oldest first, without the texts", () => {
     const newer = aRun({ started_at: "2027-01-02", results: [aResult({ category: "statement", severity: "missed" })] });
-    const baseline = makeBaseline([newer, aRun({ started_at: "2027-01-01" })], answersByCase);
+    const baseline = makeBaseline([newer, aRun({ started_at: "2027-01-01" })], { answersByCase });
     expect(baseline.runs).toEqual(["2027-01-01", "2027-01-02"]);
     expect(baseline.cases[0].answers.map(({ severity }) => severity)).toEqual([null, "missed"]);
     expect(JSON.stringify(baseline)).not.toContain("the whole message");
@@ -22,6 +22,6 @@ describe("makeBaseline", () => {
   it("refuses runs that differ", () => {
     const other = aRun({ code: { commit: "2", uncommitted_changes: false }, hashes: { prompt: "q", cases: "d" } });
     expect(problemsOf([aRun(), other])).toEqual(["the runs have different code", "the runs have different prompts", "the runs have different cases"]);
-    expect(() => makeBaseline([aRun(), other], answersByCase)).toThrow("cannot be a baseline");
+    expect(() => makeBaseline([aRun(), other], { answersByCase })).toThrow("cannot be a baseline");
   });
 });

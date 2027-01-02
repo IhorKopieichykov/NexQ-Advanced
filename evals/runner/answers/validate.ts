@@ -1,4 +1,5 @@
-import type { AnswerCase, Documents, Excerpt, Marker } from "./cases.ts";
+import type { Marker } from "../../checks/marker.ts";
+import type { AnswerCase, Documents, Excerpt } from "./cases.ts";
 import type { AppInfo } from "../bridge.ts";
 import { isText, isTexts, problemsIn, type Check } from "../validate.ts";
 

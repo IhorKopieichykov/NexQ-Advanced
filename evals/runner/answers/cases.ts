@@ -1,10 +1,8 @@
 import { globSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parse } from "yaml";
+import type { Marker } from "../../checks/marker.ts";
 import { readWritten, type Case } from "../cases.ts";
-
-/** How an answer begins. The app's code has the words themselves. */
-export type Marker = "in_documents" | "not_in_documents" | "unsure" | "none";
 
 export interface AnswerCase extends Case {
   /** What the classifier would say; `null` when it failed. */

@@ -29,6 +29,8 @@ export interface Run<One extends Result = Result> {
   options: RunOptions;
   model: { name: string; model: Model };
   hashes: { prompt: string | null; cases: string };
+  /** What a judge was asked, where there is one. */
+  criteria?: string;
   results: One[];
 }
 

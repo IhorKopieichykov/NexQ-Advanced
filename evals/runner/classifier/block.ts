@@ -76,4 +76,4 @@ function withoutSystem({ system: _, ...reply }: Classification): Omit<Classifica
   return reply;
 }
 
-export const classifier: Block<ClassifierRun, Answer> = { load, run, summarize, answersByCase, describeComparison, runsInBaseline: 3 };
+export const classifier: Block<ClassifierRun, Answer> = { load, run, summarize, answersByCase, describeComparison, runsInBaseline: 3, repeat: 1 };
