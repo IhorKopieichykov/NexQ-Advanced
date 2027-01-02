@@ -386,21 +386,19 @@ pub(crate) fn heard_setup(
         let engine = engine.lock().map_err(|_| UserError::busy())?;
         engine.get_action_configs().clone()
     };
-    let default_top_k = state.rag.as_ref().and_then(|r| r.lock().ok()).map(|r| r.config().top_k).unwrap_or(5);
-    let action = configs.actions.get(ASSIST);
+    let action = configs.settings_of(ASSIST);
     let rules = (scenario_id == interview::SCENARIO_ID).then(|| interview::answer_rules(category));
-    let include_instructions = action.is_none_or(|c| c.include_custom_instructions);
     let custom = compose_instructions(&configs.instruction_presets, &configs.custom_instructions);
     Ok(HeardSetup {
-        documents: documents_wanted(ASSIST, action.is_none_or(|c| c.include_rag_chunks), rules.as_ref()),
-        top_k: action.and_then(|c| c.rag_top_k).unwrap_or(default_top_k),
-        temperature: action.and_then(|c| c.temperature).unwrap_or(configs.global_defaults.temperature),
-        include_transcript: action.is_none_or(|c| c.include_transcript),
-        include_instructions,
-        action_prompt: action.map(|c| c.system_prompt.clone()),
+        documents: documents_wanted(ASSIST, action.include_rag_chunks, rules.as_ref()),
+        top_k: action.rag_top_k.unwrap_or_else(|| default_top_k(state)),
+        temperature: action.temperature,
+        include_transcript: action.include_transcript,
+        include_instructions: action.include_custom_instructions,
+        action_prompt: action.system_prompt,
         rules,
         scenario_prompt: scenario_prompt.to_string(),
-        instructions: answer_instructions(include_instructions, &custom, scope),
+        instructions: answer_instructions(action.include_custom_instructions, &custom, scope),
         vocabulary: crate::vocabulary::for_request(state, None),
     })
 }
@@ -424,6 +422,11 @@ fn gemini_cache_for_request(is_gemini: bool, library: bool, web_search: bool, fo
 /// old local index (left over from Local RAG) happens to hold, which misses files added since.
 fn gemini_cache_skipped_for_web_search(is_gemini: bool, library: bool, web_search: bool, cache_exists: bool) -> bool {
     is_gemini && library && web_search && cache_exists
+}
+
+/// How many excerpts an answer takes unless its action says so itself.
+fn default_top_k(state: &AppState) -> usize {
+    state.rag.as_ref().and_then(|rag| rag.lock().ok()).map_or(5, |rag| rag.config().top_k)
 }
 
 /// How many excerpts an answer in `mode` brings in at most.
@@ -1301,7 +1304,7 @@ pub(crate) async fn run_assist(
     let request_id = request_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
 
     // Extract what we need from the intelligence engine under its lock
-    let (action_config_snapshot, composed_instructions, presets) = {
+    let (action, question_detection, composed_instructions, presets) = {
         let intel = state
             .intelligence
             .as_ref()
@@ -1309,10 +1312,6 @@ pub(crate) async fn run_assist(
         let engine = intel
             .lock()
             .map_err(|_| UserError::busy())?;
-
-        // Look up per-action config
-        let action_cfg = engine.get_action_config(&mode).cloned();
-        let global_defaults = engine.get_action_configs().global_defaults.clone();
 
         // Compose instructions from AllActionConfigs (reliable path — same sync as system prompts)
         let all_configs = engine.get_action_configs();
@@ -1323,7 +1322,7 @@ pub(crate) async fn run_assist(
         // Presets alone: in a Claude session the custom text is in the session prompt.
         let presets = compose_instructions(&all_configs.instruction_presets, "");
 
-        ((action_cfg, global_defaults), composed, presets)
+        (all_configs.settings_of(&mode), all_configs.global_defaults.question_detection, composed, presets)
     };
     // Held until this function, and so `stream_completion`, has finished, on every way
     // out. It covers the Claude session path and the fallback alike.
@@ -1337,13 +1336,14 @@ pub(crate) async fn run_assist(
     if cancel_token.is_cancelled() {
         return Ok(None);
     }
-    let (action_cfg, global_defaults) = action_config_snapshot;
-
-    // Assist is there to answer the question: its switch is gone from the settings.
-    let include_question = mode == ASSIST || action_cfg.as_ref().map(|c| c.include_detected_question).unwrap_or(true);
+    let include_question = action.include_detected_question;
+    let include_transcript = action.include_transcript;
+    let include_instructions = action.include_custom_instructions;
+    let temperature = action.temperature;
+    let action_prompt = action.system_prompt.as_deref();
 
     // Without a question of its own the request is about the meeting's latest one, where the action wants it.
-    let latest_question = latest_question.filter(|_| include_question && global_defaults.question_detection);
+    let latest_question = latest_question.filter(|_| include_question && question_detection);
     let heard = heard_question.or(latest_question);
     let question = Asked::choose(custom_question, heard.as_ref().map(|heard| heard.text.clone()));
     // Only a question from the other side has a category, and only an interview has rules for it.
@@ -1352,26 +1352,8 @@ pub(crate) async fn run_assist(
     // A CLI agent's session remembers its answers; this is for the stateless path.
     let earlier_answers: Vec<EarlierAnswer> = heard.map(|heard| heard.earlier).unwrap_or_default();
 
-    // Resolve per-action settings
-    // Read default top-K from RagConfig (Context Strategy) — single source of truth
-    let rag_default_top_k = state.rag.as_ref()
-        .and_then(|r| r.lock().ok())
-        .map(|r| r.config().top_k)
-        .unwrap_or(5);
-    let rag_top_k = action_cfg.as_ref().and_then(|c| c.rag_top_k).unwrap_or(rag_default_top_k);
-
-    let include_rag = action_cfg.as_ref().map(|c| c.include_rag_chunks).unwrap_or(true);
-    let include_rag = documents_wanted(&mode, include_rag, rules.as_ref());
-    let action_prompt = action_cfg.as_ref().map(|c| c.system_prompt.as_str());
-    let include_transcript = action_cfg.as_ref().map(|c| c.include_transcript).unwrap_or(true);
-    // include_question already computed above
-    let include_instructions = action_cfg.as_ref().map(|c| c.include_custom_instructions).unwrap_or(true);
-
-    // Build generation params from per-action overrides or global defaults
-    let temperature = action_cfg
-        .as_ref()
-        .and_then(|c| c.temperature)
-        .unwrap_or(global_defaults.temperature);
+    let rag_top_k = action.rag_top_k.unwrap_or_else(|| default_top_k(state));
+    let include_rag = documents_wanted(&mode, action.include_rag_chunks, rules.as_ref());
 
     // ── Route: warm Claude session, fallback provider, or stateless ──
     let scope = session_scope;
@@ -1494,14 +1476,8 @@ pub(crate) async fn run_assist(
         return Err(UserError::from(message));
     }
 
-    // Determine transcript window: per-action override or global default,
-    // unless the user picked a scope for this request.
-    let action_window_seconds = default_window_seconds(
-        &mode,
-        action_cfg.as_ref().and_then(|c| c.transcript_window_seconds),
-        global_defaults.transcript_window_seconds,
-    );
-    let window = context_scope::stateless_window(user_scope.as_ref(), action_window_seconds);
+    // The action's window, unless the user picked a scope for this request.
+    let window = context_scope::stateless_window(user_scope.as_ref(), action.transcript_window_seconds);
     let mut window_seconds = match window {
         TranscriptWindow::Seconds(secs) => secs,
         // No segments to measure from: the whole meeting.
@@ -1561,7 +1537,7 @@ pub(crate) async fn run_assist(
 
     // Check for active Gemini context cache — only applies when Gemini is the provider
     // and only for a request whose scope is the one the cache was built from.
-    let enable_web_search = action_cfg.as_ref().map(|c| c.web_search).unwrap_or(false);
+    let enable_web_search = action.web_search;
     let is_gemini = provider_type == Some(ProviderType::Gemini);
     // The cache holds the documents: an answer that takes none goes without it.
     let library = plan.library && include_rag;
@@ -1901,14 +1877,6 @@ fn session_task_prompt(mode: &str, action_prompt: Option<&str>, scenario_summary
         .to_string()
 }
 
-/// The meeting-view actions (summary, action items, bookmark suggestions)
-/// cover the whole meeting unless their action sets a window; other actions
-/// fall back to the global window.
-fn default_window_seconds(mode: &str, action_window: Option<u64>, global_window: u64) -> u64 {
-    let whole_meeting = matches!(mode, "MeetingSummary" | "ActionItemsExtraction" | "BookmarkSuggestions");
-    action_window.unwrap_or(if whole_meeting { 0 } else { global_window })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2024,15 +1992,6 @@ mod tests {
         assert_eq!(live_speaker_context(Some(""), "Speakers: Ann"), Some("Speakers: Ann"));
         assert_eq!(live_speaker_context(Some("m1"), "Speakers: Ann"), None);
         assert_eq!(live_speaker_context(None, ""), None);
-    }
-
-    #[test]
-    fn meeting_view_actions_default_to_whole_meeting() {
-        assert_eq!(default_window_seconds("MeetingSummary", None, 300), 0);
-        assert_eq!(default_window_seconds("ActionItemsExtraction", None, 300), 0);
-        assert_eq!(default_window_seconds("BookmarkSuggestions", None, 300), 0);
-        assert_eq!(default_window_seconds("MeetingSummary", Some(120), 300), 120);
-        assert_eq!(default_window_seconds("Assist", None, 300), 300);
     }
 
     #[test]

@@ -390,11 +390,6 @@ impl IntelligenceEngine {
         &self.action_configs
     }
 
-    /// Get a specific action config by mode key.
-    pub fn get_action_config(&self, mode: &str) -> Option<&action_config::ActionConfig> {
-        self.action_configs.actions.get(mode)
-    }
-
     /// Reset per-meeting state so the next meeting starts clean.
     /// Clears the transcript buffer and last detected question.
     pub fn clear_session(&mut self) {

@@ -91,7 +91,44 @@ pub struct AllActionConfigs {
     pub actions: HashMap<String, ActionConfig>,
 }
 
+/// What an action goes by: its own settings, and the defaults where it has none.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ActionSettings {
+    /// `None` for an action nobody has set up: the mode's template stands in.
+    pub system_prompt: Option<String>,
+    pub include_transcript: bool,
+    pub include_rag_chunks: bool,
+    pub include_custom_instructions: bool,
+    pub include_detected_question: bool,
+    pub web_search: bool,
+    /// 0: the whole transcript.
+    pub transcript_window_seconds: u64,
+    /// `None`: as many as the document search is set to.
+    pub rag_top_k: Option<usize>,
+    pub temperature: f64,
+}
+
 impl AllActionConfigs {
+    pub fn settings_of(&self, mode: &str) -> ActionSettings {
+        let action = self.actions.get(mode);
+        let defaults = &self.global_defaults;
+        // These work on a whole meeting unless the action sets a window.
+        let whole_meeting = matches!(mode, "MeetingSummary" | "ActionItemsExtraction" | "BookmarkSuggestions");
+        let window = if whole_meeting { 0 } else { defaults.transcript_window_seconds };
+        ActionSettings {
+            system_prompt: action.map(|a| a.system_prompt.clone()),
+            include_transcript: action.is_none_or(|a| a.include_transcript),
+            include_rag_chunks: action.is_none_or(|a| a.include_rag_chunks),
+            include_custom_instructions: action.is_none_or(|a| a.include_custom_instructions),
+            // Assist is there to answer the question: its switch is gone from the settings.
+            include_detected_question: mode == "Assist" || action.is_none_or(|a| a.include_detected_question),
+            web_search: action.is_some_and(|a| a.web_search),
+            transcript_window_seconds: action.and_then(|a| a.transcript_window_seconds).unwrap_or(window),
+            rag_top_k: action.and_then(|a| a.rag_top_k),
+            temperature: action.and_then(|a| a.temperature).unwrap_or(defaults.temperature),
+        }
+    }
+
     /// Saved settings carry the built-in prompts as they were when they were saved. One nobody
     /// edited gets today's text, or a fix to a prompt never reaches people with saved settings.
     pub fn refresh_default_prompts(&mut self) {
@@ -319,6 +356,40 @@ mod tests {
         assert_eq!(configs.actions["ActionItemsExtraction"].system_prompt, prompt_templates::ACTION_ITEMS_EXTRACTION_PROMPT);
         assert_eq!(configs.actions["Assist"].system_prompt, "saved long ago");
         assert_eq!(configs.actions["custom_1"].system_prompt, "saved long ago");
+    }
+
+    #[test]
+    fn an_action_goes_by_its_own_settings_and_else_by_the_defaults() {
+        let mut configs = AllActionConfigs::default();
+        let assist = configs.settings_of("Assist");
+        assert_eq!((assist.temperature, assist.transcript_window_seconds, assist.rag_top_k), (0.3, 300, None));
+        let action = configs.actions.get_mut("Assist").unwrap();
+        (action.temperature, action.transcript_window_seconds, action.rag_top_k) = (Some(0.9), Some(30), Some(2));
+        (action.include_transcript, action.include_detected_question) = (false, false);
+        let assist = configs.settings_of("Assist");
+        assert_eq!((assist.temperature, assist.transcript_window_seconds, assist.rag_top_k), (0.9, 30, Some(2)));
+        assert!(!assist.include_transcript);
+        assert!(assist.include_detected_question, "Assist always answers the question");
+    }
+
+    #[test]
+    fn an_action_nobody_has_set_up_takes_everything_but_the_web() {
+        let unknown = AllActionConfigs::default().settings_of("unknown");
+        assert_eq!(unknown.system_prompt, None);
+        assert!(unknown.include_transcript && unknown.include_rag_chunks && unknown.include_custom_instructions && unknown.include_detected_question);
+        assert!(!unknown.web_search);
+    }
+
+    #[test]
+    fn meeting_view_actions_default_to_the_whole_meeting() {
+        let mut configs = AllActionConfigs::default();
+        for mode in ["MeetingSummary", "ActionItemsExtraction", "BookmarkSuggestions"] {
+            let set_up = configs.actions.remove(mode);
+            assert_eq!(configs.settings_of(mode).transcript_window_seconds, 0, "{mode}");
+            let action = ActionConfig { transcript_window_seconds: Some(120), ..set_up.unwrap_or_else(|| configs.actions["Recap"].clone()) };
+            configs.actions.insert(mode.into(), action);
+            assert_eq!(configs.settings_of(mode).transcript_window_seconds, 120, "{mode}");
+        }
     }
 
     /// Configs saved before the setting existed: Auto-Answer off used to hide
