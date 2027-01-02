@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use nexq_lib::intelligence::interview::Category;
+use nexq_lib::intelligence::interview::{answer_rules, Category};
 use nexq_lib::llm::ProviderType;
 use nexq_lib::pipeline::questions::classifier::{message, Dialogue, LlmClassifier};
 use nexq_lib::pipeline::questions::model::{ClassifierModel, ModelConfig};
@@ -120,9 +120,22 @@ async fn answer(call: Call) -> Result<Value, Box<dyn Error>> {
 
 /// What the evals would otherwise have to repeat from the code.
 fn info() -> Value {
-    let categories = Category::ALL
-        .map(|category| json!({ "name": category, "needs_answer": category.needs_answer() }));
-    json!({ "categories": categories, "classifier": ClassifierSettings::default() })
+    let categories = Category::ALL.map(|category| {
+        let needs_answer = category.needs_answer();
+        let rules = answer_rules(Some(category));
+        json!({
+            "name": category,
+            "needs_answer": needs_answer,
+            "documents": needs_answer && rules.documents,
+            "earlier_answers": needs_answer && rules.earlier_answers,
+        })
+    });
+    let unknown = answer_rules(None);
+    json!({
+        "categories": categories,
+        "no_category": { "documents": unknown.documents, "earlier_answers": unknown.earlier_answers },
+        "classifier": ClassifierSettings::default(),
+    })
 }
 
 /// The ids of the models on the server of `model`.

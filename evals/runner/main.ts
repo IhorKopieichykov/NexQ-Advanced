@@ -1,7 +1,8 @@
 import path from "node:path";
+import { loadAnswerCases } from "./answers.ts";
 import { makeBaseline, readBaseline, saveBaseline } from "./baseline.ts";
 import { Bridge } from "./bridge.ts";
-import { runClassifier } from "./classifier.ts";
+import { loadClassifierCases, runClassifier } from "./classifier.ts";
 import { describeComparison } from "./compare.ts";
 import { readCommand, type RunOptions } from "./options.ts";
 import { lastRuns, saveRun } from "./run.ts";
@@ -27,6 +28,23 @@ async function ask(options: RunOptions): Promise<void> {
   }
 }
 
+async function checkData(): Promise<void> {
+  const bridge = Bridge.start(REPOSITORY);
+  try {
+    const info = await bridge.info();
+    for (const [block, load] of Object.entries({ classifier: loadClassifierCases, answers: loadAnswerCases })) {
+      try {
+        console.log(`${block}: ${load(EVALS, info).length} cases, no mistakes`);
+      } catch (error) {
+        console.error(`${block}: ${(error as Error).message}`);
+        process.exitCode = 1;
+      }
+    }
+  } finally {
+    await bridge.close();
+  }
+}
+
 function keepBaseline(count: number): void {
   const baseline = makeBaseline(lastRuns(RESULTS, count));
   const file = saveBaseline(BASELINES, baseline);
@@ -42,6 +60,7 @@ function compareLast(model?: string): void {
 async function main(): Promise<void> {
   const command = readCommand(process.argv.slice(2));
   if (command.name === "run") await ask(command.options);
+  else if (command.name === "check") await checkData();
   else if (command.name === "baseline") keepBaseline(command.runs);
   else compareLast(command.model);
 }

@@ -4,9 +4,17 @@ import { createInterface } from "node:readline";
 import type { ClassifierCase } from "./cases.ts";
 import type { Model } from "./models.ts";
 
+/** What an answer is given beside the question and the talk. */
+interface AnswerRules {
+  documents: boolean;
+  earlier_answers: boolean;
+}
+
 /** What the app's code says about itself, so that the evals do not repeat it. */
 export interface AppInfo {
-  categories: { name: string; needs_answer: boolean }[];
+  categories: ({ name: string; needs_answer: boolean } & AnswerRules)[];
+  /** For a question the classifier said nothing about. */
+  no_category: AnswerRules;
   classifier: { window_seconds: number; timeout_seconds: number };
 }
 

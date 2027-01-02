@@ -13,6 +13,8 @@ classifier           ask the model about the cases
 baseline             save the last runs as the baseline of their model
   --runs <n>         how many runs, 3 unless set
 
+check                look for mistakes in the cases and documents, without a model
+
 compare              the last run against the baseline
   --model <name>     the baseline of another model`;
 
@@ -33,6 +35,7 @@ export interface RunOptions {
 export type Command =
   | { name: "run"; options: RunOptions }
   | { name: "baseline"; runs: number }
+  | { name: "check" }
   | { name: "compare"; model?: string };
 
 const text = { type: "string" } as const;
@@ -57,6 +60,9 @@ export function readCommand([name, ...args]: string[]): Command {
     }
     case "baseline":
       return { name, runs: count("runs", parse(args, { runs: text }).runs, 3) };
+    case "check":
+      parse(args, {});
+      return { name };
     case "compare":
       return { name, model: parse(args, { model: text }).model };
     default:
