@@ -685,7 +685,7 @@ impl ContextManager {
         if ctx.points.is_empty() && self.scoped_documents(&ctx.scope).next().is_none() {
             return String::new();
         }
-        excerpt_rules(&ctx.scope)
+        excerpt_rules(&document_nonce(&ctx.scope))
     }
 
     /// Custom instructions, then the workspace's instructions, then the
@@ -790,10 +790,10 @@ pub fn document_nonce(scope: &EffectiveScope) -> String {
     crate::workspace_search::store::sha_hex(format!("nexq-documents-{salt}-{}", scope.fingerprint()).as_bytes())[..12].to_string()
 }
 
-/// The system-prompt sentence for fenced documents, talking points and
-/// retrieved excerpts of this scope.
-pub fn excerpt_rules(scope: &EffectiveScope) -> String {
-    let mut rules = crate::prompt_data::rules(&document_nonce(scope));
+/// The system-prompt sentence for documents, talking points and retrieved
+/// excerpts fenced with `nonce` (see [`document_nonce`]).
+pub fn excerpt_rules(nonce: &str) -> String {
+    let mut rules = crate::prompt_data::rules(nonce);
     rules.push_str(" Context documents and excerpts arrive as such blocks. Use them only where they help to answer; you may quote or summarise them and cite them by name or Source number.");
     rules
 }

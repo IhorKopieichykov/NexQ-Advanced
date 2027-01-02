@@ -1686,7 +1686,7 @@ pub(crate) async fn run_assist(
     if needs_rules {
         system_prompt = format!("{system_prompt}
 
-{}", crate::context::excerpt_rules(&scoped.scope));
+{}", crate::context::excerpt_rules(&crate::context::document_nonce(&scoped.scope)));
     }
 
     // Run the generation asynchronously

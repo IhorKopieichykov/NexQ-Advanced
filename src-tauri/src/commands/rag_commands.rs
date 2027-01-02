@@ -381,7 +381,7 @@ pub async fn test_rag_answer(
         RagRetrieval::default()
     };
     if !found.context_text.is_empty() {
-        setup.system_prompt = format!("{}\n\n{}", setup.system_prompt, crate::context::excerpt_rules(&scope));
+        setup.system_prompt = format!("{}\n\n{}", setup.system_prompt, crate::context::excerpt_rules(&crate::context::document_nonce(&scope)));
     }
 
     // 2. The model

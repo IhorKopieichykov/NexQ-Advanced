@@ -149,7 +149,11 @@ pub(crate) fn live_session_record_flags(
         .unwrap_or_default();
     // Excerpts from local search can arrive in any turn (documents added later, the meeting's own
     // transcript): every live session says once, with the same words, that fenced blocks are data.
-    let document_rules = if document_rules.is_empty() { crate::context::excerpt_rules(&scoped.scope) } else { document_rules };
+    let document_rules = if document_rules.is_empty() {
+        crate::context::excerpt_rules(&crate::context::document_nonce(&scoped.scope))
+    } else {
+        document_rules
+    };
     // The talking points and instructions are preloaded whatever the documents come to; only
     // the documents go to retrieval when they are over the cap.
     let (mut preload, rag_mode) = routing::session_preload(&head, &documents);
