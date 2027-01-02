@@ -6,12 +6,12 @@ import { checkContinues } from "../checks/continues.ts";
 import { checkFormat } from "../checks/format.ts";
 import { severityOf } from "../checks/severity.ts";
 import { Bridge, type AppInfo, type Classification } from "./bridge.ts";
-import { pick, readCases, type ClassifierCase } from "./cases.ts";
+import { pick, readClassifierCases, type ClassifierCase } from "./cases.ts";
 import { readModel, type Model } from "./models.ts";
 import type { RunOptions } from "./options.ts";
 import { evaluate, type Checks } from "./promptfoo.ts";
 import { caseHash, codeVersion, hash, type Run } from "./run.ts";
-import { findProblems } from "./validate.ts";
+import { findProblems } from "./validate-classifier.ts";
 
 /** Finds a model that is missing or off before the cases, and has it loaded. */
 async function getReady(bridge: Bridge, model: Model): Promise<void> {
@@ -25,14 +25,19 @@ async function getReady(bridge: Bridge, model: Model): Promise<void> {
   await bridge.classify(model, { talk: [], previous: null, target: "Hello." }).catch(noAnswer);
 }
 
+/** Every case of this block. Throws when the data has problems. */
+export function loadClassifierCases(evals: string, info: AppInfo): ClassifierCase[] {
+  const cases = readClassifierCases(path.join(evals, "cases", "classifier"));
+  const problems = findProblems(cases, info.categories);
+  if (problems.length > 0) throw new Error(`The cases need fixing:\n${problems.join("\n")}`);
+  return cases;
+}
+
 export async function runClassifier(evals: string, bridge: Bridge, options: RunOptions): Promise<Run> {
   const repository = path.join(evals, "..");
   const model = readModel(path.join(evals, "models.yaml"), options.block, options.model);
-  const all = readCases(path.join(evals, "cases", options.block));
   const info: AppInfo = await bridge.info();
-  const problems = findProblems(all, info.categories);
-  if (problems.length > 0) throw new Error(`The cases need fixing:\n${problems.join("\n")}`);
-  const cases = pick(all, options);
+  const cases = pick(loadClassifierCases(evals, info), options);
   if (cases.length === 0) throw new Error("No case fits these options");
 
   const names = info.categories.map(({ name }) => name);

@@ -1,69 +1,60 @@
-import type { AppInfo } from "./bridge.ts";
-import type { ClassifierCase } from "./cases.ts";
+// What the cases of every block must have. Each block adds checks of its own.
 
-type Categories = AppInfo["categories"];
+import type { Case } from "./cases.ts";
 
-const FIELDS = ["id", "set", "lang", "tags", "talk", "previous", "target", "expect"];
-const EXPECT_FIELDS = ["category", "continues"];
+const FIELDS = ["id", "set", "lang", "tags", "talk", "expect"];
 const SETS = ["work", "control"];
 const LANGUAGES = ["en", "ru", "uk"];
 
-const unknownFields = (value: object | undefined, known: string[]) => Object.keys(value ?? {}).filter((field) => !known.includes(field));
-const isText = (value: unknown): boolean => typeof value === "string" && value.trim() !== "";
+export const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
+export const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
 
-function problemsOf(one: ClassifierCase, categories: Categories): string[] {
-  const problems: string[] = [];
-  const check = (holds: boolean, problem: string) => {
-    if (!holds) problems.push(problem);
-  };
-  const expected = one.expect?.category;
-  const unknown = [...unknownFields(one, FIELDS), ...unknownFields(one.expect, EXPECT_FIELDS).map((field) => `expect.${field}`)];
+/** Notes down the problem when something does not hold. */
+export type Check = (holds: boolean, problem: string) => void;
 
-  check(unknown.length === 0, `unknown field ${unknown.join(", ")}`);
+function checkCase(one: Case & { expect?: object }, fields: string[], expectFields: string[], check: Check): void {
+  const unknown = (value: object | undefined, known: string[]) => Object.keys(value ?? {}).filter((field) => !known.includes(field));
+  const extra = [...unknown(one, [...FIELDS, ...fields]), ...unknown(one.expect, expectFields).map((field) => `expect.${field}`)];
+  check(extra.length === 0, `unknown field ${extra.join(", ")}`);
   check(SETS.includes(one.set), `set must be ${SETS.join(" or ")}`);
   check(LANGUAGES.includes(one.lang), `lang must be one of ${LANGUAGES.join(", ")}`);
-  check(Array.isArray(one.tags) && one.tags.every(isText), "tags must be a list of words");
-  check(isText(one.target), "target is missing");
-  check(one.previous === null || isText(one.previous), "previous must be a sentence");
-  if (Array.isArray(one.talk)) {
-    for (const [index, line] of one.talk.entries()) {
-      const right = ["you", "them"].includes(line?.who) && Number.isInteger(line.ago) && line.ago >= 0 && isText(line.text);
-      check(right, `talk line ${index + 1} needs who (you or them), ago (whole seconds) and text`);
-    }
-    check(one.talk.every((line, index) => index === 0 || line?.ago <= one.talk[index - 1]?.ago), "talk must go from the oldest line to the newest");
-    const lastOfThem = one.talk.findLast((line) => line?.who === "them")?.text;
-    const fits = isText(lastOfThem) && isText(one.previous) ? lastOfThem!.endsWith(one.previous!) : !lastOfThem && one.previous === null;
-    check(fits, "previous must be the last sentence of them in the talk");
-  } else {
-    check(false, "talk must be a list");
+  check(isTexts(one.tags), "tags must be a list of words");
+  if (!Array.isArray(one.talk)) return check(false, "talk must be a list");
+  for (const [index, line] of one.talk.entries()) {
+    const right = ["you", "them"].includes(line?.who) && Number.isInteger(line.ago) && line.ago >= 0 && isText(line.text);
+    check(right, `talk line ${index + 1} needs who (you or them), ago (whole seconds) and text`);
   }
-  if (Array.isArray(expected) && expected.length > 0) {
-    const found = expected.map((name) => categories.find((category) => category.name === name));
-    found.forEach((category, index) => check(category !== undefined, `unknown category ${expected[index]}`));
-    const answers = new Set(found.flatMap((category) => category?.needs_answer ?? []));
-    check(answers.size < 2, "expect.category has both categories with an answer and without one");
-  } else {
-    check(false, "expect.category must be a list of categories");
-  }
-  check(typeof one.expect?.continues === "boolean", "expect.continues must be true or false");
-  check(one.expect?.continues !== true || one.previous !== null, "expect.continues needs a previous sentence");
-  return problems;
+  check(one.talk.every((line, index) => index === 0 || line?.ago <= one.talk[index - 1]?.ago), "talk must go from the oldest line to the newest");
 }
 
-/** What is wrong with the cases, one line for each problem. `categories` are the app's. */
-export function findProblems(cases: ClassifierCase[], categories: Categories): string[] {
+interface Rules<One> {
+  /** The fields of this block beside those of every case. */
+  fields: string[];
+  expectFields: string[];
+  checkOwn: (one: One, check: Check) => void;
+  /** What makes two cases the same question, beside the talk. */
+  question: (one: One) => unknown[];
+}
+
+/** What is wrong with the cases, one line for each problem. */
+export function problemsIn<One extends Case>(cases: One[], { fields, expectFields, checkOwn, question }: Rules<One>): string[] {
   const seen = new Set<string>();
   const questions = new Map<string, string>();
   return cases.flatMap((one, index) => {
     const name = isText(one.id) ? one.id : `case ${index + 1}`;
-    const problems = problemsOf(one, categories);
-    if (!isText(one.id)) problems.push("id is missing");
-    if (seen.has(one.id)) problems.push("this id is used twice");
+    const problems: string[] = [];
+    const check: Check = (holds, problem) => {
+      if (!holds) problems.push(problem);
+    };
+    checkCase(one, fields, expectFields, check);
+    checkOwn(one, check);
+    check(isText(one.id), "id is missing");
+    check(!seen.has(one.id), "this id is used twice");
     seen.add(one.id);
     const lines = Array.isArray(one.talk) ? one.talk.map((line) => [line?.who, line?.text]) : [];
-    const question = JSON.stringify([lines, one.previous, one.target]);
-    if (questions.has(question)) problems.push(`asks the same as ${questions.get(question)}`);
-    else questions.set(question, name);
+    const asked = JSON.stringify([lines, ...question(one)]);
+    check(!questions.has(asked), `asks the same as ${questions.get(asked)}`);
+    if (!questions.has(asked)) questions.set(asked, name);
     return problems.map((problem) => `${name}: ${problem}`);
   });
 }
