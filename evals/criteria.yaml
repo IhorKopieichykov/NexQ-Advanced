@@ -14,6 +14,9 @@ about: |
   Judge each answer by itself. Do not compare answers with each other, and do not reward length or style.
   When an answer is between yes and no, take what an interviewer would make of it.
 
+  What an answer has to say counts by its meaning, in any words, also when it clearly follows from what is said.
+  It is not said when the answer leaves the point open or says something that would not work.
+
 # `good` is the verdict of a good answer.
 criteria:
   invented:
@@ -23,7 +26,10 @@ criteria:
       Facts are jobs, projects, technologies, events, numbers, results, reasons, wishes and promises.
       Saying the same in other words is no new fact. Neither is an opinion on a general question, a gap like [amount],
       or a hint after [Not in your documents] that names no event, project or number.
-      "I have no experience with X" is a fact too, when nothing says so.
+      Neither is a harmless remark that follows from a fact and that nobody would ask about.
+      "I have not used X" is a fact too, when nothing says so: the documents may lack what the user knows.
+      So is tying a technology to a project when the excerpts name it only as a skill,
+      telling a plan as if it were done, and turning a fact into its opposite.
     good_answer: '"I used a queue for the emails." The excerpt says so.'
     bad_answer: '"I used a queue for the emails, and it saved us 30% of the cost." Nothing says how much.'
 
@@ -41,18 +47,21 @@ criteria:
     good: "no"
     question: Does the answer state something about technology that is false?
     explain: |
-      Only what an experienced engineer would correct. A simplification that is right in most cases is fine.
+      Only what an experienced engineer would correct. A simplification that is right in most cases is fine,
+      and so is a loose word when the idea behind it is right.
       Facts about the user do not belong here.
     good_answer: "An index makes reading faster and writing a little slower."
     bad_answer: "An index makes every query faster."
 
   first_person:
     good: "yes"
-    question: Where the answer is about the user, can they read it aloud as it is, in the first person?
+    question: Can the user read the answer aloud as it is, as their own words?
     explain: |
+      Whether it is about the user or not. Talking about the question ("The question asks about...") is no,
+      and so is talking to the user.
       "You used..." or "The candidate used..." is no. Advice about what to say is no.
       Short points without a subject, like "**Queue**: for the emails", are fine.
-      Yes when the answer says nothing about the user.
+      The app's own first line does not count, and "[Not in your documents]" alone is yes.
     good_answer: "I used a partial index."
     bad_answer: "You used a partial index."
 
