@@ -1,7 +1,7 @@
 //! A live job interview: the kinds of sentences the interviewer says and what
 //! follows from each. The classifier names the kind; whether it is answered,
 //! with what context and how is decided here. The prompt of the Interview
-//! scenario (`scenarios.ts`) says who the user is and how they speak.
+//! scenario says who the user is and how they speak.
 
 use serde::{Deserialize, Serialize};
 
@@ -42,6 +42,10 @@ impl Category {
 
 /// Id of the built-in scenario these rules are for.
 pub const SCENARIO_ID: &str = "interview";
+
+/// Its prompt, unless the user has edited it. A meeting gets the prompt from
+/// the window, which reads the same file (`scenarios.ts`).
+pub const SCENARIO_PROMPT: &str = include_str!("../../../src/lib/interviewPrompt.txt").trim_ascii_end();
 
 /// How a question is answered.
 #[derive(Debug, Clone, PartialEq, Eq)]

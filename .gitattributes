@@ -1,2 +1,4 @@
 # Shell scripts run on macOS/Linux: always LF.
 *.sh text eol=lf
+# Goes to the model as it is: the same on every system.
+src/lib/interviewPrompt.txt text eol=lf

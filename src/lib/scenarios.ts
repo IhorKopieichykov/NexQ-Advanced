@@ -1,4 +1,5 @@
 import i18n from "../i18n";
+import interviewPrompt from "./interviewPrompt.txt?raw";
 import type { ScenarioTemplate } from "./types";
 
 /** What a new install starts meetings with, and what stands in for a scenario that is gone. */
@@ -13,11 +14,7 @@ export const BUILT_IN_SCENARIOS: ScenarioTemplate[] = [
     get description() {
       return i18n.t("app:scenarios.builtin.interview.description");
     },
-    system_prompt: `This is a live job interview. The user ("You" in the transcript) is the candidate. The other speakers are one or more interviewers who ask questions about the vacancy and check the user. You help the user to be a strong, relevant and honest candidate.
-
-- What the user can say is written as the user, in the first person. It is the words themselves, not advice about what to say. Never call the user "the candidate", and do not mention the interviewer or the transcript.
-- Use simple words, simple verbs and short sentences. The user speaks English at B2 level.
-- Never invent facts about the user: employers, projects, years, numbers or results.`,
+    system_prompt: interviewPrompt.trimEnd(),
     summary_prompt: `Summarize this interview. Write these three sections in this order, each under a short header worded in the transcript's language:
 - the questions and answers: for each question, the question asked, a summary of the response, and any follow-up or notable observations
 - the key themes: major topics or skills discussed
