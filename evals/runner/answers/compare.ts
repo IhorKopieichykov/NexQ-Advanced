@@ -66,7 +66,7 @@ export function describeComparison(baseline: Baseline<Answer>, run: AnswersRun):
     ...comparisonHeading(baseline, run, compared, changed === 0 ? "the same" : `CHANGED for ${changed} of ${shared.length} questions`),
     "",
     ...table(
-      ["", "work, baseline", "work, now", "control, baseline", "control, now"],
+      ["Share of all answers", "work, baseline", "work, now", "control, baseline", "control, now"],
       [
         row("**Right content**", (answers) => percent(answers.filter((one) => contentMistakes(one).length === 0).length, answers.length)),
         row("**Right form**", (answers) => percent(answers.filter(({ form }) => form).length, answers.filter(({ form }) => form !== null).length)),
