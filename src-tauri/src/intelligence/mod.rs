@@ -1,7 +1,7 @@
 pub mod action_config;
+pub mod answer_prompt;
 pub mod asked;
 pub mod asker;
-pub mod context_builder;
 pub mod context_scope;
 pub mod generations;
 pub mod interview;
@@ -19,12 +19,11 @@ use serde::{Deserialize, Serialize};
 use tauri::Emitter;
 
 use action_config::AllActionConfigs;
-use context_builder::ContextBuilder;
 use question_detector::{DetectedQuestion, QuestionDetector, QuestionLanguage};
 use transcript_buffer::TranscriptBuffer;
 
 use crate::pipeline::trace;
-use crate::llm::provider::{CancelToken, GenerationParams, StreamUsage, TokenSink};
+use crate::llm::provider::{CancelToken, GenerationParams, LLMMessage, StreamUsage, TokenSink};
 
 /// Event payload for question detection events emitted to the frontend.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -216,28 +215,17 @@ impl IntelligenceEngine {
         }
     }
 
-    /// Main entry point: generate AI assistance in the given mode.
-    /// Orchestrates the full pipeline: transcript -> question -> context -> prompt -> LLM stream.
-    ///
-    /// This is called from the Tauri command layer. The LLMRouter and ContextManager
-    /// are passed in because they live in AppState under separate locks.
+    /// Sends the prompt of an answer (see `answer_prompt.rs`) and streams what the model writes.
+    /// The rest of the arguments tell the windows and the log what the prompt was made of.
     // Every argument is a separate input; a parameter struct would only restate them.
     #[allow(clippy::too_many_arguments)]
     pub async fn generate_assist(
-        system_prompt: &str,
+        messages: Vec<LLMMessage>,
         mode: &str,
-        question: Option<&asked::Asked>,
-        transcript_text: String,
-        context_text: String,
-        include_context: bool,
         include_transcript: bool,
         include_question: bool,
         include_rag: bool,
         include_instructions: bool,
-        // The "Who asked" section body (empty: none), see `asker.rs`.
-        earlier_answers: &str,
-        asker: &str,
-        reminder: Option<&str>,
         llm_provider: Arc<dyn crate::llm::provider::LLMProvider>,
         model: String,
         provider_name: String,
@@ -262,22 +250,6 @@ impl IntelligenceEngine {
             cancel: Some(cancel_token.clone()),
             ..params
         };
-
-        // Build the prompt using configurable flags.
-        // The system prompt IS the only instruction (per-action editable + composed instructions).
-        // The user message contains only togglable data sections (transcript, RAG, questions).
-        let builder = ContextBuilder::new();
-        let messages = builder.build_prompt_with_config(
-            system_prompt,
-            &transcript_text,
-            question,
-            &context_text,
-            include_context,
-            include_transcript,
-            earlier_answers,
-            asker,
-            reminder,
-        );
 
         // Check for cancellation before starting
         if cancel_token.is_cancelled() {

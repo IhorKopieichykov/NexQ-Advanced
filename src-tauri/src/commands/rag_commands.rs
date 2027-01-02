@@ -373,16 +373,15 @@ pub async fn test_rag_answer(
 
     // 1. What a meeting would search and tell the model
     let scope = question.scope(&state)?;
-    let mut setup = heard_setup(&state, &question.scenario_id, &question.scenario_prompt, category, &scope)?;
+    let setup = heard_setup(&state, &question.scenario_id, &question.scenario_prompt, category, &scope)?;
     let transcript = question.transcript();
     let found = if setup.documents {
         retrieve_rag(&state, Some(&question.query), &transcript, setup.top_k, &scope, None).await?
     } else {
         RagRetrieval::default()
     };
-    if !found.context_text.is_empty() {
-        setup.system_prompt = format!("{}\n\n{}", setup.system_prompt, crate::context::excerpt_rules(&crate::context::document_nonce(&scope)));
-    }
+    let lines = transcript.lines().count();
+    let messages = setup.messages(&Asked::ByThem(question.query), &transcript, found.context_text, &crate::context::document_nonce(&scope));
 
     // 2. The model
     let llm_arc = state.llm.as_ref()
@@ -455,21 +454,13 @@ pub async fn test_rag_answer(
 
     // 3. Call LLM with streaming (reuses existing llm_stream_* events)
     let cancel_flag = Arc::new(crate::llm::provider::CancelToken::new());
-    let lines = transcript.lines().count();
     IntelligenceEngine::generate_assist(
-        &setup.system_prompt,
+        messages,
         "Assist",
-        Some(&Asked::ByThem(question.query)),
-        transcript,
-        found.context_text,
-        true,           // include_context
         setup.include_transcript,
         true,           // include_question
         setup.documents,
         setup.include_instructions,
-        "",             // no earlier answers
-        "",             // no asker
-        setup.reminder,
         provider_arc,
         model_name,
         provider_name,

@@ -4,10 +4,11 @@ use crate::user_error::UserError;
 use tauri::{command, AppHandle, Emitter, State};
 
 use crate::intelligence::action_config::{AllActionConfigs, InstructionPresets};
+use crate::intelligence::answer_prompt::{answer_messages, with_rules, AnswerParts};
 use crate::intelligence::asked::Asked;
 use crate::intelligence::context_scope::{self, ResolvedScope, TranscriptWindow};
 use crate::intelligence::generations::Generation;
-use crate::intelligence::interview::{self, AnswerRules, Category};
+use crate::intelligence::interview::{self, AnswerRules, Category, EarlierAnswer};
 use crate::intelligence::{live_lines, selection};
 use crate::intelligence::{IntelligenceEngine, Written};
 use crate::live_answers::AnswerSettings;
@@ -22,8 +23,8 @@ use crate::llm::cli_agent::routing::{
     self, AgentFallbackPayload, AskFailure, ClaudeHealth, Route,
 };
 use crate::llm::provider::{
-    emit_activity, emit_error, emit_token, is_cancelled, CancelToken, GenerationParams, LLMProvider,
-    RagChunkInfo, StreamEndPayload, StreamStartPayload,
+    emit_activity, emit_error, emit_token, is_cancelled, CancelToken, GenerationParams, LLMMessage,
+    LLMProvider, RagChunkInfo, StreamEndPayload, StreamStartPayload,
 };
 use crate::llm::{create_provider, ProviderConfig, ProviderType};
 use crate::pipeline::questions::list::Asking;
@@ -339,7 +340,7 @@ fn interview_rules(state: &AppState, mode: &str, past_meeting_id: Option<&str>, 
     (mode == ASSIST && live && interview).then(|| interview::answer_rules(category))
 }
 
-/// How Assist would answer a question heard in a meeting with this scenario, for the search test.
+/// How Assist would answer a question heard in a meeting with this scenario, for the tests in Settings.
 pub(crate) struct HeardSetup {
     /// Whether the answer takes the documents.
     pub documents: bool,
@@ -347,8 +348,30 @@ pub(crate) struct HeardSetup {
     pub temperature: f64,
     pub include_transcript: bool,
     pub include_instructions: bool,
-    pub system_prompt: String,
-    pub reminder: Option<&'static str>,
+    action_prompt: Option<String>,
+    rules: Option<AnswerRules>,
+    scenario_prompt: String,
+    instructions: String,
+    vocabulary: Vec<String>,
+}
+
+impl HeardSetup {
+    /// The prompt for `question`; `excerpts` are fenced with `nonce`.
+    pub fn messages(&self, question: &Asked, transcript: &str, excerpts: String, nonce: &str) -> Vec<LLMMessage> {
+        answer_messages(&AnswerParts {
+            mode: ASSIST,
+            action_prompt: self.action_prompt.as_deref(),
+            rules: self.rules.as_ref(),
+            scenario_prompt: &self.scenario_prompt,
+            instructions: &self.instructions,
+            vocabulary: &self.vocabulary,
+            documents: &[excerpts],
+            nonce,
+            transcript: if self.include_transcript { transcript } else { "" },
+            question: Some(question),
+            ..Default::default()
+        })
+    }
 }
 
 pub(crate) fn heard_setup(
@@ -367,30 +390,19 @@ pub(crate) fn heard_setup(
     let action = configs.actions.get(ASSIST);
     let rules = (scenario_id == interview::SCENARIO_ID).then(|| interview::answer_rules(category));
     let include_instructions = action.is_none_or(|c| c.include_custom_instructions);
-    let prompt = with_rules(ASSIST, action.map(|c| c.system_prompt.as_str()), rules.as_ref());
-    let own = compose_instructions(&configs.instruction_presets, &configs.custom_instructions);
-    let system_prompt = system_with_instructions(
-        stateless_base_prompt(ASSIST, prompt.as_deref(), scenario_prompt, None),
-        include_instructions,
-        &crate::workspace::runtime::instructions_with_workspace(&own, scope),
-        &crate::workspace::runtime::instructions_with_workspace("", scope),
-    );
+    let custom = compose_instructions(&configs.instruction_presets, &configs.custom_instructions);
     Ok(HeardSetup {
         documents: documents_wanted(ASSIST, action.is_none_or(|c| c.include_rag_chunks), rules.as_ref()),
         top_k: action.and_then(|c| c.rag_top_k).unwrap_or(default_top_k),
         temperature: action.and_then(|c| c.temperature).unwrap_or(configs.global_defaults.temperature),
         include_transcript: action.is_none_or(|c| c.include_transcript),
         include_instructions,
-        system_prompt: crate::vocabulary::with_spelling_reference(system_prompt, &crate::vocabulary::for_request(state, None)),
-        reminder: rules.and_then(|rules| rules.reminder),
+        action_prompt: action.map(|c| c.system_prompt.clone()),
+        rules,
+        scenario_prompt: scenario_prompt.to_string(),
+        instructions: answer_instructions(include_instructions, &custom, scope),
+        vocabulary: crate::vocabulary::for_request(state, None),
     })
-}
-
-/// The action's prompt with what the interview's rules add to it.
-fn with_rules(mode: &str, action_prompt: Option<&str>, rules: Option<&AnswerRules>) -> Option<String> {
-    let Some(rules) = rules else { return action_prompt.map(str::to_string) };
-    let prompt = action_prompt.unwrap_or_else(|| crate::intelligence::prompt_templates::get_system_prompt(mode));
-    Some(format!("{prompt}\n\n{}", rules.instructions))
 }
 
 /// Whether an answer takes the Knowledge (documents, notes and folders). Assist follows its own RAG
@@ -419,21 +431,10 @@ fn knowledge_top_k(mode: &str, top_k: usize) -> usize {
     if is_small_mode(mode) { top_k.min(SMALL_MODE_TOP_K) } else { top_k }
 }
 
-/// The system prompt with its instructions: the custom ones (when the action takes them) and the
-/// workspace's, or the workspace's alone. The workspace's own instructions are in every answer,
-/// whatever the action says about the custom ones.
-fn system_with_instructions(base: String, include_instructions: bool, composed: &str, workspace_only: &str) -> String {
-    if include_instructions && !composed.is_empty() {
-        format!("{base}
-
-Additional Instructions: {composed}")
-    } else if !workspace_only.is_empty() {
-        format!("{base}
-
-Additional Instructions: {workspace_only}")
-    } else {
-        base
-    }
+/// The instructions of an answer: the custom ones, when the action takes them, and the workspace's,
+/// which are in every answer whatever the action says about the custom ones.
+fn answer_instructions(include_custom: bool, custom: &str, scope: &crate::workspace::EffectiveScope) -> String {
+    crate::workspace::runtime::instructions_with_workspace(if include_custom { custom } else { "" }, scope)
 }
 
 /// What a folder search may see: the folders of this scope that are switched on in Settings. None
@@ -1349,10 +1350,7 @@ pub(crate) async fn run_assist(
     let heard = heard.filter(|_| question.as_ref().is_some_and(|question| question.by_them().is_some()));
     let rules = interview_rules(state, &mode, past_meeting_id.as_deref(), heard.as_ref().and_then(|heard| heard.category));
     // A CLI agent's session remembers its answers; this is for the stateless path.
-    let earlier_answers = heard
-        .filter(|_| rules.as_ref().is_some_and(|rules| rules.earlier_answers))
-        .map(|heard| interview::earlier_answers_section(&heard.earlier))
-        .unwrap_or_default();
+    let earlier_answers: Vec<EarlierAnswer> = heard.map(|heard| heard.earlier).unwrap_or_default();
 
     // Resolve per-action settings
     // Read default top-K from RagConfig (Context Strategy) — single source of truth
@@ -1364,8 +1362,7 @@ pub(crate) async fn run_assist(
 
     let include_rag = action_cfg.as_ref().map(|c| c.include_rag_chunks).unwrap_or(true);
     let include_rag = documents_wanted(&mode, include_rag, rules.as_ref());
-    // The action's own prompt, with what the rules add to it.
-    let action_prompt = with_rules(&mode, action_cfg.as_ref().map(|c| c.system_prompt.as_str()), rules.as_ref());
+    let action_prompt = action_cfg.as_ref().map(|c| c.system_prompt.as_str());
     let include_transcript = action_cfg.as_ref().map(|c| c.include_transcript).unwrap_or(true);
     // include_question already computed above
     let include_instructions = action_cfg.as_ref().map(|c| c.include_custom_instructions).unwrap_or(true);
@@ -1384,9 +1381,6 @@ pub(crate) async fn run_assist(
     // Who asked (a live answer only), with what the workspace memory says about them.
     // Picked lines are what someone said, not a question the asker asked: no asker for them.
     let asker = asker_section(state, &scoped, asked_by.as_deref().filter(|_| !has_selection), &mode, past_meeting_id.as_deref());
-    // The workspace's instructions follow the custom ones.
-    let composed_instructions =
-        crate::workspace::runtime::instructions_with_workspace(&composed_instructions, &scoped.scope);
     // What this answer may use: Knowledge (documents, notes, folders) and Tools, from the pills it
     // was asked with and what this meeting's workspace holds. A pill that is off is a lock. Only
     // an answer the user asked for may launch folders or tools (no `sources` at all means
@@ -1404,6 +1398,7 @@ pub(crate) async fn run_assist(
     if let Route::ClaudeSession(key) = &route {
         // The action's own prompt (or the mode template) and presets travel in
         // the user message; the scenario prompt is the session's system prompt.
+        let action_prompt = with_rules(&mode, action_prompt, rules.as_ref());
         let action_prompt = session_task_prompt(&mode, action_prompt.as_deref(), scenario_summary.as_deref());
         let task_instructions = if include_instructions && !presets.is_empty() {
             format!("{}\n\n{}", action_prompt, presets)
@@ -1553,19 +1548,6 @@ pub(crate) async fn run_assist(
         .read()
         .map(|s| live_scenario(past_meeting_id.as_deref(), &s.system_prompt))
         .unwrap_or_default();
-    let base_system_prompt = stateless_base_prompt(&mode, action_prompt.as_deref(), &scenario_prompt, scenario_summary.as_deref());
-
-    // Append composed instructions (tone + format + length + custom text) to system prompt.
-    // These are behavioral directives that belong in the system context, not as reference materials.
-    // The workspace's own instructions are in every answer, whatever the action says about the custom ones.
-    let workspace_only = crate::workspace::runtime::instructions_with_workspace("", &scoped.scope);
-    // The spelling reference (custom vocabulary) closes the system prompt: the same text all
-    // meeting long, so a cached prefix stays valid.
-    let mut system_prompt = crate::vocabulary::with_spelling_reference(
-        system_with_instructions(base_system_prompt, include_instructions, &composed_instructions, &workspace_only),
-        &crate::vocabulary::for_request(state, past_meeting_id.as_deref()),
-    );
-
     // Get the LLM provider and model info: the fallback provider when Claude
     // is unavailable, else the active one.
     let (provider_arc, model, provider_name, provider_type) = {
@@ -1668,43 +1650,36 @@ pub(crate) async fn run_assist(
     // The brief sheet, the small core memory and (for Recap and F/U) the live notes ride along as
     // fenced data, only for a live answer (never a past meeting's, a summary, action items or
     // translation), and never waited for.
-    let needs_rules = !points_text.trim().is_empty() || !rag.context_text.trim().is_empty() || !folder_text.trim().is_empty();
-    let mut parts: Vec<String> = Vec::new();
-    for part in [points_text, std::mem::take(&mut rag.context_text), folder_text] {
-        if !part.trim().is_empty() {
-            parts.push(part);
-        }
-    }
-    if let (Some(rt), Some(id)) = (crate::live_runtime::global(), live_owner(&scope)) {
-        if let Some(extra) = rt.answer_extras(id, &mode, None) {
-            parts.push(extra);
-        }
-    }
-    let context_text = parts.join("\n\n");
-    let include_context = !context_text.is_empty();
-    // points, documents and excerpts are fenced data: the system prompt says so (once)
-    if needs_rules {
-        system_prompt = format!("{system_prompt}
+    let live_extras = crate::live_runtime::global()
+        .zip(live_owner(&scope))
+        .and_then(|(runtime, id)| runtime.answer_extras(id, &mode, None))
+        .unwrap_or_default();
 
-{}", crate::context::excerpt_rules(&crate::context::document_nonce(&scoped.scope)));
-    }
+    let messages = answer_messages(&AnswerParts {
+        mode: &mode,
+        action_prompt,
+        rules: rules.as_ref(),
+        scenario_prompt: &scenario_prompt,
+        summary_prompt: scenario_summary.as_deref(),
+        instructions: &answer_instructions(include_instructions, &composed_instructions, &scoped.scope),
+        vocabulary: &crate::vocabulary::for_request(state, past_meeting_id.as_deref()),
+        documents: &[points_text, std::mem::take(&mut rag.context_text), folder_text],
+        nonce: &crate::context::document_nonce(&scoped.scope),
+        live_extras: &live_extras,
+        transcript: if include_transcript { &transcript_text } else { "" },
+        earlier_answers: &earlier_answers,
+        asker: &asker,
+        question: question.as_ref(),
+    });
 
     // Run the generation asynchronously
-    let mode_clone = mode.clone();
     let result = IntelligenceEngine::generate_assist(
-        &system_prompt,
-        &mode_clone,
-        question.as_ref(),
-        transcript_text,
-        context_text,
-        include_context,
+        messages,
+        &mode,
         include_transcript,
         include_question,
         rag_wanted,
         include_instructions,
-        &earlier_answers,
-        &asker,
-        rules.as_ref().and_then(|rules| rules.reminder),
         provider_arc,
         model,
         provider_name,
@@ -1908,21 +1883,6 @@ fn live_speaker_context<'a>(past_meeting_id: Option<&str>, context: &'a str) -> 
     (past_meeting_id.filter(|id| !id.is_empty()).is_none() && !context.is_empty()).then_some(context)
 }
 
-/// The base system prompt of a stateless request: the action's own, else the summary prompt of the
-/// meeting's scenario (a summary only), else the template of a whole-meeting action, else the live
-/// scenario's, else the mode's template. The live scenario outlives its meeting, so without the
-/// third step a summary made after one got the scenario's prompt, which says nothing about a summary
-/// or its language (#306).
-fn base_system_prompt(mode: &str, action_prompt: Option<&str>, scenario_prompt: &str, scenario_summary: Option<&str>) -> String {
-    use crate::intelligence::prompt_templates::{get_system_prompt, whole_meeting_prompt};
-    action_prompt
-        .or(scenario_summary)
-        .or_else(|| whole_meeting_prompt(mode))
-        .or((!scenario_prompt.is_empty()).then_some(scenario_prompt))
-        .unwrap_or_else(|| get_system_prompt(mode))
-        .to_string()
-}
-
 /// The live scenario prompt a request may use. A past meeting's request uses none: the live
 /// scenario outlives its meeting, and is not that meeting's.
 fn live_scenario(past_meeting_id: Option<&str>, prompt: &str) -> String {
@@ -1932,26 +1892,8 @@ fn live_scenario(past_meeting_id: Option<&str>, prompt: &str) -> String {
     prompt.to_string()
 }
 
-/// The base system prompt of a stateless request. On top of `base_system_prompt`: a live answer puts the
-/// scenario's prompt (what kind of meeting this is) above the action's own prompt (the task), as a Claude
-/// session already does with its system prompt. Never for a whole-meeting action, never without a scenario
-/// prompt, and not when the action has no prompt of its own (the scenario's prompt then already is it).
-fn stateless_base_prompt(mode: &str, action_prompt: Option<&str>, scenario_prompt: &str, scenario_summary: Option<&str>) -> String {
-    let base = base_system_prompt(mode, action_prompt, scenario_prompt, scenario_summary);
-    let scenario = scenario_prompt.trim();
-    if scenario.is_empty()
-        || crate::intelligence::prompt_templates::whole_meeting_prompt(mode).is_some()
-        || base == scenario_prompt
-    {
-        return base;
-    }
-    format!(
-        "{scenario_prompt}\n\n## Your task now\n{base}\n\nThe text above \"Your task now\" says what kind of meeting this is. The task decides what to write and how long it is."
-    )
-}
-
 /// What a Claude session is told to do: the action's own prompt, else the summary prompt of the
-/// meeting's scenario (a summary only), else the mode's template. The same order as `base_system_prompt`.
+/// meeting's scenario (a summary only), else the mode's template. The same order as in `answer_prompt`.
 fn session_task_prompt(mode: &str, action_prompt: Option<&str>, scenario_summary: Option<&str>) -> String {
     action_prompt
         .or(scenario_summary)
@@ -2010,35 +1952,6 @@ mod tests {
         assert_eq!(private_assist_gate(&state, None, false, false), Ok(()));
     }
 
-    /// A summary made right after a live meeting was asked for with the scenario's prompt.
-    #[test]
-    fn the_live_scenario_never_replaces_the_prompt_of_a_whole_meeting_action() {
-        use crate::intelligence::prompt_templates as p;
-        assert_eq!(base_system_prompt("MeetingSummary", None, "SCENARIO", None), p::MEETING_SUMMARY_PROMPT);
-        assert_eq!(base_system_prompt("ActionItemsExtraction", None, "SCENARIO", None), p::ACTION_ITEMS_EXTRACTION_PROMPT);
-        assert_eq!(base_system_prompt("MeetingAsk", None, "SCENARIO", None), p::MEETING_ASK_PROMPT);
-        assert_eq!(base_system_prompt("MeetingSummary", Some("MINE"), "SCENARIO", None), "MINE");
-        assert_eq!(base_system_prompt("Assist", None, "SCENARIO", None), "SCENARIO");
-        assert_eq!(base_system_prompt("Assist", None, "", None), p::ASSIST_PROMPT);
-    }
-
-    /// The stateless route: the summary prompt of the meeting's scenario is used, an action config of the
-    /// user's own comes first, and no scenario text ever reaches another mode.
-    #[test]
-    fn the_stateless_route_writes_a_summary_with_the_meetings_scenario_prompt() {
-        use crate::intelligence::prompt_templates as p;
-        let composed = p::scenario_summary_prompt("MeetingSummary", Some("Write study notes.")).unwrap();
-        assert_eq!(base_system_prompt("MeetingSummary", None, "LIVE", Some(&composed)), composed);
-        assert_ne!(composed, p::MEETING_SUMMARY_PROMPT);
-        assert_eq!(base_system_prompt("MeetingSummary", Some("MINE"), "LIVE", Some(&composed)), "MINE");
-        // a blank or missing scenario text is the standard summary
-        let blank = p::scenario_summary_prompt("MeetingSummary", Some("  "));
-        assert_eq!(base_system_prompt("MeetingSummary", None, "LIVE", blank.as_deref()), p::MEETING_SUMMARY_PROMPT);
-        // another mode never composes it, so nothing changes for it
-        let other = p::scenario_summary_prompt("Assist", Some("Write study notes."));
-        assert_eq!(base_system_prompt("Assist", None, "LIVE", other.as_deref()), "LIVE");
-    }
-
     /// Gemini refuses tools next to cachedContent, so an answer with web search on goes without the cache and the
     /// library comes through retrieval, as it does with no cache at all.
     #[test]
@@ -2068,58 +1981,12 @@ mod tests {
         assert!(!gemini_cache_skipped_for_web_search(true, false, true, true));
     }
 
-    const TASK: &str = "Answer the question in two sentences.";
-
-    /// The scenario says what kind of meeting this is; the action's own prompt stays the task.
-    #[test]
-    fn a_live_answer_on_the_stateless_route_gets_the_scenario_prompt_above_the_task() {
-        let p = stateless_base_prompt("Assist", Some(TASK), "You help in a lecture.", None);
-        assert_eq!(
-            p,
-            format!(
-                "You help in a lecture.\n\n## Your task now\n{TASK}\n\nThe text above \"Your task now\" says what kind of meeting this is. The task decides what to write and how long it is."
-            )
-        );
-        // a custom action composes too
-        assert!(stateless_base_prompt("custom_1", Some(TASK), "You help in a lecture.", None).starts_with("You help in a lecture."));
-    }
-
-    #[test]
-    fn nothing_is_composed_without_a_scenario_prompt() {
-        // missing or blank: the action prompt alone
-        assert_eq!(stateless_base_prompt("Assist", Some(TASK), "", None), TASK);
-        assert_eq!(stateless_base_prompt("Assist", Some(TASK), " \n\t ", None), TASK);
-        // an action with no prompt of its own and no scenario: the mode's template
-        assert_eq!(stateless_base_prompt("Assist", None, "", None), crate::intelligence::prompt_templates::ASSIST_PROMPT);
-    }
-
-    #[test]
-    fn a_whole_meeting_action_is_never_composed() {
-        use crate::intelligence::prompt_templates as p;
-        for mode in ["MeetingSummary", "ActionItemsExtraction", "BookmarkSuggestions", "MeetingAsk"] {
-            assert_eq!(stateless_base_prompt(mode, Some(TASK), "SCENARIO", None), TASK, "{mode}");
-        }
-        assert_eq!(stateless_base_prompt("MeetingSummary", None, "SCENARIO", None), p::MEETING_SUMMARY_PROMPT);
-        let summary = p::scenario_summary_prompt("MeetingSummary", Some("Write study notes.")).unwrap();
-        assert_eq!(stateless_base_prompt("MeetingSummary", None, "SCENARIO", Some(&summary)), summary);
-    }
-
-    /// An action with no prompt of its own already is the scenario's prompt: it is not said twice.
-    #[test]
-    fn the_scenario_prompt_is_not_repeated_when_it_already_is_the_prompt() {
-        assert_eq!(stateless_base_prompt("Assist", None, "SCENARIO", None), "SCENARIO");
-    }
-
     /// The live scenario outlives its meeting: a past meeting's request never uses it, composed or as the fallback.
     #[test]
     fn a_past_meeting_never_gets_the_live_scenario() {
         assert_eq!(live_scenario(None, "LIVE"), "LIVE");
         assert_eq!(live_scenario(Some(""), "LIVE"), "LIVE");
         assert_eq!(live_scenario(Some("m-7"), "LIVE"), "");
-        // so a past meeting's action with no config of its own gets the mode's template
-        let prompt = live_scenario(Some("m-7"), "LIVE");
-        assert_eq!(stateless_base_prompt("Assist", None, &prompt, None), crate::intelligence::prompt_templates::ASSIST_PROMPT);
-        assert_eq!(stateless_base_prompt("custom_1", Some(TASK), &prompt, None), TASK);
     }
 
     /// The Claude session route: the same order.
@@ -2382,16 +2249,6 @@ mod tests {
     }
 
     #[test]
-    fn the_rules_go_on_after_the_actions_prompt() {
-        let rules = interview::answer_rules(None);
-        assert_eq!(with_rules("Assist", Some(TASK), None).as_deref(), Some(TASK));
-        assert_eq!(with_rules("Assist", None, None), None);
-        assert_eq!(with_rules("Assist", Some(TASK), Some(&rules)).unwrap(), format!("{TASK}\n\n{}", rules.instructions));
-        let own = with_rules("Assist", None, Some(&rules)).unwrap();
-        assert!(own.starts_with(crate::intelligence::prompt_templates::ASSIST_PROMPT));
-    }
-
-    #[test]
     fn small_modes_take_only_a_few_excerpts() {
         for mode in ["WhatToSay", "Shorten", "FollowUp", "Recap"] {
             assert_eq!(knowledge_top_k(mode, 8), SMALL_MODE_TOP_K, "{mode}");
@@ -2403,16 +2260,13 @@ mod tests {
 
     #[test]
     fn the_workspaces_instructions_are_in_every_answer_even_when_the_action_takes_no_custom_ones() {
-        let ws = "Workspace instructions: CANARY_WS";
-        let both = format!("CANARY_CUSTOM
-
-{ws}");
+        let scope = crate::workspace::EffectiveScope { instructions: "CANARY_WS".into(), ..Default::default() };
         // Recap: no custom instructions, the workspace's stay
-        let recap = system_with_instructions("BASE".into(), false, &both, ws);
+        let recap = answer_instructions(false, "CANARY_CUSTOM", &scope);
         assert!(recap.contains("CANARY_WS") && !recap.contains("CANARY_CUSTOM"));
-        let assist = system_with_instructions("BASE".into(), true, &both, ws);
+        let assist = answer_instructions(true, "CANARY_CUSTOM", &scope);
         assert!(assist.contains("CANARY_WS") && assist.contains("CANARY_CUSTOM"));
-        assert_eq!(system_with_instructions("BASE".into(), false, "", ""), "BASE");
+        assert_eq!(answer_instructions(false, "CANARY_CUSTOM", &Default::default()), "");
     }
 
     #[test]

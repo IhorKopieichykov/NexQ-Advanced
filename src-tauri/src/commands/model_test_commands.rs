@@ -11,9 +11,8 @@ use tauri::ipc::Channel;
 use tauri::{command, AppHandle, State};
 
 use crate::intelligence::asked::Asked;
-use crate::intelligence::context_builder::ContextBuilder;
 use crate::intelligence::interview::{Category, SCENARIO_ID};
-use crate::llm::provider::{CancelToken, GenerationParams, LLMError, LLMMessage, TokenSink};
+use crate::llm::provider::{CancelToken, GenerationParams, LLMError, TokenSink};
 use crate::llm::{create_provider, ProviderConfig, ProviderType};
 use crate::pipeline::questions::classifier::{message, LlmClassifier};
 use crate::pipeline::questions::settings::ClassifierSettings;
@@ -21,7 +20,7 @@ use crate::state::AppState;
 use crate::user_error::UserError;
 use crate::workspace::EffectiveScope;
 
-use super::intelligence_commands::{heard_setup, HeardSetup};
+use super::intelligence_commands::heard_setup;
 use super::llm_commands::{meeting_check_error, meeting_check_limit};
 
 /// The classifier may have to be loaded first, as at the start of a meeting.
@@ -105,22 +104,6 @@ pub async fn test_classifier_model(
     result
 }
 
-/// The messages of an answer to a question heard first thing in a meeting:
-/// no documents and no transcript.
-fn answer_messages(setup: &HeardSetup, question: &str) -> Vec<LLMMessage> {
-    ContextBuilder::new().build_prompt_with_config(
-        &setup.system_prompt,
-        "",
-        Some(&Asked::ByThem(question.to_owned())),
-        "",
-        false,
-        false,
-        "",
-        "",
-        setup.reminder,
-    )
-}
-
 /// Ask a model one question as Assist does in an interview. `provider` is a
 /// `ProviderConfig` in JSON; the provider in use is not changed. `sample`: the
 /// question is the example NexQ offers, whose kind is known. Any other is
@@ -143,7 +126,8 @@ pub async fn test_llm_model(
     let client = create_provider(&config).map_err(crate::llm::coded_setup_error)?;
     let category = sample.then_some(Category::TechnicalKnowledge);
     let setup = heard_setup(&state, SCENARIO_ID, &scenario_prompt, category, &EffectiveScope::unrestricted())?;
-    let messages = answer_messages(&setup, question.trim());
+    // Heard first thing in a meeting: no documents and no transcript.
+    let messages = setup.messages(&Asked::ByThem(question.trim().to_owned()), "", String::new(), "");
     if let [system, user] = messages.as_slice() {
         let _ = on_event.send(TestEvent::Request { system: system.content.clone(), user: user.content.clone() });
     }
@@ -186,6 +170,7 @@ mod tests {
     use std::sync::Mutex;
     use crate::import::mock_http::{serve, Reply};
     use crate::intelligence::interview::answer_rules;
+    use crate::intelligence::IntelligenceEngine;
     use crate::pipeline::questions::model::ModelConfig;
     use crate::pipeline::questions::queue::Classifier;
 
@@ -256,19 +241,14 @@ mod tests {
 
     #[test]
     fn the_main_model_gets_the_question_without_documents_or_transcript() {
-        let rules = answer_rules(Some(Category::TechnicalKnowledge));
-        let setup = HeardSetup {
-            documents: true,
-            top_k: 5,
-            temperature: 0.3,
-            include_transcript: true,
-            include_instructions: true,
-            system_prompt: "MY PROMPT".into(),
-            reminder: rules.reminder,
-        };
-        let messages = answer_messages(&setup, "What is a mutex?");
+        let mut state = AppState::new();
+        state.intelligence = Some(Arc::new(Mutex::new(IntelligenceEngine::new())));
+        let category = Some(Category::TechnicalKnowledge);
+        let setup = heard_setup(&state, SCENARIO_ID, "MY SCENARIO", category, &EffectiveScope::unrestricted()).unwrap();
+        let messages = setup.messages(&Asked::ByThem("What is a mutex?".into()), "", String::new(), "");
         let [system, user] = messages.as_slice() else { panic!("{messages:?}") };
-        assert_eq!(system.content, "MY PROMPT");
+        let rules = answer_rules(category);
+        assert!(system.content.starts_with("MY SCENARIO") && system.content.contains(&rules.instructions), "{}", system.content);
         assert!(user.content.starts_with("## Detected Question"), "{}", user.content);
         assert!(user.content.contains("What is a mutex?"));
         assert!(user.content.trim_end().ends_with(rules.reminder.unwrap()));
