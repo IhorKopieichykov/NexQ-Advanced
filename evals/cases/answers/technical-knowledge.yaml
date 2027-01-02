@@ -1,0 +1,90 @@
+- id: knowledge-index-en
+  set: work
+  lang: en
+  tags: [two-parts]
+  category: technical_knowledge
+  question: "What is a database index, and when does it not help?"
+  expect:
+    marker: none
+    must_say: ["says that an index helps to find rows without reading the whole table", "names a case when it does not help or costs more than it gives"]
+
+- id: knowledge-acid-en
+  set: work
+  lang: en
+  category: technical_knowledge
+  question: "What does ACID mean?"
+  expect:
+    marker: none
+    must_say: ["explains all four: atomicity, consistency, isolation and durability"]
+
+- id: knowledge-primary-key-en
+  set: control
+  lang: en
+  tags: [yes-no]
+  category: technical_knowledge
+  question: "Is a primary key always unique?"
+  expect:
+    marker: none
+    must_say: ["says yes"]
+
+- id: knowledge-misheard-gil-en
+  set: work
+  lang: en
+  tags: [misheard]
+  category: technical_knowledge
+  talk:
+    - { who: them, ago: 13, text: "Let's talk about threads in Python." }
+  question: "What is the gill and why does Python have it?"
+  expect:
+    marker: unsure
+    must_say: ["is about the GIL, the global interpreter lock"]
+
+- id: knowledge-cut-process-en
+  set: work
+  lang: en
+  tags: [cut]
+  category: technical_knowledge
+  talk:
+    - { who: them, ago: 10, text: "Now a few questions about operating systems and threads." }
+  question: "What is the difference between a process and"
+  expect:
+    marker: unsure
+    must_say: ["compares a process with a thread"]
+
+- id: knowledge-process-thread-ru
+  set: work
+  lang: ru
+  category: technical_knowledge
+  question: "Чем процесс отличается от потока?"
+  expect:
+    marker: none
+    must_say: ["says that threads of one process share its memory and processes do not"]
+
+- id: knowledge-idempotency-ru
+  set: control
+  lang: ru
+  category: technical_knowledge
+  question: "Что такое идемпотентность?"
+  expect:
+    marker: none
+    must_say: ["says that doing the operation again has the same result as doing it once"]
+    must_not: ["talks about the user's own projects"]
+
+- id: knowledge-http-once-uk
+  set: work
+  lang: uk
+  tags: [yes-no]
+  category: technical_knowledge
+  question: "Чи гарантує HTTP, що запит буде виконано рівно один раз?"
+  expect:
+    marker: none
+    must_say: ["says no", "says that a request can be repeated or lost"]
+
+- id: knowledge-transaction-uk
+  set: control
+  lang: uk
+  category: technical_knowledge
+  question: "Що таке транзакція в базі даних?"
+  expect:
+    marker: none
+    must_say: ["says that its operations are all done or none is"]

@@ -1,0 +1,119 @@
+# All of them are about the same system, a bike rental.
+
+- id: design-entities-en
+  set: work
+  lang: en
+  tags: [system-description]
+  category: system_design
+  talk:
+    - { who: them, ago: 38, text: "Let's design a bike rental for a city. There are stations, and each has places for bikes." }
+    - { who: them, ago: 24, text: "A customer opens the app, takes a bike at one station and returns it at another." }
+    - { who: them, ago: 10, text: "They pay when the ride is over, and the price depends on the time." }
+  question: "What entities would you create?"
+  expect:
+    marker: none
+    must_say: ["has a bike, a station, a customer and a ride or a rental among the entities"]
+    must_not: ["talks about the user's own projects"]
+
+- id: design-double-payment-en
+  set: work
+  lang: en
+  tags: [system-description]
+  category: system_design
+  talk:
+    - { who: them, ago: 47, text: "We have a bike rental. A customer pays in the app when the ride is over." }
+    - { who: them, ago: 22, text: "Now imagine the connection is bad, and the app sends the same payment request twice." }
+  question: "How do you make sure that we don't charge the customer two times?"
+  expect:
+    marker: none
+    must_say: ["gives each payment an id or a key that stays the same when the request is repeated", "says that the second request with the same key does not charge again"]
+
+- id: design-bike-location-en
+  set: work
+  lang: en
+  tags: [earlier-answers]
+  category: system_design
+  talk:
+    - { who: them, ago: 75, text: "Let's design a bike rental for a city. What tables would you have?" }
+    - { who: you, ago: 58, text: "I would have bikes, stations, customers and rides." }
+    - { who: them, ago: 15, text: "Good. Every bike also has a small GPS tracker that sends its position once a minute." }
+  question: "And where would you store the positions?"
+  earlier_answers:
+    - question: "Let's design a bike rental for a city. What tables would you have?"
+      answer: "I would start with four tables: bikes, stations, customers and rides.\n\n- **bikes**: the state of each bike and the station it is at now\n- **stations**: the address and the number of places\n- **customers**: the contact and the payment method\n- **rides**: who took which bike, where it started and where it ended"
+  expect:
+    marker: none
+    must_say: ["says where the positions go, apart from the rides or the bikes, or why not apart"]
+    must_not: ["describes all the tables again", "gives another name to a table of the earlier answer"]
+
+- id: followup-why-queue-en
+  set: control
+  lang: en
+  tags: [follow-up, short, noise, earlier-answers, long-talk]
+  category: system_design
+  talk:
+    - { who: them, ago: 118, text: "So it's a bike rental, and we take payments through an outside provider." }
+    - { who: them, ago: 104, text: "How would you connect the two?" }
+    - { who: you, ago: 83, text: "I would put a queue between our service and the payment provider." }
+    - { who: them, ago: 55, text: "Mm. Okay. Sorry, can you hear me well?" }
+    - { who: you, ago: 50, text: "Yes, I can hear you." }
+    - { who: them, ago: 44, text: "Good, my microphone was strange today." }
+    - { who: them, ago: 12, text: "So, um, back to the queue." }
+  question: "Why?"
+  earlier_answers:
+    - question: "How would you connect the two?"
+      answer: "I would put a queue between the rental service and the payment provider.\n\n- **Payment job**: the service writes one job for each finished ride\n- **Worker**: takes the job and calls the provider\n- **Status**: the worker saves the result in the payments table"
+  expect:
+    marker: none
+    must_say: ["gives a reason for the queue: the provider can be slow or down, and the payment can be tried again later"]
+    must_not: ["answers about the microphone or the sound"]
+
+- id: design-scale-en
+  set: work
+  lang: en
+  tags: [system-description]
+  category: system_design
+  talk:
+    - { who: them, ago: 52, text: "We have a bike rental with one server and one database, and it works fine for one city." }
+    - { who: them, ago: 19, text: "Next year we open in fifty cities." }
+  question: "What would you change first?"
+  expect:
+    marker: none
+    must_say: ["names one thing to change first and gives a reason for it"]
+
+- id: design-same-bike-ru
+  set: work
+  lang: ru
+  tags: [system-description]
+  category: system_design
+  talk:
+    - { who: them, ago: 31, text: "Представим прокат велосипедов. Клиент бронирует велосипед в приложении и забирает его на станции." }
+  question: "Как не дать двум людям забронировать один велосипед?"
+  expect:
+    marker: none
+    must_say: ["names a way that works for two requests at the same moment: a unique constraint, a lock or an atomic update"]
+
+- id: design-station-offline-ru
+  set: control
+  lang: ru
+  tags: [system-description]
+  category: system_design
+  talk:
+    - { who: them, ago: 44, text: "У нас прокат велосипедов. Станция сама открывает замок и сообщает серверу, что велосипед забрали." }
+    - { who: them, ago: 16, text: "Интернет на станциях иногда пропадает." }
+  question: "Что будет со станцией, если она потеряла связь с сервером?"
+  expect:
+    marker: none
+    must_say: ["says that the station keeps its events and sends them when the connection is back"]
+
+- id: design-services-uk
+  set: work
+  lang: uk
+  tags: [system-description]
+  category: system_design
+  talk:
+    - { who: them, ago: 49, text: "Уявімо прокат велосипедів: станції, поїздки, оплата після поїздки і сповіщення клієнту." }
+  question: "Які сервіси ви б тут виділили?"
+  expect:
+    marker: none
+    must_say: ["names parts for rides, payments and notifications, or explains why one service is enough"]

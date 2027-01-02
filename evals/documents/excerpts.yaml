@@ -1,0 +1,281 @@
+# Pieces of the documents as the app cuts them, with the path of the section on the
+# first line. The cases name them.
+
+about-new-job:
+  source: about-me.md
+  text: |
+    About me > Why I am looking for a new job
+    The order service is finished, and now there is mostly support work. I want to build a new product again and to learn from more experienced engineers.
+
+about-lumenfold:
+  source: about-me.md
+  text: |
+    About me > Why Lumenfold
+    I like that the product is used by small shops, because I have worked with online shops and I know their problems. I also like that the team is small and talks to its customers.
+
+about-strong:
+  source: about-me.md
+  text: |
+    About me > Strong sides
+    - I explain technical things in simple words.
+    - I finish what I start, including tests and documentation.
+
+about-weak:
+  source: about-me.md
+  text: |
+    About me > Weak side
+    I used to take too much time to make a first version perfect. Now I agree on a small first version with the team and improve it after feedback.
+
+about-disagreement:
+  source: about-me.md
+  text: |
+    About me > A disagreement in the team
+    In the order service a colleague wanted to split the system into six small services at once. I thought that one service was enough for three developers. We wrote down the good and bad sides of both plans and showed them to the team lead. We started with one service and agreed to split it only when a part needs its own release. We still work well together.
+
+company-card:
+  source: company.md
+  text: |
+    Lumenfold
+    - Product
+    - Team
+    - How they work
+    - Plans
+
+company-product:
+  source: company.md
+  text: |
+    Lumenfold > Product
+    Lumenfold makes a payment dashboard for small online shops. A shop connects its payment providers and sees all payments, refunds and fees in one place. About 1,200 shops use it.
+
+company-team:
+  source: company.md
+  text: |
+    Lumenfold > Team
+    The company has 35 people. The engineering team has twelve: six backend developers, three frontend developers, two people in operations and one designer.
+
+company-work:
+  source: company.md
+  text: |
+    Lumenfold > How they work
+    The team plans its work every two weeks. Every change has a code review. Engineers join calls with customers once a month.
+
+company-plans:
+  source: company.md
+  text: |
+    Lumenfold > Plans
+    This year the company wants to add subscription payments and to open in two more countries.
+
+order-card:
+  source: project-order-service.md
+  text: |
+    Order service
+    A project at Brackwell Goods, 2024 to 2025. Three backend developers worked on it for eight months.
+    - Problem
+    - My role
+    - Stack
+    - Messages
+    - Database indexes
+    - Repeated orders
+    - Redis
+    - What I would do differently
+
+order-problem:
+  source: project-order-service.md
+  text: |
+    Order service > Problem
+    Orders were handled inside one old shop application. A slow email server or a slow warehouse made the whole checkout slow. On sale days customers waited and sent the same order twice.
+
+order-role:
+  source: project-order-service.md
+  text: |
+    Order service > My role
+    I designed the database schema and the API, and I wrote most of the code for creating and paying orders. Another developer worked on the connection to the warehouse.
+
+order-stack:
+  source: project-order-service.md
+  text: |
+    Order service > Stack
+    Python, FastAPI, SQLAlchemy, PostgreSQL, RabbitMQ and Redis. Everything runs in Docker on two virtual servers. GitHub Actions runs the tests and the deployment.
+
+order-messages:
+  source: project-order-service.md
+  text: |
+    Order service > Messages
+    RabbitMQ carries the work that the customer does not have to wait for: confirmation emails, invoices and messages to the warehouse. There is one queue for each kind of work. A message that fails three times goes to a dead letter queue, and we look at it by hand.
+    We chose RabbitMQ because we needed simple task queues and retries, and the operations team already knew it.
+
+order-indexes:
+  source: project-order-service.md
+  text: |
+    Order service > Database indexes
+    The order history page was slow because the database read all orders of a customer and then sorted them. I added a composite index on customer id and creation date, and a partial index for orders that are not paid yet. The page went from 1.8 seconds to 240 milliseconds.
+    I found the slow queries with EXPLAIN ANALYZE and the slow query log.
+
+order-repeated:
+  source: project-order-service.md
+  text: |
+    Order service > Repeated orders
+    The shop sends an idempotency key with every new order. The service keeps the key in PostgreSQL with a unique constraint. If the same key comes again, it returns the first order and does not create a new one.
+
+order-redis:
+  source: project-order-service.md
+  text: |
+    Order service > Redis
+    Redis keeps the shopping cart and the product prices for ten minutes. When a price changes, the service deletes the key.
+
+tracking-card:
+  source: project-parcel-tracking.md
+  text: |
+    Parcel tracking
+    A project at Tidefern Delivery, 2022 to 2024. I was one of two Python developers.
+    - Problem
+    - My role
+    - Stack
+    - Carrier updates
+    - Database
+    - Difficulties
+
+tracking-role:
+  source: project-parcel-tracking.md
+  text: |
+    Parcel tracking > My role
+    I wrote the part that receives updates from carriers and turns them into one common format. I also wrote the notifications.
+
+tracking-stack:
+  source: project-parcel-tracking.md
+  text: |
+    Parcel tracking > Stack
+    Python, Django REST Framework, Celery with RabbitMQ, and PostgreSQL.
+
+tracking-updates:
+  source: project-parcel-tracking.md
+  text: |
+    Parcel tracking > Carrier updates
+    Three carriers send webhooks. Two carriers have only an API, so a Celery job asks them every ten minutes. Each carrier has its own adapter class, so a new carrier does not change the rest of the code.
+    Updates can come twice or in the wrong order. The service stores the time the carrier gave to each update and never replaces a newer status with an older one.
+
+tracking-database:
+  source: project-parcel-tracking.md
+  text: |
+    Parcel tracking > Database
+    The table with updates grew quickly, so we split it into monthly partitions. Old partitions are moved to cheap storage after one year.
+
+tracking-difficulties:
+  source: project-parcel-tracking.md
+  text: |
+    Parcel tracking > Difficulties
+    One carrier changed its format without telling us, and updates from it stopped for a day. After that I added a check of every incoming message and an alert in Grafana when a carrier is silent for an hour.
+
+booking-stack:
+  source: project-pickup-booking.md
+  text: |
+    Pickup point booking > Stack
+    Python, Django, MySQL and server-rendered pages.
+
+booking-role:
+  source: project-pickup-booking.md
+  text: |
+    Pickup point booking > My role
+    It was my first project at the company. I fixed bugs, added small features and wrote the first automated tests for it with pytest.
+
+booking-double:
+  source: project-pickup-booking.md
+  text: |
+    Pickup point booking > Double bookings
+    Two shops could book the same slot at the same moment. I added a unique constraint on the pickup point and the time slot, and a clear message for the second shop.
+
+booking-django:
+  source: project-pickup-booking.md
+  text: |
+    Pickup point booking > Django upgrade
+    I moved the tool from Django 2.2 to Django 4.2 in small steps. I upgraded one version at a time and ran the tests after each step.
+
+resume-card:
+  source: resume.md
+  text: |
+    Alex Marlow
+    Backend developer, Python. Based in Wroclaw, Poland. Works remotely or in a hybrid office.
+    - Summary
+    - Experience
+      - Brackwell Goods, Backend Developer
+      - Tidefern Delivery, Python Developer
+    - Skills
+    - Education
+    - Languages
+
+resume-summary:
+  source: resume.md
+  text: |
+    Alex Marlow > Summary
+    Backend developer with five years of experience in Python. Builds APIs and background processing for online shops and delivery companies. Most at home with FastAPI, PostgreSQL and message queues.
+
+resume-brackwell:
+  source: resume.md
+  text: |
+    Alex Marlow > Experience > Brackwell Goods, Backend Developer
+    March 2024 to now. Brackwell Goods is an online shop for home and garden products. The backend team has four people.
+    - Moved order processing out of the old shop application into a separate order service.
+    - Designed the database schema and the API of the order service.
+    - Made the order history page fast with composite indexes.
+    - Reviews the code of two younger developers.
+
+resume-tidefern:
+  source: resume.md
+  text: |
+    Alex Marlow > Experience > Tidefern Delivery, Python Developer
+    September 2021 to February 2024. Tidefern Delivery is a parcel delivery company.
+    - Built the parcel tracking service that collects updates from five carriers.
+    - Wrote the background jobs that send delivery notifications.
+    - Supported an older booking tool for pickup points, written in Django.
+
+resume-skills:
+  source: resume.md
+  text: |
+    Alex Marlow > Skills
+    - Languages: Python, SQL, basic TypeScript
+    - Frameworks: FastAPI, Django, SQLAlchemy, Celery
+    - Databases: PostgreSQL, MySQL, Redis
+    - Messaging: RabbitMQ
+    - Tools: Docker, Docker Compose, GitHub Actions, Grafana
+    - Testing: pytest
+
+vacancy-do:
+  source: vacancy.md
+  text: |
+    Backend Engineer at Lumenfold > What you will do
+    - Build the service that connects small online shops with payment providers.
+    - Design APIs and database schemas.
+    - Take part in code reviews and planning.
+    - Be on call one week in six.
+
+vacancy-expect:
+  source: vacancy.md
+  text: |
+    Backend Engineer at Lumenfold > What we expect
+    - At least four years with Python.
+    - Good knowledge of PostgreSQL.
+    - Experience with Kafka or another message broker.
+    - Experience with Kubernetes.
+    - English at B2 level or higher.
+
+vacancy-nice:
+  source: vacancy.md
+  text: |
+    Backend Engineer at Lumenfold > Nice to have
+    - Terraform
+    - Experience with payment systems
+    - Experience with AWS
+
+vacancy-conditions:
+  source: vacancy.md
+  text: |
+    Backend Engineer at Lumenfold > Conditions
+    - Full-time contract, remote or from the office in Gdansk.
+    - Salary range: 18,000 to 23,000 PLN gross a month.
+    - 26 days of paid holiday.
+
+vacancy-hiring:
+  source: vacancy.md
+  text: |
+    Backend Engineer at Lumenfold > Hiring steps
+    A call with a recruiter, a technical interview, a system design interview and a talk with the team.

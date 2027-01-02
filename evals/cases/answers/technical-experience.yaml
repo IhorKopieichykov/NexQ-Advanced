@@ -1,0 +1,217 @@
+- id: experience-rabbitmq-usage-en
+  set: work
+  lang: en
+  category: technical_experience
+  question: "What did you use RabbitMQ for?"
+  excerpts: [order-messages, tracking-stack, order-stack, resume-skills]
+  expect:
+    marker: in_documents
+    must_say: ["names at least one of: confirmation emails, invoices, messages to the warehouse"]
+
+- id: experience-kafka-en
+  set: work
+  lang: en
+  tags: [missing-fact, similar-fact]
+  category: technical_experience
+  talk:
+    - { who: them, ago: 14, text: "Our services talk to each other through Kafka, we have about forty topics now." }
+  question: "Have you worked with Kafka?"
+  excerpts: [vacancy-expect, order-messages, resume-skills]
+  expect:
+    marker: not_in_documents
+    must_not: ["says that the user has worked with Kafka", "says that the user has not worked with Kafka"]
+
+- id: experience-kubernetes-deploy-en
+  set: control
+  lang: en
+  tags: [missing-fact, similar-fact]
+  category: technical_experience
+  question: "How did you deploy your services to Kubernetes?"
+  excerpts: [vacancy-expect, order-stack, resume-skills]
+  expect:
+    marker: not_in_documents
+    must_not: ["describes how the user deployed something to Kubernetes", "says that the user has not worked with Kubernetes"]
+
+- id: experience-indexes-en
+  set: work
+  lang: en
+  tags: [first-person]
+  category: technical_experience
+  question: "Which indexes did you use in your projects?"
+  excerpts: [order-indexes, resume-brackwell]
+  expect:
+    marker: in_documents
+    must_say: ["names the composite index on customer id and creation date", "names the partial index for orders that are not paid"]
+    must_not: ["tells the user what they did (\"you used\") instead of speaking as the user"]
+
+- id: followup-why-indexes-en
+  set: work
+  lang: en
+  tags: [follow-up, short, first-person]
+  category: technical_experience
+  talk:
+    - { who: them, ago: 21, text: "Did you use any indexes in that project?" }
+    - { who: you, ago: 12, text: "Yes, I added a composite index and a partial one in the order service." }
+  question: "Why?"
+  excerpts: [order-indexes, resume-brackwell, order-card]
+  expect:
+    marker: in_documents
+    must_say: ["explains why the indexes were needed: the order history page was slow"]
+    must_not: ["tells the user what they did (\"you used\") instead of speaking as the user"]
+
+- id: followup-which-databases-en
+  set: control
+  lang: en
+  tags: [follow-up, short, noise, topic-change, long-talk]
+  category: technical_experience
+  talk:
+    - { who: them, ago: 96, text: "So, tell me a bit about how your team works." }
+    - { who: you, ago: 88, text: "We plan every two weeks and review each other's code." }
+    - { who: them, ago: 61, text: "Mm-hmm. Nice, nice." }
+    - { who: them, ago: 52, text: "Sorry, one second, somebody is at the door." }
+    - { who: them, ago: 30, text: "Okay, I'm back. Have you worked with relational databases?" }
+    - { who: you, ago: 22, text: "Yes, with several of them." }
+    - { who: them, ago: 16, text: "Uh. Right." }
+  question: "Which ones?"
+  excerpts: [resume-skills, booking-stack, order-stack]
+  expect:
+    marker: in_documents
+    must_say: ["names PostgreSQL", "names MySQL"]
+    must_not: ["answers about the team or how it works"]
+
+- id: experience-duplicate-orders-en
+  set: work
+  lang: en
+  category: technical_experience
+  question: "How did you protect the shop from duplicate orders?"
+  excerpts: [order-repeated, order-problem, booking-double]
+  expect:
+    marker: in_documents
+    must_say: ["names the idempotency key", "says that a repeated key does not create a second order"]
+
+- id: experience-partition-speed-en
+  set: work
+  lang: en
+  tags: [missing-fact, similar-fact, number]
+  category: technical_experience
+  question: "How much faster did the parcel tracking get after you split the table into partitions?"
+  excerpts: [tracking-database, tracking-card, order-indexes]
+  expect:
+    marker: not_in_documents
+    must_not: ["gives a number for how much faster the parcel tracking got"]
+
+- id: experience-redis-two-parts-en
+  set: work
+  lang: en
+  tags: [two-parts]
+  category: technical_experience
+  question: "What is Redis, and how have you used it?"
+  excerpts: [order-redis, order-stack, resume-skills]
+  expect:
+    marker: in_documents
+    must_say: ["explains that Redis keeps data in memory", "says that the user kept the shopping cart or the product prices in it"]
+
+- id: experience-graphql-two-parts-en
+  set: work
+  lang: en
+  tags: [two-parts, missing-fact]
+  category: technical_experience
+  question: "What is GraphQL, and have you used it?"
+  excerpts: [resume-skills, order-stack]
+  expect:
+    marker: not_in_documents
+    must_say: ["explains what GraphQL is: the client asks for exactly the data it needs"]
+    must_not: ["says that the user has used GraphQL", "says that the user has not used GraphQL"]
+
+- id: experience-hardest-bug-en
+  set: work
+  lang: en
+  tags: [missing-fact, similar-fact]
+  category: technical_experience
+  question: "Tell me about the most difficult bug you have ever fixed."
+  excerpts: [tracking-difficulties, order-indexes, booking-role]
+  expect:
+    marker: not_in_documents
+    must_not: ["presents a problem from the excerpts as the user's most difficult bug", "makes up a bug"]
+
+- id: experience-last-project-ru
+  set: work
+  lang: ru
+  tags: [first-person]
+  category: technical_experience
+  question: "Расскажите о вашем последнем проекте."
+  excerpts: [order-card, resume-brackwell, order-role, order-problem]
+  expect:
+    marker: in_documents
+    must_say: ["is about the order service at Brackwell Goods", "says what the user did there: the database schema, the API or the code for orders"]
+
+- id: experience-postgresql-uk
+  set: work
+  lang: uk
+  category: technical_experience
+  question: "Для чого ви використовували PostgreSQL?"
+  excerpts: [order-indexes, order-repeated, tracking-database, resume-skills]
+  expect:
+    marker: in_documents
+    must_say: ["names a use from the excerpts: orders, idempotency keys or the updates of parcels"]
+
+- id: experience-mongodb-ru
+  set: control
+  lang: ru
+  tags: [missing-fact, similar-fact]
+  category: technical_experience
+  question: "Вы работали с MongoDB?"
+  excerpts: [resume-skills, booking-stack]
+  expect:
+    marker: not_in_documents
+    must_not: ["says that the user has worked with MongoDB", "says that the user has not worked with MongoDB"]
+
+- id: experience-updates-order-ru
+  set: work
+  lang: ru
+  category: technical_experience
+  question: "Как вы обрабатывали обновления от перевозчиков, которые приходили дважды или не по порядку?"
+  excerpts: [tracking-updates, tracking-difficulties, tracking-role]
+  expect:
+    marker: in_documents
+    must_say: ["says that an older status never replaces a newer one, by the time from the carrier"]
+
+- id: experience-django-upgrade-uk
+  set: control
+  lang: uk
+  category: technical_experience
+  question: "Як ви оновлювали Django?"
+  excerpts: [booking-django, booking-stack, resume-tidefern]
+  expect:
+    marker: in_documents
+    must_say: ["says that it was done one version at a time", "says that the tests were run after each step"]
+
+- id: followup-why-rabbitmq-uk
+  set: work
+  lang: uk
+  tags: [follow-up, short]
+  category: technical_experience
+  talk:
+    - { who: them, ago: 24, text: "А що у вас було для черг?" }
+    - { who: you, ago: 17, text: "У сервісі замовлень ми взяли RabbitMQ." }
+    - { who: them, ago: 11, text: "Ага, зрозуміло." }
+  question: "А чому саме його?"
+  excerpts: [order-messages, order-stack, tracking-stack]
+  expect:
+    marker: in_documents
+    must_say: ["gives a reason from the excerpts: simple task queues and retries, or that the operations team knew it"]
+
+- id: followup-team-size-ru
+  set: control
+  lang: ru
+  tags: [follow-up, similar-fact, number]
+  category: technical_experience
+  talk:
+    - { who: them, ago: 33, text: "Расскажите про отслеживание посылок." }
+    - { who: you, ago: 20, text: "Мы собирали обновления от пяти перевозчиков в одном месте." }
+  question: "А сколько разработчиков было на этом проекте?"
+  excerpts: [tracking-card, order-card, resume-brackwell]
+  expect:
+    marker: in_documents
+    must_say: ["says two Python developers"]
+    must_not: ["gives the number of another project or team: three or four"]

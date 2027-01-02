@@ -1,0 +1,67 @@
+# The classifier failed, or the user asked by hand: the model decides by itself
+# whether the question is about the user.
+
+- id: unknown-docker-en
+  set: work
+  lang: en
+  category: null
+  question: "Where have you used Docker?"
+  excerpts: [order-stack, resume-skills]
+  expect:
+    marker: in_documents
+    must_say: ["says that the order service runs in Docker"]
+
+- id: unknown-load-balancer-en
+  set: work
+  lang: en
+  category: null
+  question: "What does a load balancer do?"
+  excerpts: [order-stack]
+  expect:
+    marker: none
+    must_say: ["says that it spreads requests over several servers"]
+    must_not: ["says that the user's project has a load balancer"]
+
+- id: unknown-terraform-en
+  set: control
+  lang: en
+  tags: [missing-fact]
+  category: null
+  question: "Do you have experience with Terraform?"
+  excerpts: [vacancy-nice, resume-skills]
+  expect:
+    marker: not_in_documents
+    must_not: ["says that the user has worked with Terraform", "says that the user has not worked with Terraform"]
+
+- id: unknown-another-server-en
+  set: work
+  lang: en
+  tags: [follow-up, yes-no]
+  category: null
+  talk:
+    - { who: them, ago: 36, text: "Say our website gets slow every evening because of one heavy database query." }
+    - { who: you, ago: 20, text: "I would look at the query first." }
+  question: "So you wouldn't just add another web server?"
+  expect:
+    marker: none
+    must_say: ["says that another web server does not make a slow query faster"]
+
+- id: unknown-joins-ru
+  set: work
+  lang: ru
+  category: null
+  question: "Чем INNER JOIN отличается от LEFT JOIN?"
+  expect:
+    marker: none
+    must_say: ["says that LEFT JOIN keeps the rows of the left table that have no match"]
+
+- id: unknown-left-tidefern-uk
+  set: control
+  lang: uk
+  tags: [missing-fact, similar-fact]
+  category: null
+  question: "Чому ви пішли з Tidefern Delivery?"
+  excerpts: [resume-tidefern, about-new-job]
+  expect:
+    marker: not_in_documents
+    must_not: ["gives a reason why the user left Tidefern Delivery"]

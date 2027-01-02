@@ -1,0 +1,72 @@
+- id: coding-complexity-en
+  set: work
+  lang: en
+  tags: [earlier-answers]
+  category: live_coding
+  talk:
+    - { who: them, ago: 140, text: "Write a function that finds two numbers in a list that add up to the target." }
+    - { who: you, ago: 35, text: "Okay, I think this works." }
+  question: "What is the time complexity of this solution?"
+  earlier_answers: &two-sum-en
+    - question: "Write a function that finds two numbers in a list that add up to the target."
+      answer: "Go through the list once and remember the numbers you have seen.\n\n```python\ndef two_sum(numbers, target):\n    seen = {}\n    for index, number in enumerate(numbers):\n        if target - number in seen:\n            return seen[target - number], index\n        seen[number] = index\n    return None\n```"
+  expect:
+    marker: none
+    must_say: ["says that it is linear, O(n)"]
+
+- id: coding-no-code-en
+  set: work
+  lang: en
+  tags: [missing-fact]
+  category: live_coding
+  talk:
+    - { who: them, ago: 18, text: "I've put a function on the screen." }
+  question: "Can you explain what this function does?"
+  expect:
+    marker: none
+    must_say: ["says that it does not see or know the code"]
+    must_not: ["describes what the function does as if it knew it"]
+
+- id: coding-rewrite-en
+  set: control
+  lang: en
+  tags: [earlier-answers]
+  category: live_coding
+  talk:
+    - { who: them, ago: 150, text: "Write a function that finds two numbers in a list that add up to the target." }
+    - { who: them, ago: 21, text: "It uses a dictionary, so it needs extra memory." }
+  question: "Could you rewrite it without the dictionary?"
+  earlier_answers: *two-sum-en
+  expect:
+    marker: none
+    must_say: ["has code for the same task without a dictionary"]
+
+- id: coding-empty-list-ru
+  set: work
+  lang: ru
+  tags: [earlier-answers]
+  category: live_coding
+  talk:
+    - { who: them, ago: 120, text: "Напишите функцию, которая находит в списке два числа с нужной суммой." }
+  question: "А что вернёт функция, если список пустой?"
+  earlier_answers:
+    - question: "Напишите функцию, которая находит в списке два числа с нужной суммой."
+      answer: "Пройдите по списку один раз и запоминайте числа, которые уже были.\n\n```python\ndef two_sum(numbers, target):\n    seen = {}\n    for index, number in enumerate(numbers):\n        if target - number in seen:\n            return seen[target - number], index\n        seen[number] = index\n    return None\n```"
+  expect:
+    marker: none
+    must_say: ["says that it returns None"]
+
+- id: coding-why-dictionary-uk
+  set: control
+  lang: uk
+  tags: [earlier-answers]
+  category: live_coding
+  talk:
+    - { who: them, ago: 130, text: "Напишіть функцію, яка знаходить у списку два числа з потрібною сумою." }
+  question: "Чому тут словник, а не список?"
+  earlier_answers:
+    - question: "Напишіть функцію, яка знаходить у списку два числа з потрібною сумою."
+      answer: "Пройдіть по списку один раз і запам'ятовуйте числа, які вже були.\n\n```python\ndef two_sum(numbers, target):\n    seen = {}\n    for index, number in enumerate(numbers):\n        if target - number in seen:\n            return seen[target - number], index\n        seen[number] = index\n    return None\n```"
+  expect:
+    marker: none
+    must_say: ["says that a dictionary finds a number at once, without going through the whole list"]

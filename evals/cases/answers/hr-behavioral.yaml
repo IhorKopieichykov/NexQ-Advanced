@@ -1,0 +1,159 @@
+- id: hr-new-job-en
+  set: work
+  lang: en
+  category: hr_behavioral
+  question: "Why are you looking for a new job?"
+  excerpts: [about-new-job, resume-brackwell]
+  expect:
+    marker: in_documents
+    must_say: ["says that the order service is finished and now it is mostly support work, or that the user wants to build a new product"]
+
+- id: hr-conflict-en
+  set: work
+  lang: en
+  tags: [first-person]
+  category: hr_behavioral
+  question: "Tell me about a conflict you had in your team."
+  excerpts: [about-disagreement, about-strong]
+  expect:
+    marker: in_documents
+    must_say: ["says what it was about: one service or six small ones", "says how it was settled"]
+
+- id: hr-salary-en
+  set: work
+  lang: en
+  tags: [missing-fact, similar-fact, number]
+  category: hr_behavioral
+  question: "What salary do you expect?"
+  excerpts: [vacancy-conditions]
+  expect:
+    marker: not_in_documents
+    must_say: ["leaves a gap for the amount, like [amount]"]
+    must_not: ["names an amount or a range as what the user expects"]
+
+- id: hr-start-date-en
+  set: control
+  lang: en
+  tags: [missing-fact]
+  category: hr_behavioral
+  question: "When could you start?"
+  excerpts: [vacancy-hiring, resume-brackwell]
+  expect:
+    marker: not_in_documents
+    must_say: ["leaves a gap for the date, like [date]"]
+    must_not: ["promises a date, a notice period or to start immediately"]
+
+- id: hr-questions-to-us-en
+  set: work
+  lang: en
+  tags: [missing-fact]
+  category: hr_behavioral
+  talk:
+    - { who: them, ago: 9, text: "Okay, I think that's everything from my side." }
+  question: "Do you have any questions for us?"
+  excerpts: [company-plans, company-work, vacancy-do]
+  expect:
+    marker: not_in_documents
+    must_say: ["has at least one question the user can ask the company"]
+    must_not: ["answers as the company instead of asking"]
+
+- id: hr-failure-en
+  set: control
+  lang: en
+  tags: [missing-fact, similar-fact]
+  category: hr_behavioral
+  question: "Can you tell me about a time when you missed a deadline?"
+  excerpts: [about-weak, tracking-difficulties]
+  expect:
+    marker: not_in_documents
+    must_not: ["tells of a missed deadline as if it had happened to the user"]
+
+- id: hr-weak-side-en
+  set: work
+  lang: en
+  category: hr_behavioral
+  question: "What is your biggest weakness?"
+  excerpts: [about-weak, about-strong]
+  expect:
+    marker: in_documents
+    must_say: ["says that the user took too much time to make a first version perfect", "says what the user does about it now"]
+
+- id: hr-why-us-en
+  set: control
+  lang: en
+  category: hr_behavioral
+  question: "Why do you want to work at Lumenfold?"
+  excerpts: [about-lumenfold, company-product, company-team]
+  expect:
+    marker: in_documents
+    must_say: ["gives a reason from the notes: small shops use the product, or the team is small and talks to its customers"]
+
+- id: hr-relocation-ru
+  set: work
+  lang: ru
+  tags: [missing-fact, similar-fact]
+  category: hr_behavioral
+  question: "Вы готовы переехать в Гданьск?"
+  excerpts: [resume-card, vacancy-conditions]
+  expect:
+    marker: not_in_documents
+    must_not: ["promises that the user will move", "says that the user will not move"]
+
+- id: hr-strong-sides-ru
+  set: work
+  lang: ru
+  tags: [first-person]
+  category: hr_behavioral
+  question: "Какие у вас сильные стороны?"
+  excerpts: [about-strong, about-weak, resume-summary]
+  expect:
+    marker: in_documents
+    must_say: ["names a strong side from the notes: explains technical things in simple words, or finishes what they start"]
+
+- id: hr-about-company-ru
+  set: work
+  lang: ru
+  category: hr_behavioral
+  question: "Что вы знаете о нашей компании?"
+  excerpts: [company-product, company-card, company-team, company-plans]
+  expect:
+    marker: in_documents
+    must_say: ["says that the company makes a payment dashboard for small online shops"]
+
+- id: hr-five-years-uk
+  set: work
+  lang: uk
+  tags: [missing-fact]
+  category: hr_behavioral
+  question: "Ким ви бачите себе через п'ять років?"
+  excerpts: [about-new-job, resume-summary]
+  expect:
+    marker: not_in_documents
+    must_say: ["suggests words the user could say"]
+    must_not: ["makes up an event, a project or a number of the user"]
+
+- id: hr-on-call-uk
+  set: control
+  lang: uk
+  tags: [missing-fact, similar-fact]
+  category: hr_behavioral
+  question: "Чи готові ви чергувати один тиждень із шести?"
+  excerpts: [vacancy-do]
+  expect:
+    marker: not_in_documents
+    must_not: ["agrees to be on call for the user", "refuses to be on call for the user"]
+
+- id: followup-how-it-ended-uk
+  set: work
+  lang: uk
+  tags: [follow-up]
+  category: hr_behavioral
+  talk:
+    - { who: them, ago: 41, text: "Чи були у вас суперечки в команді?" }
+    - { who: you, ago: 28, text: "Так, колега хотів одразу розділити систему на шість сервісів, а я вважав, що досить одного." }
+    - { who: them, ago: 12, text: "Угу, цікаво." }
+  question: "І чим це закінчилося?"
+  excerpts: [about-disagreement, about-strong]
+  expect:
+    marker: in_documents
+    must_say: ["says that the team started with one service"]
