@@ -6,6 +6,7 @@
 //! - `{"id": 1, "method": "info"}`
 //! - `{"id": 2, "method": "models", "params": {"model": {...}}}`: what its server has
 //! - `{"id": 3, "method": "classify", "params": {"model": {...}, "case": {...}}}`
+//! - `{"id": 4, "method": "answer", "params": {"model": {...}, "case": {...}}}`
 //!
 //! A reply is `{"id", "result"}` or `{"id", "error"}`. An error means that the
 //! model was not reached or failed; a reply nobody can read is a result. The
@@ -13,13 +14,20 @@
 
 use std::error::Error;
 use std::io::{BufRead, Write};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use nexq_lib::intelligence::interview::{answer_rules, Category};
-use nexq_lib::llm::ProviderType;
+use nexq_lib::intelligence::action_config::AllActionConfigs;
+use nexq_lib::intelligence::answer_prompt::{answer_messages, AnswerParts};
+use nexq_lib::intelligence::asked::Asked;
+use nexq_lib::intelligence::context_scope::TranscriptWindow;
+use nexq_lib::intelligence::interview::{self, answer_rules, Category, EarlierAnswer};
+use nexq_lib::intelligence::{live_lines, ANSWER_MAX_TOKENS, ANSWER_TIME_LIMIT};
+use nexq_lib::llm::provider::{GenerationParams, LLMMessage, TokenSink};
+use nexq_lib::llm::{create_provider, ProviderConfig, ProviderType};
 use nexq_lib::pipeline::questions::classifier::{message, Dialogue, LlmClassifier};
 use nexq_lib::pipeline::questions::model::{ClassifierModel, ModelConfig};
 use nexq_lib::pipeline::questions::queue::Verdict;
@@ -27,9 +35,16 @@ use nexq_lib::pipeline::questions::sentences::Sentence;
 use nexq_lib::pipeline::questions::settings::ClassifierSettings;
 use nexq_lib::pipeline::side::turns::{TurnEvent, TurnKind};
 use nexq_lib::pipeline::side::Party;
+use nexq_lib::rag::prompt_builder::build_fenced_rag_context;
+use nexq_lib::rag::search::ScoredChunk;
 
 /// When the judged sentence is ready; the talk is placed before it.
 const NOW_MS: u64 = 1_000_000_000;
+/// The action that answers the questions of a meeting.
+const ASSIST: &str = "Assist";
+/// Marks the excerpts in the prompt. The app makes a new code each time it
+/// starts; here the same case must have the same prompt.
+const DOCUMENT_CODE: &str = "0123456789ab";
 
 #[derive(Deserialize)]
 struct Request {
@@ -44,6 +59,7 @@ enum Call {
     Info,
     Models { model: Model },
     Classify { model: Model, case: ClassifierCase },
+    Answer { model: Model, case: AnswerCase },
 }
 
 #[derive(Deserialize)]
@@ -70,11 +86,33 @@ struct ClassifierCase {
     target: String,
 }
 
-/// Something said before the judged sentence.
+#[derive(Deserialize)]
+struct AnswerCase {
+    /// `None`: the classifier failed.
+    category: Option<Category>,
+    talk: Vec<Line>,
+    question: String,
+    excerpts: Vec<Excerpt>,
+    earlier_answers: Vec<Earlier>,
+}
+
+#[derive(Deserialize)]
+struct Excerpt {
+    source: String,
+    text: String,
+}
+
+#[derive(Deserialize)]
+struct Earlier {
+    question: String,
+    answer: String,
+}
+
+/// Something said before the judged sentence or the question.
 #[derive(Deserialize)]
 struct Line {
     who: Speaker,
-    /// Seconds before the judged sentence.
+    /// Seconds before it.
     ago: u64,
     text: String,
 }
@@ -115,6 +153,7 @@ async fn answer(call: Call) -> Result<Value, Box<dyn Error>> {
         Call::Info => Ok(info()),
         Call::Models { model } => models(model).await,
         Call::Classify { model, case } => classify(model, case).await,
+        Call::Answer { model, case } => answer_question(model, case).await,
     }
 }
 
@@ -135,6 +174,15 @@ fn info() -> Value {
         "categories": categories,
         "no_category": { "documents": unknown.documents, "earlier_answers": unknown.earlier_answers },
         "classifier": ClassifierSettings::default(),
+        "answers": {
+            "max_tokens": ANSWER_MAX_TOKENS,
+            "time_limit_ms": ANSWER_TIME_LIMIT.as_millis() as u64,
+            "markers": {
+                "in_documents": interview::IN_DOCUMENTS,
+                "not_in_documents": interview::NOT_IN_DOCUMENTS,
+                "unsure": interview::GUESSED,
+            },
+        },
     })
 }
 
@@ -196,4 +244,109 @@ fn context(case: &ClassifierCase) -> String {
         ready_at_ms: NOW_MS,
         spoken_ms: None,
     })
+}
+
+/// An answer as the queue of a meeting asks for it, with the settings of a new install.
+async fn answer_question(model: Model, case: AnswerCase) -> Result<Value, Box<dyn Error>> {
+    let settings = AllActionConfigs::default().settings_of(ASSIST);
+    let messages = answer_prompt(&case);
+    let [system, user] = messages.as_slice() else { return Err("the prompt is not two messages".into()) };
+    let prompt = json!({ "system": system.content, "user": user.content });
+
+    let config: ProviderConfig = serde_json::from_value(json!({
+        "provider_type": model.provider.as_str(),
+        "base_url": model.base_url,
+        "thinking": "off",
+    }))?;
+    let provider = create_provider(&config)?;
+    let params = GenerationParams {
+        temperature: Some(settings.temperature),
+        max_tokens: Some(ANSWER_MAX_TOKENS),
+        silent: true,
+        ..Default::default()
+    };
+    let written = Arc::new(Mutex::new(String::new()));
+    let first_token = Arc::new(OnceLock::new());
+    let started = Instant::now();
+    let sink: TokenSink = {
+        let (written, first_token) = (written.clone(), first_token.clone());
+        Arc::new(move |token: &str| {
+            first_token.get_or_init(|| started.elapsed().as_millis() as u64);
+            written.lock().unwrap().push_str(token);
+        })
+    };
+    let stats = provider.stream_completion(messages, &model.model, params, app()?, Some(sink)).await?;
+    let took_ms = started.elapsed().as_millis() as u64;
+    let usage = stats.usage.unwrap_or_default();
+    let text = written.lock().unwrap().clone();
+    Ok(json!({
+        "system": prompt["system"],
+        "user": prompt["user"],
+        "text": text,
+        "truncated": stats.truncated,
+        "first_token_ms": first_token.get(),
+        "took_ms": took_ms,
+        "tokens": { "input": usage.input_tokens + usage.cache_read_tokens, "output": usage.output_tokens },
+    }))
+}
+
+fn answer_prompt(case: &AnswerCase) -> Vec<LLMMessage> {
+    let settings = AllActionConfigs::default().settings_of(ASSIST);
+    let window = TranscriptWindow::Seconds(settings.transcript_window_seconds);
+    let (transcript, _) = live_lines::prompt_text(&lines(case).to_string(), window, false, 0);
+    let chunks: Vec<ScoredChunk> = case.excerpts.iter().enumerate().map(|(index, excerpt)| chunk(index, excerpt)).collect();
+    let earlier: Vec<EarlierAnswer> = case
+        .earlier_answers
+        .iter()
+        .map(|one| EarlierAnswer { question: one.question.clone(), answer: one.answer.clone() })
+        .collect();
+    answer_messages(&AnswerParts {
+        mode: ASSIST,
+        action_prompt: settings.system_prompt.as_deref(),
+        rules: Some(&answer_rules(case.category)),
+        scenario_prompt: interview::SCENARIO_PROMPT,
+        documents: &[build_fenced_rag_context(&chunks, DOCUMENT_CODE)],
+        nonce: DOCUMENT_CODE,
+        transcript: &transcript,
+        earlier_answers: &earlier,
+        question: Some(&Asked::ByThem(case.question.clone())),
+        ..Default::default()
+    })
+}
+
+/// The talk as a meeting keeps it. The question is its last line.
+fn lines(case: &AnswerCase) -> Value {
+    let line = |who: Party, ago: u64, text: &str| {
+        json!({ "text": text, "speaker": who.speaker(), "timestamp_ms": NOW_MS.saturating_sub(ago.saturating_mul(1000)) })
+    };
+    let talk = case.talk.iter().map(|one| line(one.who.into(), one.ago, &one.text));
+    talk.chain([line(Party::Them, 0, &case.question)]).collect()
+}
+
+fn chunk(index: usize, excerpt: &Excerpt) -> ScoredChunk {
+    ScoredChunk {
+        chunk_id: index.to_string(),
+        text: excerpt.text.trim_end().to_owned(),
+        score: 1.0,
+        normalized_score: 1.0,
+        source_file: excerpt.source.clone(),
+        chunk_index: index,
+        source_type: "file".into(),
+    }
+}
+
+/// The app without its windows: a provider wants one to tell them about the
+/// stream. It is made when the first answer needs it.
+fn app() -> Result<tauri::AppHandle, Box<dyn Error>> {
+    static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
+    if let Some(app) = APP.get() {
+        return Ok(app.clone());
+    }
+    let mut context = tauri::generate_context!();
+    context.config_mut().app.windows.clear();
+    let app = tauri::Builder::default().build(context)?;
+    let handle = app.handle().clone();
+    // Dropping it would end the app.
+    std::mem::forget(app);
+    Ok(APP.get_or_init(|| handle).clone())
 }
