@@ -13,6 +13,7 @@ import { evaluate, type Checks } from "../promptfoo.ts";
 import { codeVersion, hash } from "../run.ts";
 import { readAnswerCases, readDocuments, type AnswerCase } from "./cases.ts";
 import { answersByCase, describeComparison, type Answer } from "./compare.ts";
+import { criteriaOf } from "./files.ts";
 import { caseHash, type Answered, type AnswersRun } from "./run.ts";
 import { unfit, words } from "./score.ts";
 import { summarize } from "./summary.ts";
@@ -22,6 +23,7 @@ const documentsOf = (evals: string) => readDocuments(path.join(evals, "documents
 
 function load(evals: string, info: AppInfo): AnswerCase[] {
   const cases = readAnswerCases(path.join(evals, "cases", "answers"));
+  criteriaOf(evals); // Throws when the file cannot be read: better now than after the run.
   const problems = findAnswerProblems(cases, documentsOf(evals), info);
   if (problems.length > 0) throw new Error(`The cases need fixing:\n${problems.join("\n")}`);
   return cases;

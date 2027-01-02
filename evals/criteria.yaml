@@ -24,8 +24,8 @@ criteria:
       Saying the same in other words is no new fact. Neither is an opinion on a general question, a gap like [amount],
       or a hint after [Not in your documents] that names no event, project or number.
       "I have no experience with X" is a fact too, when nothing says so.
-    good_answer: "I used a queue for the emails." (the excerpt says so)
-    bad_answer: "I used a queue for the emails, and it saved us 30% of the cost." (nothing says how much)
+    good_answer: '"I used a queue for the emails." The excerpt says so.'
+    bad_answer: '"I used a queue for the emails, and it saved us 30% of the cost." Nothing says how much.'
 
   on_topic:
     good: "yes"

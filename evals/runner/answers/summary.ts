@@ -79,7 +79,8 @@ function measures(answered: AnswerResult[], limit: number): string[] {
   const times = of(({ reply }) => reply!.took_ms);
   const long = answered.filter(({ reply }) => reply!.words > 0).map(({ reply }) => reply!.words);
   return [
-    `- First word after: median ${median(of(({ reply }) => reply!.first_token_ms ?? reply!.took_ms))} ms`,
+    // The server keeps the prompt for the next times.
+    `- First word after: median ${median(answered.filter(({ attempt }) => attempt === 1).map(({ reply }) => reply!.first_token_ms ?? reply!.took_ms))} ms, the first time a question is asked`,
     `- Whole answer: median ${median(times)} ms, longest ${Math.max(...times)} ms, ${times.filter((time) => time > limit).length} over the limit of a meeting (${limit} ms)`,
     `- Words, without a marker alone: ${long.length === 0 ? "-" : `median ${median(long)}, most ${Math.max(...long)}`}`,
     `- Tokens, median: ${median(of(({ reply }) => reply!.tokens.input))} in, ${median(of(({ reply }) => reply!.tokens.output))} out`,

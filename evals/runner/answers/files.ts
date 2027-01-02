@@ -10,7 +10,7 @@ import { applyVerdicts, toJudge, type Verdicts } from "./judge.ts";
 import type { AnswersRun } from "./run.ts";
 import { summarize } from "./summary.ts";
 
-const criteriaOf = (evals: string): Criteria => parse(readFileSync(path.join(evals, "criteria.yaml"), "utf8"));
+export const criteriaOf = (evals: string): Criteria => parse(readFileSync(path.join(evals, "criteria.yaml"), "utf8"));
 
 export function writeForJudge(evals: string, { folder, run }: SavedRun): string {
   const file = path.join(folder, "to-judge.yaml");
