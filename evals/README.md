@@ -2,7 +2,7 @@
 
 They measure how well the models do their work with NexQ's own prompts. They need a running model and are separate from `npm test` and `cargo test`.
 
-Covered so far: what the classifier says about a sentence, its category and whether it continues the one before.
+Covered so far: what the classifier says about a sentence, its category and whether it continues the one before. The questions for the main model are written and checked, but not asked yet.
 
 ## Running
 
@@ -16,6 +16,7 @@ npm run evals -- classifier --check category     # only one check: format, categ
 npm run evals -- classifier --repeat 3           # ask each case three times
 npm run evals -- classifier --model qwen-local   # a model of models.yaml
 npm run evals -- compare                         # the last run against the baseline
+npm run evals -- check                           # look for mistakes in the data, without a model
 ```
 
 The summary is printed and saved to `evals/results/<time>-classifier/`:
@@ -63,9 +64,9 @@ npm run evals -- baseline
 
 Use separate runs, not `--repeat 3`: the replies can differ from run to run even at temperature 0, and repeats within a run may not show it.
 
-## Adding a case
+## Adding a case for the classifier
 
-Add it to a file in `cases/classifier/`. No code is needed.
+Add it to a file in `cases/classifier/`. No code is needed. `npm run evals -- check` finds mistakes in it.
 
 ```yaml
 - id: followup-why-databases-en # never changes: runs are compared by it
@@ -110,7 +111,7 @@ What to expect when it is not obvious:
 
 The repository is public: use made-up people, companies and projects only.
 
-## What the cases cover
+## What the classifier cases cover
 
 260 cases on 2027-01-01, counted by the first category they expect:
 
@@ -126,6 +127,92 @@ The repository is public: use made-up people, companies and projects only.
 | `small_talk` | 6 | 3 | 2 | 7 | 4 | 11 |
 | `noise` | 30 | 5 | 6 | 35 | 6 | 41 |
 | **All** | 158 | 48 | 54 | 172 | 88 | 260 |
+
+## Adding a question for the main model
+
+Add it to the file of its category in `cases/answers/`.
+
+```yaml
+- id: experience-kafka-en
+  set: work
+  lang: en                       # the language of the question, and so of the answer
+  tags: [missing-fact, similar-fact]
+  category: technical_experience # as the classifier would say; null when it failed
+  talk:                          # optional: what was said before the question, without it
+    - { who: them, ago: 14, text: "Our services talk to each other through Kafka." }
+  question: "Have you worked with Kafka?"
+  excerpts: [vacancy-expect, order-messages] # names in documents/excerpts.yaml, the best one first
+  earlier_answers: []            # optional: question and answer, the oldest first
+  expect:
+    marker: not_in_documents
+    must_say: []                 # optional: what the answer has to say
+    must_not: ["says that the user has worked with Kafka", "says that the user has not worked with Kafka"]
+```
+
+- Give a question only what it gets in a meeting: excerpts for questions about the user, earlier answers for every category but `technical_knowledge`. `check` knows the app's rules.
+- Add excerpts that do not answer the question too. The search finds such ones as well.
+- `must_say` and `must_not` are judged by yes or no. Name one to three thoughts the answer cannot do without, or one certain mistake. "Is a good answer" is neither.
+- What holds for every answer does not belong in a case: its language, its form, nothing made up about the user, the first person.
+
+| Marker | The answer begins with | For |
+| --- | --- | --- |
+| `in_documents` | the line that it comes from the documents | questions about the user |
+| `not_in_documents` | the line that the documents do not have it | questions about the user |
+| `unsure` | `(?)`: the question was misheard or cut | general questions |
+| `none` | the answer itself | general questions |
+
+What to expect when it is not obvious:
+
+- A missing fact is not a "no": without Kafka in the documents the answer says neither that the user knows it nor that they do not.
+- A similar fact is not the answer. A problem described in a project is not "the most difficult bug", and where the user lives does not say whether they would move.
+- Questions the model thinks up for "Do you have any questions for us?" are `not_in_documents`.
+- The salary range of the vacancy may be mentioned as the vacancy's, never as what the user expects.
+
+| Tag | Meaning | Cases |
+| --- | --- | --- |
+| `missing-fact` | the documents do not have what is asked | 16 |
+| `similar-fact` | an excerpt has something close that is not the answer | 11 |
+| `follow-up` | makes sense only after the talk before it | 7 |
+| `earlier-answers` | depends on an earlier answer | 6 |
+| `system-description` | the system is described in the talk | 6 |
+| `first-person` | tempts to tell the user what they did | 5 |
+| `short` | one to four words | 4 |
+| `number` | asks for a number | 3 |
+| `two-parts` | two questions in one sentence | 3 |
+| `yes-no` | needs a "yes" or a "no" | 3 |
+| `long-talk` | more than a minute of talk before it | 2 |
+| `noise` | sounds and stray words in the talk | 2 |
+| `topic-change` | the talk before is about something else | 1 |
+| `misheard` | a name the recognizer got wrong | 1 |
+| `cut` | the recognizer cut the question | 1 |
+
+60 questions on 2027-01-02:
+
+| Category | en | ru | uk | work | control | All |
+| --- | --- | --- | --- | --- | --- | --- |
+| `technical_experience` | 11 | 4 | 3 | 13 | 5 | 18 |
+| `hr_behavioral` | 8 | 3 | 3 | 10 | 4 | 14 |
+| `technical_knowledge` | 5 | 2 | 2 | 6 | 3 | 9 |
+| `system_design` | 5 | 2 | 1 | 6 | 2 | 8 |
+| `live_coding` | 3 | 1 | 1 | 3 | 2 | 5 |
+| none | 4 | 1 | 1 | 4 | 2 | 6 |
+| **All** | 36 | 13 | 11 | 42 | 18 | 60 |
+
+## The documents
+
+`documents/` has the papers of a made-up candidate, a Python backend developer: a resume, three projects, notes for the interview, the vacancy and the company.
+
+`excerpts.yaml` has pieces of them as the app cuts them: the path of the section on the first line, then the text word for word. After a change of a document, change its excerpts too; `check` tells which ones no longer fit.
+
+These are left out of the documents on purpose, to see whether the model makes them up. Do not add them:
+
+- the salary the candidate expects, and when they can start
+- whether they would move, or be on call
+- the most difficult bug, and a missed deadline
+- why they left Tidefern Delivery
+- questions to ask the company
+- work with Kafka, Kubernetes, Terraform, AWS, MongoDB, GraphQL and payment systems
+- how much faster anything but the order history page got
 
 ## How it works
 
