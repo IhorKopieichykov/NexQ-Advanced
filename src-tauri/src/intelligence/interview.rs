@@ -109,8 +109,10 @@ pub fn earlier_answers_section(answers: &[EarlierAnswer]) -> String {
 }
 
 /// The two first lines an answer about the user may begin with.
-const IN_DOCUMENTS: &str = "[From your documents]";
-const NOT_IN_DOCUMENTS: &str = "[Not in your documents]";
+pub const IN_DOCUMENTS: &str = "[From your documents]";
+pub const NOT_IN_DOCUMENTS: &str = "[Not in your documents]";
+/// Begins the answer to a question that was misheard or cut short.
+pub const GUESSED: &str = "(?)";
 
 const EARLIER_ANSWERS: &str = "\
 ## Your earlier answers\n\
@@ -220,6 +222,9 @@ mod tests {
 
     #[test]
     fn the_instructions_and_the_code_agree_on_the_first_line() {
+        for text in [SHAPE, GUESS_REMINDER] {
+            assert!(text.contains(GUESSED));
+        }
         for text in [FACTS, FACTS_REMINDER, FACTS_OR_HINT, FACTS_OR_HINT_REMINDER, UNKNOWN_REMINDER] {
             assert!(text.contains(IN_DOCUMENTS) && text.contains(NOT_IN_DOCUMENTS));
         }

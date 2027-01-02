@@ -10,16 +10,13 @@ use tauri::{AppHandle, Emitter, Listener, Manager};
 use crate::commands::intelligence_commands::{run_assist, stop_generation};
 use crate::intelligence::interview::kept_answer;
 use crate::intelligence::generations::Generation;
-use crate::intelligence::Written;
+use crate::intelligence::{Written, ANSWER_TIME_LIMIT};
 use crate::pipeline::trace::{self, Ending};
 use crate::state::AppState;
 use crate::user_error::UserError;
 
 use super::queue::{ActiveAnswer, Next};
 
-/// How long an automatic answer may run, from the moment its question is taken
-/// from the queue. What still arrives does not make it longer.
-const ANSWER_TIME_LIMIT: Duration = Duration::from_secs(10);
 /// How long a stopped answer gets to end by it
 const STOP_GRACE: Duration = Duration::from_secs(1);
 

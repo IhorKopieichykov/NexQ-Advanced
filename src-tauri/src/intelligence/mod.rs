@@ -31,6 +31,12 @@ pub struct QuestionDetectedPayload {
     pub question: DetectedQuestion,
 }
 
+/// The most an automatic answer may write.
+pub const ANSWER_MAX_TOKENS: u64 = 512;
+/// How long an automatic answer may run, from the moment its question is taken
+/// from the queue. What still arrives does not make it longer.
+pub const ANSWER_TIME_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// What the model wrote for an answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Written {

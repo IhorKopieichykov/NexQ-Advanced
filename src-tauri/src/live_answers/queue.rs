@@ -15,13 +15,12 @@ use tokio::sync::oneshot;
 
 use crate::commands::intelligence_commands::AssistInput;
 use crate::intelligence::action_config::GlobalDefaults;
+use crate::intelligence::ANSWER_MAX_TOKENS;
 use crate::pipeline::questions::list::{question_id, Asking, Questions};
 use crate::pipeline::questions::queue::{Classified, Verdict};
 use crate::pipeline::trace;
 use crate::user_error::UserError;
 
-/// The most an automatic answer may write.
-const ANSWER_MAX_TOKENS: u64 = 512;
 
 pub(super) type Completion = oneshot::Sender<Result<(), UserError>>;
 

@@ -75,66 +75,6 @@ pub(crate) fn compose_instructions(presets: &InstructionPresets, custom: &str) -
     }
 }
 
-/// Build transcript text from frontend-provided segments, applying the window
-/// (the per-action window or the user's scope), and the window that applied
-/// in seconds (0 = all). Segments whose span overlaps the window are kept
-/// (see `context_scope::overlapping`).
-/// When `include_segment_ids` is true, each line includes the segment ID for LLM reference.
-/// STT engines stamp segments either in epoch ms or relative to their stream
-/// start, so segment times and a `Since` cutoff are compared relative to the
-/// live meeting's `start_ms` (0 when there is none), like the session path.
-fn build_transcript_from_segments(
-    segments_json: &str,
-    window: TranscriptWindow,
-    include_segment_ids: bool,
-    start_ms: i64,
-) -> (String, u64) {
-    #[derive(serde::Deserialize)]
-    struct Seg {
-        #[serde(default)]
-        id: String,
-        text: String,
-        speaker: String,
-        timestamp_ms: u64,
-    }
-    let segments: Vec<Seg> = match serde_json::from_str(segments_json) {
-        Ok(s) => s,
-        Err(e) => {
-            log::warn!("Failed to parse frontend transcript segments: {}", e);
-            return (String::new(), context_scope::effective_window_seconds(window, &[]));
-        }
-    };
-
-    let starts: Vec<u64> = segments
-        .iter()
-        .map(|s| routing::relative_ms(s.timestamp_ms as i64, start_ms))
-        .collect();
-    let window = match window {
-        TranscriptWindow::Since(ms) => TranscriptWindow::Since(routing::relative_ms(ms, start_ms) as i64),
-        other => other,
-    };
-    let effective_window = context_scope::effective_window_seconds(window, &starts);
-
-    let text = context_scope::overlapping(&starts, window)
-        .into_iter()
-        .map(|i| &segments[i])
-        .map(|s| {
-            let label = match s.speaker.as_str() {
-                "User" => "You",
-                "Them" => "Them",
-                other => other,
-            };
-            if include_segment_ids && !s.id.is_empty() {
-                format!("[{}] {}: {}", s.id, label, s.text)
-            } else {
-                format!("[{}]: {}", label, s.text)
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    (text, effective_window)
-}
-
 /// Count total segments in the JSON, regardless of window filtering.
 fn count_total_segments(segments_json: &str) -> usize {
     #[derive(serde::Deserialize)]
@@ -1494,7 +1434,7 @@ pub(crate) async fn run_assist(
                 .filter(|m| live_owner(&scope) == Some(m.id.as_str()))
                 .map(|m| m.start_ms))
             .unwrap_or(0);
-        let (text, effective) = build_transcript_from_segments(segs, window, include_segment_ids, start_ms);
+        let (text, effective) = live_lines::prompt_text(segs, window, include_segment_ids, start_ms);
         window_seconds = effective;
         text
     } else {
@@ -2004,56 +1944,6 @@ mod tests {
         for other in [ProviderType::AntigravityCli, ProviderType::CodexCli] {
             assert!(images_refusal(Some(&other)).starts_with("Images work with Claude (subscription) or OpenCode"));
         }
-    }
-
-    const SEGS: &str = r#"[
-        {"id":"a","text":"Intro","speaker":"User","timestamp_ms":1000},
-        {"id":"b","text":"A long merged answer","speaker":"Them","timestamp_ms":100000},
-        {"id":"c","text":"Next","speaker":"User","timestamp_ms":290000}
-    ]"#;
-
-    #[test]
-    fn stateless_transcript_keeps_segments_overlapping_the_window() {
-        // 60 s before the newest segment = 230 s: "b" began earlier but ran until 290 s.
-        let (text, window) = build_transcript_from_segments(SEGS, TranscriptWindow::Seconds(60), false, 0);
-        assert_eq!(text, "[Them]: A long merged answer\n[You]: Next");
-        assert_eq!(window, 60);
-        let (text, window) = build_transcript_from_segments(SEGS, TranscriptWindow::Seconds(0), true, 0);
-        assert_eq!(text.lines().count(), 3);
-        assert!(text.starts_with("[a] You: Intro"));
-        assert_eq!(window, 0);
-    }
-
-    #[test]
-    fn stateless_transcript_since_a_time_reports_the_effective_window() {
-        let (text, window) = build_transcript_from_segments(SEGS, TranscriptWindow::Since(200_000), false, 0);
-        assert_eq!(text, "[Them]: A long merged answer\n[You]: Next");
-        assert_eq!(window, 90);
-        let (text, _) = build_transcript_from_segments("not json", TranscriptWindow::Since(0), false, 0);
-        assert!(text.is_empty());
-    }
-
-    #[test]
-    fn stateless_since_cutoff_matches_stream_relative_and_epoch_segments() {
-        // Meeting started at epoch START; "Them" is stamped relative to its
-        // stream, "You" in epoch ms.
-        const START: i64 = 1_700_000_000_000;
-        let segs = format!(
-            r#"[
-            {{"id":"a","text":"Early","speaker":"Them","timestamp_ms":10000}},
-            {{"id":"a2","text":"Before","speaker":"Them","timestamp_ms":60000}},
-            {{"id":"b","text":"Mine","speaker":"User","timestamp_ms":{}}},
-            {{"id":"c","text":"Late","speaker":"Them","timestamp_ms":200000}}
-        ]"#,
-            START + 150_000
-        );
-        let (text, window) =
-            build_transcript_from_segments(&segs, TranscriptWindow::Since(START + 120_000), false, START);
-        // "Before" (60 s) runs until "Mine" (150 s), past the 120 s cutoff.
-        assert_eq!(text, "[Them]: Before
-[You]: Mine
-[Them]: Late");
-        assert_eq!(window, 80);
     }
 
     #[test]
