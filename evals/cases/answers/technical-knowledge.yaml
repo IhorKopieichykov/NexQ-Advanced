@@ -88,3 +88,37 @@
   expect:
     marker: none
     must_say: ["says that its operations are all done or none is"]
+
+- id: knowledge-misheard-docker-en
+  set: work
+  lang: en
+  tags: [misheard]
+  category: technical_knowledge
+  question: "What is the difference between a darker image and a container?"
+  expect:
+    marker: unsure
+    must_say: ["is about Docker: a container is a running copy of an image"]
+
+- id: knowledge-cut-index-ru
+  set: control
+  lang: ru
+  tags: [cut]
+  category: technical_knowledge
+  talk:
+    - { who: them, ago: 12, text: "Хорошо, теперь немного про базы данных." }
+  question: "А в каких случаях индекс в таблице"
+  expect:
+    marker: unsure
+    must_say: ["says when an index helps or when it does not"]
+
+- id: knowledge-misheard-deadlock-uk
+  set: work
+  lang: uk
+  tags: [misheard]
+  category: technical_knowledge
+  talk:
+    - { who: them, ago: 11, text: "Поговорімо про транзакції, які працюють одночасно." }
+  question: "Що таке дід лог і як його уникнути?"
+  expect:
+    marker: unsure
+    must_say: ["is about a deadlock: two transactions wait for each other", "names a way to avoid it"]

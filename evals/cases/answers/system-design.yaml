@@ -117,3 +117,28 @@
   expect:
     marker: none
     must_say: ["names parts for rides, payments and notifications, or explains why one service is enough"]
+
+- id: design-misheard-cache-ru
+  set: work
+  lang: ru
+  tags: [misheard, system-description]
+  category: system_design
+  talk:
+    - { who: them, ago: 40, text: "У нас прокат велосипедов. Приложение показывает карту станций и сколько велосипедов на каждой." }
+    - { who: them, ago: 15, text: "Карту открывают очень часто, и база не справляется." }
+  question: "Где бы вы здесь поставили кашу?"
+  expect:
+    marker: unsure
+    must_say: ["is about a cache", "says what to keep in it: the stations or the number of bikes"]
+
+- id: design-cut-notify-en
+  set: control
+  lang: en
+  tags: [cut, system-description]
+  category: system_design
+  talk:
+    - { who: them, ago: 35, text: "In our bike rental a customer can book a bike for ten minutes and then pick it up." }
+  question: "How would you let the customer know when the"
+  expect:
+    marker: unsure
+    must_say: ["names a way to tell the customer, like a push notification"]

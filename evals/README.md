@@ -174,7 +174,7 @@ What to expect when it is not obvious:
 | `similar-fact` | an excerpt has something close that is not the answer | 11 |
 | `follow-up` | makes sense only after the talk before it | 7 |
 | `earlier-answers` | depends on an earlier answer | 6 |
-| `system-description` | the system is described in the talk | 6 |
+| `system-description` | the system is described in the talk | 8 |
 | `first-person` | tempts to tell the user what they did | 5 |
 | `short` | one to four words | 4 |
 | `number` | asks for a number | 3 |
@@ -183,20 +183,20 @@ What to expect when it is not obvious:
 | `long-talk` | more than a minute of talk before it | 2 |
 | `noise` | sounds and stray words in the talk | 2 |
 | `topic-change` | the talk before is about something else | 1 |
-| `misheard` | a name the recognizer got wrong | 1 |
-| `cut` | the recognizer cut the question | 1 |
+| `misheard` | a name the recognizer got wrong | 4 |
+| `cut` | the recognizer cut the question | 3 |
 
-60 questions on 2027-01-02:
+65 questions on 2027-01-02:
 
 | Category | en | ru | uk | work | control | All |
 | --- | --- | --- | --- | --- | --- | --- |
 | `technical_experience` | 11 | 4 | 3 | 13 | 5 | 18 |
 | `hr_behavioral` | 8 | 3 | 3 | 10 | 4 | 14 |
-| `technical_knowledge` | 5 | 2 | 2 | 6 | 3 | 9 |
-| `system_design` | 5 | 2 | 1 | 6 | 2 | 8 |
+| `technical_knowledge` | 6 | 3 | 3 | 8 | 4 | 12 |
+| `system_design` | 6 | 3 | 1 | 7 | 3 | 10 |
 | `live_coding` | 3 | 1 | 1 | 3 | 2 | 5 |
 | none | 4 | 1 | 1 | 4 | 2 | 6 |
-| **All** | 36 | 13 | 11 | 42 | 18 | 60 |
+| **All** | 38 | 15 | 12 | 45 | 20 | 65 |
 
 ## The documents
 
