@@ -5,46 +5,36 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { CheckResult } from "../checks/result.ts";
-import type { Severity } from "../checks/severity.ts";
-import type { Classification } from "./bridge.ts";
-import type { ClassifierCase } from "./cases.ts";
+import type { Case } from "./cases.ts";
 import type { Model } from "./models.ts";
-import type { RunOptions } from "./options.ts";
+import type { BlockName, RunOptions } from "./options.ts";
 
+/** One time a case was asked. */
 export interface Result {
-  case: ClassifierCase;
+  case: Case;
   case_hash: string;
   /** Which time the case was asked, from 1. */
   attempt: number;
   /** `null` when the model could not be asked. */
-  reply: Omit<Classification, "system"> | null;
+  reply: object | null;
   /** Why there is no reply: a failed request, not a bad answer. */
   error: string | null;
   /** By the name of the check; only the checks that fit the case. */
   checks: Record<string, CheckResult>;
-  severity: Severity | null;
 }
 
-export interface Run {
+export interface Run<One extends Result = Result> {
   started_at: string;
   code: { commit: string; uncommitted_changes: boolean };
   options: RunOptions;
   model: { name: string; model: Model };
-  /** The time a meeting waits for a reply. */
-  timeout_ms: number;
   hashes: { prompt: string | null; cases: string };
-  /** The instructions, the same for every case. */
-  system: string | null;
-  results: Result[];
+  results: One[];
 }
 
 export const hash = (value: unknown): string => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 12);
 
-/** Changes when the case asks or expects something else, not with its tags. */
-export function caseHash({ talk, previous, target, expect }: ClassifierCase): string {
-  const lines = talk.map(({ who, ago, text }) => [who, ago, text]);
-  return hash([lines, previous, target, expect.category, expect.continues]);
-}
+export const failedChecks = ({ checks }: Pick<Result, "checks">): string[] => Object.keys(checks).filter((name) => !checks[name].pass);
 
 export function codeVersion(repository: string): Run["code"] {
   const git = (...args: string[]) => execFileSync("git", args, { cwd: repository, encoding: "utf8" }).trim();
@@ -61,10 +51,18 @@ export function saveRun(results: string, run: Run, summary: string): string {
   return folder;
 }
 
-/** The last runs, the newest first. */
-export function lastRuns(results: string, count: number): Run[] {
+export interface SavedRun {
+  folder: string;
+  run: Run;
+}
+
+/** The last runs, the newest first; of any block unless one is named. */
+export function lastRuns(results: string, count: number, block?: BlockName): SavedRun[] {
   const folders = existsSync(results) ? readdirSync(results).sort().reverse() : [];
-  const files = folders.map((folder) => path.join(results, folder, "run.json")).filter((file) => existsSync(file));
-  if (files.length < count) throw new Error(`This needs ${count} run(s), there are ${files.length}`);
-  return files.slice(0, count).map((file) => JSON.parse(readFileSync(file, "utf8")));
+  const there = folders
+    .filter((folder) => !block || folder.endsWith(`-${block}`))
+    .map((folder) => path.join(results, folder))
+    .filter((folder) => existsSync(path.join(folder, "run.json")));
+  if (there.length < count) throw new Error(`This needs ${count} run(s)${block ? ` of ${block}` : ""}, there are ${there.length}`);
+  return there.slice(0, count).map((folder) => ({ folder, run: JSON.parse(readFileSync(path.join(folder, "run.json"), "utf8")) }));
 }

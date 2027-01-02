@@ -1,7 +1,7 @@
 import { globSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parse } from "yaml";
-import { readWritten, type Case } from "./cases.ts";
+import { readWritten, type Case } from "../cases.ts";
 
 /** How an answer begins. The app's code has the words themselves. */
 export type Marker = "in_documents" | "not_in_documents" | "unsure" | "none";

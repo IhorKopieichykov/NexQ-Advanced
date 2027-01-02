@@ -1,6 +1,6 @@
-import type { AnswerCase, Documents, Excerpt, Marker } from "./answer-cases.ts";
-import type { AppInfo } from "./bridge.ts";
-import { isText, isTexts, problemsIn, type Check } from "./validate.ts";
+import type { AnswerCase, Documents, Excerpt, Marker } from "./cases.ts";
+import type { AppInfo } from "../bridge.ts";
+import { isText, isTexts, problemsIn, type Check } from "../validate.ts";
 
 type Info = Pick<AppInfo, "categories" | "no_category">;
 

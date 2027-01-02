@@ -1,6 +1,6 @@
-import type { AppInfo } from "./bridge.ts";
+import type { AppInfo } from "../bridge.ts";
 import type { ClassifierCase } from "./cases.ts";
-import { isText, problemsIn, type Check } from "./validate.ts";
+import { isText, problemsIn, type Check } from "../validate.ts";
 
 type Categories = Pick<AppInfo["categories"][number], "name" | "needs_answer">[];
 

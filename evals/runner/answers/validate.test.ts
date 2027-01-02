@@ -1,5 +1,5 @@
-import type { AnswerCase } from "./answer-cases.ts";
-import { findAnswerProblems } from "./validate-answers.ts";
+import type { AnswerCase } from "./cases.ts";
+import { findAnswerProblems } from "./validate.ts";
 
 const INFO = {
   categories: [

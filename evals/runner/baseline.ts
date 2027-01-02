@@ -2,45 +2,33 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import type { Severity } from "../checks/severity.ts";
 import type { Model } from "./models.ts";
 import type { Result, Run } from "./run.ts";
-import { failedChecks } from "./summary.ts";
 
-/** One reply to a case, without the texts. */
-export interface Answer {
-  category: string | null;
-  continues: boolean | null;
-  severity: Severity | null;
-  failed: string[];
-  took_ms: number;
-}
-
-export interface CaseAnswers {
+export interface CaseAnswers<Answer> {
   id: string;
   set: "work" | "control";
   case_hash: string;
   answers: Answer[];
 }
 
-export interface Baseline {
+export interface Baseline<Answer> {
   block: string;
   model: { name: string; model: Model };
   commit: string;
   prompt: string | null;
   runs: string[];
-  cases: CaseAnswers[];
+  cases: CaseAnswers<Answer>[];
 }
 
-/** The replies to each case, in the order of `results`. */
-export function answersByCase(results: Result[]): CaseAnswers[] {
-  const cases = new Map<string, CaseAnswers>();
+/** What is kept of the replies to each case, in the order of `results`. */
+export function groupByCase<One extends Result, Answer>(results: One[], keep: (result: One) => Answer): CaseAnswers<Answer>[] {
+  const cases = new Map<string, CaseAnswers<Answer>>();
   for (const result of results) {
     if (result.reply === null) continue;
     const { id, set } = result.case;
     const one = cases.get(id) ?? { id, set, case_hash: result.case_hash, answers: [] };
-    const { category, continues, took_ms } = result.reply;
-    one.answers.push({ category, continues, severity: result.severity, failed: failedChecks(result), took_ms });
+    one.answers.push(keep(result));
     cases.set(id, one);
   }
   return [...cases.values()];
@@ -62,7 +50,7 @@ export function problemsOf(runs: Run[]): string[] {
   return problems;
 }
 
-export function makeBaseline(runs: Run[]): Baseline {
+export function makeBaseline<One extends Result, Answer>(runs: Run<One>[], answersByCase: (results: One[]) => CaseAnswers<Answer>[]): Baseline<Answer> {
   const problems = problemsOf(runs);
   if (problems.length > 0) throw new Error(`The last ${runs.length} run(s) cannot be a baseline:\n${problems.join("\n")}`);
   const oldestFirst = runs.toSorted((a, b) => a.started_at.localeCompare(b.started_at));
@@ -79,7 +67,7 @@ export function makeBaseline(runs: Run[]): Baseline {
 
 const fileOf = (folder: string, block: string, model: string) => path.join(folder, `${block}-${model}.json`);
 
-export function saveBaseline(folder: string, baseline: Baseline): string {
+export function saveBaseline(folder: string, baseline: Baseline<unknown>): string {
   const { cases, ...head } = baseline;
   // A line for each case, so that git shows which ones changed.
   const lines = cases.map((one) => `    ${JSON.stringify(one)}`).join(",\n");
@@ -90,7 +78,7 @@ export function saveBaseline(folder: string, baseline: Baseline): string {
   return file;
 }
 
-export function readBaseline(folder: string, block: string, model: string): Baseline {
+export function readBaseline(folder: string, block: string, model: string): Baseline<never> {
   const file = fileOf(folder, block, model);
   if (existsSync(file)) return JSON.parse(readFileSync(file, "utf8"));
   const there = existsSync(folder) ? readdirSync(folder) : [];

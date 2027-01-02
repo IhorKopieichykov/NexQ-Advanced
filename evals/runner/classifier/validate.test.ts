@@ -1,5 +1,5 @@
 import type { ClassifierCase } from "./cases.ts";
-import { findProblems } from "./validate-classifier.ts";
+import { findProblems } from "./validate.ts";
 
 const CATEGORIES = [
   { name: "noise", needs_answer: false },

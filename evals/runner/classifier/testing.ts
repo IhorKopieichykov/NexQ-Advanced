@@ -1,7 +1,7 @@
 // Made-up runs for the unit tests.
 
 import type { ClassifierCase } from "./cases.ts";
-import type { Result, Run } from "./run.ts";
+import type { ClassifierResult, ClassifierRun } from "./run.ts";
 
 interface Said {
   id?: string;
@@ -9,11 +9,11 @@ interface Said {
   target?: string;
   case_hash?: string;
   category?: string;
-  severity?: Result["severity"];
+  severity?: ClassifierResult["severity"];
 }
 
 /** A reply to a question of system design, right unless told otherwise. */
-export function aResult({ id = "a", set = "work", target = "How?", case_hash = "h", category = "system_design", severity = null }: Said = {}): Result {
+export function aResult({ id = "a", set = "work", target = "How?", case_hash = "h", category = "system_design", severity = null }: Said = {}): ClassifierResult {
   return {
     case: { id, set, lang: "en", tags: [], talk: [], previous: null, target, expect: { category: ["system_design"], continues: false } },
     case_hash,
@@ -25,7 +25,7 @@ export function aResult({ id = "a", set = "work", target = "How?", case_hash = "
   };
 }
 
-export function aRun(change: Partial<Run> = {}): Run {
+export function aRun(change: Partial<ClassifierRun> = {}): ClassifierRun {
   return {
     started_at: "2027-01-01",
     code: { commit: "1", uncommitted_changes: false },

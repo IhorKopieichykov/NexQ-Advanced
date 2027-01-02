@@ -1,10 +1,29 @@
 // What got better or worse since the baseline, case by case. As in the summary,
 // the control cases are only counted.
 
-import { SEVERITIES } from "../checks/severity.ts";
-import { answersByCase, type Answer, type Baseline, type CaseAnswers } from "./baseline.ts";
-import type { Run } from "./run.ts";
-import { MEANING, table } from "./summary.ts";
+import { SEVERITIES, type Severity } from "../../checks/severity.ts";
+import { groupByCase, type Baseline, type CaseAnswers } from "../baseline.ts";
+import { compare, comparisonHeading } from "../compare.ts";
+import { failedChecks } from "../run.ts";
+import { table } from "../table.ts";
+import type { ClassifierResult, ClassifierRun } from "./run.ts";
+import { MEANING } from "./summary.ts";
+
+/** One reply to a case, without the texts. */
+export interface Answer {
+  category: string | null;
+  continues: boolean | null;
+  severity: Severity | null;
+  failed: string[];
+  took_ms: number;
+}
+
+export function answersByCase(results: ClassifierResult[]): CaseAnswers<Answer>[] {
+  return groupByCase(results, (result) => {
+    const { category, continues, took_ms } = result.reply!;
+    return { category, continues, severity: result.severity, failed: failedChecks(result), took_ms };
+  });
+}
 
 export type Change = "fixed" | "broken" | "other_mistake" | "unstable" | "same";
 
@@ -21,38 +40,15 @@ export function changeOf(before: Answer[], after: Answer[]): Change {
   return is || after.every((answer) => known.includes(mistake(answer))) ? "same" : "other_mistake";
 }
 
-export interface Comparison {
-  /** The cases that are the same in both. */
-  shared: { before: CaseAnswers; after: CaseAnswers; change: Change }[];
-  edited: number;
-  onlyInRun: number;
-  onlyInBaseline: number;
-}
-
-export function compare(before: CaseAnswers[], after: CaseAnswers[]): Comparison {
-  const old = new Map(before.map((one) => [one.id, one]));
-  const inBoth = after.filter(({ id }) => old.has(id));
-  const unchanged = inBoth.filter(({ id, case_hash }) => old.get(id)!.case_hash === case_hash);
-  return {
-    shared: unchanged.map((one) => {
-      const was = old.get(one.id)!;
-      return { before: was, after: one, change: changeOf(was.answers, one.answers) };
-    }),
-    edited: inBoth.length - unchanged.length,
-    onlyInRun: after.length - inBoth.length,
-    onlyInBaseline: before.length - inBoth.length,
-  };
-}
-
 const describe = ({ category, continues, severity, failed }: Answer) =>
   isRight({ severity, failed } as Answer) ? "right" : `${severity ?? failed.join(", ")} (${category}, continues: ${continues})`;
 const describeAll = (answers: Answer[]) => [...new Set(answers.map(describe))].join(" or ");
 
-export function describeComparison(baseline: Baseline, run: Run): string {
-  const { shared, edited, onlyInRun, onlyInBaseline } = compare(baseline.cases, answersByCase(run.results));
+export function describeComparison(baseline: Baseline<Answer>, run: ClassifierRun): string {
+  const compared = compare(baseline.cases, answersByCase(run.results));
+  const shared = compared.shared.map((one) => ({ ...one, change: changeOf(one.before.answers, one.after.answers) }));
   const targets = new Map(run.results.map((one) => [one.case.id, one.case.target]));
   const inSet = (set: string) => shared.filter(({ after }) => after.set === set);
-  const failures = run.results.filter(({ error }) => error !== null).length;
 
   // One number for each time the cases were asked.
   const count = (answers: Answer[][], holds: (answer: Answer) => boolean) => {
@@ -74,15 +70,7 @@ export function describeComparison(baseline: Baseline, run: Run): string {
     return ["", `## ${title} in the work set`, "", ...lines];
   };
 
-  const lines = [
-    `# ${run.options.block}: the run of ${run.started_at} against the baseline`,
-    "",
-    `- Model: ${baseline.model.name} -> ${run.model.name}${JSON.stringify(baseline.model.model) === JSON.stringify(run.model.model) ? ", the same" : ", CHANGED"}`,
-    `- Prompt: ${baseline.prompt === run.hashes.prompt ? "the same" : "CHANGED"}`,
-    `- Code: ${baseline.commit} -> ${run.code.commit}${run.code.uncommitted_changes ? " with uncommitted changes" : ""}`,
-    `- Compared: ${shared.length} cases. Left out: ${edited} edited, ${onlyInRun} new, ${onlyInBaseline} not in this run`,
-  ];
-  if (failures > 0) lines.push(`- ${failures} request(s) of this run failed and are left out`);
+  const lines = comparisonHeading(baseline, run, compared, baseline.prompt === run.hashes.prompt ? "the same" : "CHANGED");
   lines.push(
     "",
     ...table(

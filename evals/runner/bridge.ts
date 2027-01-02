@@ -1,7 +1,7 @@
 import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import path from "node:path";
 import { createInterface } from "node:readline";
-import type { ClassifierCase } from "./cases.ts";
+import type { ClassifierCase } from "./classifier/cases.ts";
 import type { Model } from "./models.ts";
 
 /** What an answer is given beside the question and the talk. */
