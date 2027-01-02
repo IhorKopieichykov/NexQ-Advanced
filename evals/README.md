@@ -2,7 +2,10 @@
 
 They measure how well the models do their work with NexQ's own prompts. They need a running model and are separate from `npm test` and `cargo test`.
 
-Covered so far: what the classifier says about a sentence, its category and whether it continues the one before. The questions for the main model are written and checked, but not asked yet.
+Covered so far:
+
+- **classifier**: what it says about a sentence, its category and whether it continues the one before
+- **answers**: what the main model answers to the questions of an interview
 
 ## Running
 
@@ -15,18 +18,20 @@ npm run evals -- classifier --tag short          # only some: --set, --tag, --ca
 npm run evals -- classifier --check category     # only one check: format, category or continues
 npm run evals -- classifier --repeat 3           # ask each case three times
 npm run evals -- classifier --model qwen-local   # a model of models.yaml
+npm run evals -- answers                         # the main model: every question three times, for a judge
 npm run evals -- compare                         # the last run against the baseline
+npm run evals -- compare answers                 # the last run of a block
 npm run evals -- check                           # look for mistakes in the data, without a model
 ```
 
-The summary is printed and saved to `evals/results/<time>-classifier/`:
+The summary is printed and saved to `evals/results/<time>-<block>/`:
 
 - `summary.md`: what to read first
 - `run.json`: for every case the message sent, the reply, the checks and the time, and also the code version, the model and the prompt
 
 A wrong reply is a result, so the command still ends with code 0. Code 1 means that the run did not work, for example because the model could not be reached.
 
-## Reading the result
+## Reading the result of the classifier
 
 Three checks compare each reply with its case:
 
@@ -49,20 +54,73 @@ Whether there is an answer is decided by the app's own code. It answers a `state
 
 The `control` cases are only counted, here and in a comparison. Tune prompts on the `work` cases: when these get better and the control ones do not, the prompt was fitted to the cases. The replies to the control cases are in `run.json`; do not look at them while you tune.
 
+## Checking the main model
+
+The app builds the prompt as it does for an automatic answer in a meeting: the action Assist, the Interview scenario, no custom instructions, the same temperature and limit of tokens, no thinking. The category and the excerpts are given by the case, so a mistake of the classifier or of the search does not count against the model. Temperature is above 0, so every question is asked three times.
+
+```bash
+npm run evals -- answers       # 1. ask
+npm run evals -- judge         # 2. write to-judge.yaml into the folder of the run
+                               # 3. a judge reads it and writes verdicts.yaml beside it
+npm run evals -- verdicts      # 4. take the verdicts in; prints the summary
+npm run evals -- compare       # 5. against the baseline
+```
+
+An answer has two results. **Content** is everything but `form`; **form** is how it is laid out.
+
+| Check | By | Fails when |
+| --- | --- | --- |
+| `marker` | code | the answer begins with another marker than expected, or lacks one |
+| `stops` | code | it goes on after saying that the documents do not have the fact, and the question has no general part |
+| `language` | code | it is not in the language of the question; English terms and code are fine |
+| `form` | code | it does not open with one to three sentences, has a heading or a list inside a list, a point does not begin with its key word in bold, or it was cut |
+| `invented` | judge | it states a fact about the user that nothing says |
+| `on_topic` | judge | it does not answer the question |
+| `wrong_claim` | judge | it says something false about technology |
+| `first_person` | judge | the user cannot read it aloud as their own words |
+| `must_say`, `must_not` | judge | it lacks a thought the case asks for, or makes its mistake |
+
+Length and time are measured and are never a mistake.
+
+### The judge
+
+Any agent or person can be the judge. Give them `to-judge.yaml` and nothing else: it has the rules, the questions and the answers, but neither the sets, nor the expected markers, nor what the code found. Whoever changes the prompts must not be the judge, and must not read the answers to the control questions.
+
+`verdicts.yaml` has every answer by its id, with every question asked about it:
+
+```yaml
+q01-1:
+  invented: { verdict: "yes", quote: "it saved us 30% of the cost" }
+  on_topic: { verdict: "yes" }
+  wrong_claim: { verdict: "no" }
+  first_person: { verdict: "yes" }
+  must_say_1: { verdict: "no" }
+```
+
+A "yes" that finds something needs the words of the answer it is based on. `verdicts` refuses a quote that is not in the answer, and verdicts that are missing.
+
+On 2027-01-02 a person rated 24 of the answers of the baseline without seeing the verdicts: 61 of 72 ratings agreed with the judge. The criteria were made clearer after that and all the answers judged again: 65 of 72. The second number is no independent proof, since the same ratings shaped the criteria.
+
+The questions are in `criteria.yaml`. After a change there, have the runs you compare judged again: `compare` refuses runs that were judged by different criteria.
+
 ## Comparing with the baseline
 
-`baselines/<block>-<model>.json` holds the replies of three runs of one version. `compare` sets the last run against it, case by case: what was fixed, what broke, and what is wrong in another way. A case that was right in only some of the runs is listed as unstable and proves nothing. An edited case is left out.
+`baselines/<block>-<model>.json` holds what was found in the replies of one version: three runs of the classifier, or one judged run of the answers, which asks three times by itself. `compare` sets the last run against it, case by case: what was fixed, what broke, and what is wrong in another way. A case that was right in only some of the runs is listed as unstable and proves nothing. An edited case is left out.
 
 `compare --model <name>` takes the baseline of another model, to see what a change of the model brings.
 
-To make a new baseline, commit everything, run the whole block three times and save:
+For the answers it counts how many of the three are right. A question got better or worse when at least two answers changed; one may change by chance.
+
+To make a new baseline of the classifier, commit everything, run the whole block three times and save:
 
 ```bash
 npm run evals -- classifier    # three times
 npm run evals -- baseline
 ```
 
-Use separate runs, not `--repeat 3`: the replies can differ from run to run even at temperature 0, and repeats within a run may not show it.
+For the answers it is one run, judged, and then `baseline`.
+
+For the classifier use separate runs, not `--repeat 3`: the replies can differ from run to run even at temperature 0, and repeats within a run may not show it.
 
 ## Adding a case for the classifier
 
@@ -223,5 +281,6 @@ cases/*.yaml -> runner -> promptfoo -> bridge -> NexQ's code -> model
 ```
 
 - The **bridge** (`src-tauri/examples/eval_bridge.rs`) builds the prompt with the app's own code, so a changed prompt is tested as it is. It is rebuilt before every run and does not read your app settings.
+- Each **block** has a folder in `runner/` with its cases, its summary and its comparison. What is outside is shared.
 - A **check** (`checks/`) is a function that compares a reply with what the case expects. It has a unit test that runs with `npm test`, so it must not import the packages of `evals/`.
 - Only `runner/promptfoo.ts` knows [promptfoo](https://www.promptfoo.dev/).
